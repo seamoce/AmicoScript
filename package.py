@@ -1,4 +1,5 @@
 import os
+import platform
 import sys
 import shutil
 import importlib.util as _importlib_util
@@ -169,7 +170,8 @@ def build():
             args.append('--hidden-import=faster_whisper')
             args.append('--collect-data=faster_whisper')
         if _importlib_util.find_spec('huggingface_hub') is not None:
-            # Imported dynamically via importlib in backend/resource_downloader.py
+            # Imported inside functions (backend/core/model_store.py), which
+            # PyInstaller's static analysis does not follow
             args.append('--hidden-import=huggingface_hub')
         # Native desktop shell. Without pywebview the bundle still builds and
         # runs, it just falls back to opening a system browser tab (run.py).
@@ -192,6 +194,18 @@ def build():
             print('WARNING: pywebview not installed — the build will open the UI '
                   'in a system browser instead of a native window. Run '
                   '"pip install -r requirements-pyinstaller.txt" first.')
+        # Parakeet on the Apple GPU. asr_parakeet imports parakeet_mlx inside a
+        # function, and mlx ships its Metal kernels (mlx/lib/mlx.metallib) and
+        # libmlx.dylib as data next to the extension, so both are collected
+        # whole. Without them the app still runs and offers only Whisper.
+        if is_macos and platform.machine() == 'arm64':
+            if _importlib_util.find_spec('parakeet_mlx') is not None:
+                args.append('--collect-all=parakeet_mlx')
+                args.append('--collect-all=mlx')
+            else:
+                print('WARNING: parakeet-mlx not installed — the Mac build will '
+                      'offer only Whisper models. Run '
+                      '"pip install -r requirements-pyinstaller.txt" first.')
         # Embedded meeting watcher. watcher.py picks its platform backend with a
         # dynamic importlib call, which PyInstaller's static analysis cannot
         # see, so the package has to be collected explicitly. The backends' own

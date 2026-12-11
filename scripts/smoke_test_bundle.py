@@ -194,6 +194,35 @@ def _check_meeting_watcher(output_tail: deque[str]) -> None:
     )
 
 
+def _check_parakeet(exe: Path) -> None:
+    """On Apple Silicon the Mac app must ship Parakeet, and MLX's native files with it.
+
+    The model list only proves the Python package was found; the Metal kernels
+    and libmlx.dylib are data files PyInstaller could leave behind, and their
+    absence would only show when a user starts a transcription. Downloading a
+    2.5 GB model in CI to prove it end to end is not worth it, so check both.
+    """
+    if sys.platform != "darwin" or platform.machine() != "arm64":
+        return
+    roots = _bundle_roots(exe)
+    for rel in ("mlx/lib/mlx.metallib", "mlx/lib/libmlx.dylib"):
+        if not any((root / rel).exists() for root in roots):
+            raise RuntimeError(
+                f"Bundle is missing {rel}: Parakeet would fail at the first transcription. "
+                "Check --collect-all=mlx in package.py."
+            )
+    with urllib.request.urlopen("http://127.0.0.1:8002/api/models", timeout=10) as resp:
+        models = json.loads(resp.read().decode("utf-8"))
+    items = models.get("models", models) if isinstance(models, dict) else models
+    ids = {m.get("id") for m in items if isinstance(m, dict)}
+    if "parakeet-tdt-0.6b-v3" not in ids:
+        raise RuntimeError(
+            "The Apple Silicon app does not offer Parakeet (/api/models). "
+            "Install requirements-pyinstaller.txt before running package.py."
+        )
+    print("Parakeet is bundled and offered.")
+
+
 def main() -> int:
     repo_root = Path(__file__).resolve().parents[1]
     exe = _exe_path(repo_root)
@@ -231,6 +260,7 @@ def main() -> int:
 
         _wait_http(url, timeout_seconds=timeout_seconds, proc=proc, output_tail=output_tail)
         _check_meeting_watcher(output_tail)
+        _check_parakeet(exe)
         return 0
     finally:
         if proc is not None and proc.poll() is None:

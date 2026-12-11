@@ -11,6 +11,12 @@ PyInstaller==6.19.0
 pywebview>=5.3; sys_platform != "linux"
 pythonnet>=3.0.3; sys_platform == "win32"
 
+# Parakeet on the Apple GPU (backend/core/asr_parakeet.py). Bundled into the Mac
+# app because people who download it are the ones who most need the speed.
+# MLX only exists for Apple Silicon; Intel Macs, Windows and Linux skip it.
+# Kept in step with the "parakeet" extra in pyproject.toml.
+parakeet-mlx>=0.8.0; sys_platform == "darwin" and platform_machine == "arm64"
+
 # NOTE: keep only the packaging/runtime tools required for PyInstaller analysis.
 # Heavy runtime dependencies (torch, torchaudio, faster-whisper, pyannote.audio,
 # pydantic, sqlmodel, etc.) are intentionally omitted to ensure minimal bundles.
