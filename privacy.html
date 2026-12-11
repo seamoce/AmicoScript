@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Code signing policy — AmicoScript</title>
-  <meta name="description" content="AmicoScript code signing policy and privacy policy." />
+  <title>Privacy policy — AmicoScript</title>
+  <meta name="description" content="What AmicoScript sends over the network, and what it never does." />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -45,31 +45,7 @@
   </nav>
 
   <main class="max-w-3xl mx-auto px-4 pt-24 pb-20 prose">
-    <h1>Code signing policy</h1>
-
-    <p>
-      Free code signing provided by <a href="https://about.signpath.io" target="_blank" rel="noopener">SignPath.io</a>,
-      certificate by <a href="https://signpath.org" target="_blank" rel="noopener">SignPath Foundation</a>.
-    </p>
-    <p class="note">
-      Windows release binaries will carry this signature once SignPath Foundation onboarding completes;
-      until then they are unsigned. macOS builds are not signed.
-    </p>
-    <p>
-      Only artifacts built by the repository's
-      <a href="https://github.com/seamoce/AmicoScript/blob/main/.github/workflows/release.yml" target="_blank" rel="noopener">GitHub Actions release workflow</a>
-      from source in <a href="https://github.com/seamoce/AmicoScript" target="_blank" rel="noopener">github.com/seamoce/AmicoScript</a>
-      are submitted for signing, and every signing request is approved manually.
-    </p>
-
-    <h3>Team roles</h3>
-    <ul>
-      <li>Committers and reviewers: <a href="https://github.com/seamoce" target="_blank" rel="noopener">@seamoce</a></li>
-      <li>Approvers: <a href="https://github.com/seamoce" target="_blank" rel="noopener">@seamoce</a></li>
-    </ul>
-    <p>Pull requests from anyone outside these roles are reviewed by a committer before merging.</p>
-
-    <h2 id="privacy">Privacy policy</h2>
+    <h1 id="privacy">Privacy policy</h1>
     <p>
       This program will not transfer any information to other networked systems unless specifically
       requested by the user or the person installing or operating it. Audio, transcripts and library
@@ -78,7 +54,7 @@
     <p>The app does make these network requests, none of which include your recordings or transcripts:</p>
     <ul>
       <li><strong>Update check</strong> — on startup, reads the latest release version from the GitHub API (<code>api.github.com</code>).</li>
-      <li><strong>First-use downloads</strong> — fetches the ffmpeg binary (via <code>ffbinaries.com</code>) if none is installed, Whisper models from Hugging Face the first time you pick a model, and the PyTorch runtime (from PyPI / the PyTorch package index) the first time a job needs diarization or a GPU.</li>
+      <li><strong>First-use downloads</strong> — fetches the ffmpeg binary (via <code>ffbinaries.com</code>) if none is installed, Whisper or Parakeet models from Hugging Face the first time you pick a model, and the PyTorch runtime (from PyPI / the PyTorch package index) the first time a job needs diarization or a GPU.</li>
     </ul>
     <p>Features you turn on yourself send data to the endpoint you choose, under that service's own privacy policy:</p>
     <ul>
