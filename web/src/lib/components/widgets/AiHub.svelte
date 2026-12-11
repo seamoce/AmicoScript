@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fadeIn, slideFrom } from "$lib/motion";
   import {
     aiHubState,
     closeHub,
@@ -90,9 +91,10 @@
 
 {#if aiHubState.open}
   {#if viewport.mobile}
-    <div role="presentation" class="fixed inset-0 z-40 bg-ink/20" onclick={closeHub}></div>
+    <div role="presentation" class="fixed inset-0 z-40 bg-ink/20" onclick={closeHub} transition:fadeIn></div>
   {/if}
   <aside
+    transition:slideFrom
     id="ask-drawer"
     aria-label="Ask about this recording"
     class="flex h-full w-full max-w-[420px] shrink-0 flex-col border-l border-border bg-surface {viewport.mobile ? 'fixed inset-y-0 right-0 z-50 shadow-2xl' : ''}"

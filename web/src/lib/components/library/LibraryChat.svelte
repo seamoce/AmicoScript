@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fadeIn, slideFrom } from "$lib/motion";
   import { libraryState, openRecording } from "$lib/library.svelte";
   import { llmSettings } from "$lib/llm.svelte";
   import { viewport } from "$lib/session.svelte";
@@ -139,8 +140,9 @@
 </script>
 
 {#if open}
-  <div role="presentation" class="fixed inset-0 z-40 bg-ink/20" onclick={onClose}></div>
+  <div role="presentation" class="fixed inset-0 z-40 bg-ink/20" onclick={onClose} transition:fadeIn></div>
   <aside
+    transition:slideFrom
     id="library-chat"
     aria-label="Ask your library"
     class="fixed inset-y-0 right-0 z-50 flex w-full {viewport.mobile ? '' : 'max-w-[460px]'} flex-col border-l border-border bg-surface shadow-2xl"

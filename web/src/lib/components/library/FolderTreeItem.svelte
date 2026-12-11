@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pop } from "$lib/motion";
   import { libraryState } from "$lib/library.svelte";
   import { childrenOf, selectFolder, deleteFolder, type Folder } from "$lib/folders.svelte";
   import { moveRecordingToFolder } from "$lib/library.svelte";
@@ -72,7 +73,7 @@
 
   {#if menuOpen}
     <div role="presentation" class="fixed inset-0 z-40" onclick={() => (menuOpen = false)}></div>
-    <div class="relative z-50 mt-1 ml-4 w-44 rounded-xl border border-border bg-surface py-1 text-sm shadow-lg">
+    <div transition:pop class="relative z-50 mt-1 ml-4 w-44 rounded-xl border border-border bg-surface py-1 text-sm shadow-lg">
       <button
         class="block w-full px-4 py-2 text-left hover:bg-surface-alt"
         onclick={() => {

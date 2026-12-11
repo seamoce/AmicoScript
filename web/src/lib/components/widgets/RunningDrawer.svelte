@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fadeIn, slideFrom } from "$lib/motion";
   import { queueWidget, toggleQueuePanel, attachToJob, cancelQueuedJob, queueStatusLabel } from "$lib/queueWidget.svelte";
   import { watcherState, recordingElapsedLabel, meetingCaptureState } from "$lib/watcher.svelte";
   import { transcribeOptions } from "$lib/transcribeOptions.svelte";
@@ -32,8 +33,9 @@
 <svelte:window onkeydown={onKeydown} />
 
 {#if queueWidget.panelOpen}
-  <div role="presentation" class="fixed inset-0 z-40 bg-ink/20" onclick={close}></div>
+  <div role="presentation" class="fixed inset-0 z-40 bg-ink/20" onclick={close} transition:fadeIn></div>
   <div
+    transition:slideFrom
     id="running-drawer"
     role="dialog"
     aria-modal="true"

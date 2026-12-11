@@ -31,7 +31,14 @@ layout. Everything 1.x could do is still there.
   library questions.
 - **AI → Browse** lists current models to download, from Llama 3.2 3B up to
   Gemma 4 and Qwen 3.5, with download sizes and what each suits, plus
-  embedding models for library questions.
+  embedding models for library questions. Downloads show live progress.
+- **The player stays in view** while you scroll a long transcript. Click any
+  line to play it from there.
+- **Keyboard shortcuts** work again: Space plays and pauses, J and K skip 5
+  seconds, E edits the current line, [ hides the sidebar, ? lists them all.
+- **The sidebar can be hidden** on any screen size.
+- Panels, menus and dialogs open with a short animation, turned off when the
+  system asks for reduced motion.
 
 ### Docker
 

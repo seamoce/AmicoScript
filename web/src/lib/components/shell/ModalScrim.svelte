@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { dialog, fadeIn } from "$lib/motion";
 
   let {
     open,
@@ -15,8 +16,12 @@
     children: Snippet;
   } = $props();
 
+  // The dialog sits in a full-width frame so it can animate; a press on the
+  // frame around it counts as a press on the backdrop.
+  let frame: HTMLDivElement | undefined = $state();
+
   function onBackdropMousedown(e: MouseEvent) {
-    if (e.target === e.currentTarget) onClose();
+    if (e.target === e.currentTarget || e.target === frame) onClose();
   }
 
   function onWindowKeydown(e: KeyboardEvent) {
@@ -34,7 +39,10 @@
     role="presentation"
     class="fixed inset-0 z-50 flex justify-center bg-slate-900/50 {align === 'top' ? 'items-start pt-24' : 'items-center'} {extraClass}"
     onmousedown={onBackdropMousedown}
+    transition:fadeIn
   >
-    {@render children()}
+    <div bind:this={frame} class="flex w-full justify-center" in:dialog>
+      {@render children()}
+    </div>
   </div>
 {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pop } from "$lib/motion";
   import { transcriptState, fmtDur, setRecordingFolder, toggleRecordingTag, translateAll } from "$lib/transcript.svelte";
   import { foldersState, visibleFolders, selectFolder, fetchFolders } from "$lib/folders.svelte";
   import { tagsState, fetchTags, createTag } from "$lib/tags.svelte";
@@ -183,7 +184,7 @@
         </button>
 
         {#if open === "export"}
-          <div class="absolute top-full right-0 z-50 mt-2 w-64 rounded-xl border border-border bg-surface py-2 shadow-xl">
+          <div transition:pop class="absolute top-full right-0 z-50 mt-2 w-64 rounded-xl border border-border bg-surface py-2 shadow-xl">
             {#each EXPORT_FORMATS as f (f.fmt)}
               <button type="button" onclick={() => onExport(f.fmt)} class="block w-full px-4 py-2 text-left text-[15px] hover:bg-surface-alt">{f.label}</button>
             {/each}
@@ -195,7 +196,7 @@
         {/if}
 
         {#if open === "more"}
-          <div class="absolute top-full right-0 z-50 mt-2 w-72 rounded-xl border border-border bg-surface p-4 shadow-xl">
+          <div transition:pop class="absolute top-full right-0 z-50 mt-2 w-72 rounded-xl border border-border bg-surface p-4 shadow-xl">
             <label for="transcript-folder-select" class="mb-1.5 block text-sm text-ink-muted">Folder</label>
             <select id="transcript-folder-select" value={rec?.folder_id || ""} onchange={onFolderChange} class="h-10 w-full rounded-lg border border-border-strong bg-surface px-2.5 text-[15px]">
               <option value="">No folder</option>
@@ -234,7 +235,7 @@
         Add tag
       </button>
       {#if open === "tags"}
-        <div class="absolute top-full left-0 z-50 mt-2 w-72 rounded-xl border border-border bg-surface py-2 shadow-xl">
+        <div transition:pop class="absolute top-full left-0 z-50 mt-2 w-72 rounded-xl border border-border bg-surface py-2 shadow-xl">
           <form onsubmit={onCreateTag} class="px-3 pb-2">
             <label class="sr-only" for="new-tag-input">Tag name</label>
             <!-- svelte-ignore a11y_autofocus -->

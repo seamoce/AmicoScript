@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pop } from "$lib/motion";
   import { onMount } from "svelte";
   import {
     libraryState,
@@ -114,7 +115,7 @@
         <div class="relative">
           <button type="button" onclick={() => (bulkPopover = bulkPopover === "folder" ? null : "folder")} class="h-9 rounded-lg border border-border-strong bg-surface px-3 text-sm transition hover:bg-surface-alt">Move</button>
           {#if bulkPopover === "folder"}
-            <div class="absolute top-full left-0 z-50 mt-1 w-60 rounded-xl border border-border bg-surface p-3 shadow-xl">
+            <div transition:pop class="absolute top-full left-0 z-50 mt-1 w-60 rounded-xl border border-border bg-surface p-3 shadow-xl">
               <label class="mb-1.5 block text-sm text-ink-muted" for="bulk-folder">Move to folder</label>
               <select
                 id="bulk-folder"
@@ -133,7 +134,7 @@
         <div class="relative">
           <button type="button" onclick={() => (bulkPopover = bulkPopover === "tags" ? null : "tags")} class="h-9 rounded-lg border border-border-strong bg-surface px-3 text-sm transition hover:bg-surface-alt">Tags</button>
           {#if bulkPopover === "tags"}
-            <div class="absolute top-full left-0 z-50 mt-1 w-64 rounded-xl border border-border bg-surface py-2 shadow-xl">
+            <div transition:pop class="absolute top-full left-0 z-50 mt-1 w-64 rounded-xl border border-border bg-surface py-2 shadow-xl">
               <p class="px-4 pb-1 text-sm text-ink-muted">Add to or remove from all selected</p>
               {#each tagsState.tags as tag (tag.id)}
                 {@const cov = tagCoverage(tag.id)}
@@ -150,7 +151,7 @@
         <div class="relative">
           <button type="button" onclick={() => (bulkPopover = bulkPopover === "export" ? null : "export")} class="h-9 rounded-lg border border-border-strong bg-surface px-3 text-sm transition hover:bg-surface-alt">Export</button>
           {#if bulkPopover === "export"}
-            <div class="absolute top-full left-0 z-50 mt-1 w-64 rounded-xl border border-border bg-surface py-2 shadow-xl">
+            <div transition:pop class="absolute top-full left-0 z-50 mt-1 w-64 rounded-xl border border-border bg-surface py-2 shadow-xl">
               {#each EXPORT_FORMATS as [fmt, label] (fmt)}
                 <button
                   type="button"

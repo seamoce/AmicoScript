@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fadeIn, slideFrom } from "$lib/motion";
   import { session, closeDrawer, viewport, switchTab, type TabName } from "$lib/session.svelte";
   import { versionState } from "$lib/version.svelte";
   import { toggleShortcutsOverlay, openHelpModal, fetchAndShowChangelog } from "$lib/modals.svelte";
@@ -54,19 +55,29 @@
 </script>
 
 {#if viewport.mobile && session.drawerOpen}
-  <div id="sidebar-backdrop" role="presentation" class="fixed inset-0 z-40 bg-ink/30" onclick={closeDrawer}></div>
+  <div id="sidebar-backdrop" role="presentation" class="fixed inset-0 z-40 bg-ink/30" onclick={closeDrawer} transition:fadeIn></div>
 {/if}
 
+{#if session.drawerOpen}
 <nav
+  in:slideFrom={{ side: "left" }}
   id="sidebar"
   aria-label="Main"
-  class="flex h-full w-64 shrink-0 flex-col gap-6 overflow-y-auto [&>*]:shrink-0 border-r border-border bg-canvas px-4 py-6 {session.drawerOpen
-    ? ''
-    : 'hidden'} {viewport.mobile ? 'fixed inset-y-0 left-0 z-50 shadow-xl' : ''}"
+  class="flex h-full w-64 shrink-0 flex-col gap-6 overflow-y-auto [&>*]:shrink-0 border-r border-border bg-canvas px-4 py-6 {viewport.mobile ? 'fixed inset-y-0 left-0 z-50 shadow-xl' : ''}"
 >
-  <div class="flex items-center gap-2.5 px-2">
+  <div class="flex items-center gap-2.5 pl-2">
     <img src="/logo.svg" alt="" class="h-6 w-6" />
     <span class="text-[17px] font-bold tracking-tight">AmicoScript</span>
+    <button
+      type="button"
+      id="sidebar-hide-btn"
+      onclick={closeDrawer}
+      title="Hide the sidebar ( [ )"
+      aria-label="Hide the sidebar"
+      class="ml-auto flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted transition hover:bg-surface-alt hover:text-ink"
+    >
+      <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 10l-2 2 2 2" /></svg>
+    </button>
   </div>
 
   <button
@@ -172,3 +183,4 @@
     </div>
   </div>
 </nav>
+{/if}

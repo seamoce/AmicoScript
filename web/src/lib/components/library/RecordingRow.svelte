@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pop } from "$lib/motion";
   import {
     libraryState,
     toggleCardSelection,
@@ -120,7 +121,7 @@
       <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>
     </button>
     {#if menu}
-      <div class="absolute top-full right-0 z-50 mt-1 w-64 rounded-xl border border-border bg-surface py-2 shadow-xl">
+      <div transition:pop class="absolute top-full right-0 z-50 mt-1 w-64 rounded-xl border border-border bg-surface py-2 shadow-xl">
         {#if menu === "main"}
           <button type="button" class="block w-full px-4 py-2 text-left text-[15px] hover:bg-surface-alt" onclick={() => { aliasDraft = recording.alias || recording.filename; menu = "rename"; }}>Rename</button>
           <button type="button" class="block w-full px-4 py-2 text-left text-[15px] hover:bg-surface-alt" onclick={() => (menu = "folder")}>Move to folder</button>
