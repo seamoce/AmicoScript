@@ -683,7 +683,7 @@
       "url": "https://github.com/seamoce/AmicoScript/blob/main/LICENSE"
     },
     "title": "AmicoScript API",
-    "version": "1.20.1"
+    "version": "2.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
