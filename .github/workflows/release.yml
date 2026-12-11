@@ -358,6 +358,38 @@ jobs:
           fi
         shell: bash
 
+      # Hand-written notes for a release live in docs/releases/<tag>.md. The
+      # release action replaces the body on every run (allowUpdates), so a note
+      # typed into GitHub by hand would be lost: it has to come from the repo.
+      - name: Fetch the release notes
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: docs/releases
+          path: notes
+
+      - name: Write the release body
+        env:
+          TAG: ${{ github.ref_name }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          {
+            if [ -f "notes/docs/releases/$TAG.md" ]; then
+              cat "notes/docs/releases/$TAG.md"
+              printf '\n\n'
+            fi
+            cat <<EOF
+          ### Docker
+          | Image | Use when |
+          |---|---|
+          | \`ghcr.io/seamoce/amicoscript:$TAG\` | CPU with speaker labels (AMD64 or ARM64) |
+          | \`ghcr.io/seamoce/amicoscript:$TAG-slim\` | CPU without speaker labels (AMD64 or ARM64) |
+          | \`ghcr.io/seamoce/amicoscript:$TAG-cuda\` | NVIDIA GPU on Linux AMD64 |
+
+          See the [Compose instructions]($REPO_URL/blob/$TAG/README.md#docker-servers--self-hosting).
+          EOF
+          } > release-body.md
+        shell: bash
+
       # One writer, so there is no race to lose an asset to.
       - name: Create GitHub Release and upload artifacts
         uses: ncipollo/release-action@v1
@@ -367,15 +399,7 @@ jobs:
           allowUpdates: true
           skipIfReleaseExists: false
           generateReleaseNotes: true
-          body: |
-            ### Docker
-            | Image | Use when |
-            |---|---|
-            | `ghcr.io/seamoce/amicoscript:${{ github.ref_name }}` | CPU with speaker labels (AMD64 or ARM64) |
-            | `ghcr.io/seamoce/amicoscript:${{ github.ref_name }}-slim` | CPU without speaker labels (AMD64 or ARM64) |
-            | `ghcr.io/seamoce/amicoscript:${{ github.ref_name }}-cuda` | NVIDIA GPU on Linux AMD64 |
-
-            See the [Compose instructions](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/README.md#docker-servers--self-hosting).
+          bodyFile: release-body.md
 
   # Last, and needing `release`, on purpose: a PyPI upload cannot be undone —
   # the version is spent even if the files are deleted — so nothing goes out
