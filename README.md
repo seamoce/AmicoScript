@@ -280,8 +280,9 @@ pytest -q
 > is the recommended route and avoids Gatekeeper / SmartScreen warnings entirely.
 
 To download the app, open [GitHub Releases](https://github.com/seamoce/AmicoScript/releases/latest)
-and choose the ZIP for Windows, macOS, or Linux. Windows and macOS can warn you
-about unsigned apps. See the [code signing policy](#-code-signing-policy).
+and choose the ZIP for Windows, macOS, or Linux. The apps are not code
+signed, so Windows SmartScreen and macOS Gatekeeper warn you the first time you
+open them; for macOS, see the steps below.
 
 There is one download per platform — no separate CPU and GPU builds. The app
 checks for an NVIDIA GPU on the machine it is running on and fetches the
@@ -307,22 +308,7 @@ installed into your own environment is not one.
 
 ---
 
-## 🔏 Code signing policy
-
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
-
-> Windows release binaries will carry this signature once SignPath Foundation onboarding completes; until then they are unsigned. macOS builds are not signed.
-
-Only artifacts built by this repository's [GitHub Actions release workflow](.github/workflows/release.yml) from source in this repository are submitted for signing, and every signing request is approved manually.
-
-**Team roles**
-
-- Committers and reviewers: [@seamoce](https://github.com/seamoce)
-- Approvers: [@seamoce](https://github.com/seamoce)
-
-Pull requests from anyone outside these roles are reviewed by a committer before merging.
-
-### Privacy policy
+## 🔒 Privacy policy
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Audio, transcripts and library data stay on your machine.
 
