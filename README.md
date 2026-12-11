@@ -19,7 +19,7 @@
   🌐 <strong><a href="https://seamoce.github.io/AmicoScript/">Website</a></strong> · ⭐ <strong><a href="https://github.com/seamoce/AmicoScript">Star if useful</a></strong> · 💬 <strong><a href="https://t.me/amicoscript">Telegram @amicoscript</a></strong> · 📊 <strong><a href="BENCHMARKS.md">Benchmarks</a></strong> · 🐛 <strong><a href="https://github.com/seamoce/AmicoScript/issues">Issues welcome</a></strong>
 </p>
 
-**AmicoScript** is a privacy-focused, local-first transcription tool built on OpenAI's Whisper models. It allows you to transform audio recordings into structured, searchable transcripts without your data ever leaving your repository or machine. Whether you need speaker identification (diarization), translation, or simple subtitles, AmicoScript provides a fast, free, and secure alternative to cloud services.
+**AmicoScript** is a privacy-focused, local-first transcription tool built on OpenAI's Whisper models, plus NVIDIA's Parakeet on Apple Silicon Macs. It allows you to transform audio recordings into structured, searchable transcripts without your data ever leaving your repository or machine. Whether you need speaker identification (diarization), translation, or simple subtitles, AmicoScript provides a fast, free, and secure alternative to cloud services.
 
 ![AmicoScript Demo](images/amicoscript-demo.gif)
 
@@ -77,6 +77,10 @@ AmicoScript keeps everything local.
 - 🔗 Import directly from video URLs (YouTube, TikTok, Instagram, Facebook, X, Vimeo, Twitch)
 - 📚 Batch process multiple files at once
 - 🧠 Whisper models (tiny → large-v3)
+- ⚡ Parakeet on Apple Silicon — runs on the Mac's GPU, about 4× faster than
+  Whisper small in our tests; 25 European languages, detected automatically
+  (optional extra, see [Quick Start](#-quick-start))
+- 🗑️ See your downloaded models in Settings and delete the ones you no longer use
 - 🤖 AI analysis (summary, action items, translation, custom prompts) — long
   recordings are summarised in parts and merged, never silently truncated
 - ✨ Optional automatic summary when a captured meeting ends
@@ -110,7 +114,7 @@ AmicoScript keeps everything local.
 ---
 
 ## ⛔️ Disclaimer
-AmicoScript is a personal project and not affiliated with OpenAI. It uses OpenAI's Whisper models, which are open-source, but AmicoScript itself is independently developed. Use at your own risk. I cannot guarantee the security, privacy, or performance of the application. Always review the code and understand how it works before running it on your machine.
+AmicoScript is a personal project and not affiliated with OpenAI or NVIDIA. It uses OpenAI's Whisper models and NVIDIA's Parakeet models, which are open-source, but AmicoScript itself is independently developed. Use at your own risk. I cannot guarantee the security, privacy, or performance of the application. Always review the code and understand how it works before running it on your machine.
 
 ## ⚡ Example
 
@@ -142,6 +146,15 @@ Speaker diarization is an optional extra:
 ```bash
 uv tool install "amicoscript[diarization]"
 ```
+
+On an **Apple Silicon Mac**, add Parakeet for much faster transcription on the
+Mac's GPU (combine extras as `"amicoscript[diarization,parakeet]"`):
+```bash
+uv tool install "amicoscript[parakeet]"
+```
+Parakeet then appears in the model list. It detects the language itself (25
+European languages) and ignores the language setting; translation still uses
+Whisper. The downloadable Mac app and the Docker images do not include it.
 
 On **Linux**, that pulls PyPI's default torch (CUDA build, several GB). For a
 CPU-only machine, name the CPU index:
@@ -217,6 +230,7 @@ Do not include the local override in production.
 ```bash
 pip install -r backend/requirements.txt
 pip install -r backend/requirements-diarization.txt   # optional: speaker labels
+pip install parakeet-mlx                              # optional: Parakeet, Apple Silicon only
 
 npm ci --prefix web && npm run build --prefix web     # builds the Web UI (needs Node.js 22+)
 
@@ -314,7 +328,7 @@ This program will not transfer any information to other networked systems unless
 The app does make these network requests, none of which include your recordings or transcripts:
 
 - **Update check** — on startup, reads the latest release version from the GitHub API (`api.github.com`).
-- **First-use downloads** — fetches the ffmpeg binary (via `ffbinaries.com`) if none is installed, Whisper models from Hugging Face the first time you pick a model, and the PyTorch runtime (from PyPI / the PyTorch package index) the first time a job needs diarization or a GPU. See [docs/runtime-pack.md](docs/runtime-pack.md) to work offline.
+- **First-use downloads** — fetches the ffmpeg binary (via `ffbinaries.com`) if none is installed, Whisper or Parakeet models from Hugging Face the first time you pick a model, and the PyTorch runtime (from PyPI / the PyTorch package index) the first time a job needs diarization or a GPU. See [docs/runtime-pack.md](docs/runtime-pack.md) to work offline.
 
 Features you turn on yourself send data to the endpoint you choose, under that service's own privacy policy:
 
@@ -330,6 +344,8 @@ Performance depends on your hardware (CPU/GPU) and selected model size.
 
 - Larger models → better accuracy
 - Smaller models → faster processing
+- On an Apple Silicon Mac, Parakeet runs on the GPU: a 10-minute recording took
+  20 s, against 81 s with Whisper small and 506 s with Whisper large-v3
 
 **Run the built-in benchmark** from **Settings → New transcriptions** to measure inference speed on your machine (RTF across tiny/small/medium models). Results can be shared to the community — see [BENCHMARKS.md](BENCHMARKS.md) for real-world numbers from different hardware.
 

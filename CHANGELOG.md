@@ -49,6 +49,20 @@ layout. Everything 1.x could do is still there.
 - Panels, menus and dialogs open with a short animation, turned off when the
   system asks for reduced motion.
 
+### Parakeet on Apple Silicon
+- **Parakeet** (NVIDIA's parakeet-tdt-0.6b v3 and v2) runs on the Mac's GPU
+  through MLX: a 10-minute recording in 20 s, against 81 s with Whisper small.
+  v3 covers 25 European languages and detects the language itself; v2 is
+  English only. Install with `uv tool install "amicoscript[parakeet]"`.
+  Translation still uses Whisper.
+- **Downloaded models** in Settings lists this app's models on disk, with size
+  and last use, and deletes the ones you no longer need. Other programs' models
+  in the shared Hugging Face cache are never touched.
+- Model downloads use plain HTTPS by default (`HF_HUB_DISABLE_XET=1`); the Xet
+  client could stall at 0 bytes on large files.
+- The model list in the web UI comes from the server, so it only offers models
+  this install can run.
+
 ### Docker
 
 - Versioned images are published to GitHub Container Registry for every
@@ -63,6 +77,9 @@ layout. Everything 1.x could do is still there.
   `docker-compose.yml`.
 
 ### Fixes
+- Removed the Whisper and pyannote pre-downloads, which never worked and left
+  empty folders behind; the models download themselves into the Hugging Face
+  cache when first used.
 - Models that think before answering (Qwen 3.5, Gemma 4, gpt-oss) no longer
   return empty summaries through Ollama: thinking is turned off for these
   requests, and other servers explain an answer that was all thinking.
