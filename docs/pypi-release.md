@@ -43,8 +43,9 @@ being served over HTTP.
 A broken mapping produces a wheel that builds, installs, and starts — serving
 nothing, because the frontend is not there. Nothing else in the pipeline
 notices, so `scripts/check_wheel.py` asserts the payload is present and the
-workflow additionally installs the wheel and checks it serves. Both run on dry
-runs, not only on tags.
+workflow installs the wheel and checks that it serves the UI and reports the
+version in `VERSION`. The workflow also builds the wheel from the source
+archive, so a missing `frontend/` directory fails the build.
 
 ## Dependencies
 
@@ -76,7 +77,7 @@ repo secrets. It needs a publisher configured once on the PyPI side:
    create a [pending publisher] before the project exists).
 2. Go to *Manage project → Publishing → Add a new publisher*, GitHub tab.
 3. Fill in:
-   - Owner: `sim186`
+   - Owner: `seamoce`
    - Repository: `AmicoScript`
    - Workflow name: `release.yml`
    - Environment: leave blank — the workflow does not declare one. If you add a
@@ -93,8 +94,14 @@ to update. The workflow refuses to publish if the tag and `VERSION` disagree,
 because a PyPI version number is spent on first upload and cannot be reused
 even after the files are deleted.
 
-A `workflow_dispatch` run with `publish` off builds and checks the wheel
-without uploading anything, the same way it dry-runs the platform bundles.
+Run **Build and Release** with `publish` off to build and check the wheel,
+platform ZIPs, and Docker images without publishing them. To publish from a
+manual run, select the existing `vX.Y.Z` Git tag as the workflow ref.
+
+The workflow pushes three Docker tags to `ghcr.io/seamoce/amicoscript`:
+`vX.Y.Z`, `vX.Y.Z-slim`, and `vX.Y.Z-cuda`. On first publish, set the package
+visibility to **Public** in GitHub Packages so users can pull without signing in.
+Then check that an anonymous pull works before announcing the Docker release.
 
 ## Resolved: the diarization resolve that blocked every tag
 

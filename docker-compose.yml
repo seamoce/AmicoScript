@@ -13,6 +13,8 @@ services:
     environment:
       - PYTHONUNBUFFERED=1
       - HF_TOKEN=${HF_TOKEN:-}
+      - AMICOSCRIPT_PASSWORD=${AMICOSCRIPT_PASSWORD:-}
+      - AMICOSCRIPT_AUTH=${AMICOSCRIPT_AUTH:-auto}
       # Mirror the sys.path insertion that run.py performs in venv mode so that
       # short-name imports (state, pipeline, …) and 'from backend import X'
       # both resolve correctly inside the container.

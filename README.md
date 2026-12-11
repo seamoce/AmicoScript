@@ -7,21 +7,25 @@
 <p align="center"><strong>AmicoScript local audio transcription tool.</strong></p>
 
 <p align="center">
-  <img src="https://img.shields.io/github/downloads/sim186/AmicoScript/total?style=flat-square" alt="Downloads" />
-  <img src="https://img.shields.io/github/stars/sim186/AmicoScript?style=flat-square" alt="Stars" />
-  <img src="https://img.shields.io/github/v/release/sim186/AmicoScript?style=flat-square" alt="Latest Release" />
-  <img src="https://img.shields.io/github/license/sim186/AmicoScript?style=flat-square" alt="License" />
+  <img src="https://img.shields.io/github/downloads/seamoce/AmicoScript/total?style=flat-square" alt="Downloads" />
+  <img src="https://img.shields.io/github/stars/seamoce/AmicoScript?style=flat-square" alt="Stars" />
+  <img src="https://img.shields.io/github/v/release/seamoce/AmicoScript?style=flat-square" alt="Latest Release" />
+  <img src="https://img.shields.io/github/license/seamoce/AmicoScript?style=flat-square" alt="License" />
   <img src="https://img.shields.io/badge/python-3.10%2B-blue?style=flat-square" alt="Python 3.10+" />
-  <a href="https://docs.astral.sh/uv/getting-started/installation/"><img src="https://img.shields.io/badge/install-uv%20tool%20install%20amicoscript-6c63ff?style=flat-square" alt="Install with uv" /></a>
+  <a href="https://docs.astral.sh/uv/getting-started/installation/"><img src="https://img.shields.io/badge/install-uv%20tool%20install%20amicoscript-2961c5?style=flat-square" alt="Install with uv" /></a>
 </p>
 
 <p align="center">
-  🌐 <strong><a href="https://sim186.github.io/AmicoScript/">Website</a></strong> · ⭐ <strong><a href="https://github.com/sim186/AmicoScript">Star if useful</a></strong> · 💬 <strong><a href="https://t.me/amicoscript">Telegram @amicoscript</a></strong> · 📊 <strong><a href="BENCHMARKS.md">Benchmarks</a></strong> · 🐛 <strong><a href="https://github.com/sim186/AmicoScript/issues">Issues welcome</a></strong>
+  🌐 <strong><a href="https://seamoce.github.io/AmicoScript/">Website</a></strong> · ⭐ <strong><a href="https://github.com/seamoce/AmicoScript">Star if useful</a></strong> · 💬 <strong><a href="https://t.me/amicoscript">Telegram @amicoscript</a></strong> · 📊 <strong><a href="BENCHMARKS.md">Benchmarks</a></strong> · 🐛 <strong><a href="https://github.com/seamoce/AmicoScript/issues">Issues welcome</a></strong>
 </p>
 
-**AmicoScript** is a privacy-focused, local-first transcription tool built on OpenAI's Whisper models. It allows you to transform audio recordings into structured, searchable transcripts without your data ever leaving your repository or machine. Whether you need speaker identification (diarization), translation, or simple subtitles, AmicoScript provides a fast, free, and secure alternative to cloud services.
+**AmicoScript** is a privacy-focused, local-first transcription tool built on OpenAI's Whisper models, plus NVIDIA's Parakeet on Apple Silicon Macs. It allows you to transform audio recordings into structured, searchable transcripts without your data ever leaving your repository or machine. Whether you need speaker identification (diarization), translation, or simple subtitles, AmicoScript provides a fast, free, and secure alternative to cloud services.
 
 ![AmicoScript Demo](images/amicoscript-demo.gif)
+
+> **New in 2.0:** a calmer, redesigned interface. Click any line to play it, the
+> player stays in view, translate into any language, and breadcrumbs show where
+> you are. See the [changelog](CHANGELOG.md).
 
 AmicoScript is perfect for journalists, researchers, students, or anyone who wants control over their audio data and transcripts. It supports batch processing, multiple export formats, and optional AI analysis features — all running locally on your hardware.
 
@@ -61,18 +65,22 @@ AmicoScript keeps everything local.
 | Web UI | ✅ | ❌ | ❌ | ✅ | ❌ |
 | **Library backup / import** | ✅ | ❌ | ❌ | ❌ | ❌ |
 
-*Comparison based on official READMEs as of April 2026. See something wrong? [Open a PR](https://github.com/sim186/AmicoScript/pulls).*
+*Comparison based on official READMEs as of April 2026. See something wrong? [Open a PR](https://github.com/seamoce/AmicoScript/pulls).*
 
 ---
 
 ## 🚀 Features
 
-- 🎧 Transcribe audio and video (MP3, WAV, M4A, OGG, FLAC, AAC, MP4, MOV, MKV)
+- 🎧 Transcribe audio and video (MP3, WAV, M4A, OGG, FLAC, OPUS, MP4, MOV, MKV)
 - 🎙️ Record directly from your microphone (with pause support)
 - 📞 Auto-record meetings (Windows, macOS, Linux — beta) — detects Teams/Zoom/Meet/WhatsApp calls and transcribes them automatically
 - 🔗 Import directly from video URLs (YouTube, TikTok, Instagram, Facebook, X, Vimeo, Twitch)
 - 📚 Batch process multiple files at once
 - 🧠 Whisper models (tiny → large-v3)
+- ⚡ Parakeet on Apple Silicon — runs on the Mac's GPU, about 4× faster than
+  Whisper small in our tests; 25 European languages, detected automatically
+  (built into the Mac app; an optional extra with `uv`, see [Quick Start](#-quick-start))
+- 🗑️ See your downloaded models in Settings and delete the ones you no longer use
 - 🤖 AI analysis (summary, action items, translation, custom prompts) — long
   recordings are summarised in parts and merged, never silently truncated
 - ✨ Optional automatic summary when a captured meeting ends
@@ -80,7 +88,8 @@ AmicoScript keeps everything local.
   Jan or LocalAI from a list — or let AmicoScript find the one already running.
   OpenRouter and other hosted providers are supported too, behind an explicit opt-in
 - 🗣️ Speaker diarization (who said what)
-- 🌍 Real-time translation to English
+- 🌍 Translate a transcript into any language with your AI model, shown under
+  each line, or translate single lines into English with Whisper (no AI model needed)
 - 🔍 Command palette (`Ctrl`/`⌘` + `K`) — one box that searches transcripts,
   LLM summaries, names, tags and folders at once, and runs any command in the
   app. A recording appears once, labelled with where it matched
@@ -105,7 +114,7 @@ AmicoScript keeps everything local.
 ---
 
 ## ⛔️ Disclaimer
-AmicoScript is a personal project and not affiliated with OpenAI. It uses OpenAI's Whisper models, which are open-source, but AmicoScript itself is independently developed. Use at your own risk. I cannot guarantee the security, privacy, or performance of the application. Always review the code and understand how it works before running it on your machine.
+AmicoScript is a personal project and not affiliated with OpenAI or NVIDIA. It uses OpenAI's Whisper models and NVIDIA's Parakeet models, which are open-source, but AmicoScript itself is independently developed. Use at your own risk. I cannot guarantee the security, privacy, or performance of the application. Always review the code and understand how it works before running it on your machine.
 
 ## ⚡ Example
 
@@ -138,6 +147,16 @@ Speaker diarization is an optional extra:
 uv tool install "amicoscript[diarization]"
 ```
 
+On an **Apple Silicon Mac**, add Parakeet for much faster transcription on the
+Mac's GPU (combine extras as `"amicoscript[diarization,parakeet]"`):
+```bash
+uv tool install "amicoscript[parakeet]"
+```
+Parakeet then appears in the model list. It detects the language itself (25
+European languages) and ignores the language setting; translation still uses
+Whisper. The downloadable Mac app already includes it on Apple Silicon; the
+Docker images do not, because MLX only runs on macOS.
+
 On **Linux**, that pulls PyPI's default torch (CUDA build, several GB). For a
 CPU-only machine, name the CPU index:
 ```bash
@@ -149,23 +168,37 @@ Upgrade with `uv tool upgrade amicoscript`.
 
 ### Docker (servers & self-hosting)
 
+Choose a tag from the [published Docker images](https://github.com/seamoce/AmicoScript/pkgs/container/amicoscript).
+Use the Compose files from the same GitHub release. Use Docker Engine 28 or newer and Compose v2.
+
+| Image tag | Use when | Platforms |
+|---|---|---|
+| `vX.Y.Z` | You want CPU transcription with speaker labels | Linux AMD64, ARM64 |
+| `vX.Y.Z-slim` | You do not need speaker labels | Linux AMD64, ARM64 |
+| `vX.Y.Z-cuda` | You have an NVIDIA GPU and the [Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) | Linux AMD64 |
+
+For a CPU image, replace `vX.Y.Z` with the tag you chose and run:
+
 ```bash
-docker compose up --build
+export AMICOSCRIPT_IMAGE_TAG=vX.Y.Z
+docker compose -f docker-compose.yml -f docker-compose.override.yml \
+  -f docker-compose.release.yml up -d
 ```
 
-Then open: http://localhost:8002
+For the CUDA image, add `-f docker-compose.gpu.yml` before `-f docker-compose.release.yml`.
+Open http://127.0.0.1:8002. This setup listens on the host's loopback interface only.
+To upgrade, change `AMICOSCRIPT_IMAGE_TAG` and run the same command.
+Keep the same Compose project to reuse your recordings, settings, and models.
 
-The default image is CPU-only. On a machine with an NVIDIA GPU and the
-[Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
-installed, build the CUDA image instead:
+To build from source instead, run `docker compose up --build` for the default CPU image.
+For slim or CUDA, include `docker-compose.override.yml` and the matching build override:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.override.yml \
+  -f docker-compose.slim.yml up -d --build
 ```
 
-Either way the app picks its device itself, and every job logs which one it
-got — so if the GPU is not being used, the job log says so rather than just
-running slowly.
+Replace `docker-compose.slim.yml` with `docker-compose.gpu.yml` to build CUDA from source.
 
 #### Production deployment with HTTPS (Traefik)
 
@@ -177,12 +210,15 @@ cp .env.example .env
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```
 
-`docker-compose.prod.yml` adds Traefik labels and joins the Traefik Docker network. Traefik handles TLS termination and automatic Let's Encrypt certificates.
+`docker-compose.prod.yml` adds Traefik labels and joins the Traefik Docker network.
+Traefik handles TLS and Let's Encrypt certificates. To pull a versioned image,
+set `AMICOSCRIPT_IMAGE_TAG` and add `-f docker-compose.release.yml` last.
+Do not include the local override in production.
 
 > 🔐 **Set a password before exposing AmicoScript.** Requests from anywhere other
 > than the machine it runs on are refused until one exists — the app fails closed
 > rather than publishing your transcripts. Set `AMICOSCRIPT_PASSWORD` in `.env`,
-> or open the app on the host and use **Security → Set password**. Local use is
+> or open the app on the host and use **Settings → Security and backup → Set password**. Local use is
 > unaffected: on a laptop AmicoScript never asks for anything.
 >
 > If something else already guards the app (an SSO proxy, Traefik basic-auth),
@@ -195,12 +231,16 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```bash
 pip install -r backend/requirements.txt
 pip install -r backend/requirements-diarization.txt   # optional: speaker labels
+pip install parakeet-mlx                              # optional: Parakeet, Apple Silicon only
+
+npm ci --prefix web && npm run build --prefix web     # builds the Web UI (needs Node.js 22+)
+
 python run.py
 ```
 
-The second line is PyTorch and pyannote. Skip it and everything except speaker
-diarization works; from a source checkout nothing is downloaded on your behalf
-to make up the difference.
+The diarization line is PyTorch and pyannote. Skip it and everything except
+speaker diarization works; from a source checkout nothing is downloaded on
+your behalf to make up the difference. Re-run the asset build after pulling Web UI changes.
 
 `run.py` opens a native desktop window when `pywebview` is installed, and falls
 back to a system browser tab when it is not. Override with `AMICOSCRIPT_UI`:
@@ -239,8 +279,9 @@ pytest -q
 > 💡 **Prefer `uv tool install`?** See [Quick Start → UV](#-quick-start) above — it
 > is the recommended route and avoids Gatekeeper / SmartScreen warnings entirely.
 
-If you want a traditional downloaded app instead:
-In the [releases](https://github.com/sim186/AmicoScript/releases) page you can download the application for Windows or Mac (Linux is coming). Be careful that the .exe (or. the dmg) might be recognized as suspicious by the OS. See the [code signing policy](#-code-signing-policy).
+To download the app, open [GitHub Releases](https://github.com/seamoce/AmicoScript/releases/latest)
+and choose the ZIP for Windows, macOS, or Linux. Windows and macOS can warn you
+about unsigned apps. See the [code signing policy](#-code-signing-policy).
 
 There is one download per platform — no separate CPU and GPU builds. The app
 checks for an NVIDIA GPU on the machine it is running on and fetches the
@@ -276,8 +317,8 @@ Only artifacts built by this repository's [GitHub Actions release workflow](.git
 
 **Team roles**
 
-- Committers and reviewers: [@sim186](https://github.com/sim186)
-- Approvers: [@sim186](https://github.com/sim186)
+- Committers and reviewers: [@seamoce](https://github.com/seamoce)
+- Approvers: [@seamoce](https://github.com/seamoce)
 
 Pull requests from anyone outside these roles are reviewed by a committer before merging.
 
@@ -288,7 +329,7 @@ This program will not transfer any information to other networked systems unless
 The app does make these network requests, none of which include your recordings or transcripts:
 
 - **Update check** — on startup, reads the latest release version from the GitHub API (`api.github.com`).
-- **First-use downloads** — fetches the ffmpeg binary (via `ffbinaries.com`) if none is installed, Whisper models from Hugging Face the first time you pick a model, and the PyTorch runtime (from PyPI / the PyTorch package index) the first time a job needs diarization or a GPU. See [docs/runtime-pack.md](docs/runtime-pack.md) to work offline.
+- **First-use downloads** — fetches the ffmpeg binary (via `ffbinaries.com`) if none is installed, Whisper or Parakeet models from Hugging Face the first time you pick a model, and the PyTorch runtime (from PyPI / the PyTorch package index) the first time a job needs diarization or a GPU. See [docs/runtime-pack.md](docs/runtime-pack.md) to work offline.
 
 Features you turn on yourself send data to the endpoint you choose, under that service's own privacy policy:
 
@@ -304,8 +345,10 @@ Performance depends on your hardware (CPU/GPU) and selected model size.
 
 - Larger models → better accuracy
 - Smaller models → faster processing
+- On an Apple Silicon Mac, Parakeet runs on the GPU: a 10-minute recording took
+  20 s, against 81 s with Whisper small and 506 s with Whisper large-v3
 
-**Run the built-in benchmark** from the transcribe sidebar to measure inference speed on your machine (RTF across tiny/small/medium models). Results can be shared to the community — see [BENCHMARKS.md](BENCHMARKS.md) for real-world numbers from different hardware.
+**Run the built-in benchmark** from **Settings → New transcriptions** to measure inference speed on your machine (RTF across tiny/small/medium models). Results can be shared to the community — see [BENCHMARKS.md](BENCHMARKS.md) for real-world numbers from different hardware.
 
 If performance on your machine is not acceptable and you are fine with releasing a bit of local-first philosophy, take a look at the Google Colab section.
 
@@ -315,8 +358,8 @@ If performance on your machine is not acceptable and you are fine with releasing
 
 If you don't have a powerful local GPU, you can offload the heavy transcription workload to Google Colab for free while keeping the application and your file library strictly local. This option is absolutely optional.
 
-1. Toggle **Cloud Power** on in the sidebar.
-2. Click **Open notebook in Colab ↗** — this opens the notebook directly in Google Colab without any manual upload.
+1. In **Settings → New transcriptions**, turn on **Use Cloud Power**.
+2. Click **Open the notebook in Colab** — this opens the notebook directly in Google Colab without any manual upload.
 3. In Colab, go to **Runtime > Change runtime type** and select **T4 GPU**.
 
 ![Colab Runtime Setup](images/colab_runtime_type.png)
@@ -330,7 +373,7 @@ If you don't have a powerful local GPU, you can offload the heavy transcription 
 
 ![Ngrok Colab](images/ngrok_colab_token.png)
 
-6. Copy the generated `.ngrok-free.app` URL and paste it into the **Colab Bridge URL** field in AmicoScript.
+6. Copy the generated `.ngrok-free.app` URL and paste it into the **ngrok URL** field in AmicoScript.
 
 > The ngrok URL changes every session — re-paste it each time you restart the notebook.
 
@@ -352,8 +395,7 @@ meetings such as Google Meet plus chat-app calls (WhatsApp, Telegram, Signal,
 Slack, Discord) by spotting any app using your microphone and speakers at the
 same time.
 
-**Turning it on:** open the sidebar → **Meeting auto-capture** → *Auto-record
-meetings*. Nothing is ever recorded until you flip that switch.
+**Turning it on:** open **Settings → Calls** → *Record calls automatically*. Nothing is ever recorded until you flip that switch.
 
 - **Packaged app:** the helper is built in. Just use the toggle.
 - **Docker / running from source:** the app cannot reach your host's audio, so a
@@ -372,12 +414,12 @@ While a meeting is being captured you get a red **Recording** chip with a live
 timer in the app, desktop notifications when recording starts and stops, and on
 Windows a coloured tray icon (right-click to pause). Recordings shorter than 15
 seconds are discarded as false triggers. Meetings are transcribed with the same
-model, language and diarization settings shown in your sidebar.
+model, language and diarization settings chosen on the Transcribe page.
 
 > **macOS permission.** Recording the computer's audio needs *Screen & System
 > Audio Recording* consent. When it is missing macOS does not refuse — it hands
 > back a **silent** recording while reporting success. AmicoScript detects that
-> and says so in the sidebar rather than filing an empty meeting, but you have
+> and tells you rather than filing an empty meeting, but you have
 > to grant it yourself in System Settings. The packaged app prompts for it; a
 > watcher started from a terminal or a login agent does not. Details in the
 > [watcher README](scripts/meeting_watcher/README.md#the-permission-and-why-it-is-unusual).
@@ -397,14 +439,16 @@ See full setup instructions in:
 
 ## 🤖 AI Analysis & LLM
 
-New in 1.4: AmicoScript can call a local LLM to produce analyses from transcripts — summaries, action-item extraction, full translations, or custom-prompt runs. Key notes:
+AmicoScript can call a local LLM to produce analyses from transcripts — summaries, action-item extraction, full translations, or custom-prompt runs. Key notes:
 
-**Setting it up:** open **LLM Settings** in the sidebar and either pick your tool
+**Setting it up:** open **Settings → AI** and either pick your tool
 from the list — Ollama, LM Studio, Unsloth Studio, llama.cpp, vLLM, Jan, LocalAI,
-OpenRouter, or anything OpenAI-compatible — or press **Find running servers** and
-let AmicoScript scan for one. It fills in the address, tells you whether a key is
+OpenRouter, or anything OpenAI-compatible — or press **Auto-detect a running server**
+and let AmicoScript scan for one. It fills in the address, tells you whether a key is
 needed and what it looks like, and offers the models that server already has.
 
+- With Ollama, **Browse** lists current models (Qwen 3.5, Gemma 4, Llama 3.2…)
+  with their download size, and downloads them with a progress bar.
 - Paste the address in whatever form your tool showed it. `http://localhost:1234`,
   `.../v1` and a full `.../v1/chat/completions` all work; AmicoScript normalises it
   and tells you what it changed.
@@ -431,7 +475,7 @@ Full documentation (API, setup, details):
 
 [Documentation](docs/doc.md) · [Desktop shell (window, packaging, Tauri roadmap)](docs/desktop-shell.md)
 
-**[API reference](https://sim186.github.io/AmicoScript/api.html)** — every endpoint the UI uses,
+**[API reference](https://seamoce.github.io/AmicoScript/api.html)** — every endpoint the UI uses,
 generated from the FastAPI routes with `python scripts/generate_openapi.py` and published with the
 site. A running install serves the same thing at `http://localhost:8002/docs`.
 
@@ -439,10 +483,7 @@ site. A running install serves the same thing at `http://localhost:8002/docs`.
 
 ## 🏗️ Architecture (brief)
 
-- Backend: Python + FastAPI (`backend/main.py` + modular routers in `backend/api/routes/`)
-- Frontend: plain ES modules in `frontend/js/`, loaded natively — still no build step
-- Processing: downloads run concurrently, model inference stays serialized; interrupted jobs are requeued on restart
-- Storage: local SQLite metadata (versioned migrations) + managed recording files, exportable as a single bundle
+The Web UI, desktop window, and TUI share a local backend. You can export the SQLite metadata and managed recordings as a library backup.
 
 ---
 
@@ -452,8 +493,7 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for full priority breakdown.
 
 **Currently planned:**
 - Speaker library — recognise recurring voices across recordings
-- Chat with your library (semantic search + Q&A over all transcripts)
-- AI-powered smart tagging
+- Tauri desktop shell
 
 ---
 

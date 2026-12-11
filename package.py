@@ -1,4 +1,5 @@
 import os
+import platform
 import sys
 import shutil
 import importlib.util as _importlib_util
@@ -75,7 +76,19 @@ def build():
     root = os.path.dirname(os.path.abspath(__file__))
     dist = os.path.join(root, "dist")
     build_dir = os.path.join(root, "build")
-    
+
+    # frontend/ is Vite build output, not committed source, so
+    # it does not exist until `npm --prefix web run build` (the asset build)
+    # has run. Bundling a missing/stale frontend/ would still produce a
+    # PyInstaller build — it would just serve a blank page — so this fails
+    # loudly rather than silently, matching the manifest check below.
+    frontend_index = os.path.join(root, "frontend", "index.html")
+    if not os.path.exists(frontend_index):
+        raise SystemExit(
+            "frontend/index.html is missing. Run the asset build first:\n"
+            "  npm --prefix web ci && npm --prefix web run build"
+        )
+
     # Clean up previous builds
     for d in [dist, build_dir]:
         if os.path.exists(d):
@@ -157,7 +170,8 @@ def build():
             args.append('--hidden-import=faster_whisper')
             args.append('--collect-data=faster_whisper')
         if _importlib_util.find_spec('huggingface_hub') is not None:
-            # Imported dynamically via importlib in backend/resource_downloader.py
+            # Imported inside functions (backend/core/model_store.py), which
+            # PyInstaller's static analysis does not follow
             args.append('--hidden-import=huggingface_hub')
         # Native desktop shell. Without pywebview the bundle still builds and
         # runs, it just falls back to opening a system browser tab (run.py).
@@ -180,6 +194,18 @@ def build():
             print('WARNING: pywebview not installed — the build will open the UI '
                   'in a system browser instead of a native window. Run '
                   '"pip install -r requirements-pyinstaller.txt" first.')
+        # Parakeet on the Apple GPU. asr_parakeet imports parakeet_mlx inside a
+        # function, and mlx ships its Metal kernels (mlx/lib/mlx.metallib) and
+        # libmlx.dylib as data next to the extension, so both are collected
+        # whole. Without them the app still runs and offers only Whisper.
+        if is_macos and platform.machine() == 'arm64':
+            if _importlib_util.find_spec('parakeet_mlx') is not None:
+                args.append('--collect-all=parakeet_mlx')
+                args.append('--collect-all=mlx')
+            else:
+                print('WARNING: parakeet-mlx not installed — the Mac build will '
+                      'offer only Whisper models. Run '
+                      '"pip install -r requirements-pyinstaller.txt" first.')
         # Embedded meeting watcher. watcher.py picks its platform backend with a
         # dynamic importlib call, which PyInstaller's static analysis cannot
         # see, so the package has to be collected explicitly. The backends' own

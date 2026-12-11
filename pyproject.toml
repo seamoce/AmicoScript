@@ -34,7 +34,7 @@ classifiers = [
 # for Docker and development. Diarization is deliberately absent here for the
 # same reason it is absent there: transcription never imports torch.
 dependencies = [
-    "fastapi>=0.111.0",
+    "fastapi>=0.111.0,<0.136",
     "uvicorn[standard]>=0.29.0",
     "python-multipart>=0.0.9",
     "faster-whisper>=1.0.3",
@@ -72,6 +72,12 @@ diarization = [
     "torchaudio>=2.8.0",
 ]
 
+# Parakeet transcription on the Apple GPU through MLX (backend/core/asr_parakeet.py).
+# MLX only exists for Apple Silicon, so elsewhere this extra installs nothing.
+parakeet = [
+    'parakeet-mlx>=0.8.0; sys_platform == "darwin" and platform_machine == "arm64"',
+]
+
 # The embedded meeting watcher. Mirrors scripts/meeting_watcher/requirements.txt.
 # Only Windows needs third-party audio packages: the macOS backend reaches Core
 # Audio through ctypes and the Linux one shells out to pactl/parec, so both are
@@ -88,10 +94,10 @@ watcher = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/sim186/AmicoScript"
-Repository = "https://github.com/sim186/AmicoScript"
-Changelog = "https://github.com/sim186/AmicoScript/blob/main/CHANGELOG.md"
-Issues = "https://github.com/sim186/AmicoScript/issues"
+Homepage = "https://github.com/seamoce/AmicoScript"
+Repository = "https://github.com/seamoce/AmicoScript"
+Changelog = "https://github.com/seamoce/AmicoScript/blob/main/CHANGELOG.md"
+Issues = "https://github.com/seamoce/AmicoScript/issues"
 
 [project.scripts]
 amicoscript = "amicoscript.cli:main"
@@ -125,7 +131,6 @@ packages = ["amicoscript"]
 include = [
     "/amicoscript",
     "/backend",
-    "/frontend",
     "/scripts",
     "/images",
     "/tests",
@@ -136,3 +141,8 @@ include = [
     "/LICENSE",
     "/CHANGELOG.md",
 ]
+
+# Hatch respects .gitignore for normal includes. The generated UI must be in
+# the source archive because `python -m build` builds the wheel from it.
+[tool.hatch.build.targets.sdist.force-include]
+"frontend" = "frontend"

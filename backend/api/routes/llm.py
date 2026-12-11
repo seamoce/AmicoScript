@@ -1,9 +1,13 @@
 """LLM settings, provider presets, server detection and connection testing."""
 
-import requests as _req
-from fastapi import APIRouter, Form, HTTPException
-from starlette.concurrency import run_in_threadpool
+import json
+from concurrent.futures import ThreadPoolExecutor
 
+import requests as _req
+import settings
+from core.analysis import chat_payload
+from fastapi import APIRouter, Form, HTTPException
+from fastapi.responses import StreamingResponse
 from llm_providers import (
     DEFAULT_PROVIDER,
     build_headers,
@@ -21,9 +25,7 @@ from llm_providers import (
     normalize_models,
     provider_catalog,
 )
-from concurrent.futures import ThreadPoolExecutor
-
-import settings
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter()
 
@@ -165,12 +167,7 @@ async def test_llm_connection() -> dict:
             "model_info": None,
         }
 
-    payload = {
-        "model": model,
-        "messages": [{"role": "user", "content": "Say 'ok' in one word."}],
-        "stream": False,
-        "max_tokens": 5,
-    }
+    payload = chat_payload(provider_id, model, "Say 'ok' in one word.", stream=False, max_tokens=5)
     try:
         resp = await run_in_threadpool(
             lambda: _req.post(
@@ -304,6 +301,28 @@ async def list_llm_models(base_url: str = "", provider: str = "") -> list:
         return []
 
 
+def _stream_pull(base_url: str, model_name: str, provider_id: str):
+    """Relay Ollama's pull progress as NDJSON: one {status, total, completed} per line.
+
+    A large model takes far longer than any fixed timeout, so only the wait for
+    the next progress line is bounded. Failures arrive as a final {"error": ...}
+    line, because the 200 status is already sent once streaming starts.
+    """
+    try:
+        with _req.post(
+            f"{base_url}/api/pull",
+            json={"model": model_name, "stream": True},
+            stream=True,
+            timeout=(10, 300),
+        ) as resp:
+            resp.raise_for_status()
+            for line in resp.iter_lines():
+                if line:
+                    yield line + b"\n"
+    except _req.RequestException as exc:
+        yield (json.dumps({"error": explain_connection_error(provider_id, base_url, exc)}) + "\n").encode()
+
+
 @router.post("/api/llm/models/pull")
 async def pull_llm_model(body: dict) -> dict:
     """Download a model. Only Ollama exposes this; others manage models in-app."""
@@ -321,6 +340,10 @@ async def pull_llm_model(body: dict) -> dict:
         )
 
     base_url = normalize_base_url(cfg["llm_base_url"])[0]
+    if body.get("stream"):
+        return StreamingResponse(
+            _stream_pull(base_url, model_name, provider.id), media_type="application/x-ndjson"
+        )
     try:
         resp = await run_in_threadpool(
             lambda: _req.post(

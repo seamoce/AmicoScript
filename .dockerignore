@@ -1,0 +1,32 @@
+# Keep only the inputs used by Dockerfile and Dockerfile.gpu.
+*
+!backend/
+!scripts/
+scripts/*
+!scripts/meeting_watcher/
+!scripts/colab_bridge.ipynb
+!web/
+!VERSION
+
+# Keep local dependencies, generated files, and runtime data out of COPY.
+**/node_modules
+**/dist
+**/build
+**/.cache
+**/.svelte-kit
+**/__pycache__
+**/*.py[cod]
+**/.venv
+**/.venv-*
+**/venv
+**/.git
+**/.DS_Store
+**/.env
+**/.env.*
+**/*.log
+**/meetings
+**/amicoscript-data
+backend/uploads
+backend/ffmpeg
+backend/ffmpeg.exe
+backend/ffmpeg.zip

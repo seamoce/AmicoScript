@@ -46,5 +46,14 @@ backend/ffmpeg.zip
 # Local environment (copy .env.example and fill in your values)
 .env
 
-# Frontend test tooling (tests/frontend/) — jsdom devDependency only, no build step
+# Web UI build tooling
 node_modules/
+
+/frontend/
+
+# Scratch planning docs (specs, ticket breakdowns) — local working notes,
+# not project source or documentation.
+/.scratch/
+
+# Local portable-mode data: recordings, transcripts, database
+amicoscript-data/

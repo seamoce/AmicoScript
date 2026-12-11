@@ -1,0 +1,6 @@
+# Pull a versioned image instead of building from source.
+# Add this file last, after any local, production, or GPU overrides.
+services:
+  audioscript:
+    build: !reset null
+    image: ghcr.io/seamoce/amicoscript:${AMICOSCRIPT_IMAGE_TAG:?Set AMICOSCRIPT_IMAGE_TAG to a published Docker tag}

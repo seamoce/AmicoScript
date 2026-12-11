@@ -6,7 +6,89 @@ Keep a Changelog format.
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-11
+### A new web interface
 
+The browser and desktop UI is rebuilt in Svelte with a calmer, lighter
+layout. Everything 1.x could do is still there.
+
+- **Transcribe** reads as one sentence: language, model and whether to tell
+  speakers apart. Speaker labels are off by default because they are slow;
+  transcripts read well without them.
+- **Library** has sortable columns, bulk move, tag, export and delete, and
+  **Ask your library** for questions across every recording, with cited
+  sources that open the recording at that moment.
+- **Tags** have their own page for creating, renaming and deleting them.
+- **Ask about this** opens beside a transcript with saved summaries, action
+  items, translations and your own questions. Saved results can be deleted.
+- **Suggest tags with AI** in the Add tag menu proposes tags; nothing is
+  applied until you click it.
+- **Record from microphone** records, pauses and lets you listen back before
+  queueing the clip.
+- A **running** drawer shows transcription, speaker, AI and call-recording
+  work in one place.
+- **Settings** is a page of its own, including the embedding model used for
+  library questions.
+- **AI → Browse** lists current models to download, from Llama 3.2 3B up to
+  Gemma 4 and Qwen 3.5, with download sizes and what each suits, plus
+  embedding models for library questions. Downloads show live progress.
+- **The player stays in view** while you scroll a long transcript. Click any
+  line to play it from there.
+- **Keyboard shortcuts** work again: Space plays and pauses, J and K skip 5
+  seconds, E edits the current line, [ hides the sidebar, ? lists them all.
+- **Translate into any language** from Ask about this, or ⋯ → Translate. Your
+  AI model translates line by line and the translation appears under each
+  line of the transcript. Saved translations can be shown again or removed.
+  The English-only "Translate every line" menu item is gone; each line can
+  still be translated to English with Whisper, with no AI model.
+- **New colour**: buttons and highlights use the blue of the logo.
+- **Always know where you are**: every page starts with breadcrumbs
+  (Library › folder › recording), the current page stands out in the
+  sidebar, and the browser tab shows its name.
+- **The sidebar can be hidden** on any screen size.
+- Panels, menus and dialogs open with a short animation, turned off when the
+  system asks for reduced motion.
+
+### Parakeet on Apple Silicon
+- **Parakeet** (NVIDIA's parakeet-tdt-0.6b v3 and v2) runs on the Mac's GPU
+  through MLX: a 10-minute recording in 20 s, against 81 s with Whisper small.
+  v3 covers 25 European languages and detects the language itself; v2 is
+  English only. Built into the Apple Silicon Mac app; with uv, install
+  `uv tool install "amicoscript[parakeet]"`.
+  Translation still uses Whisper.
+- **Downloaded models** in Settings lists this app's models on disk, with size
+  and last use, and deletes the ones you no longer need. Other programs' models
+  in the shared Hugging Face cache are never touched.
+- Model downloads use plain HTTPS by default (`HF_HUB_DISABLE_XET=1`); the Xet
+  client could stall at 0 bytes on large files.
+- The model list in the web UI comes from the server, so it only offers models
+  this install can run.
+
+### Docker
+
+- Versioned images are published to GitHub Container Registry for every
+  release: `vX.Y.Z` (CPU), `vX.Y.Z-slim` (no speaker labels, smaller) and
+  `vX.Y.Z-cuda` (NVIDIA GPU). Run one with `docker-compose.release.yml` and
+  `AMICOSCRIPT_IMAGE_TAG`.
+- Release images are smoke-tested offline before they are pushed.
+- **Changed:** the local override now publishes port 8002 on `127.0.0.1`
+  only and serves the UI built into the image. Use
+  `docker-compose.prod.yml` for access from other devices.
+- `AMICOSCRIPT_PASSWORD` and `AMICOSCRIPT_AUTH` are passed through by
+  `docker-compose.yml`.
+
+### Fixes
+- Removed the Whisper and pyannote pre-downloads, which never worked and left
+  empty folders behind; the models download themselves into the Hugging Face
+  cache when first used.
+- Models that think before answering (Qwen 3.5, Gemma 4, gpt-oss) no longer
+  return empty summaries through Ollama: thinking is turned off for these
+  requests, and other servers explain an answer that was all thinking.
+
+- The version shown in the app is read correctly from wheel and PyInstaller
+  installs.
+- The source archive now includes the built web UI, so wheels built from it
+  are not empty.
 
 ## [1.20.1] - 2026-08-18
 - No change details provided.
@@ -98,7 +180,7 @@ Also in this change:
 ### 📖 A published API reference that cannot go stale
 
 The site now hosts the full HTTP API at
-[amicoscript/api.html](https://sim186.github.io/AmicoScript/api.html) — all 73
+[amicoscript/api.html](https://seamoce.github.io/AmicoScript/api.html) — all 73
 endpoints, grouped by area, with request bodies, parameters and response codes.
 
 It is generated, not written. `scripts/generate_openapi.py` imports the app and
@@ -159,8 +241,8 @@ A review of the repository against clean-architecture layering and clean-code
 rules on duplication, naming, function size and error handling. The finding
 was that nothing is tangled — the same concept had simply been re-implemented
 at each place it was needed instead of extracted once, and the copies had
-drifted. Two of those divergences were live defects. The full write-up, with
-what each fix cost, is in `docs/architecture-review.md`.
+drifted. Two of those divergences were live defects. The original architecture
+review is in Git history under `docs/architecture-review.md`.
 
 **Two bugs, both caused by five modules each keeping their own idea of which
 job statuses mean "still running":**

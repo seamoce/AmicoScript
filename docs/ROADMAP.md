@@ -1,6 +1,6 @@
 # AmicoScript — Roadmap
 
-The live roadmap is tracked on the **[GitHub Project board](https://github.com/users/sim186/projects/1)** — that's the source of truth for what's planned, in progress, and done.
+The live roadmap is tracked on the **[GitHub Project board](https://github.com/users/seamoce/projects/1)** — that's the source of truth for what's planned, in progress, and done.
 
 ---
 
@@ -45,7 +45,7 @@ The live roadmap is tracked on the **[GitHub Project board](https://github.com/u
   to the system browser when no engine is available
 - Hardware benchmark collection — in-app benchmark over a reference clip, plus
   one-click sharing into [BENCHMARKS.md](../BENCHMARKS.md)
-- Official website & documentation — [the site](https://sim186.github.io/AmicoScript/)
+- Official website & documentation — [the site](https://seamoce.github.io/AmicoScript/)
   and [docs/doc.md](doc.md)
 - Library portability (export/import bundle)
 - WebVTT and CSV exports
@@ -56,4 +56,4 @@ The live roadmap is tracked on the **[GitHub Project board](https://github.com/u
 
 ---
 
-Want to influence priorities? Vote or comment on the [project board](https://github.com/users/sim186/projects/1) or open a [feature request](https://github.com/sim186/AmicoScript/issues/new/choose).
+Want to influence priorities? Vote or comment on the [project board](https://github.com/users/seamoce/projects/1) or open a [feature request](https://github.com/seamoce/AmicoScript/issues/new/choose).

@@ -1,48 +1,53 @@
-FROM python:3.11-slim
+# syntax=docker/dockerfile:1
+
+FROM node:22-slim AS frontend-build
+WORKDIR /web
+COPY web/package.json web/package-lock.json web/.npmrc ./
+RUN --mount=type=cache,id=amicoscript-npm,target=/root/.npm npm ci
+COPY web/ ./
+RUN npm run build
+
+FROM python:3.11-slim AS runtime
 
 WORKDIR /app
 
-# ffmpeg: required by faster-whisper to decode mp3/m4a/ogg/flac
-# libsndfile1: required by pyannote.audio
-# libavcodec-dev, libavformat-dev, libavutil-dev: shared libs for torchcodec
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ffmpeg \
-    libsndfile1 \
-    libavcodec-dev \
-    libavformat-dev \
-    libavutil-dev \
+# Keep FFmpeg for audio conversion and imports, and libsndfile for pyannote.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libsndfile1 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY backend/requirements.txt /tmp/requirements.txt
-COPY backend/requirements-diarization.txt /tmp/requirements-diarization.txt
+# Skip bytecode at build time and keep it out of the container's writable layer.
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONPATH=/app/backend
 
-# Install CPU-only PyTorch from the official CPU index
-# to avoid pulling CUDA-linked wheels (libnppicc, libnvrtc etc.)
-# torchcodec arrives as a pyannote dependency but its C extension is mocked at
-# runtime in main.py (no CPU aarch64 wheel exists).
-RUN pip install --no-cache-dir torch torchaudio --index-url https://download.pytorch.org/whl/cpu
-RUN pip install --no-cache-dir -r /tmp/requirements.txt
-
-# The diarization stack, installed here rather than downloaded on first use as
-# the packaged app does: a container should carry everything it needs, and
-# anything written to the cache directory is gone on the next `docker run`.
-RUN pip install --no-cache-dir -r /tmp/requirements-diarization.txt
-
-# Preserve backend/ as a subdirectory so it is importable as the 'backend'
-# package (matching the venv layout where run.py adds backend/ to sys.path).
-COPY backend/ backend/
-COPY frontend/ frontend/
-COPY scripts/ scripts/
-COPY VERSION /app/VERSION
-
-# Temp staging area for uploaded files before they are moved to STORAGE_ROOT.
+# Temporary staging area for uploaded files before they move to STORAGE_ROOT.
 RUN mkdir -p backend/uploads
-
-# Make every module inside backend/ importable by its short name (state, pipeline,
-# etc.) exactly as run.py does by inserting backend/ into sys.path.
-# /app is WORKDIR so 'from backend import X' also resolves via namespace package.
-ENV PYTHONPATH=/app/backend
-
 EXPOSE 8002
-
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8002"]
+
+FROM runtime AS slim-deps
+COPY backend/requirements.txt /tmp/requirements.txt
+RUN --mount=type=cache,id=amicoscript-pip-cpu,target=/root/.cache/pip \
+    pip install --no-compile -r /tmp/requirements.txt
+
+FROM slim-deps AS full-deps
+
+# Keep speaker diarization in the default image. Use the CPU index for Torch
+# and TorchAudio so pip does not pull in the CUDA runtime from PyPI.
+COPY backend/requirements-diarization.txt /tmp/requirements-diarization.txt
+RUN --mount=type=cache,id=amicoscript-pip-cpu,target=/root/.cache/pip \
+    pip install --no-compile torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
+    && pip install --no-compile -r /tmp/requirements-diarization.txt
+
+# Keep application files separate so source edits do not reinstall dependencies.
+FROM scratch AS app-files
+COPY --link backend/ /app/backend/
+COPY --link --from=frontend-build /frontend/ /app/frontend/
+COPY --link scripts/meeting_watcher/ /app/scripts/meeting_watcher/
+COPY --link scripts/colab_bridge.ipynb /app/scripts/
+COPY --link VERSION /app/VERSION
+
+FROM slim-deps AS slim
+COPY --link --from=app-files /app/ /app/
+
+FROM full-deps AS full
+COPY --link --from=app-files /app/ /app/

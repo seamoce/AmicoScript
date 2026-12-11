@@ -28,7 +28,7 @@ Typical usage:
 ## API Reference
 
 The complete, always-current list of endpoints is the generated reference at
-**<https://sim186.github.io/AmicoScript/api.html>**, built from the FastAPI routes
+**<https://seamoce.github.io/AmicoScript/api.html>**, built from the FastAPI routes
 themselves (`python scripts/generate_openapi.py` → `website/openapi.json`). A running
 install serves the same schema at `http://localhost:8002/openapi.json`, with Swagger UI
 at `/docs`.
@@ -291,19 +291,6 @@ device changes, so only the first diarized job pays the model load.
 
 ---
 
-## Architecture
-
-- Backend: Python + FastAPI
-- Frontend: Static HTML served by FastAPI
-- Processing: Background threads for transcription
-
-### Storage
-
-- In-memory job state
-- Temporary audio files (auto-deleted after ~1 hour)
-
----
-
 ## GPU Support
 
 ### Which device a job uses
@@ -348,20 +335,14 @@ quietly falls back to the CPU.
 
 ### Docker
 
-The default image is CPU-only, and pins the CPU torch index deliberately: on
-Linux the default PyPI wheel is the CUDA build, which adds gigabytes of nvidia
-libraries to an image that cannot use them.
+See the [Docker quick start](../README.md#docker-servers--self-hosting) to
+choose a release tag or build from source. The default CPU image includes
+speaker labels. The slim image omits PyTorch and pyannote.
 
-For a GPU, build the CUDA image — it needs an NVIDIA GPU on the host plus the
-NVIDIA Container Toolkit:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
-```
-
-`Dockerfile.gpu` uses a `cudnn`-flavoured base image rather than a bare
-`cuda-runtime` one, because CTranslate2 needs cuDNN as well as cuBLAS and a
-missing cuDNN fails at the first transcription rather than at build time.
+The CUDA image requires a Linux AMD64 host with an NVIDIA GPU, a driver
+compatible with CUDA 12.6, and the NVIDIA Container Toolkit. PyTorch wheels
+supply the CUDA libraries used by PyTorch and CTranslate2. The image does not
+install a second CUDA runtime.
 
 ---
 
@@ -398,7 +379,7 @@ To use the AI analysis features, you need a compatible LLM service running local
 
 **Linux:**
 ```bash
-curl -fsSL https://ollama.ai/install.sh | sh
+curl -fsSL https://ollama.com/install.sh | sh
 ```
 Then start the service:
 ```bash
@@ -410,10 +391,12 @@ ollama serve
 Once Ollama is running, pull a model to download it locally:
 
 ```bash
-ollama pull mistral      # Fast, good for summaries
-ollama pull neural-chat  # Smaller, lighter weight
-ollama pull llama2       # More capable, larger (~4GB)
+ollama pull qwen3.5:4b        # Small and fast, fits 8 GB RAM (~3.4 GB)
+ollama pull gemma4:12b        # Recommended for long transcripts (~7.7 GB)
+ollama pull nomic-embed-text  # Optional: lets "Ask your library" search by meaning
 ```
+
+You can also pull these from **Settings → AI → Browse** in the app.
 
 First pull takes time (model download), but subsequent loads are instant.
 
@@ -443,7 +426,7 @@ Anything that speaks `POST /v1/chat/completions` — which is all of these:
 | **OpenRouter** | `https://openrouter.ai/api` | **required** | Hosted. Hundreds of models including free ones — but your transcripts leave the machine, so it is behind an explicit opt-in. |
 | **Other** | — | optional | OpenAI, Groq, Together, Mistral, a company gateway, anything OpenAI-compatible. |
 
-Pick one under **LLM Settings** in the sidebar and the address, key requirement
+Pick one under **Settings → AI** and the address, key requirement
 and setup link fill themselves in.
 
 ### Finding a server automatically
@@ -492,13 +475,13 @@ Ollama, "Serve on Local Network" for LM Studio. Override the alias with
 AmicoScript keeps audio local, always. A hosted provider (currently OpenRouter,
 or any remote address you enter yourself) receives the **text** of whatever it
 analyses, which is the whole transcript. That is a real departure from the
-local-first promise, so it is gated: tick the confirmation in LLM Settings, and
+local-first promise, so it is gated: tick the confirmation in Settings → AI, and
 until you do, both manual analyses and automatic meeting summaries refuse to run
 against it and say why.
 
 #### Configuring AmicoScript
 
-1. Open AmicoScript and go to **LLM Settings** (sidebar)
+1. Open AmicoScript and go to **Settings → AI**
 2. Set:
    - **Base URL:** `http://localhost:11434` (default)
    - **Model Name:** your chosen model (e.g., `mistral`)
@@ -515,7 +498,7 @@ If running AmicoScript in Docker and Ollama on your host machine, use `http://ho
 
 Key implementation notes
 
-- Settings: LLM configuration is persisted to the same settings store used for HF tokens. The UI exposes a `LLM Settings` panel (base URL, model name, API key).
+- Settings: LLM configuration is persisted to the same settings store used for HF tokens. The UI exposes it under Settings → AI (provider, base URL, model, API key).
 - Backend endpoints:
   - `GET /api/llm/settings` — returns the current LLM configuration.
   - `POST /api/llm/settings` — save LLM settings (`llm_base_url`, `llm_model_name`, `llm_api_key`).

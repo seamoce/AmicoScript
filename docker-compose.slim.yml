@@ -1,0 +1,5 @@
+# Use this override only when building the slim CPU image from source.
+services:
+  audioscript:
+    build:
+      target: slim
