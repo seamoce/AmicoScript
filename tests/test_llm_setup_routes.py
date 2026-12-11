@@ -342,3 +342,45 @@ def test_pulling_is_refused_for_providers_that_cannot(client):
 
 def test_pulling_requires_a_model_name(client):
     assert client.post("/api/llm/models/pull", json={}).status_code == 400
+
+
+def test_streamed_pull_relays_progress_then_errors_as_a_line(client, monkeypatch):
+    import json as _json
+
+    from api.routes import llm as llm_routes
+
+    _save(client, llm_provider="ollama")
+    lines = [b'{"status":"pulling manifest"}', b'{"status":"downloading","total":100,"completed":40}', b'{"status":"success"}']
+    sent = {}
+
+    class _Stream:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def raise_for_status(self):
+            pass
+
+        def iter_lines(self):
+            return iter(lines)
+
+    def fake_post(url, json=None, **kwargs):
+        sent.update(url=url, body=json, stream=kwargs.get("stream"))
+        return _Stream()
+
+    monkeypatch.setattr(llm_routes._req, "post", fake_post)
+    resp = client.post("/api/llm/models/pull", json={"model_name": "qwen3.5:4b", "stream": True})
+    assert resp.status_code == 200
+    got = [_json.loads(x) for x in resp.text.splitlines() if x]
+    assert got[1] == {"status": "downloading", "total": 100, "completed": 40}
+    assert got[-1] == {"status": "success"}
+    assert sent["body"] == {"model": "qwen3.5:4b", "stream": True} and sent["stream"] is True
+
+    def refuse(*a, **k):
+        raise llm_routes._req.ConnectionError("refused")
+
+    monkeypatch.setattr(llm_routes._req, "post", refuse)
+    resp = client.post("/api/llm/models/pull", json={"model_name": "qwen3.5:4b", "stream": True})
+    assert "error" in _json.loads(resp.text.splitlines()[-1])

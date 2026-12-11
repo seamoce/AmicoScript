@@ -1,3 +1,4 @@
+import { describeApiError } from "./apiError";
 import { clientLog } from "./consoleLog.svelte";
 
 export interface LlmProvider {
@@ -32,6 +33,8 @@ export const llmSettings = $state({
   modelName: "",
   apiKey: "",
   apiKeyMasked: false,
+  // Whether the server holds a key: clearing a half-typed replacement falls back to it.
+  apiKeySaved: false,
   contextTokens: "",
   embeddingModel: "",
   provider: "",
@@ -45,6 +48,8 @@ export const modelsBrowser = $state({
   open: false,
   installed: [] as { id: string }[],
   pulling: {} as Record<string, "pulling" | "ok" | "error">,
+  // Live download state per model: Ollama's status text and bytes so far.
+  progress: {} as Record<string, { status: string; completed: number; total: number; error?: string }>,
 });
 
 export interface CatalogModel {
@@ -180,10 +185,10 @@ export async function loadLlmSettingsFromServer(): Promise<boolean> {
     const cfg = await res.json();
     if (cfg.llm_base_url) llmSettings.baseUrl = cfg.llm_base_url;
     if (cfg.llm_model_name) llmSettings.modelName = cfg.llm_model_name;
-    if (cfg.llm_api_key_set) {
-      llmSettings.apiKey = "••••••••";
-      llmSettings.apiKeyMasked = true;
-    }
+    // The server never sends a saved key back, only whether one exists.
+    llmSettings.apiKey = "";
+    llmSettings.apiKeyMasked = !!cfg.llm_api_key_set;
+    llmSettings.apiKeySaved = !!cfg.llm_api_key_set;
     if (cfg.llm_context_tokens) llmSettings.contextTokens = String(cfg.llm_context_tokens);
     if (cfg.llm_embedding_model) llmSettings.embeddingModel = cfg.llm_embedding_model;
 
@@ -219,26 +224,69 @@ export function selectLlmModel(modelId: string): void {
   saveLlmSettings();
 }
 
-export async function pullLlmModel(modelId: string): Promise<void> {
+/** Downloads a model through Ollama, streaming its progress into modelsBrowser.progress. */
+export async function pullLlmModel(modelId: string, use: "chat" | "embedding" = "chat"): Promise<void> {
+  if (modelsBrowser.pulling[modelId] === "pulling") return;
   modelsBrowser.pulling[modelId] = "pulling";
+  modelsBrowser.progress[modelId] = { status: "Starting download", completed: 0, total: 0 };
   clientLog(`Pulling LLM model: ${modelId}`);
   try {
     const res = await fetch("/api/llm/models/pull", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model_name: modelId }),
+      body: JSON.stringify({ model_name: modelId, stream: true }),
     });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok || !res.body) throw new Error(await describeApiError(res, "The download could not start."));
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let finished = false;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let nl: number;
+      while ((nl = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, nl).trim();
+        buffer = buffer.slice(nl + 1);
+        if (!line) continue;
+        let msg: { status?: string; total?: number; completed?: number; error?: string };
+        try {
+          msg = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        if (msg.error) throw new Error(msg.error);
+        const p = modelsBrowser.progress[modelId];
+        // Ollama reports each layer separately; follow the biggest one, which is the model itself.
+        if (msg.total && msg.total >= p.total) {
+          p.total = msg.total;
+          p.completed = msg.completed || 0;
+        }
+        p.status = msg.status || p.status;
+        if (msg.status === "success") finished = true;
+      }
+    }
+    if (!finished) throw new Error("The download stopped before it finished.");
     clientLog(`Model pull complete: ${modelId}`);
     modelsBrowser.pulling[modelId] = "ok";
-    selectLlmModel(modelId);
+    delete modelsBrowser.progress[modelId];
+    if (use === "embedding") {
+      llmSettings.embeddingModel = modelId;
+      await saveLlmSettings();
+    } else {
+      selectLlmModel(modelId);
+    }
     await refreshModelsBrowser();
   } catch (err) {
-    clientLog(`Model pull failed: ${(err as Error).message}`, "ERROR");
+    const message = (err as Error).message;
+    clientLog(`Model pull failed: ${message}`, "ERROR");
     modelsBrowser.pulling[modelId] = "error";
+    modelsBrowser.progress[modelId] = { status: "Failed", completed: 0, total: 0, error: message };
     setTimeout(() => {
       delete modelsBrowser.pulling[modelId];
-    }, 3000);
+      delete modelsBrowser.progress[modelId];
+    }, 8000);
   }
 }
 
