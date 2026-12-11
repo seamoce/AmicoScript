@@ -8,7 +8,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
-      theme: { extend: { colors: { brand: { DEFAULT: '#6366f1', dark: '#4f46e5' } } } }
+      theme: { extend: { colors: { brand: { DEFAULT: '#2961c5', dark: '#1d4a9a' } } } }
     }
   </script>
   <style>
@@ -21,9 +21,9 @@
     .prose li { margin-bottom: 0.3rem; line-height: 1.7; }
     .prose ol { list-style: decimal; padding-left: 1.5rem; color: #94a3b8; margin-bottom: 0.75rem; }
     .prose pre { background: #0f172a; border: 1px solid #1e293b; border-radius: 0.75rem; padding: 1rem; overflow-x: auto; margin: 1rem 0; }
-    .prose code { font-family: ui-monospace, monospace; font-size: 0.875rem; color: #a5b4fc; }
+    .prose code { font-family: ui-monospace, monospace; font-size: 0.875rem; color: #a9c0e8; }
     .prose pre code { color: #e2e8f0; }
-    .prose a { color: #818cf8; text-decoration: underline; text-underline-offset: 2px; }
+    .prose a { color: #6f9ae6; text-decoration: underline; text-underline-offset: 2px; }
     .prose strong { color: #e2e8f0; font-weight: 600; }
     .prose hr { border-color: #1e293b; margin: 2rem 0; }
     /* .prose a wins on specificity over the utility classes, so the call-to-action
@@ -31,10 +31,10 @@
     .prose a.btn-primary {
       display: inline-flex; align-items: center; gap: 0.5rem;
       padding: 0.625rem 1.25rem; border-radius: 0.75rem;
-      background: #6366f1; color: #fff; font-weight: 600;
+      background: #2961c5; color: #fff; font-weight: 600;
       text-decoration: none; transition: background 0.15s;
     }
-    .prose a.btn-primary:hover { background: #4f46e5; }
+    .prose a.btn-primary:hover { background: #1d4a9a; }
     .nav-link { display: block; padding: 0.3rem 0.75rem; border-radius: 0.5rem; font-size: 0.875rem; color: #94a3b8; transition: all 0.15s; }
     .nav-link:hover { background: #1e293b; color: #f1f5f9; }
     .nav-section { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; color: #475569; text-transform: uppercase; padding: 0.5rem 0.75rem 0.25rem; margin-top: 1rem; }
@@ -54,7 +54,7 @@
         <a href="docs.html" class="text-white font-medium">Docs</a>
         <a href="api.html" class="hover:text-white transition-colors">API</a>
         <a href="changelog.html" class="hidden sm:block hover:text-white transition-colors">Changelog</a>
-        <a href="https://github.com/sim186/AmicoScript" target="_blank" rel="noopener" class="hover:text-white transition-colors">GitHub</a>
+        <a href="https://github.com/seamoce/AmicoScript" target="_blank" rel="noopener" class="hover:text-white transition-colors">GitHub</a>
       </div>
     </div>
   </nav>
@@ -123,7 +123,7 @@
 
       <h2 id="quick-start">Quick Start</h2>
 
-      <h3 id="docker">Docker <span class="text-indigo-400 text-sm font-normal">(Recommended)</span></h3>
+      <h3 id="docker">Docker <span class="text-blue-400 text-sm font-normal">(Recommended)</span></h3>
       <pre><code>docker compose up --build</code></pre>
       <p>Then open <strong>http://localhost:8002</strong>.</p>
 
@@ -139,7 +139,7 @@ python run.py</code></pre>
       <p>Requires Python 3.10+. <code>ffmpeg</code> is downloaded automatically on first run.</p>
 
       <h3>Desktop App</h3>
-      <p>Download the standalone app from the <a href="https://github.com/sim186/AmicoScript/releases/latest" target="_blank" rel="noopener">Releases page</a> — no Python required.</p>
+      <p>Download the standalone app from the <a href="https://github.com/seamoce/AmicoScript/releases/latest" target="_blank" rel="noopener">Releases page</a> — no Python required.</p>
       <p><strong>macOS unsigned app:</strong> After downloading, go to <em>System Settings → Privacy &amp; Security</em> and click "Open Anyway" to allow the unidentified developer app to run.</p>
 
       <hr />
@@ -168,19 +168,20 @@ python run.py</code></pre>
       <h3>Setting up Ollama</h3>
       <p><strong>macOS / Windows:</strong> Download from <a href="https://ollama.com" target="_blank" rel="noopener">ollama.com</a> and run the installer. Ollama starts as a background service automatically.</p>
       <p><strong>Linux:</strong></p>
-      <pre><code>curl -fsSL https://ollama.ai/install.sh | sh
+      <pre><code>curl -fsSL https://ollama.com/install.sh | sh
 ollama serve</code></pre>
 
       <h4>Pull a model</h4>
-      <pre><code>ollama pull mistral       # Fast, good for summaries
-ollama pull neural-chat   # Smaller, lighter weight
-ollama pull llama2        # More capable (~4 GB)</code></pre>
+      <pre><code>ollama pull qwen3.5:4b        # Small and fast, fits 8 GB RAM (~3.4 GB)
+ollama pull gemma4:12b        # Recommended for long transcripts (~7.7 GB)
+ollama pull nomic-embed-text  # Optional: lets "Ask your library" search by meaning</code></pre>
+      <p>You can also pull these from <strong>Settings → AI → Browse</strong> in the app.</p>
 
       <h4>Configure AmicoScript</h4>
       <ol>
-        <li>Open AmicoScript → <strong>LLM Settings</strong> (sidebar)</li>
+        <li>Open AmicoScript → <strong>Settings → AI</strong></li>
         <li>Set Base URL: <code>http://localhost:11434</code></li>
-        <li>Set Model Name: your chosen model (e.g., <code>mistral</code>)</li>
+        <li>Set Model: your chosen model (e.g., <code>qwen3.5:4b</code>)</li>
         <li>Click <strong>Test Connection</strong></li>
       </ol>
       <p><strong>Docker note:</strong> If running AmicoScript in Docker and Ollama on your host, use <code>http://host.docker.internal:11434</code> as the base URL.</p>
@@ -281,7 +282,7 @@ curl -X POST "http://localhost:8002/api/llm/test-connection"</code></pre>
         <a href="index.html" class="hover:text-gray-300 transition-colors">Home</a>
         <a href="api.html" class="hover:text-gray-300 transition-colors">API</a>
         <a href="changelog.html" class="hover:text-gray-300 transition-colors">Changelog</a>
-        <a href="https://github.com/sim186/AmicoScript" target="_blank" rel="noopener" class="hover:text-gray-300 transition-colors">GitHub</a>
+        <a href="https://github.com/seamoce/AmicoScript" target="_blank" rel="noopener" class="hover:text-gray-300 transition-colors">GitHub</a>
       </div>
     </div>
   </footer>
