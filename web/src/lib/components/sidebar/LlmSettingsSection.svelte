@@ -246,6 +246,19 @@
     />
   </div>
 
+  <div>
+    <label for="llm-embedding-model" class="mb-1 block text-ink-muted">Embedding model for library questions (optional)</label>
+    <input
+      id="llm-embedding-model"
+      type="text"
+      placeholder="e.g. nomic-embed-text"
+      bind:value={llmSettings.embeddingModel}
+      oninput={debouncedSave}
+      class="w-full rounded-lg border border-border px-2.5 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
+    />
+    <p class="mt-1 text-[13px] text-ink-muted">Finds passages by meaning when you ask your whole library. Without one, AmicoScript matches keywords.</p>
+  </div>
+
   <div class="flex items-center justify-between gap-2">
     <button
       id="llm-test-btn"

@@ -15,6 +15,9 @@
   import { tagsState, clearTagFilter } from "$lib/tags.svelte";
   import { paletteState } from "$lib/commandPalette.svelte";
   import RecordingRow from "./RecordingRow.svelte";
+  import LibraryChat from "./LibraryChat.svelte";
+
+  let chatOpen = $state(false);
 
   const EXPORT_FORMATS: [string, string][] = [
     ["txt", "Plain text (.txt)"],
@@ -88,11 +91,17 @@
           </p>
         {/if}
       </div>
-      <form onsubmit={onSearch} class="flex h-11 flex-[0_1_360px] items-center gap-2 rounded-xl border border-border-strong bg-surface px-3.5 focus-within:border-brand">
+      <div class="flex flex-[0_1_520px] flex-wrap items-center justify-end gap-2">
+      <button id="library-chat-btn" type="button" onclick={() => (chatOpen = true)} class="flex h-11 items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-3.5 text-[15px] hover:bg-surface-alt">
+        <svg class="h-4 w-4 text-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>
+        Ask your library
+      </button>
+      <form onsubmit={onSearch} class="flex h-11 flex-[1_1_300px] items-center gap-2 rounded-xl border border-border-strong bg-surface px-3.5 focus-within:border-brand">
         <svg class="h-4 w-4 text-ink-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></svg>
         <label class="sr-only" for="library-search">Search every transcript</label>
         <input id="library-search" type="search" bind:value={searchDraft} placeholder="Search every transcript" class="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-muted" />
       </form>
+      </div>
     </header>
 
     {#if libraryState.errorMessage}
@@ -239,3 +248,5 @@
     {/if}
   </div>
 </div>
+
+<LibraryChat open={chatOpen} onClose={() => (chatOpen = false)} />
