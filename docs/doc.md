@@ -426,7 +426,7 @@ Anything that speaks `POST /v1/chat/completions` — which is all of these:
 | **OpenRouter** | `https://openrouter.ai/api` | **required** | Hosted. Hundreds of models including free ones — but your transcripts leave the machine, so it is behind an explicit opt-in. |
 | **Other** | — | optional | OpenAI, Groq, Together, Mistral, a company gateway, anything OpenAI-compatible. |
 
-Pick one under **LLM Settings** in the sidebar and the address, key requirement
+Pick one under **Settings → AI** and the address, key requirement
 and setup link fill themselves in.
 
 ### Finding a server automatically
@@ -475,13 +475,13 @@ Ollama, "Serve on Local Network" for LM Studio. Override the alias with
 AmicoScript keeps audio local, always. A hosted provider (currently OpenRouter,
 or any remote address you enter yourself) receives the **text** of whatever it
 analyses, which is the whole transcript. That is a real departure from the
-local-first promise, so it is gated: tick the confirmation in LLM Settings, and
+local-first promise, so it is gated: tick the confirmation in Settings → AI, and
 until you do, both manual analyses and automatic meeting summaries refuse to run
 against it and say why.
 
 #### Configuring AmicoScript
 
-1. Open AmicoScript and go to **LLM Settings** (sidebar)
+1. Open AmicoScript and go to **Settings → AI**
 2. Set:
    - **Base URL:** `http://localhost:11434` (default)
    - **Model Name:** your chosen model (e.g., `mistral`)
@@ -498,7 +498,7 @@ If running AmicoScript in Docker and Ollama on your host machine, use `http://ho
 
 Key implementation notes
 
-- Settings: LLM configuration is persisted to the same settings store used for HF tokens. The UI exposes a `LLM Settings` panel (base URL, model name, API key).
+- Settings: LLM configuration is persisted to the same settings store used for HF tokens. The UI exposes it under Settings → AI (provider, base URL, model, API key).
 - Backend endpoints:
   - `GET /api/llm/settings` — returns the current LLM configuration.
   - `POST /api/llm/settings` — save LLM settings (`llm_base_url`, `llm_model_name`, `llm_api_key`).

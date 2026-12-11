@@ -11,7 +11,7 @@
       theme: {
         extend: {
           colors: {
-            brand: { DEFAULT: '#6366f1', dark: '#4f46e5', light: '#a5b4fc' }
+            brand: { DEFAULT: '#2961c5', dark: '#1d4a9a', light: '#a9c0e8' }
           }
         }
       }
@@ -19,8 +19,8 @@
   </script>
   <style>
     html { scroll-behavior: smooth; }
-    .gradient-text { background: linear-gradient(135deg, #6366f1, #8b5cf6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
-    .hero-bg { background: radial-gradient(ellipse 80% 60% at 50% -10%, rgba(99,102,241,0.15), transparent); }
+    .gradient-text { background: linear-gradient(135deg, #2961c5, #5b8def); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    .hero-bg { background: radial-gradient(ellipse 80% 60% at 50% -10%, rgba(41,97,197,0.15), transparent); }
   </style>
   <script data-goatcounter="https://seamoce.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </head>
@@ -50,6 +50,9 @@
   <section class="hero-bg pt-32 pb-20 px-4 text-center">
     <div class="max-w-3xl mx-auto">
       <img src="assets/logo.svg" alt="AmicoScript" class="w-16 h-16 mx-auto mb-6" />
+      <a href="changelog.html" class="inline-flex items-center gap-2 mb-6 px-3 py-1 rounded-full border border-blue-800 bg-blue-950/60 text-sm text-blue-300 hover:text-white hover:border-blue-600 transition-colors">
+        <span class="font-semibold">New</span> AmicoScript 2.0 — a new interface <span aria-hidden="true">→</span>
+      </a>
       <h1 class="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight mb-5">
         <span class="gradient-text">Privacy-first</span><br />audio transcription
       </h1>
@@ -61,7 +64,7 @@
       </p>
       <div class="flex flex-col sm:flex-row gap-3 justify-center">
         <a href="https://github.com/seamoce/AmicoScript/releases/latest" target="_blank" rel="noopener"
-          class="inline-flex items-center justify-center gap-2 px-6 py-3 bg-brand text-white font-semibold rounded-xl hover:bg-brand-dark transition-colors text-base shadow-lg shadow-indigo-500/20">
+          class="inline-flex items-center justify-center gap-2 px-6 py-3 bg-brand text-white font-semibold rounded-xl hover:bg-brand-dark transition-colors text-base shadow-lg shadow-blue-500/20">
           Download for Mac / Windows
         </a>
         <a href="docs.html" class="inline-flex items-center justify-center gap-2 px-6 py-3 border border-gray-700 text-gray-300 font-medium rounded-xl hover:border-gray-500 hover:text-white transition-colors text-base">
@@ -90,7 +93,7 @@
         <div class="p-5 rounded-xl bg-gray-900 border border-gray-800">
           <div class="text-2xl mb-3">🎧</div>
           <h3 class="font-semibold mb-1">All audio & video formats</h3>
-          <p class="text-sm text-gray-400">MP3, WAV, M4A, OGG, FLAC, AAC, MP4, MOV, MKV and more.</p>
+          <p class="text-sm text-gray-400">MP3, WAV, M4A, OGG, FLAC, OPUS, MP4, MOV and MKV.</p>
         </div>
 
         <div class="p-5 rounded-xl bg-gray-900 border border-gray-800">
@@ -102,7 +105,7 @@
         <div class="p-5 rounded-xl bg-gray-900 border border-gray-800">
           <div class="text-2xl mb-3">🤖</div>
           <h3 class="font-semibold mb-1">AI analysis with Ollama</h3>
-          <p class="text-sm text-gray-400">Summaries, action items, translations, custom prompts — all via local LLM.</p>
+          <p class="text-sm text-gray-400">Summaries, action items, translation into any language, questions across your whole library — all via a local LLM.</p>
         </div>
 
         <div class="p-5 rounded-xl bg-gray-900 border border-gray-800">
@@ -156,7 +159,7 @@
           <thead>
             <tr class="bg-gray-800/80 text-left">
               <th class="px-4 py-3 font-semibold text-gray-200">Feature</th>
-              <th class="px-4 py-3 font-semibold text-indigo-400 text-center">AmicoScript</th>
+              <th class="px-4 py-3 font-semibold text-blue-400 text-center">AmicoScript</th>
               <th class="px-4 py-3 font-medium text-gray-400 text-center">Buzz</th>
               <th class="px-4 py-3 font-medium text-gray-400 text-center">WhisperX</th>
               <th class="px-4 py-3 font-medium text-gray-400 text-center">Whisper WebUI</th>
@@ -180,7 +183,7 @@
               <td class="px-4 py-3 text-center">✅</td>
               <td class="px-4 py-3 text-center">✅</td>
             </tr>
-            <tr class="bg-indigo-950/20 hover:bg-indigo-950/30 transition-colors">
+            <tr class="bg-blue-950/20 hover:bg-blue-950/30 transition-colors">
               <td class="px-4 py-3 text-gray-200 font-medium">Ollama / LLM integration</td>
               <td class="px-4 py-3 text-center">✅</td>
               <td class="px-4 py-3 text-center text-gray-500">❌</td>
@@ -243,7 +246,7 @@
         <div class="p-6 rounded-xl bg-gray-900 border border-gray-800">
           <h3 class="font-semibold mb-3 flex items-center gap-2">
             <span class="text-lg">🐳</span> Docker
-            <span class="ml-auto text-xs text-indigo-400 font-medium">Recommended</span>
+            <span class="ml-auto text-xs text-blue-400 font-medium">Recommended</span>
           </h3>
           <pre class="text-sm text-gray-300 bg-gray-950 rounded-lg p-3 overflow-x-auto"><code>docker compose up --build</code></pre>
           <p class="text-xs text-gray-500 mt-3">Open <span class="text-gray-300">http://localhost:8002</span></p>
@@ -258,7 +261,7 @@ python run.py</code></pre>
       <p class="text-center mt-8 text-sm text-gray-400">
         Or skip Python entirely —
         <a href="https://github.com/seamoce/AmicoScript/releases/latest" target="_blank" rel="noopener"
-          class="text-indigo-400 hover:text-indigo-300 underline underline-offset-2">download the desktop app</a>
+          class="text-blue-400 hover:text-blue-300 underline underline-offset-2">download the desktop app</a>
         for Mac or Windows.
       </p>
     </div>
@@ -306,7 +309,7 @@ curl -O http://localhost:8002/api/jobs/$ID/export/md</code></pre>
       <p class="text-gray-400 mb-8">Free, open source, and runs entirely on your machine.</p>
       <div class="flex flex-col sm:flex-row gap-3 justify-center">
         <a href="https://github.com/seamoce/AmicoScript/releases/latest" target="_blank" rel="noopener"
-          class="inline-flex items-center justify-center px-6 py-3 bg-brand text-white font-semibold rounded-xl hover:bg-brand-dark transition-colors shadow-lg shadow-indigo-500/20">
+          class="inline-flex items-center justify-center px-6 py-3 bg-brand text-white font-semibold rounded-xl hover:bg-brand-dark transition-colors shadow-lg shadow-blue-500/20">
           Download latest release
         </a>
         <a href="https://github.com/seamoce/AmicoScript" target="_blank" rel="noopener"
@@ -315,11 +318,11 @@ curl -O http://localhost:8002/api/jobs/$ID/export/md</code></pre>
         </a>
       </div>
       <p class="mt-6 text-sm text-gray-500">
-        Windows builds: see the <a href="code-signing.html" class="text-indigo-400 hover:text-indigo-300">code signing policy</a>.
+        Windows builds: see the <a href="code-signing.html" class="text-blue-400 hover:text-blue-300">code signing policy</a>.
       </p>
       <p class="mt-2 text-sm text-gray-500">
         Questions? Join the community on
-        <a href="https://t.me/amicoscript" target="_blank" rel="noopener" class="text-indigo-400 hover:text-indigo-300">Telegram @amicoscript</a>
+        <a href="https://t.me/amicoscript" target="_blank" rel="noopener" class="text-blue-400 hover:text-blue-300">Telegram @amicoscript</a>
       </p>
     </div>
   </section>

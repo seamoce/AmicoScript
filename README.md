@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/github/v/release/seamoce/AmicoScript?style=flat-square" alt="Latest Release" />
   <img src="https://img.shields.io/github/license/seamoce/AmicoScript?style=flat-square" alt="License" />
   <img src="https://img.shields.io/badge/python-3.10%2B-blue?style=flat-square" alt="Python 3.10+" />
-  <a href="https://docs.astral.sh/uv/getting-started/installation/"><img src="https://img.shields.io/badge/install-uv%20tool%20install%20amicoscript-6c63ff?style=flat-square" alt="Install with uv" /></a>
+  <a href="https://docs.astral.sh/uv/getting-started/installation/"><img src="https://img.shields.io/badge/install-uv%20tool%20install%20amicoscript-2961c5?style=flat-square" alt="Install with uv" /></a>
 </p>
 
 <p align="center">
@@ -22,6 +22,10 @@
 **AmicoScript** is a privacy-focused, local-first transcription tool built on OpenAI's Whisper models. It allows you to transform audio recordings into structured, searchable transcripts without your data ever leaving your repository or machine. Whether you need speaker identification (diarization), translation, or simple subtitles, AmicoScript provides a fast, free, and secure alternative to cloud services.
 
 ![AmicoScript Demo](images/amicoscript-demo.gif)
+
+> **New in 2.0:** a calmer, redesigned interface. Click any line to play it, the
+> player stays in view, translate into any language, and breadcrumbs show where
+> you are. See the [changelog](CHANGELOG.md).
 
 AmicoScript is perfect for journalists, researchers, students, or anyone who wants control over their audio data and transcripts. It supports batch processing, multiple export formats, and optional AI analysis features — all running locally on your hardware.
 
@@ -67,7 +71,7 @@ AmicoScript keeps everything local.
 
 ## 🚀 Features
 
-- 🎧 Transcribe audio and video (MP3, WAV, M4A, OGG, FLAC, AAC, MP4, MOV, MKV)
+- 🎧 Transcribe audio and video (MP3, WAV, M4A, OGG, FLAC, OPUS, MP4, MOV, MKV)
 - 🎙️ Record directly from your microphone (with pause support)
 - 📞 Auto-record meetings (Windows, macOS, Linux — beta) — detects Teams/Zoom/Meet/WhatsApp calls and transcribes them automatically
 - 🔗 Import directly from video URLs (YouTube, TikTok, Instagram, Facebook, X, Vimeo, Twitch)
@@ -80,7 +84,8 @@ AmicoScript keeps everything local.
   Jan or LocalAI from a list — or let AmicoScript find the one already running.
   OpenRouter and other hosted providers are supported too, behind an explicit opt-in
 - 🗣️ Speaker diarization (who said what)
-- 🌍 Real-time translation to English
+- 🌍 Translate a transcript into any language with your AI model, shown under
+  each line, or translate single lines into English with Whisper (no AI model needed)
 - 🔍 Command palette (`Ctrl`/`⌘` + `K`) — one box that searches transcripts,
   LLM summaries, names, tags and folders at once, and runs any command in the
   app. A recording appears once, labelled with where it matched
@@ -199,7 +204,7 @@ Do not include the local override in production.
 > 🔐 **Set a password before exposing AmicoScript.** Requests from anywhere other
 > than the machine it runs on are refused until one exists — the app fails closed
 > rather than publishing your transcripts. Set `AMICOSCRIPT_PASSWORD` in `.env`,
-> or open the app on the host and use **Security → Set password**. Local use is
+> or open the app on the host and use **Settings → Security and backup → Set password**. Local use is
 > unaffected: on a laptop AmicoScript never asks for anything.
 >
 > If something else already guards the app (an SSO proxy, Traefik basic-auth),
@@ -326,7 +331,7 @@ Performance depends on your hardware (CPU/GPU) and selected model size.
 - Larger models → better accuracy
 - Smaller models → faster processing
 
-**Run the built-in benchmark** from the transcribe sidebar to measure inference speed on your machine (RTF across tiny/small/medium models). Results can be shared to the community — see [BENCHMARKS.md](BENCHMARKS.md) for real-world numbers from different hardware.
+**Run the built-in benchmark** from **Settings → New transcriptions** to measure inference speed on your machine (RTF across tiny/small/medium models). Results can be shared to the community — see [BENCHMARKS.md](BENCHMARKS.md) for real-world numbers from different hardware.
 
 If performance on your machine is not acceptable and you are fine with releasing a bit of local-first philosophy, take a look at the Google Colab section.
 
@@ -336,8 +341,8 @@ If performance on your machine is not acceptable and you are fine with releasing
 
 If you don't have a powerful local GPU, you can offload the heavy transcription workload to Google Colab for free while keeping the application and your file library strictly local. This option is absolutely optional.
 
-1. Toggle **Cloud Power** on in the sidebar.
-2. Click **Open notebook in Colab ↗** — this opens the notebook directly in Google Colab without any manual upload.
+1. In **Settings → New transcriptions**, turn on **Use Cloud Power**.
+2. Click **Open the notebook in Colab** — this opens the notebook directly in Google Colab without any manual upload.
 3. In Colab, go to **Runtime > Change runtime type** and select **T4 GPU**.
 
 ![Colab Runtime Setup](images/colab_runtime_type.png)
@@ -351,7 +356,7 @@ If you don't have a powerful local GPU, you can offload the heavy transcription 
 
 ![Ngrok Colab](images/ngrok_colab_token.png)
 
-6. Copy the generated `.ngrok-free.app` URL and paste it into the **Colab Bridge URL** field in AmicoScript.
+6. Copy the generated `.ngrok-free.app` URL and paste it into the **ngrok URL** field in AmicoScript.
 
 > The ngrok URL changes every session — re-paste it each time you restart the notebook.
 
@@ -373,8 +378,7 @@ meetings such as Google Meet plus chat-app calls (WhatsApp, Telegram, Signal,
 Slack, Discord) by spotting any app using your microphone and speakers at the
 same time.
 
-**Turning it on:** open the sidebar → **Meeting auto-capture** → *Auto-record
-meetings*. Nothing is ever recorded until you flip that switch.
+**Turning it on:** open **Settings → Calls** → *Record calls automatically*. Nothing is ever recorded until you flip that switch.
 
 - **Packaged app:** the helper is built in. Just use the toggle.
 - **Docker / running from source:** the app cannot reach your host's audio, so a
@@ -393,12 +397,12 @@ While a meeting is being captured you get a red **Recording** chip with a live
 timer in the app, desktop notifications when recording starts and stops, and on
 Windows a coloured tray icon (right-click to pause). Recordings shorter than 15
 seconds are discarded as false triggers. Meetings are transcribed with the same
-model, language and diarization settings shown in your sidebar.
+model, language and diarization settings chosen on the Transcribe page.
 
 > **macOS permission.** Recording the computer's audio needs *Screen & System
 > Audio Recording* consent. When it is missing macOS does not refuse — it hands
 > back a **silent** recording while reporting success. AmicoScript detects that
-> and says so in the sidebar rather than filing an empty meeting, but you have
+> and tells you rather than filing an empty meeting, but you have
 > to grant it yourself in System Settings. The packaged app prompts for it; a
 > watcher started from a terminal or a login agent does not. Details in the
 > [watcher README](scripts/meeting_watcher/README.md#the-permission-and-why-it-is-unusual).
@@ -418,14 +422,16 @@ See full setup instructions in:
 
 ## 🤖 AI Analysis & LLM
 
-New in 1.4: AmicoScript can call a local LLM to produce analyses from transcripts — summaries, action-item extraction, full translations, or custom-prompt runs. Key notes:
+AmicoScript can call a local LLM to produce analyses from transcripts — summaries, action-item extraction, full translations, or custom-prompt runs. Key notes:
 
-**Setting it up:** open **LLM Settings** in the sidebar and either pick your tool
+**Setting it up:** open **Settings → AI** and either pick your tool
 from the list — Ollama, LM Studio, Unsloth Studio, llama.cpp, vLLM, Jan, LocalAI,
-OpenRouter, or anything OpenAI-compatible — or press **Find running servers** and
-let AmicoScript scan for one. It fills in the address, tells you whether a key is
+OpenRouter, or anything OpenAI-compatible — or press **Auto-detect a running server**
+and let AmicoScript scan for one. It fills in the address, tells you whether a key is
 needed and what it looks like, and offers the models that server already has.
 
+- With Ollama, **Browse** lists current models (Qwen 3.5, Gemma 4, Llama 3.2…)
+  with their download size, and downloads them with a progress bar.
 - Paste the address in whatever form your tool showed it. `http://localhost:1234`,
   `.../v1` and a full `.../v1/chat/completions` all work; AmicoScript normalises it
   and tells you what it changed.
@@ -470,8 +476,7 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for full priority breakdown.
 
 **Currently planned:**
 - Speaker library — recognise recurring voices across recordings
-- Chat with your library (semantic search + Q&A over all transcripts)
-- AI-powered smart tagging
+- Tauri desktop shell
 
 ---
 
