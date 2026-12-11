@@ -79,7 +79,7 @@ AmicoScript keeps everything local.
 - 🧠 Whisper models (tiny → large-v3)
 - ⚡ Parakeet on Apple Silicon — runs on the Mac's GPU, about 4× faster than
   Whisper small in our tests; 25 European languages, detected automatically
-  (optional extra, see [Quick Start](#-quick-start))
+  (built into the Mac app; an optional extra with `uv`, see [Quick Start](#-quick-start))
 - 🗑️ See your downloaded models in Settings and delete the ones you no longer use
 - 🤖 AI analysis (summary, action items, translation, custom prompts) — long
   recordings are summarised in parts and merged, never silently truncated
@@ -154,7 +154,8 @@ uv tool install "amicoscript[parakeet]"
 ```
 Parakeet then appears in the model list. It detects the language itself (25
 European languages) and ignores the language setting; translation still uses
-Whisper. The downloadable Mac app and the Docker images do not include it.
+Whisper. The downloadable Mac app already includes it on Apple Silicon; the
+Docker images do not, because MLX only runs on macOS.
 
 On **Linux**, that pulls PyPI's default torch (CUDA build, several GB). For a
 CPU-only machine, name the CPU index:

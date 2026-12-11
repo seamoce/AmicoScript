@@ -53,7 +53,8 @@ layout. Everything 1.x could do is still there.
 - **Parakeet** (NVIDIA's parakeet-tdt-0.6b v3 and v2) runs on the Mac's GPU
   through MLX: a 10-minute recording in 20 s, against 81 s with Whisper small.
   v3 covers 25 European languages and detects the language itself; v2 is
-  English only. Install with `uv tool install "amicoscript[parakeet]"`.
+  English only. Built into the Apple Silicon Mac app; with uv, install
+  `uv tool install "amicoscript[parakeet]"`.
   Translation still uses Whisper.
 - **Downloaded models** in Settings lists this app's models on disk, with size
   and last use, and deletes the ones you no longer need. Other programs' models
