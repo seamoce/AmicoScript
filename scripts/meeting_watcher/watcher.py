@@ -103,7 +103,7 @@ HTTP = _Http()
 # watcher apart from the one bundled with the running app (see
 # backend/api/routes/settings.py:_bundled_watcher_version, read via regex —
 # do not rename this constant without updating that pattern).
-WATCHER_VERSION = "4"
+WATCHER_VERSION = "5"
 
 
 def _default_output_dir() -> Path:

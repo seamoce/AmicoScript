@@ -122,13 +122,49 @@ def _default_source() -> str:
     return os.environ.get("AMICOSCRIPT_LINUX_SOURCE") or "@DEFAULT_SOURCE@"
 
 
+def _pipewire_target(target: str) -> tuple[str, bool]:
+    """Resolve a Pulse source selector to (PipeWire node serial, capture sink ports).
+
+    Pulse exposes output monitors as sources, but PipeWire exposes them as
+    monitor ports on the sink node. Passing a Pulse alias to pw-record can
+    silently connect it to the default mic instead.
+    """
+    kind = "sources"
+    name = target
+    if target in ("@DEFAULT_MONITOR@", "@DEFAULT_SOURCE@"):
+        sink = target == "@DEFAULT_MONITOR@"
+        kind = "sinks" if sink else "sources"
+        default = "get-default-sink" if sink else "get-default-source"
+        name = (run_text(["pactl", default]) or "").strip()
+    try:
+        devices = json.loads(run_text(["pactl", "-f", "json", "list", kind]) or "[]")
+    except ValueError:
+        devices = []
+    if not isinstance(devices, list):
+        devices = []
+    for device in devices:
+        if not isinstance(device, dict) or not name:
+            continue
+        if name not in (device.get("name"), str(device.get("index", ""))):
+            continue
+        props = device.get("properties")
+        if not isinstance(props, dict):
+            continue
+        serial = str(props.get("object.serial", ""))
+        if serial.isdecimal() and int(serial) > 0:
+            return serial, kind == "sinks" or props.get("media.class", "").startswith("Audio/Sink")
+    raise PactlUnavailable(
+        f"cannot resolve {target!r} to a PipeWire audio node; check the device or install parec"
+    )
+
+
 class _LinuxSession:
     def __init__(self, mix_mic: bool, out_dir: Path, probe: LinuxProbe):
         self._out_dir = out_dir
         self._probe = probe
         self._procs: list[subprocess.Popen] = []
         self._handles: list = []
-        self._targets: list[str] = []
+        self._health = ""
         self.sources: list[RawSource] = []
 
         recorder = shutil.which("parec") or shutil.which("pw-record")
@@ -138,42 +174,49 @@ class _LinuxSession:
             )
         self._recorder = recorder
 
-        self._add(_default_monitor(), "System audio (monitor)")
+        inputs = [(_default_monitor(), "System audio (monitor)")]
         if mix_mic:
-            self._add(_default_source(), "Microphone")
+            inputs.append((_default_source(), "Microphone"))
+        # Resolve both routes before allocating files or starting either recorder.
+        self._commands = [self._command(target) for target, _ in inputs]
+        for _, name in inputs:
+            self._add(name)
 
-    def _add(self, target: str, name: str) -> None:
+    def _add(self, name: str) -> None:
         self._out_dir.mkdir(parents=True, exist_ok=True)
         fd, path = tempfile.mkstemp(prefix="capture-", suffix=".raw", dir=str(self._out_dir))
         os.close(fd)
         self.sources.append(RawSource(
             name=name, rate=CAPTURE_RATE, channels=CAPTURE_CHANNELS, path=Path(path),
         ))
-        self._targets.append(target)
 
     def _command(self, target: str) -> list[str]:
         if self._recorder.endswith("pw-record"):
-            return [self._recorder, "--target", target, "--format", "s16",
-                    "--rate", str(CAPTURE_RATE), "--channels", str(CAPTURE_CHANNELS), "-"]
+            serial, monitor = _pipewire_target(target)
+            props = {"node.dont-fallback": True, "node.dont-reconnect": True}
+            if monitor:
+                props["stream.capture.sink"] = True
+            return [self._recorder, "--target", serial, "--properties", json.dumps(props),
+                    "--raw", "--format", "s16", "--rate", str(CAPTURE_RATE),
+                    "--channels", str(CAPTURE_CHANNELS), "-"]
         return [self._recorder, "--device", target, "--format=s16le",
                 f"--rate={CAPTURE_RATE}", f"--channels={CAPTURE_CHANNELS}",
                 f"--client-name={CLIENT_NAME}", "--stream-name=meeting-capture"]
 
     def start(self) -> None:
         env = dict(os.environ)
-        # libpulse reads PULSE_PROP, which is what tags pw-record too — the
-        # detector filters on this name.
+        # Tag libpulse streams; native PipeWire children are filtered by PID.
         env["PULSE_PROP"] = f"application.name={CLIENT_NAME} media.role=production"
-        for source, target in zip(self.sources, self._targets):
+        for source, command in zip(self.sources, self._commands):
             handle = open(source.path, "wb", buffering=0)
             self._handles.append(handle)
             proc = subprocess.Popen(
-                self._command(target), stdout=handle,
+                command, stdout=handle,
                 stderr=subprocess.DEVNULL, env=env,
             )
             self._procs.append(proc)
             self._probe.track_pid(proc.pid)
-        log("Capture devices: " + ", ".join(self._targets))
+        log("Capture commands: " + "; ".join(" ".join(cmd) for cmd in self._commands))
 
     def stop(self) -> None:
         for proc in self._procs:
@@ -197,22 +240,23 @@ class _LinuxSession:
             except Exception:
                 pass
         self._handles.clear()
+        # The mixer removes the raw files after stop(). Preserve the verdict
+        # now, so a later heartbeat doesn't mistake cleanup for capture failure.
+        monitor = self.sources[0]
+        try:
+            has_frames = monitor.path.stat().st_size >= 2 * monitor.channels
+        except OSError:
+            has_frames = False
+        self._health = "" if has_frames else SYSTEM_AUDIO_EMPTY
 
     def health(self) -> str:
-        for source in self.sources:
-            if source.name.startswith("System audio"):
-                try:
-                    if source.path.stat().st_size == 0:
-                        return SYSTEM_AUDIO_EMPTY
-                except OSError:
-                    return SYSTEM_AUDIO_EMPTY
-        return ""
+        return self._health
 
 
 SYSTEM_AUDIO_EMPTY = (
     "no system audio was captured — the default sink's monitor source produced "
-    "nothing. Check that `parec -d @DEFAULT_MONITOR@` works and that the sink "
-    "you are listening on is the default one."
+    "nothing. Check the output device with `pactl get-default-sink` and the "
+    "available monitors with `pactl list short sources`."
 )
 
 

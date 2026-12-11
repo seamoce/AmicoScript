@@ -144,13 +144,47 @@ def test_parec_is_asked_for_exactly_the_format_the_mixer_reads(monkeypatch, tmp_
     assert [s.channels for s in session.sources] == [linux.CAPTURE_CHANNELS] * 2
 
 
-def test_pw_record_is_the_fallback_when_parec_is_absent(monkeypatch, tmp_path):
-    monkeypatch.setattr(linux.shutil, "which",
-                        lambda name: "/usr/bin/pw-record" if name == "pw-record" else None)
-    session = linux._LinuxSession(mix_mic=False, out_dir=tmp_path, probe=linux.LinuxProbe())
-    cmd = session._command("@DEFAULT_MONITOR@")
-    assert cmd[0].endswith("pw-record")
-    assert "--target" in cmd and "s16" in cmd
+def _pw_pactl(cmd, **kwargs):
+    if cmd[-1] == "get-default-sink":
+        return "headset\n"
+    if cmd[-1] == "get-default-source":
+        return "microphone\n"
+    devices = [
+        {"name": "microphone", "index": 6,
+         "properties": {"object.serial": "71", "media.class": "Audio/Source"}},
+        {"name": "headset.monitor", "index": 8,
+         "properties": {"object.serial": "52", "media.class": "Audio/Sink"}},
+    ] if cmd[-1] == "sources" else [
+        {"name": "headset", "properties": {"object.serial": "52", "media.class": "Audio/Sink"}},
+    ]
+    return json.dumps(devices)
+
+
+@pytest.mark.parametrize("target,serial,monitor", [
+    ("@DEFAULT_MONITOR@", "52", True), ("@DEFAULT_SOURCE@", "71", False),
+    ("headset.monitor", "52", True), ("6", "71", False),
+])
+def test_pw_record_uses_the_node_for_the_requested_pulse_endpoint(monkeypatch, tmp_path,
+                                                                   target, serial, monitor):
+    monkeypatch.setattr(linux.shutil, "which", lambda n: None if n == "parec" else n)
+    monkeypatch.setattr(linux, "run_text", _pw_pactl)
+    session = linux._LinuxSession(mix_mic=True, out_dir=tmp_path, probe=linux.LinuxProbe())
+    cmd = session._command(target)
+    assert cmd[cmd.index("--target") + 1] == serial
+    props = json.loads(cmd[cmd.index("--properties") + 1])
+    assert props["node.dont-fallback"] is True
+    assert props.get("stream.capture.sink", False) is monitor
+    assert "--raw" in cmd
+
+
+def test_unknown_pipewire_target_never_starts_either_recorder(monkeypatch, tmp_path):
+    monkeypatch.setenv("AMICOSCRIPT_LINUX_SOURCE", "missing-device")
+    monkeypatch.setattr(linux.shutil, "which", lambda n: None if n == "parec" else n)
+    monkeypatch.setattr(linux, "run_text", _pw_pactl)
+    monkeypatch.setattr(linux.subprocess, "Popen", lambda *a, **k: pytest.fail("started recorder"))
+    with pytest.raises(linux.PactlUnavailable, match="missing-device"):
+        linux._LinuxSession(True, tmp_path, linux.LinuxProbe()).start()
+    assert not list(tmp_path.iterdir())
 
 
 def test_the_microphone_can_be_left_out(monkeypatch, tmp_path):
@@ -161,10 +195,14 @@ def test_the_microphone_can_be_left_out(monkeypatch, tmp_path):
     assert session.sources[0].name.startswith("System audio")
 
 
-def test_an_empty_monitor_capture_is_reported(monkeypatch, tmp_path):
+@pytest.mark.parametrize("has_frames", [True, False])
+def test_monitor_health_survives_mixer_cleanup(monkeypatch, tmp_path, has_frames):
     monkeypatch.setattr(linux.shutil, "which",
                         lambda name: "/usr/bin/parec" if name == "parec" else None)
     session = linux._LinuxSession(mix_mic=False, out_dir=tmp_path, probe=linux.LinuxProbe())
-    assert "no system audio" in session.health()
-    session.sources[0].path.write_bytes(b"\x00\x01" * 100)
-    assert session.health() == ""
+    raw = session.sources[0].path
+    if has_frames:
+        raw.write_bytes(b"\x00\x01" * 100)
+    session.stop()
+    raw.unlink()  # Capture.stop removes sources after mixing, before the next heartbeat.
+    assert session.health() == ("" if has_frames else linux.SYSTEM_AUDIO_EMPTY)

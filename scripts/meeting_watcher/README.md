@@ -225,8 +225,10 @@ bash uninstall-linux.sh       # stop + remove
 Needs `pactl` and `parec` (`pulseaudio-utils` on Debian/Ubuntu,
 `pulseaudio-utils`/`pipewire-pulse` elsewhere). Both PulseAudio and PipeWire
 work — the watcher speaks the PulseAudio protocol, which `pipewire-pulse`
-implements. On a host with neither, the watcher runs, reports why it cannot
-capture, and never records.
+implements. If `parec` is missing on PipeWire, the watcher can use `pw-record`
+with `pactl`: it resolves the selected output monitor and microphone to native
+PipeWire nodes at the start of the call. If a target cannot be resolved, it
+refuses to start that capture rather than substituting the default microphone.
 
 Autostart is a systemd `--user` unit, falling back to an XDG autostart entry on
 sessions without systemd. There is no tray icon (the AppIndicator backends are

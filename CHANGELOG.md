@@ -6,6 +6,9 @@ Keep a Changelog format.
 
 ## [Unreleased]
 
+### Fixed
+- Linux meeting capture no longer reports missing system audio after a successful recording. On PipeWire without `parec`, the watcher records the output monitor instead of recording the microphone twice.
+
 ## [2.0.0] - 2026-12-11
 ### A new web interface
 
