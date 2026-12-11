@@ -40,7 +40,10 @@
       <TranscriptHeader />
 
       {#if transcriptState.audioUrl}
-        <TranscriptPlayer />
+        <!-- Stays in view while a long transcript scrolls underneath. -->
+        <div class="sticky top-0 z-20 -mx-3 -mt-3 bg-canvas/95 px-3 pt-3 pb-1 backdrop-blur-sm">
+          <TranscriptPlayer />
+        </div>
       {/if}
 
       {#if transcriptState.errorMessage}
@@ -80,7 +83,7 @@
             />
             {#if filtering}<span class="shrink-0 text-[13px] text-ink-muted">{transcriptState.filteredSegments.length} {transcriptState.filteredSegments.length === 1 ? "line" : "lines"}</span>{/if}
           </label>
-          <span class="text-sm text-ink-muted">Click a time to play from there. Double-click a line to edit it.</span>
+          <span class="text-sm text-ink-muted">Click a line to play it. Double-click to edit. Press ? for shortcuts.</span>
         </div>
       {/if}
 

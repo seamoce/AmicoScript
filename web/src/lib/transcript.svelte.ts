@@ -34,6 +34,8 @@ export const transcriptState = $state({
   searchQuery: "",
   activeSpeakerFilter: null as string | null,
   currentSegmentId: null as number | null,
+  // Set by the E shortcut; the matching row opens its editor and clears it.
+  editRequestId: null as number | null,
   selectedSegmentIds: new Set<number>(),
   lastSelectedSegmentId: null as number | null,
   translateAllJobId: null as string | null,

@@ -39,6 +39,13 @@
     if (isActive && rowEl) rowEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
   });
 
+  $effect(() => {
+    if (transcriptState.editRequestId === segment.id && showActions) {
+      transcriptState.editRequestId = null;
+      startEdit();
+    }
+  });
+
   function escapeHtml(s: string): string {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
@@ -77,13 +84,24 @@
   function onRowClick(): void {
     if (!editing) seekToSegment(segment.start);
   }
+
+  /** A click anywhere on the line plays it, unless it hit a control or ended a text selection. */
+  function onLineClick(e: MouseEvent): void {
+    if (editing || e.detail > 1) return;
+    if ((e.target as HTMLElement).closest("button, input, textarea, a, select")) return;
+    if (window.getSelection()?.toString()) return;
+    seekToSegment(segment.start);
+  }
 </script>
 
+<!-- The time button is the keyboard way to play a line; this click target is a mouse shortcut. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <div
   bind:this={rowEl}
   role="listitem"
+  onclick={onLineClick}
   aria-current={isActive ? "true" : undefined}
-  class="group relative grid grid-cols-[64px_minmax(0,1fr)] gap-5 rounded-xl px-4 py-3.5 transition {isActive
+  class="group relative grid scroll-mt-48 grid-cols-[64px_minmax(0,1fr)] gap-5 rounded-xl px-4 py-3.5 transition {editing ? '' : 'cursor-pointer'} {isActive
     ? 'bg-brand-muted'
     : isSelected
       ? 'bg-selected'
@@ -130,7 +148,14 @@
               <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h11a5 5 0 0 1 0 10h-3" /></svg>
             </button>
           {:else}
-            <button type="button" title="Translate this line" aria-label="Translate this line" onclick={onTranslateClick} class="flex h-8 w-8 items-center justify-center rounded-md text-ink-muted transition hover:bg-surface-alt hover:text-ink">
+            <button
+              type="button"
+              title={segment.translation ? "Already translated to English" : "Translate this line to English"}
+              aria-label={segment.translation ? "Already translated to English" : "Translate this line to English"}
+              disabled={!!segment.translation}
+              onclick={onTranslateClick}
+              class="flex h-8 w-8 items-center justify-center rounded-md text-ink-muted transition hover:bg-surface-alt hover:text-ink disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent"
+            >
               <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h12M9 3v2m1 9.5A18 18 0 0 1 6.4 9m6.1 9h7M11 21l5-10 5 10M12.75 5C11.78 10.77 8.07 15.61 3 18.13" /></svg>
             </button>
           {/if}
@@ -156,7 +181,7 @@
     {:else}
       <p class="max-w-[66ch] font-serif text-[18px] leading-[1.65]" ondblclick={() => showActions && startEdit()}>{@html highlighted(segment.text)}</p>
       {#if segment.translation}
-        <p class="max-w-[66ch] font-serif text-[16px] leading-[1.6] text-ink-muted italic">{segment.translation}</p>
+        <p class="max-w-[66ch] font-serif text-[16px] leading-[1.6] text-ink-muted italic"><span class="mr-1.5 align-[1px] font-sans text-[11px] font-semibold tracking-wide not-italic uppercase">EN</span>{segment.translation}</p>
       {/if}
       {#if segment.edited}<span class="text-[12px] text-warning">Edited</span>{/if}
     {/if}

@@ -65,6 +65,17 @@ export function togglePlayPause(): void {
   ws?.playPause();
 }
 
+/** Whether a waveform is loaded, so playback shortcuts have something to act on. */
+export function hasPlayer(): boolean {
+  return !!ws && playerState.ready;
+}
+
+export function seekBy(seconds: number): void {
+  if (!ws) return;
+  const dur = ws.getDuration();
+  ws.setTime(Math.min(Math.max(0, ws.getCurrentTime() + seconds), dur || 0));
+}
+
 export function setSpeed(rate: number): void {
   playerState.speed = rate;
   ws?.setPlaybackRate(rate);

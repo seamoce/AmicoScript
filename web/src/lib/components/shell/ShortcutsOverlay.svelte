@@ -6,6 +6,7 @@
     ["Space", "Play / pause"],
     ["J / K", "Seek −5s / +5s"],
     ["E", "Edit current segment"],
+    ["[", "Show / hide the sidebar"],
     ["?", "Toggle this overlay"],
     ["Esc", "Close overlays"],
     ["Ctrl/⌘ K", "Open the command palette"],
