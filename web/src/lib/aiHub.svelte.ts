@@ -186,6 +186,19 @@ export async function loadPastCount(recordingId: string): Promise<void> {
   }
 }
 
+/** Deletes one saved result. Returns false when the server refused. */
+export async function deleteSavedAnalysis(recordingId: string, analysisId: string): Promise<boolean> {
+  try {
+    const res = await fetch(`/api/recordings/${recordingId}/analyses/${analysisId}`, { method: "DELETE" });
+    if (!res.ok) return false;
+    aiHubState.saved = aiHubState.saved.filter((a) => a.id !== analysisId);
+    aiHubState.pastCount = Math.max(0, aiHubState.pastCount - 1);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function renderMarkdown(text: string): string {
   return marked.parse(escHtml(text)) as string;
 }

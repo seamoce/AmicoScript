@@ -6,6 +6,7 @@
     runAnalysis,
     stopAnalysis,
     loadPastCount,
+    deleteSavedAnalysis,
     renderMarkdown,
     ANALYSIS_LABELS,
     type AnalysisType,
@@ -73,6 +74,13 @@
     } catch {
       /* clipboard blocked */
     }
+  }
+
+  async function removeSaved(id: string, label: string): Promise<void> {
+    const recId = transcriptState.recordingId;
+    if (!recId) return;
+    if (!window.confirm(`Delete this ${label.toLowerCase()}? This can't be undone.`)) return;
+    await deleteSavedAnalysis(recId, id);
   }
 
   function when(ts: number): string {
@@ -148,9 +156,14 @@
                 </summary>
                 <div class="flex flex-col gap-3 px-4 pb-4">
                   <div class="prose-ai font-serif text-base leading-[1.65]">{@html renderMarkdown(a.result_text || "")}</div>
+                  <div class="flex gap-2">
                   <button type="button" onclick={() => copy(a.id, a.result_text)} class="h-8 self-start rounded-lg border border-border-strong px-3 text-sm hover:bg-surface-alt">
                     {copiedId === a.id ? "Copied" : "Copy"}
                   </button>
+                  <button type="button" onclick={() => removeSaved(a.id, ANALYSIS_LABELS[a.analysis_type] || "result")} class="h-8 rounded-lg px-3 text-sm text-danger hover:bg-danger-muted">
+                    Delete
+                  </button>
+                </div>
                 </div>
               </details>
             {/each}

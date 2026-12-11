@@ -5,6 +5,7 @@
   import { fetchLibrary, saveAlias } from "$lib/library.svelte";
   import { aiHubState, toggleHub } from "$lib/aiHub.svelte";
   import { PALETTE } from "$lib/palette";
+  import { describeApiError } from "$lib/apiError";
 
   const EXPORT_FORMATS: { fmt: string; label: string }[] = [
     { fmt: "txt", label: "Plain text (.txt)" },
@@ -69,6 +70,42 @@
     const tag = tagsState.tags.find((t) => t.name.toLowerCase() === name.toLowerCase());
     if (tag && !assigned.has(tag.id)) await onTagToggle(tag.id, true);
     newTag = "";
+  }
+
+  let suggesting = $state(false);
+  let suggestions = $state<{ name: string; tag_id: string | null }[] | null>(null);
+  let suggestError = $state("");
+
+  async function onSuggestTags(): Promise<void> {
+    const recId = transcriptState.recordingId;
+    if (!recId || suggesting) return;
+    suggesting = true;
+    suggestError = "";
+    suggestions = null;
+    try {
+      const res = await fetch(`/api/recordings/${recId}/suggest-tags`, { method: "POST" });
+      if (!res.ok) throw new Error(await describeApiError(res, "Could not suggest tags."));
+      suggestions = (await res.json()).suggestions || [];
+      if (!suggestions?.length) suggestError = "No new tags to suggest for this recording.";
+    } catch (err) {
+      suggestError = err instanceof Error ? err.message : String(err);
+    } finally {
+      suggesting = false;
+    }
+  }
+
+  async function applySuggestion(s: { name: string; tag_id: string | null }): Promise<void> {
+    let tagId = s.tag_id || tagsState.tags.find((t) => t.name.toLowerCase() === s.name.toLowerCase())?.id;
+    try {
+      if (!tagId) {
+        await createTag(s.name, PALETTE[tagsState.tags.length % PALETTE.length]);
+        tagId = tagsState.tags.find((t) => t.name.toLowerCase() === s.name.toLowerCase())?.id;
+      }
+      if (tagId && !assigned.has(tagId)) await onTagToggle(tagId, true);
+      suggestions = (suggestions || []).filter((x) => x !== s);
+    } catch (err) {
+      suggestError = err instanceof Error ? err.message : String(err);
+    }
   }
 
   async function onExport(fmt: string): Promise<void> {
@@ -211,6 +248,22 @@
               </label>
             {/each}
           </div>
+          {#if transcriptState.recordingId}
+            <div class="mt-1 border-t border-border px-3 pt-2">
+              <button type="button" onclick={onSuggestTags} disabled={suggesting} class="flex h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-[15px] text-brand hover:bg-surface-alt disabled:cursor-wait disabled:opacity-60">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z" /></svg>
+                {suggesting ? "Reading the transcript…" : "Suggest tags with AI"}
+              </button>
+              {#if suggestions?.length}
+                <div class="flex flex-wrap gap-1.5 px-1 pt-2 pb-1">
+                  {#each suggestions as s (s.name)}
+                    <button type="button" onclick={() => applySuggestion(s)} title={s.tag_id ? `Add the existing tag "${s.name}"` : `Create "${s.name}" and add it`} class="h-8 rounded-lg border border-dashed border-border-strong px-2.5 text-sm text-ink-muted hover:border-brand hover:text-brand">+ {s.name}</button>
+                  {/each}
+                </div>
+              {/if}
+              {#if suggestError}<p class="px-1 pt-1 text-sm text-ink-muted">{suggestError}</p>{/if}
+            </div>
+          {/if}
         </div>
       {/if}
     </div>
