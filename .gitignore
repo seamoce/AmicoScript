@@ -54,3 +54,6 @@ node_modules/
 # Scratch planning docs (specs, ticket breakdowns) — local working notes,
 # not project source or documentation.
 /.scratch/
+
+# Local portable-mode data: recordings, transcripts, database
+amicoscript-data/
