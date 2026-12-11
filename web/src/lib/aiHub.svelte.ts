@@ -1,19 +1,18 @@
-import { marked } from "marked";
+import DOMPurify from "dompurify";
+import { Marked } from "marked";
 import { clientLog } from "./consoleLog.svelte";
 import { reloadCurrentRecording, transcriptState } from "./transcript.svelte";
 
 export type AnalysisType = "summary" | "action_items" | "translate" | "custom";
-
 export interface AiMessage {
-  id: string;
+  id: number;
   role: "user" | "assistant";
   html: string;
   spinner?: string;
 }
-
 export interface SavedAnalysis {
   id: string;
-  analysis_type: string;
+  analysis_type: AnalysisType;
   result_text: string;
   target_language?: string | null;
   model_name?: string | null;
@@ -21,210 +20,172 @@ export interface SavedAnalysis {
   created_at: number;
   auto_generated?: boolean;
 }
-
-export const ANALYSIS_LABELS: Record<string, string> = {
-  summary: "Summary",
-  action_items: "Action items",
-  translate: "Translation",
-  custom: "Answer",
+interface RecordingChat {
+  messages: AiMessage[];
+  saved: SavedAnalysis[];
+  starting: boolean;
+  jobId: string | null;
+}
+export const ANALYSIS_LABELS: Record<AnalysisType, string> = {
+  summary: "Summary", action_items: "Action items", translate: "Translation", custom: "Answer",
 };
-
 export const aiHubState = $state({
-  saved: [] as SavedAnalysis[],
-  savedFor: null as string | null,
+  chats: {} as Record<string, RecordingChat>,
   open: false,
   analyzeType: "summary" as AnalysisType,
   targetLanguage: "",
   customPrompt: "",
   outputLanguage: "",
-  jobId: null as string | null,
-  messages: [] as AiMessage[],
-  pastCount: 0,
-  // The "Into which language?" form under the Translate button.
   translateFormOpen: false,
 });
+function chatFor(id: string): RecordingChat {
+  if (!aiHubState.chats[id]) {
+    aiHubState.chats[id] = { messages: [], saved: [], starting: false, jobId: null };
+  }
+  return aiHubState.chats[id];
+}
 
-/** A translation comes back as "[12] text" per line, to match it to the transcript; readers see plain text. */
 export function readableResult(type: string, text: string): string {
   return type === "translate" ? text.replace(/^\s*\[\d+\]\s?/gm, "") : text;
 }
-
 function escHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
+function plainLines(text: string): string {
+  return escHtml(text).replace(/\n/g, "<br>");
+}
+// Don't even create image elements in the intermediate HTML: a result can be read offline.
+const markdown = new Marked({ renderer: { image: ({ text }) => escHtml(text) } });
 
+/** Analysis output may contain transcript or model-provided markup. Permit formatting, not active content. */
+export function renderMarkdown(text: string): string {
+  return DOMPurify.sanitize(markdown.parse(escHtml(text)) as string, {
+    ALLOWED_TAGS: ["p", "br", "em", "strong", "del", "blockquote", "pre", "code", "ul", "ol", "li", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "table", "thead", "tbody", "tr", "th", "td", "a"],
+    ALLOWED_ATTR: ["href"], ALLOWED_URI_REGEXP: /^https?:\/\//i,
+    ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
+  });
+}
 export function toggleHub(): void {
   aiHubState.open = !aiHubState.open;
-  if (aiHubState.open) {
-    clientLog("AI Assistant opened");
-    if (transcriptState.recordingId) loadPastCount(transcriptState.recordingId);
-  }
+  if (aiHubState.open) clientLog("AI Assistant opened");
 }
-
-/** Opens the panel with the translation form ready. */
 export function openTranslate(): void {
   if (!aiHubState.open) toggleHub();
   aiHubState.translateFormOpen = true;
 }
+export function closeHub(): void { aiHubState.open = false; }
+export function setAnalyzeType(type: AnalysisType): void { aiHubState.analyzeType = type; }
 
-export function closeHub(): void {
-  aiHubState.open = false;
-}
-
-export function setAnalyzeType(type: AnalysisType): void {
-  aiHubState.analyzeType = type;
-}
-
-let rawAiText = "";
-let es: EventSource | null = null;
-
-function addMessage(role: "user" | "assistant", html: string, id?: string, spinner?: string): string {
-  const msgId = id || `${role}-${Date.now()}`;
-  aiHubState.messages.push({ id: msgId, role, html, spinner });
-  return msgId;
-}
-
-function updateMessage(id: string, html: string, spinner?: string): void {
-  const msg = aiHubState.messages.find((m) => m.id === id);
-  if (msg) {
-    msg.html = html;
-    msg.spinner = spinner;
-  }
-}
-
+let nextMessageId = 0;
+const streams = new Map<string, { source: EventSource; message: AiMessage }>();
 export async function runAnalysis(): Promise<void> {
   const recId = transcriptState.recordingId;
-  if (!recId) {
-    addMessage("assistant", "No recording loaded. Open a recording first.");
-    return;
-  }
+  if (!recId) return;
+  const chat = chatFor(recId);
+  if (chat.starting || chat.jobId) return;
   const type = aiHubState.analyzeType;
-  const label =
-    type === "custom"
-      ? aiHubState.customPrompt.trim() || "Question"
-      : type === "translate"
-        ? `Translate into ${aiHubState.targetLanguage.trim() || "English"}`
-        : ANALYSIS_LABELS[type] || type;
-  addMessage("user", escHtml(label));
-
-  const msgId = addMessage("assistant", "", undefined, "Analyzing…");
-
-  const fd = new FormData();
-  fd.append("analysis_type", type);
-  if (type === "translate") fd.append("target_language", aiHubState.targetLanguage.trim() || "English");
-  if (type === "custom") {
-    const prompt = aiHubState.customPrompt.trim();
-    if (!prompt) {
-      updateMessage(msgId, "Enter a custom prompt first.");
-      return;
-    }
-    fd.append("custom_prompt", prompt);
-  }
-  if (aiHubState.outputLanguage.trim()) fd.append("output_language", aiHubState.outputLanguage.trim());
-
+  const language = aiHubState.targetLanguage.trim() || "English";
+  const prompt = aiHubState.customPrompt.trim();
+  const label = type === "custom" ? prompt || "Question" : type === "translate" ? `Translate into ${language}` : ANALYSIS_LABELS[type];
+  chat.messages.push({ id: ++nextMessageId, role: "user", html: escHtml(label) });
+  chat.messages.push({ id: ++nextMessageId, role: "assistant", html: "", spinner: "Analyzing…" });
+  const message = chat.messages[chat.messages.length - 1];
+  chat.starting = true;
   try {
+    const fd = new FormData();
+    fd.append("analysis_type", type);
+    if (type === "translate") fd.append("target_language", language);
+    if (type === "custom") {
+      if (!prompt) throw new Error("Enter a custom prompt first.");
+      fd.append("custom_prompt", prompt);
+    }
+    if (aiHubState.outputLanguage.trim()) fd.append("output_language", aiHubState.outputLanguage.trim());
     const res = await fetch(`/api/recordings/${recId}/analyses`, { method: "POST", body: fd });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Failed");
     const { job_id } = await res.json();
-    connectAnalysisSSE(job_id, msgId, recId, type);
+    connectAnalysisSSE(job_id, recId, type, chat, message);
   } catch (err) {
-    updateMessage(msgId, `<span class="text-danger">Error: ${escHtml((err as Error).message)}</span>`);
+    message.html = `Error: ${escHtml((err as Error).message)}`;
+    message.spinner = undefined;
+  } finally {
+    chat.starting = false;
   }
 }
 
-function connectAnalysisSSE(jobId: string, msgId: string, recId: string, type: AnalysisType): void {
-  aiHubState.jobId = jobId;
-  rawAiText = "";
-  const shown = () => readableResult(type, rawAiText);
-  es = new EventSource(`/api/jobs/${jobId}/stream`);
-  es.onmessage = (e) => {
-    let data: any;
-    try {
-      data = JSON.parse(e.data);
-    } catch {
-      return;
-    }
-    if (data.heartbeat) return;
+function connectAnalysisSSE(jobId: string, recId: string, type: AnalysisType, chat: RecordingChat, msg: AiMessage): void {
+  const source = new EventSource(`/api/jobs/${jobId}/stream`);
+  streams.set(jobId, { source, message: msg });
+  chat.jobId = jobId;
+  let raw = "";
+  const formatted = () => type === "translate" ? plainLines(readableResult(type, raw)) : renderMarkdown(raw);
+  const finish = () => {
+    source.close();
+    streams.delete(jobId);
+    chat.jobId = null;
+    msg.spinner = undefined;
+  };
+  source.onmessage = (e) => {
+    if (chat.jobId !== jobId) return;
+    let data;
+    try { data = JSON.parse(e.data); } catch { return; }
     if (data.status === "streaming" && data.data?.chunk) {
-      rawAiText += data.data.chunk;
-      updateMessage(msgId, escHtml(shown()).replace(/\n/g, "<br>"), type === "translate" ? "Translating…" : "Generating…");
+      raw += data.data.chunk;
+      msg.html = plainLines(readableResult(type, raw));
+      msg.spinner = type === "translate" ? "Translating…" : "Generating…";
     } else if (data.status === "done") {
-      es?.close();
-      es = null;
-      aiHubState.jobId = null;
+      finish();
+      if (typeof data.data?.result_text === "string") raw = data.data.result_text;
+      msg.html = formatted();
       if (type === "translate") {
-        // The server's copy is cleaned of any remarks the model added.
-        if (typeof data.data?.result_text === "string") rawAiText = data.data.result_text;
-        // Lines are kept apart rather than run together as markdown paragraphs.
-        updateMessage(
-          msgId,
-          escHtml(shown()).replace(/\n/g, "<br>") +
-            '<p class="mt-3 text-[13px] text-ink-muted">The translation now also appears under each line of the transcript.</p>',
-        );
-        if (recId === transcriptState.recordingId) reloadCurrentRecording();
-      } else {
-        updateMessage(msgId, marked.parse(rawAiText) as string);
+        const matched = data.data?.lines_matched;
+        const total = data.data?.lines_total;
+        const note = Number.isInteger(matched) && Number.isInteger(total)
+          ? `Translation saved. Matched ${matched} of ${total} transcript lines.` : "Translation saved.";
+        msg.html += `<p>${escHtml(note)}</p>`;
+        if (matched && recId === transcriptState.recordingId) void reloadCurrentRecording();
       }
       clientLog("AI analysis complete");
-      loadPastCount(recId);
-    } else if (data.status === "error") {
-      es?.close();
-      es = null;
-      aiHubState.jobId = null;
-      updateMessage(msgId, `<span class="text-danger">Error: ${escHtml(data.message || "unknown")}</span>`);
-    } else if (data.status === "cancelled") {
-      es?.close();
-      es = null;
-      aiHubState.jobId = null;
-      updateMessage(msgId, rawAiText ? (marked.parse(shown()) as string) : "<em>Cancelled</em>");
+      void loadPastCount(recId);
+    } else if (data.status === "cancelled" || data.status === "error") {
+      finish();
+      msg.html = data.status === "error" ? `Error: ${escHtml(String(data.message || "unknown"))}` : formatted() || "Cancelled";
     }
   };
-  es.onerror = () => {
-    es?.close();
-    es = null;
-    aiHubState.jobId = null;
-    updateMessage(msgId, rawAiText ? (marked.parse(shown()) as string) : "<em>Connection lost</em>");
+  source.onerror = () => {
+    if (chat.jobId !== jobId) return;
+    finish();
+    msg.html = formatted() || "Connection lost";
   };
 }
-
 export function stopAnalysis(): void {
-  if (es) {
-    es.close();
-    es = null;
+  const chat = aiHubState.chats[transcriptState.recordingId || ""];
+  const jobId = chat?.jobId;
+  if (!jobId) return;
+  const stream = streams.get(jobId);
+  if (stream) {
+    stream.source.close();
+    stream.message.spinner = undefined;
+    if (!stream.message.html) stream.message.html = "Cancelled";
+    streams.delete(jobId);
   }
-  if (aiHubState.jobId) {
-    fetch(`/api/jobs/${aiHubState.jobId}/cancel`, { method: "POST" }).catch(() => {});
-    aiHubState.jobId = null;
-  }
+  chat.jobId = null;
+  void fetch(`/api/jobs/${jobId}/cancel`, { method: "POST" }).catch(() => {});
 }
-
-/** Loads the results already saved for this recording (summaries etc.). */
 export async function loadPastCount(recordingId: string): Promise<void> {
   try {
     const res = await fetch(`/api/recordings/${recordingId}/analyses`);
     if (!res.ok) return;
     const analyses: SavedAnalysis[] = await res.json();
-    aiHubState.pastCount = analyses.length;
-    aiHubState.saved = analyses.filter((a) => a.status === "done" || a.result_text);
-    aiHubState.savedFor = recordingId;
-  } catch {
-    /* ignore */
-  }
+    const chat = chatFor(recordingId);
+    chat.saved = analyses.filter((a) => a.status === "done" || a.result_text);
+  } catch { /* offline */ }
 }
-
-/** Deletes one saved result. Returns false when the server refused. */
 export async function deleteSavedAnalysis(recordingId: string, analysisId: string): Promise<boolean> {
   try {
     const res = await fetch(`/api/recordings/${recordingId}/analyses/${analysisId}`, { method: "DELETE" });
     if (!res.ok) return false;
-    aiHubState.saved = aiHubState.saved.filter((a) => a.id !== analysisId);
-    aiHubState.pastCount = Math.max(0, aiHubState.pastCount - 1);
+    const chat = chatFor(recordingId);
+    chat.saved = chat.saved.filter((a) => a.id !== analysisId);
     return true;
-  } catch {
-    return false;
-  }
-}
-
-export function renderMarkdown(text: string): string {
-  return marked.parse(escHtml(text)) as string;
+  } catch { return false; }
 }

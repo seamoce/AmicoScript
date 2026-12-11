@@ -42,6 +42,13 @@ function showError(msg: string): void {
   libraryState.errorMessage = msg;
 }
 
+function replaceRows(rows: Recording[]): void {
+  const visible = new Set(rows.map((r) => r.id));
+  libraryState.recordings = rows;
+  libraryState.selectedIds = new Set([...libraryState.selectedIds].filter((id) => visible.has(id)));
+  libraryState.lastSelectedIdx = null;
+}
+
 export async function fetchLibrary(): Promise<void> {
   const params = new URLSearchParams({ sort: libraryState.sort, order: libraryState.order, limit: "100" });
   if (libraryState.selectedFolderId) params.set("folder_id", libraryState.selectedFolderId);
@@ -50,9 +57,7 @@ export async function fetchLibrary(): Promise<void> {
     const res = await fetch(`/api/library?${params}`);
     if (!res.ok) return;
     const recs: Recording[] = await res.json();
-    libraryState.recordings = recs;
-    const validIds = new Set(recs.map((r) => r.id));
-    libraryState.selectedIds = new Set([...libraryState.selectedIds].filter((id) => validIds.has(id)));
+    replaceRows(recs);
   } catch {
     /* offline */
   }
@@ -87,13 +92,22 @@ export function clearSelection(): void {
   libraryState.lastSelectedIdx = null;
 }
 
-export async function openRecording(rec: Recording): Promise<boolean> {
-  const opened = await openRecordingInTranscript(rec);
+export async function openRecording(rec: Recording, startAt?: number): Promise<boolean> {
+  const opened = await openRecordingInTranscript(rec, startAt);
   if (opened) {
     session.transcriptEnabled = true;
     switchTab("transcript");
   }
   return opened;
+}
+
+export async function openCitation(recordingId: string, start: number): Promise<boolean> {
+  let rec = libraryState.recordings.find((r) => r.id === recordingId);
+  if (!rec) {
+    const response = await throwIfFailed(await fetch(`/api/recordings/${recordingId}`), "Could not open the cited recording.");
+    rec = await response.json() as Recording;
+  }
+  return openRecording(rec, start);
 }
 
 export async function saveAlias(recId: string, alias: string): Promise<void> {
@@ -117,7 +131,7 @@ export async function moveRecordingToFolder(recordingId: string, folderId: strin
     const rec = libraryState.recordings.find((r) => r.id === recordingId);
     if (rec) rec.folder_id = folderId || null;
     if (libraryState.selectedFolderId && libraryState.selectedFolderId !== folderId) {
-      libraryState.recordings = libraryState.recordings.filter((r) => r.id !== recordingId);
+      replaceRows(libraryState.recordings.filter((r) => r.id !== recordingId));
     }
     fetchFolders();
     fetchTags();
@@ -187,7 +201,7 @@ export async function bulkMoveToFolder(folderId: string): Promise<void> {
     }
   }
   if (libraryState.selectedFolderId && libraryState.selectedFolderId !== folderId) {
-    libraryState.recordings = libraryState.recordings.filter((r) => !ids.includes(r.id));
+    replaceRows(libraryState.recordings.filter((r) => !ids.includes(r.id)));
   }
   clearSelection();
   if (failed) showError(`${failed} move${failed > 1 ? "s" : ""} failed.`);
@@ -309,7 +323,7 @@ export async function showSearchResultsInLibrary(q: string): Promise<void> {
     libraryState.selectedTagId = null;
     libraryState.headerLabel = `Search results for "${q}"`;
     if (rows.length === 0) {
-      libraryState.recordings = [];
+      replaceRows([]);
       return;
     }
     const recs = (
@@ -321,7 +335,7 @@ export async function showSearchResultsInLibrary(q: string): Promise<void> {
         ),
       )
     ).filter(Boolean);
-    libraryState.recordings = recs;
+    replaceRows(recs);
     fetchFolders();
     fetchTags();
   } catch {

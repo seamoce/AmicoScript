@@ -37,6 +37,11 @@ export function createWaveform(container: HTMLElement, audioUrl: string): void {
     playerState.ready = true;
     playerState.duration = ws?.getDuration() || 0;
     ws?.setPlaybackRate(playerState.speed);
+    if (transcriptState.audioUrl === audioUrl && transcriptState.startAt !== null) {
+      const start = transcriptState.startAt;
+      transcriptState.startAt = null;
+      seekToSegment(start);
+    }
   });
   ws.on("play", () => (playerState.playing = true));
   ws.on("pause", () => (playerState.playing = false));
@@ -85,7 +90,7 @@ export function seekToSegment(start: number): void {
   if (!ws) return;
   const dur = ws.getDuration();
   if (dur > 0) {
-    ws.seekTo(start / dur);
-    ws.play();
+    ws.seekTo(Math.min(1, Math.max(0, start / dur)));
+    void ws.play().catch(() => { /* The browser may require another click to play. */ });
   }
 }
