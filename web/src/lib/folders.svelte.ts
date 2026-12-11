@@ -52,6 +52,21 @@ export function childrenOf(folderId: string | null): Folder[] {
   return foldersState.folders.filter((f) => f.parent_id === folderId);
 }
 
+/** The folder and its parents, outermost first. */
+export function folderPath(folderId: string | null | undefined): Folder[] {
+  const path: Folder[] = [];
+  const seen = new Set<string>();
+  let id = folderId || null;
+  while (id && !seen.has(id)) {
+    seen.add(id);
+    const folder = foldersState.folders.find((f) => f.id === id);
+    if (!folder) break;
+    path.unshift(folder);
+    id = folder.parent_id;
+  }
+  return path;
+}
+
 export function selectFolder(folderId: string | null): void {
   libraryState.selectedFolderId = folderId;
   libraryState.selectedTagId = null;

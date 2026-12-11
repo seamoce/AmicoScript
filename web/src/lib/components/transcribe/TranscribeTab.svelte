@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Breadcrumbs from "../shell/Breadcrumbs.svelte";
   import { jobState, startTranscription, hideError } from "$lib/jobs.svelte";
   import DropZone from "./DropZone.svelte";
   import BatchPanel from "./BatchPanel.svelte";
@@ -12,7 +13,10 @@
 
 <div id="tab-transcribe" class="flex-1 overflow-y-auto" role="tabpanel">
   <div class="mx-auto flex max-w-[760px] flex-col gap-8 px-5 pt-12 pb-16 md:px-10">
-    <h1 class="text-[32px] leading-tight font-bold tracking-tight">What should we transcribe?</h1>
+    <header class="flex flex-col gap-2">
+      <Breadcrumbs items={[{ label: "Transcribe" }]} />
+      <h1 class="text-[32px] leading-tight font-bold tracking-tight">What should we transcribe?</h1>
+    </header>
 
     <ActiveJobBar />
 

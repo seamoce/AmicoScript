@@ -12,7 +12,8 @@
     openRecording,
     showSearchResultsInLibrary,
   } from "$lib/library.svelte";
-  import { visibleFolders } from "$lib/folders.svelte";
+  import { visibleFolders, folderPath, selectFolder } from "$lib/folders.svelte";
+  import Breadcrumbs, { type Crumb } from "../shell/Breadcrumbs.svelte";
   import { tagsState, clearTagFilter } from "$lib/tags.svelte";
   import { paletteState } from "$lib/commandPalette.svelte";
   import RecordingRow from "./RecordingRow.svelte";
@@ -43,6 +44,22 @@
   const selectedCount = $derived(libraryState.selectedIds.size);
   const total = $derived(libraryState.recordings.length);
   const selectedTag = $derived(libraryState.selectedTagId ? tagsState.tags.find((t) => t.id === libraryState.selectedTagId) : null);
+  const searching = $derived(libraryState.headerLabel.startsWith("Search results"));
+  const folders = $derived(folderPath(libraryState.selectedFolderId));
+
+  // Library › folder › subfolder › #tag, or Library › Search results.
+  const crumbs = $derived.by((): Crumb[] => {
+    const items: Crumb[] = [{ label: "Library", onclick: () => selectFolder(null) }];
+    if (searching) return [...items, { label: "Search results" }];
+    for (const f of folders) items.push({ label: f.name, onclick: () => selectFolder(f.id) });
+    if (selectedTag) items.push({ label: `#${selectedTag.name}` });
+    if (items.length === 1) items[0] = { label: "Library" };
+    return items;
+  });
+
+  const title = $derived(
+    searching ? libraryState.headerLabel : selectedTag ? `#${selectedTag.name}` : folders.at(-1)?.name || "All recordings",
+  );
   const folderOptions = $derived(visibleFolders());
   const selectedRecs = $derived(libraryState.recordings.filter((r) => libraryState.selectedIds.has(r.id)));
 
@@ -84,10 +101,11 @@
   <div class="mx-auto flex max-w-[1040px] flex-col gap-6 px-5 pt-12 pb-24 md:px-10">
     <header class="flex flex-wrap items-end justify-between gap-4">
       <div class="flex min-w-0 flex-col gap-2">
-        <h1 class="text-[32px] leading-tight font-bold tracking-tight break-words">{libraryState.headerLabel}</h1>
+        <Breadcrumbs items={crumbs} />
+        <h1 class="text-[32px] leading-tight font-bold tracking-tight break-words">{title}</h1>
         {#if selectedTag}
           <p class="flex flex-wrap items-center gap-2.5 text-sm text-ink-muted">
-            Only recordings tagged <strong class="font-medium text-ink">#{selectedTag.name}</strong>
+            Only recordings tagged <strong class="font-medium text-ink">#{selectedTag.name}</strong>{folders.length ? ` in ${folders.at(-1)?.name}` : ""}
             <button type="button" onclick={clearTagFilter} class="h-7 rounded-md bg-selected px-2 text-[13px] text-ink hover:bg-border">Show all</button>
           </p>
         {/if}

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { pop } from "$lib/motion";
   import { transcriptState, fmtDur, setRecordingFolder, toggleRecordingTag, clearTranslations } from "$lib/transcript.svelte";
-  import { foldersState, visibleFolders, selectFolder, fetchFolders } from "$lib/folders.svelte";
+  import { foldersState, visibleFolders, selectFolder, fetchFolders, folderPath } from "$lib/folders.svelte";
+  import Breadcrumbs, { type Crumb } from "../shell/Breadcrumbs.svelte";
   import { tagsState, fetchTags, createTag } from "$lib/tags.svelte";
   import { fetchLibrary, saveAlias } from "$lib/library.svelte";
   import { aiHubState, toggleHub, openTranslate } from "$lib/aiHub.svelte";
@@ -21,6 +22,12 @@
   const result = $derived(transcriptState.result);
   const title = $derived(rec?.alias || result?.filename || rec?.filename || "Transcript");
   const folder = $derived(rec?.folder_id ? foldersState.folders.find((f) => f.id === rec.folder_id) : null);
+  // Library › folder › subfolder › this recording.
+  const crumbs = $derived.by((): Crumb[] => [
+    { label: "Library", onclick: () => selectFolder(null) },
+    ...folderPath(rec?.folder_id).map((f) => ({ label: f.name, onclick: () => selectFolder(f.id) })),
+    { label: title },
+  ]);
   const model = $derived(String((rec?.transcription_options as Record<string, unknown> | undefined)?.model || ""));
   const recorded = $derived(rec?.created_at ? new Date(rec.created_at * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
   const assigned = $derived(new Set((rec?.tags || []).map((t) => t.id)));
@@ -140,9 +147,7 @@
 <header class="flex flex-col gap-4">
   <div class="flex flex-wrap items-end justify-between gap-4">
     <div class="flex min-w-0 flex-col gap-2">
-      <button type="button" onclick={() => selectFolder(folder?.id || null)} class="self-start text-sm text-ink-muted transition hover:text-ink">
-        {folder ? folder.name : "Library"}
-      </button>
+      <Breadcrumbs items={crumbs} />
       {#if renaming}
         <form
           class="flex flex-wrap gap-2"

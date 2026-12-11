@@ -1,6 +1,7 @@
 <script lang="ts">
   import { session, toggleDrawer } from "$lib/session.svelte";
   import { queueWidget, toggleQueuePanel } from "$lib/queueWidget.svelte";
+  import { transcriptState } from "$lib/transcript.svelte";
   import Sidebar from "./Sidebar.svelte";
   import UpdateBanner from "./UpdateBanner.svelte";
   import ShortcutsOverlay from "./ShortcutsOverlay.svelte";
@@ -20,6 +21,18 @@
   import SettingsPage from "../settings/SettingsPage.svelte";
 
   let { hfTokenPreview, hfTokenMasked }: { hfTokenPreview: string; hfTokenMasked: boolean } = $props();
+
+  const PAGE_NAMES: Record<string, string> = { transcribe: "Transcribe", library: "Library", tags: "Tags", settings: "Settings" };
+
+  // The browser tab names the page too, so it is clear among other tabs.
+  $effect(() => {
+    const tab = session.activeTab;
+    const page =
+      tab === "transcript"
+        ? transcriptState.currentRecording?.alias || transcriptState.result?.filename || transcriptState.currentRecording?.filename || "Transcript"
+        : PAGE_NAMES[tab] || "";
+    document.title = page ? `${page} · AmicoScript` : "AmicoScript";
+  });
 </script>
 
 <div class="flex h-full w-full overflow-hidden bg-canvas text-ink">

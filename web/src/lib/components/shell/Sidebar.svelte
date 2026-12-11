@@ -21,9 +21,13 @@
   );
   let dragOverAll = $state(false);
 
+  // The page you are on: tinted, in brand blue, with a bar on the left edge.
+  const ACTIVE =
+    "bg-brand-muted font-semibold text-brand before:absolute before:inset-y-2 before:-left-2 before:w-1 before:rounded-r-full before:bg-brand";
+
   function navClass(active: boolean): string {
-    return `flex h-10 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-left text-[15px] transition ${
-      active ? "bg-selected font-medium text-ink" : "text-ink hover:bg-surface-alt"
+    return `relative flex h-10 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-left text-[15px] transition ${
+      active ? ACTIVE : "text-ink hover:bg-surface-alt"
     }`;
   }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { session } from "$lib/session.svelte";
   import { pop } from "$lib/motion";
   import { libraryState } from "$lib/library.svelte";
   import { childrenOf, selectFolder, deleteFolder, type Folder } from "$lib/folders.svelte";
@@ -13,7 +14,7 @@
   let menuOpen = $state(false);
 
   const children = $derived(childrenOf(folder.id));
-  const isActive = $derived(libraryState.selectedFolderId === folder.id);
+  const isActive = $derived(session.activeTab === "library" && libraryState.selectedFolderId === folder.id);
 
   function onDrop(e: DragEvent): void {
     e.preventDefault();
@@ -33,8 +34,8 @@
     aria-selected={isActive}
     tabindex="0"
     title="Double-click to rename. Right-click for more."
-    class="flex h-9 cursor-pointer select-none items-center gap-1.5 rounded-lg px-2.5 text-[15px] transition {isActive
-      ? 'bg-selected font-medium text-ink'
+    class="relative flex h-9 cursor-pointer select-none items-center gap-1.5 rounded-lg px-2.5 text-[15px] transition {isActive
+      ? 'bg-brand-muted font-semibold text-brand before:absolute before:inset-y-2 before:-left-2 before:w-1 before:rounded-r-full before:bg-brand'
       : 'text-ink hover:bg-surface-alt'} {dragOver ? 'ring-2 ring-brand' : ''}"
     onclick={() => selectFolder(folder.id)}
     onkeydown={(e) => e.key === "Enter" && selectFolder(folder.id)}

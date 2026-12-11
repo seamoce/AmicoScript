@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Breadcrumbs from "../shell/Breadcrumbs.svelte";
   import { transcribeOptions, selectModel, selectLanguage, MODELS, LANGUAGES } from "$lib/transcribeOptions.svelte";
   import CloudPowerSection from "../sidebar/CloudPowerSection.svelte";
   import DiarizationSection from "../sidebar/DiarizationSection.svelte";
@@ -32,7 +33,10 @@
 <div id="tab-settings" class="flex-1 overflow-y-auto" role="tabpanel">
   <div class="mx-auto flex max-w-[760px] flex-col gap-10 px-5 pt-12 pb-24 md:px-10">
     <header class="flex flex-col gap-4">
-      <h1 class="text-[32px] leading-tight font-bold tracking-tight">Settings</h1>
+      <div class="flex flex-col gap-2">
+        <Breadcrumbs items={[{ label: "Settings" }]} />
+        <h1 class="text-[32px] leading-tight font-bold tracking-tight">Settings</h1>
+      </div>
       <nav aria-label="Settings sections" class="flex flex-wrap gap-2">
         {#each JUMP as [id, label] (id)}
           <button type="button" onclick={() => jump(id)} class="h-9 rounded-lg bg-selected px-3 text-sm transition hover:bg-border">{label}</button>

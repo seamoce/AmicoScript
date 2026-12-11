@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Breadcrumbs from "../shell/Breadcrumbs.svelte";
   import { jobState, cancelJob } from "$lib/jobs.svelte";
   import { switchTab } from "$lib/session.svelte";
   import {
@@ -96,7 +97,7 @@
       </article>
     {:else if jobState.processing}
       <header class="flex flex-col gap-3">
-        <span class="text-sm text-ink-muted">Transcribing</span>
+        <Breadcrumbs items={[{ label: "Transcribe", onclick: () => switchTab("transcribe") }, { label: "Transcribing" }]} />
         <h1 class="text-[32px] leading-tight font-bold tracking-tight break-words">{jobState.filename || "New recording"}</h1>
         <div class="flex items-center gap-4">
           <div role="progressbar" aria-label="Transcription progress" aria-valuenow={livePct} aria-valuemin="0" aria-valuemax="100" class="h-1.5 flex-1 overflow-hidden rounded-full bg-selected">

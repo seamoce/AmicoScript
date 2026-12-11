@@ -42,6 +42,9 @@ layout. Everything 1.x could do is still there.
   The English-only "Translate every line" menu item is gone; each line can
   still be translated to English with Whisper, with no AI model.
 - **New colour**: buttons and highlights use the blue of the logo.
+- **Always know where you are**: every page starts with breadcrumbs
+  (Library › folder › recording), the current page stands out in the
+  sidebar, and the browser tab shows its name.
 - **The sidebar can be hidden** on any screen size.
 - Panels, menus and dialogs open with a short animation, turned off when the
   system asks for reduced motion.

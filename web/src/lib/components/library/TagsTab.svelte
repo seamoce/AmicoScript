@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Breadcrumbs from "../shell/Breadcrumbs.svelte";
   import { onMount } from "svelte";
   import { tagsState, fetchTags, createTag, updateTag, deleteTag, filterByTag, type Tag } from "$lib/tags.svelte";
   import { libraryState } from "$lib/library.svelte";
@@ -69,7 +70,7 @@
 <div id="tab-tags" class="flex-1 overflow-y-auto" role="tabpanel">
   <div class="mx-auto flex max-w-[760px] flex-col gap-7 px-5 pt-12 pb-24 md:px-10">
     <header class="flex flex-col gap-2">
-      <button type="button" onclick={() => switchTab("library")} class="self-start text-sm text-ink-muted transition hover:text-ink">Library</button>
+      <Breadcrumbs items={[{ label: "Library", onclick: () => switchTab("library") }, { label: "Tags" }]} />
       <h1 class="text-[32px] leading-tight font-bold tracking-tight">Tags</h1>
       <p class="max-w-[56ch] text-[15px] leading-relaxed text-ink-muted">
         Renaming or deleting a tag changes it on every recording. To tag one recording, open its transcript and use Add tag under the title.
