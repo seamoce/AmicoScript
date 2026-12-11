@@ -1,5 +1,8 @@
 <script lang="ts">
   import { jobState, handleFile, handleFiles, clearFile, startUrlTranscription } from "$lib/jobs.svelte";
+  import MicRecorder from "./MicRecorder.svelte";
+
+  let micOpen = $state(false);
 
   let fileInput: HTMLInputElement | undefined;
   let folderInput: HTMLInputElement | undefined;
@@ -151,6 +154,10 @@
       <div class="mt-1.5 flex flex-wrap justify-center gap-2">
         <button type="button" onclick={() => fileInput?.click()} class="h-11 rounded-xl border border-border-strong bg-surface px-4 text-[15px] transition hover:bg-surface-alt">Choose files</button>
         <button id="folder-btn" type="button" onclick={() => folderInput?.click()} class="h-11 rounded-xl px-4 text-[15px] text-ink-muted transition hover:bg-surface-alt hover:text-ink">Choose a folder</button>
+        <button id="record-mic-btn" type="button" onclick={() => (micOpen = true)} class="flex h-11 items-center gap-1.5 rounded-xl px-4 text-[15px] text-ink-muted transition hover:bg-surface-alt hover:text-ink">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+          Record from microphone
+        </button>
       </div>
     {:else}
       <div id="file-info" class="flex items-center gap-3 py-4">
@@ -180,3 +187,5 @@
     {#if linkError}<p class="text-sm text-danger">{linkError}</p>{/if}
   </form>
 </section>
+
+<MicRecorder open={micOpen} onClose={() => (micOpen = false)} />
