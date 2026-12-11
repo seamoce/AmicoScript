@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { fetchFolders } from "$lib/folders.svelte";
+  import { fetchTags } from "$lib/tags.svelte";
   import { installAuthAwareFetch } from "$lib/http";
   import { initAuth } from "$lib/auth.svelte";
   import { restoreDrawerState, initViewportTracking } from "$lib/session.svelte";
@@ -26,6 +28,9 @@
     startQueuePolling();
     fetchVersion();
     fetchLatestRelease();
+    // The sidebar lists folders and tags from the first paint, whichever tab opens.
+    fetchFolders();
+    fetchTags();
 
     restoreTranscriptionSettings().then((restored) => {
       hfTokenPreview = restored.preview;

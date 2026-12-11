@@ -78,7 +78,7 @@
               placeholder="Search this transcript"
               class="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-muted"
             />
-            {#if filtering}<span class="shrink-0 text-[13px] text-ink-muted">{transcriptState.filteredSegments.length} lines</span>{/if}
+            {#if filtering}<span class="shrink-0 text-[13px] text-ink-muted">{transcriptState.filteredSegments.length} {transcriptState.filteredSegments.length === 1 ? "line" : "lines"}</span>{/if}
           </label>
           <span class="text-sm text-ink-muted">Click a time to play from there. Double-click a line to edit it.</span>
         </div>
