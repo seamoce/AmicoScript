@@ -47,18 +47,40 @@ export const modelsBrowser = $state({
   pulling: {} as Record<string, "pulling" | "ok" | "error">,
 });
 
-const POPULAR_MODELS = [
-  { id: "llama3.2", label: "Llama 3.2 (3B)" },
-  { id: "llama3.1", label: "Llama 3.1 (8B)" },
-  { id: "mistral", label: "Mistral (7B)" },
-  { id: "gemma2", label: "Gemma 2 (9B)" },
-  { id: "qwen2.5", label: "Qwen 2.5 (7B)" },
-  { id: "phi4", label: "Phi-4 (14B)" },
-  { id: "deepseek-r1", label: "DeepSeek R1 (7B)" },
+export interface CatalogModel {
+  id: string;
+  label: string;
+  size: string;
+  note: string;
+}
+
+// Ollama tags checked on ollama.com in December 2026. Ordered small to large,
+// so the first entry that fits the machine is a sensible pick.
+const CHAT_MODELS: CatalogModel[] = [
+  { id: "llama3.2:3b", label: "Llama 3.2 3B", size: "2.0 GB", note: "Smallest. For older laptops" },
+  { id: "phi4-mini", label: "Phi-4 mini 3.8B", size: "2.5 GB", note: "Small and quick" },
+  { id: "qwen3.5:4b", label: "Qwen 3.5 4B", size: "3.4 GB", note: "Best small model. Fits 8 GB RAM" },
+  { id: "gemma4:e4b", label: "Gemma 4 E4B", size: "6.6 GB", note: "Good multilingual summaries" },
+  { id: "qwen3.5:9b", label: "Qwen 3.5 9B", size: "6.6 GB", note: "Balanced. 16 GB RAM" },
+  { id: "gemma4:12b", label: "Gemma 4 12B", size: "7.7 GB", note: "Recommended for long transcripts" },
+  { id: "gpt-oss:20b", label: "gpt-oss 20B", size: "14 GB", note: "Strong reasoning. 24 GB RAM" },
+  { id: "gemma4:26b", label: "Gemma 4 26B", size: "16 GB", note: "High quality. 32 GB RAM" },
+  { id: "qwen3.5:27b", label: "Qwen 3.5 27B", size: "17 GB", note: "High quality. 32 GB RAM" },
 ];
 
-export function popularModels() {
-  return POPULAR_MODELS;
+// For "Ask your library": finds passages by meaning. Set as the embedding model, not the chat model.
+const EMBEDDING_MODELS: CatalogModel[] = [
+  { id: "nomic-embed-text", label: "Nomic Embed Text", size: "274 MB", note: "Small, English-first" },
+  { id: "qwen3-embedding:0.6b", label: "Qwen3 Embedding 0.6B", size: "639 MB", note: "Multilingual, long passages" },
+  { id: "embeddinggemma", label: "EmbeddingGemma 300M", size: "622 MB", note: "Multilingual" },
+];
+
+export function popularModels(): CatalogModel[] {
+  return CHAT_MODELS;
+}
+
+export function embeddingModels(): CatalogModel[] {
+  return EMBEDDING_MODELS;
 }
 
 export function getProvider(id: string): LlmProvider | null {

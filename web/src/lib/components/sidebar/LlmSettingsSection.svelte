@@ -15,6 +15,7 @@
     pullLlmModel,
     testLlmConnection,
     popularModels,
+    embeddingModels,
     type DetectedServer,
   } from "$lib/llm.svelte";
 
@@ -177,20 +178,38 @@
             </div>
           </div>
         {/if}
-        <div id="llm-popular-list">
-          {#each popularModels() as m}
+        {#if provider?.supports_pull}
+          {#snippet catalogRow(m: { id: string; label: string; size: string; note: string }, onPick: () => void)}
             <div class="flex items-center justify-between gap-2 px-3 py-1.5 text-sm hover:bg-surface-alt">
-              <button onclick={() => selectLlmModel(m.id)} class="flex-1 truncate text-left text-ink transition hover:text-brand">{m.label}</button>
+              <button onclick={onPick} class="min-w-0 flex-1 text-left transition hover:text-brand" title="Use {m.id}">
+                <span class="block truncate text-ink">{m.label} <span class="text-ink-muted">· {m.size}</span></span>
+                <span class="block truncate text-[12px] text-ink-muted">{m.note}</span>
+              </button>
               <button
                 onclick={() => pullLlmModel(m.id)}
                 disabled={modelsBrowser.pulling[m.id] === "pulling"}
+                title="Download {m.id}"
                 class="shrink-0 rounded border border-border px-2 py-0.5 text-[13px] text-ink-muted transition hover:border-brand hover:text-brand"
               >
                 {modelsBrowser.pulling[m.id] === "pulling" ? "…" : modelsBrowser.pulling[m.id] === "ok" ? "✓" : modelsBrowser.pulling[m.id] === "error" ? "✗" : "Pull"}
               </button>
             </div>
-          {/each}
-        </div>
+          {/snippet}
+          <div id="llm-popular-list" class="max-h-80 overflow-y-auto">
+            <p class="px-3 pt-2 pb-1 text-[12px] font-medium tracking-wide text-ink-muted uppercase">For summaries and questions</p>
+            {#each popularModels() as m (m.id)}
+              {@render catalogRow(m, () => selectLlmModel(m.id))}
+            {/each}
+            <p class="border-t border-border px-3 pt-2 pb-1 text-[12px] font-medium tracking-wide text-ink-muted uppercase">For asking your library</p>
+            {#each embeddingModels() as m (m.id)}
+              {@render catalogRow(m, () => {
+                llmSettings.embeddingModel = m.id;
+                modelsBrowser.open = false;
+                saveLlmSettings();
+              })}
+            {/each}
+          </div>
+        {/if}
       </div>
     {/if}
   </div>

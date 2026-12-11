@@ -29,6 +29,9 @@ layout. Everything 1.x could do is still there.
   work in one place.
 - **Settings** is a page of its own, including the embedding model used for
   library questions.
+- **AI → Browse** lists current models to download, from Llama 3.2 3B up to
+  Gemma 4 and Qwen 3.5, with download sizes and what each suits, plus
+  embedding models for library questions.
 
 ### Docker
 

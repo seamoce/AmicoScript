@@ -379,7 +379,7 @@ To use the AI analysis features, you need a compatible LLM service running local
 
 **Linux:**
 ```bash
-curl -fsSL https://ollama.ai/install.sh | sh
+curl -fsSL https://ollama.com/install.sh | sh
 ```
 Then start the service:
 ```bash
@@ -391,10 +391,12 @@ ollama serve
 Once Ollama is running, pull a model to download it locally:
 
 ```bash
-ollama pull mistral      # Fast, good for summaries
-ollama pull neural-chat  # Smaller, lighter weight
-ollama pull llama2       # More capable, larger (~4GB)
+ollama pull qwen3.5:4b        # Small and fast, fits 8 GB RAM (~3.4 GB)
+ollama pull gemma4:12b        # Recommended for long transcripts (~7.7 GB)
+ollama pull nomic-embed-text  # Optional: lets "Ask your library" search by meaning
 ```
+
+You can also pull these from **Settings → AI → Browse** in the app.
 
 First pull takes time (model download), but subsequent loads are instant.
 

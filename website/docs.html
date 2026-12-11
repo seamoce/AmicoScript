@@ -168,13 +168,14 @@ python run.py</code></pre>
       <h3>Setting up Ollama</h3>
       <p><strong>macOS / Windows:</strong> Download from <a href="https://ollama.com" target="_blank" rel="noopener">ollama.com</a> and run the installer. Ollama starts as a background service automatically.</p>
       <p><strong>Linux:</strong></p>
-      <pre><code>curl -fsSL https://ollama.ai/install.sh | sh
+      <pre><code>curl -fsSL https://ollama.com/install.sh | sh
 ollama serve</code></pre>
 
       <h4>Pull a model</h4>
-      <pre><code>ollama pull mistral       # Fast, good for summaries
-ollama pull neural-chat   # Smaller, lighter weight
-ollama pull llama2        # More capable (~4 GB)</code></pre>
+      <pre><code>ollama pull qwen3.5:4b        # Small and fast, fits 8 GB RAM (~3.4 GB)
+ollama pull gemma4:12b        # Recommended for long transcripts (~7.7 GB)
+ollama pull nomic-embed-text  # Optional: lets "Ask your library" search by meaning</code></pre>
+      <p>You can also pull these from <strong>Settings → AI → Browse</strong> in the app.</p>
 
       <h4>Configure AmicoScript</h4>
       <ol>

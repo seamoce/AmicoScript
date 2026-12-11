@@ -114,7 +114,7 @@ class SettingsPanel(Widget):
                 yield Input(id="llm_url", placeholder="http://localhost:11434")
             with Horizontal(classes="setting-row"):
                 yield Static("Model name", classes="setting-label")
-                yield Input(id="llm_model", placeholder="llama3.1")
+                yield Input(id="llm_model", placeholder="qwen3.5:4b")
             with Horizontal(classes="setting-row"):
                 yield Static("API key", classes="setting-label")
                 yield Input(id="llm_key", password=True)
