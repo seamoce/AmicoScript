@@ -84,7 +84,7 @@
     type="button"
     id="new-transcription-btn"
     onclick={newTranscription}
-    class="flex h-11 items-center justify-center gap-2 rounded-xl bg-ink text-[15px] font-medium text-white transition hover:bg-ink/90"
+    class="flex h-11 items-center justify-center gap-2 rounded-xl bg-brand text-[15px] font-medium text-white transition hover:bg-brand-hover"
   >
     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
     New transcription

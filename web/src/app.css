@@ -9,10 +9,10 @@
 /* Tidy theme: pale stone ground, one cobalt accent, a reading serif for
    transcript text. Fonts are bundled so the app never calls out for them. */
 @theme {
-  --color-brand: #2e49c9;
-  --color-brand-hover: #1f338f;
-  --color-brand-muted: #e4e8fa;
-  --color-brand-dark-bg: #2e49c9;
+  --color-brand: #2961c5;
+  --color-brand-hover: #1d4a9a;
+  --color-brand-muted: #e3ebf8;
+  --color-brand-dark-bg: #2961c5;
   --color-canvas: #f2f3ef;
   --color-surface: #ffffff;
   --color-surface-alt: #e9ece6;

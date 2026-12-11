@@ -36,6 +36,12 @@ layout. Everything 1.x could do is still there.
   line to play it from there.
 - **Keyboard shortcuts** work again: Space plays and pauses, J and K skip 5
   seconds, E edits the current line, [ hides the sidebar, ? lists them all.
+- **Translate into any language** from Ask about this, or ⋯ → Translate. Your
+  AI model translates line by line and the translation appears under each
+  line of the transcript. Saved translations can be shown again or removed.
+  The English-only "Translate every line" menu item is gone; each line can
+  still be translated to English with Whisper, with no AI model.
+- **New colour**: buttons and highlights use the blue of the logo.
 - **The sidebar can be hidden** on any screen size.
 - Panels, menus and dialogs open with a short animation, turned off when the
   system asks for reduced motion.
@@ -54,6 +60,9 @@ layout. Everything 1.x could do is still there.
   `docker-compose.yml`.
 
 ### Fixes
+- Models that think before answering (Qwen 3.5, Gemma 4, gpt-oss) no longer
+  return empty summaries through Ollama: thinking is turned off for these
+  requests, and other servers explain an answer that was all thinking.
 
 - The version shown in the app is read correctly from wheel and PyInstaller
   installs.

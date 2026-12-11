@@ -22,8 +22,8 @@ export function createWaveform(container: HTMLElement, audioUrl: string): void {
 
   ws = WaveSurfer.create({
     container,
-    waveColor: "#aebbee",
-    progressColor: "#2e49c9",
+    waveColor: "#a9c0e8",
+    progressColor: "#2961c5",
     height: 56,
     barWidth: 2,
     barGap: 1,

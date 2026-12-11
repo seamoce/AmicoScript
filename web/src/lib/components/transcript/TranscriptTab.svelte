@@ -118,7 +118,7 @@
         <h1 class="text-[32px] leading-tight font-bold tracking-tight">No transcript open</h1>
         <p class="text-[15px] text-ink-muted">Open a recording from the Library, or transcribe something new.</p>
         <div class="flex gap-2">
-          <button type="button" onclick={() => switchTab("library")} class="h-11 rounded-xl bg-ink px-4 text-[15px] text-white">Open the Library</button>
+          <button type="button" onclick={() => switchTab("library")} class="h-11 rounded-xl bg-brand px-4 text-[15px] text-white hover:bg-brand-hover">Open the Library</button>
           <button type="button" onclick={() => switchTab("transcribe")} class="h-11 rounded-xl border border-border-strong bg-surface px-4 text-[15px]">New transcription</button>
         </div>
       </div>
