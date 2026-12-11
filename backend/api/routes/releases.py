@@ -1,5 +1,6 @@
 """Version and release metadata endpoints."""
 
+import sys
 from pathlib import Path
 
 from fastapi import APIRouter, Request
@@ -21,13 +22,21 @@ router = APIRouter()
 
 @router.get("/api/version")
 def get_version() -> dict:
-    try:
-        root = Path(__file__).resolve().parents[3]
-        candidate = root / "VERSION"
-        ver = candidate.read_text(encoding="utf-8").strip() if candidate.exists() else ""
-    except Exception:
-        ver = ""
-    return {"version": ver}
+    bundle_dir = getattr(sys, "_MEIPASS", None)
+    if bundle_dir:
+        roots = (Path(bundle_dir),)
+    else:
+        backend_dir = Path(__file__).resolve().parents[2]
+        # The wheel puts VERSION in backend/. Source and Docker put it above.
+        roots = (backend_dir, backend_dir.parent)
+    for root in roots:
+        try:
+            version = (root / "VERSION").read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeError):
+            continue
+        if version:
+            return {"version": version}
+    return {"version": ""}
 
 
 @router.get("/api/models")

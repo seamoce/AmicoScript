@@ -1,14 +1,5 @@
 # syntax=docker/dockerfile:1
 
-# CUDA build. The CPU image (Dockerfile) stays the default; this one is only
-# worth building on a machine with an NVIDIA GPU and the container toolkit.
-#
-#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
-#
-# The base image supplies cuDNN as well as CUDA: faster-whisper transcribes
-# through CTranslate2, which needs cuBLAS *and* cuDNN, and a plain `cuda-runtime`
-# tag carries only the former — which fails at the first transcription rather
-# than at build time.
 FROM node:22-slim AS frontend-build
 WORKDIR /web
 COPY web/package.json web/package-lock.json web/.npmrc ./
@@ -16,52 +7,33 @@ RUN --mount=type=cache,id=amicoscript-npm,target=/root/.npm npm ci
 COPY web/ ./
 RUN npm run build
 
-FROM nvidia/cuda:12.1.1-cudnn8-runtime-ubuntu22.04
-
-ENV DEBIAN_FRONTEND=noninteractive \
-    PYTHONUNBUFFERED=1
-
+# PyTorch's wheels supply the CUDA runtime. The NVIDIA Container Toolkit
+# exposes the host driver. Do not install a second CUDA runtime in the image.
+FROM python:3.11-slim AS cuda
 WORKDIR /app
+ENV PYTHONPATH=/app/backend \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    NVIDIA_DRIVER_CAPABILITIES=compute,utility \
+    LD_LIBRARY_PATH=/usr/local/lib/python3.11/site-packages/nvidia/cublas/lib:/usr/local/lib/python3.11/site-packages/nvidia/cudnn/lib
 
-# python3.11 to match the CPU image and the release builds.
-# ffmpeg: required by faster-whisper to decode mp3/m4a/ogg/flac
-# libsndfile1: required by pyannote.audio
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3.11 \
-    python3.11-venv \
-    python3-pip \
-    ffmpeg \
-    libsndfile1 \
-    libavcodec-dev \
-    libavformat-dev \
-    libavutil-dev \
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libsndfile1 \
     && rm -rf /var/lib/apt/lists/*
 
-RUN ln -sf /usr/bin/python3.11 /usr/bin/python && \
-    ln -sf /usr/bin/python3.11 /usr/bin/python3
-
+COPY backend/requirements.txt backend/requirements-diarization-cu126.txt /tmp/
+# Install Torch from the CUDA 12.6 index first. If pip searches this index and
+# PyPI together it can select a newer, incompatible CUDA build from PyPI.
 RUN --mount=type=cache,id=amicoscript-pip-gpu,target=/root/.cache/pip \
-    python -m pip install --upgrade pip
-
-COPY backend/requirements.txt /tmp/requirements.txt
-RUN --mount=type=cache,id=amicoscript-pip-gpu,target=/root/.cache/pip \
-    python -m pip install -r /tmp/requirements.txt
-
-# The cu126 extra index supplies CUDA-linked PyTorch wheels for diarization.
-COPY backend/requirements-diarization-cu126.txt /tmp/requirements-diarization-cu126.txt
-RUN --mount=type=cache,id=amicoscript-pip-gpu,target=/root/.cache/pip \
-    python -m pip install -r /tmp/requirements-diarization-cu126.txt
+    pip install --no-compile -r /tmp/requirements.txt \
+    && pip install --no-compile torch torchaudio --index-url https://download.pytorch.org/whl/cu126 \
+    && pip install --no-compile -r /tmp/requirements-diarization-cu126.txt
 
 RUN mkdir -p backend/uploads
-
-# Keep each copy independent so a source edit only replaces its own layer.
 COPY --link backend/ backend/
 COPY --link --from=frontend-build /frontend/ frontend/
-COPY --link scripts/ scripts/
+COPY --link scripts/meeting_watcher/ scripts/meeting_watcher/
+COPY --link scripts/colab_bridge.ipynb scripts/
 COPY --link VERSION /app/VERSION
 
-ENV PYTHONPATH=/app/backend
-
 EXPOSE 8002
-
-CMD ["python", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8002"]
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8002"]

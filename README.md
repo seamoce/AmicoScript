@@ -149,23 +149,37 @@ Upgrade with `uv tool upgrade amicoscript`.
 
 ### Docker (servers & self-hosting)
 
+Choose a tag from the [published Docker images](https://github.com/seamoce/AmicoScript/pkgs/container/amicoscript).
+Use the Compose files from the same GitHub release. Use Docker Engine 28 or newer and Compose v2.
+
+| Image tag | Use when | Platforms |
+|---|---|---|
+| `vX.Y.Z` | You want CPU transcription with speaker labels | Linux AMD64, ARM64 |
+| `vX.Y.Z-slim` | You do not need speaker labels | Linux AMD64, ARM64 |
+| `vX.Y.Z-cuda` | You have an NVIDIA GPU and the [Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) | Linux AMD64 |
+
+For a CPU image, replace `vX.Y.Z` with the tag you chose and run:
+
 ```bash
-docker compose up --build
+export AMICOSCRIPT_IMAGE_TAG=vX.Y.Z
+docker compose -f docker-compose.yml -f docker-compose.override.yml \
+  -f docker-compose.release.yml up -d
 ```
 
-Then open: http://localhost:8002
+For the CUDA image, add `-f docker-compose.gpu.yml` before `-f docker-compose.release.yml`.
+Open http://127.0.0.1:8002. This setup listens on the host's loopback interface only.
+To upgrade, change `AMICOSCRIPT_IMAGE_TAG` and run the same command.
+Keep the same Compose project to reuse your recordings, settings, and models.
 
-The default image is CPU-only. On a machine with an NVIDIA GPU and the
-[Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
-installed, build the CUDA image instead:
+To build from source instead, run `docker compose up --build` for the default CPU image.
+For slim or CUDA, include `docker-compose.override.yml` and the matching build override:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.override.yml \
+  -f docker-compose.slim.yml up -d --build
 ```
 
-Either way the app picks its device itself, and every job logs which one it
-got — so if the GPU is not being used, the job log says so rather than just
-running slowly.
+Replace `docker-compose.slim.yml` with `docker-compose.gpu.yml` to build CUDA from source.
 
 #### Production deployment with HTTPS (Traefik)
 
@@ -177,7 +191,10 @@ cp .env.example .env
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```
 
-`docker-compose.prod.yml` adds Traefik labels and joins the Traefik Docker network. Traefik handles TLS termination and automatic Let's Encrypt certificates.
+`docker-compose.prod.yml` adds Traefik labels and joins the Traefik Docker network.
+Traefik handles TLS and Let's Encrypt certificates. To pull a versioned image,
+set `AMICOSCRIPT_IMAGE_TAG` and add `-f docker-compose.release.yml` last.
+Do not include the local override in production.
 
 > 🔐 **Set a password before exposing AmicoScript.** Requests from anywhere other
 > than the machine it runs on are refused until one exists — the app fails closed
@@ -242,8 +259,9 @@ pytest -q
 > 💡 **Prefer `uv tool install`?** See [Quick Start → UV](#-quick-start) above — it
 > is the recommended route and avoids Gatekeeper / SmartScreen warnings entirely.
 
-If you want a traditional downloaded app instead:
-In the [releases](https://github.com/seamoce/AmicoScript/releases) page you can download the application for Windows or Mac (Linux is coming). Be careful that the .exe (or. the dmg) might be recognized as suspicious by the OS. See the [code signing policy](#-code-signing-policy).
+To download the app, open [GitHub Releases](https://github.com/seamoce/AmicoScript/releases/latest)
+and choose the ZIP for Windows, macOS, or Linux. Windows and macOS can warn you
+about unsigned apps. See the [code signing policy](#-code-signing-policy).
 
 There is one download per platform — no separate CPU and GPU builds. The app
 checks for an NVIDIA GPU on the machine it is running on and fetches the

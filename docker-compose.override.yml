@@ -1,12 +1,8 @@
-# Local development overrides — loaded automatically by `docker compose up`.
-# Exposes the app directly on port 8002 without needing Traefik, and
-# bind-mounts the frontend directory for hot-reloading during development.
-# In production (docker-compose.prod.yml) the frontend baked into the image is used.
+# Local use only. Use docker-compose.prod.yml instead for remote access.
+# Serve the UI from the image. No local frontend build is required.
 services:
   audioscript:
     ports:
-      - "8002:8002"
+      - "127.0.0.1:8002:8002"
     environment:
-      - AMICOSCRIPT_AUTH=off
-    volumes:
-      - ./frontend:/app/frontend:ro
+      AMICOSCRIPT_AUTH: ${AMICOSCRIPT_AUTH:-off}

@@ -125,7 +125,6 @@ packages = ["amicoscript"]
 include = [
     "/amicoscript",
     "/backend",
-    "/frontend",
     "/scripts",
     "/images",
     "/tests",
@@ -136,3 +135,8 @@ include = [
     "/LICENSE",
     "/CHANGELOG.md",
 ]
+
+# Hatch respects .gitignore for normal includes. The generated UI must be in
+# the source archive because `python -m build` builds the wheel from it.
+[tool.hatch.build.targets.sdist.force-include]
+"frontend" = "frontend"

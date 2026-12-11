@@ -2,6 +2,9 @@
 *
 !backend/
 !scripts/
+scripts/*
+!scripts/meeting_watcher/
+!scripts/colab_bridge.ipynb
 !web/
 !VERSION
 

@@ -335,20 +335,14 @@ quietly falls back to the CPU.
 
 ### Docker
 
-The default image is CPU-only, and pins the CPU torch index deliberately: on
-Linux the default PyPI wheel is the CUDA build, which adds gigabytes of nvidia
-libraries to an image that cannot use them.
+See the [Docker quick start](../README.md#docker-servers--self-hosting) to
+choose a release tag or build from source. The default CPU image includes
+speaker labels. The slim image omits PyTorch and pyannote.
 
-For a GPU, build the CUDA image — it needs an NVIDIA GPU on the host plus the
-NVIDIA Container Toolkit:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
-```
-
-`Dockerfile.gpu` uses a `cudnn`-flavoured base image rather than a bare
-`cuda-runtime` one, because CTranslate2 needs cuDNN as well as cuBLAS and a
-missing cuDNN fails at the first transcription rather than at build time.
+The CUDA image requires a Linux AMD64 host with an NVIDIA GPU, a driver
+compatible with CUDA 12.6, and the NVIDIA Container Toolkit. PyTorch wheels
+supply the CUDA libraries used by PyTorch and CTranslate2. The image does not
+install a second CUDA runtime.
 
 ---
 
