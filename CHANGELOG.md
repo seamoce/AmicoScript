@@ -6,7 +6,49 @@ Keep a Changelog format.
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-11
+### A new web interface
 
+The browser and desktop UI is rebuilt in Svelte with a calmer, lighter
+layout. Everything 1.x could do is still there.
+
+- **Transcribe** reads as one sentence: language, model and whether to tell
+  speakers apart. Speaker labels are off by default because they are slow;
+  transcripts read well without them.
+- **Library** has sortable columns, bulk move, tag, export and delete, and
+  **Ask your library** for questions across every recording, with cited
+  sources that open the recording at that moment.
+- **Tags** have their own page for creating, renaming and deleting them.
+- **Ask about this** opens beside a transcript with saved summaries, action
+  items, translations and your own questions. Saved results can be deleted.
+- **Suggest tags with AI** in the Add tag menu proposes tags; nothing is
+  applied until you click it.
+- **Record from microphone** records, pauses and lets you listen back before
+  queueing the clip.
+- A **running** drawer shows transcription, speaker, AI and call-recording
+  work in one place.
+- **Settings** is a page of its own, including the embedding model used for
+  library questions.
+
+### Docker
+
+- Versioned images are published to GitHub Container Registry for every
+  release: `vX.Y.Z` (CPU), `vX.Y.Z-slim` (no speaker labels, smaller) and
+  `vX.Y.Z-cuda` (NVIDIA GPU). Run one with `docker-compose.release.yml` and
+  `AMICOSCRIPT_IMAGE_TAG`.
+- Release images are smoke-tested offline before they are pushed.
+- **Changed:** the local override now publishes port 8002 on `127.0.0.1`
+  only and serves the UI built into the image. Use
+  `docker-compose.prod.yml` for access from other devices.
+- `AMICOSCRIPT_PASSWORD` and `AMICOSCRIPT_AUTH` are passed through by
+  `docker-compose.yml`.
+
+### Fixes
+
+- The version shown in the app is read correctly from wheel and PyInstaller
+  installs.
+- The source archive now includes the built web UI, so wheels built from it
+  are not empty.
 
 ## [1.20.1] - 2026-08-18
 - No change details provided.
