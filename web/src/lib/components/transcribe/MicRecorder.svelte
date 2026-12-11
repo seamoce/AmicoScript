@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import { acquireMicrophone } from "$lib/microphone";
   import { handleFile } from "$lib/jobs.svelte";
   import ModalScrim from "../shell/ModalScrim.svelte";
 
@@ -11,6 +12,7 @@
   let elapsedMs = $state(0);
   let reviewUrl = $state("");
 
+  let permission = $state<AbortController | null>(null);
   let recorder: MediaRecorder | null = null;
   let chunks: Blob[] = [];
   let recorded: Blob | null = null;
@@ -39,11 +41,13 @@
   }
 
   function reset(): void {
+    permission?.abort();
+    permission = null;
     stopTimer();
-    if (recorder && recorder.state !== "inactive") {
+    if (recorder) {
       recorder.ondataavailable = null;
       recorder.onstop = null;
-      recorder.stop();
+      if (recorder.state !== "inactive") recorder.stop();
     }
     releaseMic();
     recorder = null;
@@ -75,26 +79,43 @@
       error = "This browser can't record audio. Try Chrome, Edge, Firefox or Safari.";
       return;
     }
-    let stream: MediaStream;
+    if (permission || !open || phase !== "idle") return;
+    const request = new AbortController();
+    permission = request;
+    let stream: MediaStream | null = null;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await acquireMicrophone(request.signal);
+      if (!stream) return;
+      if (request.signal.aborted || !open) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      const mimeType = pickMimeType();
+      recorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
     } catch {
-      error = "AmicoScript couldn't use the microphone. Allow microphone access for this page and try again.";
+      stream?.getTracks().forEach((track) => track.stop());
+      if (!request.signal.aborted) error = "AmicoScript couldn't use the microphone. Check microphone access and try again.";
       return;
+    } finally {
+      if (permission === request) permission = null;
     }
-    const mimeType = pickMimeType();
-    recorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
     chunks = [];
     recorder.ondataavailable = (e) => {
       if (e.data.size > 0) chunks.push(e.data);
     };
     recorder.onstop = () => {
       releaseMic();
-      recorded = new Blob(chunks, { type: recorder?.mimeType || mimeType || "audio/webm" });
+      recorded = new Blob(chunks, { type: recorder?.mimeType || "audio/webm" });
       reviewUrl = URL.createObjectURL(recorded);
       phase = "review";
     };
-    recorder.start(1000);
+    try {
+      recorder.start(1000);
+    } catch {
+      reset();
+      error = "Could not start recording from the microphone.";
+      return;
+    }
     bankedMs = 0;
     stretchStart = Date.now();
     phase = "recording";
@@ -156,7 +177,7 @@
       <p class="mb-5 text-[15px] text-ink-muted">The recording stays on this computer. When you stop, you can listen back before adding it.</p>
       <div class="flex justify-end gap-2">
         <button type="button" onclick={close} class="h-11 rounded-xl px-4 text-[15px] text-ink-muted hover:bg-surface-alt">Cancel</button>
-        <button type="button" onclick={start} class="h-11 rounded-xl bg-brand px-4 text-[15px] text-white hover:bg-brand-hover">Start recording</button>
+        <button type="button" onclick={start} disabled={permission !== null} class="h-11 rounded-xl bg-brand px-4 text-[15px] text-white hover:bg-brand-hover">Start recording</button>
       </div>
     {:else if phase === "recording" || phase === "paused"}
       <div class="mb-5 flex items-center gap-3" aria-live="polite">

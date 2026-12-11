@@ -28,7 +28,10 @@
 
   const LANGUAGES = ["English", "Italian", "Spanish", "French", "German", "Portuguese", "Dutch", "Polish", "Romanian", "Ukrainian", "Russian", "Turkish", "Arabic", "Hindi", "Chinese", "Japanese", "Korean"];
 
-  const busy = $derived(!!aiHubState.jobId);
+  const chat = $derived(aiHubState.chats[transcriptState.recordingId || ""]);
+  const messages = $derived(chat?.messages ?? []);
+  const saved = $derived(chat?.saved ?? []);
+  const busy = $derived(chat?.starting || !!chat?.jobId);
   let applyingId = $state<string | null>(null);
   let languageInput: HTMLInputElement | undefined = $state();
 
@@ -56,11 +59,11 @@
 
   $effect(() => {
     const id = transcriptState.recordingId;
-    if (aiHubState.open && id && aiHubState.savedFor !== id) loadPastCount(id);
+    if (aiHubState.open && id) void loadPastCount(id);
   });
 
   $effect(() => {
-    aiHubState.messages.length;
+    messages.length;
     if (bodyEl) bodyEl.scrollTop = bodyEl.scrollHeight;
   });
 
@@ -176,10 +179,10 @@
       </div>
 
       <div bind:this={bodyEl} class="flex flex-1 flex-col gap-6 overflow-y-auto px-6 py-5">
-        {#if aiHubState.saved.length}
+        {#if saved.length}
           <section aria-label="Saved results" class="flex flex-col gap-2">
-            {#each aiHubState.saved as a, i (a.id)}
-              <details open={i === 0 && !aiHubState.messages.length} class="group rounded-xl border border-border">
+            {#each saved as a, i (a.id)}
+              <details open={i === 0 && !messages.length} class="group rounded-xl border border-border">
                 <summary class="flex cursor-pointer list-none items-baseline justify-between gap-3 px-4 py-3">
                   <span class="text-[15px] font-bold">{ANALYSIS_LABELS[a.analysis_type] || a.analysis_type}{a.target_language ? `, ${a.target_language}` : ""}</span>
                   <span class="text-[13px] text-ink-muted">{a.auto_generated ? "Made after the call" : "Saved"} {when(a.created_at)}</span>
@@ -207,13 +210,13 @@
               </details>
             {/each}
           </section>
-        {:else if !aiHubState.messages.length}
+        {:else if !messages.length}
           <p class="text-[15px] leading-relaxed text-ink-muted">Nothing saved for this recording yet. Pick Summary or Action items, or ask a question below. Results are kept with the recording.</p>
         {/if}
 
-        {#if aiHubState.messages.length}
+        {#if messages.length}
           <section aria-label="This session" aria-live="polite" class="flex flex-col gap-4">
-            {#each aiHubState.messages as m (m.id)}
+            {#each messages as m (m.id)}
               {#if m.role === "user"}
                 <p class="max-w-[85%] self-end rounded-xl bg-ink px-3.5 py-2.5 text-[15px] leading-snug text-white">{@html m.html}</p>
               {:else if m.spinner}
@@ -236,7 +239,7 @@
             <input bind:value={question} placeholder="Ask a question about this recording" class="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-muted" />
           </label>
           {#if busy}
-            <button type="button" onclick={stopAnalysis} class="h-11 rounded-xl border border-border-strong px-4 text-[15px]">Stop</button>
+            <button type="button" disabled={!chat?.jobId} onclick={stopAnalysis} class="h-11 rounded-xl border border-border-strong px-4 text-[15px]">Stop</button>
           {:else}
             <button type="submit" class="h-11 rounded-xl bg-brand px-4 text-[15px] text-white hover:bg-brand-hover">Ask</button>
           {/if}

@@ -366,7 +366,12 @@ def test_numbered_lines_round_trip():
 
 
 @pytest.mark.usefixtures("api_app")
-def test_translation_lands_under_each_transcript_line(monkeypatch, analysis_job):
+@pytest.mark.parametrize(("reply", "expected"), [
+    ("[0] Bonjour\n[1] Merci", ["Bonjour", "Merci"]),
+    ("[1] Merci", [None, "Merci"]),
+    ("Bonjour. Merci.", [None, None]),
+])
+def test_translation_reports_lines_actually_matched(monkeypatch, analysis_job, reply, expected):
     import json
 
     from db import new_session
@@ -379,7 +384,9 @@ def test_translation_lands_under_each_transcript_line(monkeypatch, analysis_job)
         session.add(Transcript(recording_id="rec-1", json_data=json.dumps({"segments": segs}), full_text="Ciao Grazie"))
         session.commit()
 
-    fake = _FakeLLM(reply="[0] Bonjour\n[1] Merci")
+    events = []
+    monkeypatch.setattr(analysis, "push_event", lambda *args, data=None: events.append((args[1], data)))
+    fake = _FakeLLM(reply=reply)
     monkeypatch.setattr(analysis, "run_completion", fake)
     job_id, analysis_id = analysis_job("[0] Ciao\n\n[1] Grazie", analysis_type="translate")
     analysis.process_analysis_job(job_id)
@@ -388,8 +395,13 @@ def test_translation_lands_under_each_transcript_line(monkeypatch, analysis_job)
     with new_session() as session:
         tr = session.exec(select(Transcript).where(Transcript.recording_id == "rec-1")).first()
         saved = json.loads(tr.json_data)["segments"]
-    assert [(s["translation"], s["translation_language"]) for s in saved] == [("Bonjour", "French"), ("Merci", "French")]
-    assert _stored(analysis_id) == ("done", "[0] Bonjour\n[1] Merci")
+    assert [s.get("translation") for s in saved] == expected
+    assert all(s["translation_language"] == "French" for s in saved if "translation" in s)
+    assert _stored(analysis_id) == ("done", reply)
+    status, payload = events[-1]
+    assert status == "done"
+    assert payload["lines_matched"] == sum(line is not None for line in expected)
+    assert payload["lines_total"] == 2
 
 
 def test_a_saved_translation_can_be_reapplied_and_cleared(client):

@@ -1,10 +1,10 @@
 <script lang="ts">
   import { fadeIn, slideFrom } from "$lib/motion";
-  import { libraryState, openRecording } from "$lib/library.svelte";
+  import { openCitation } from "$lib/library.svelte";
   import { llmSettings } from "$lib/llm.svelte";
   import { viewport } from "$lib/session.svelte";
   import { openSettingsModal } from "$lib/settings.svelte";
-  import { seekToSegment } from "$lib/waveform.svelte";
+  let citationError = $state("");
   import { describeApiError } from "$lib/apiError";
 
   let { open, onClose }: { open: boolean; onClose: () => void } = $props();
@@ -125,17 +125,13 @@
   }
 
   async function jumpTo(src: Source): Promise<void> {
-    const rec = libraryState.recordings.find((r) => r.id === src.recording_id);
-    if (!rec) return;
-    onClose();
-    if (!(await openRecording(rec))) return;
-    // The waveform loads after the transcript opens; wait for it to have a length.
-    for (let i = 0; i < 40; i++) {
-      const audio = document.querySelector("audio");
-      if (audio && audio.duration > 0) break;
-      await new Promise((r) => setTimeout(r, 125));
+    citationError = "";
+    try {
+      if (await openCitation(src.recording_id, src.start)) onClose();
+      else citationError = "Could not open the cited transcript.";
+    } catch (err) {
+      citationError = err instanceof Error ? err.message : "Could not open the cited recording.";
     }
-    seekToSegment(src.start);
   }
 </script>
 
@@ -147,6 +143,7 @@
     aria-label="Ask your library"
     class="fixed inset-y-0 right-0 z-50 flex w-full {viewport.mobile ? '' : 'max-w-[460px]'} flex-col border-l border-border bg-surface shadow-2xl"
   >
+    {#if citationError}<p role="alert" class="px-6 pt-4 text-danger">{citationError}</p>{/if}
     <div class="flex items-start justify-between gap-3 px-6 pt-6 pb-4">
       <div class="flex min-w-0 flex-col gap-1">
         <h2 class="text-lg font-bold">Ask your library</h2>

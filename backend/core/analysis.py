@@ -455,9 +455,8 @@ def _persist(analysis_id: str, *, text: str | None = None, status: str | None = 
         session.commit()
 
 
-def _apply_line_translations(job_id: str, recording_id: str | None, text: str, language: str) -> int:
+def _apply_line_translations(job_id: str, recording_id: str | None, lines: dict[int, str], language: str) -> int:
     """Put each translated line under its line in the transcript. Returns how many matched."""
-    lines = parse_numbered_lines(text)
     if not recording_id or not lines:
         return 0
     with new_session() as session:
@@ -481,14 +480,16 @@ def _apply_line_translations(job_id: str, recording_id: str | None, text: str, l
     return matched
 
 
-def _finish_translation(job_id: str, opts: dict, text: str) -> str:
-    """Place the lines under the transcript and return the translation cleaned of any remarks."""
-    job = state.jobs.get(job_id, {})
-    _apply_line_translations(
-        job_id, job.get("recording_id"), text, opts.get("target_language", "") or "English"
+def _finish_translation(job_id: str, opts: dict, text: str) -> tuple[str, dict[str, int]]:
+    """Saving the model's answer and matching it to transcript lines are separate outcomes."""
+    expected = parse_numbered_lines(opts["transcript_full_text"])
+    lines = {i: line for i, line in parse_numbered_lines(text).items() if i in expected}
+    matched = _apply_line_translations(
+        job_id, state.jobs[job_id].get("recording_id"), lines, opts.get("target_language") or "English"
     )
-    lines = parse_numbered_lines(text)
-    return format_numbered_lines(lines) if lines else text
+    # Don't discard free-form translated passages when only some lines were numbered.
+    result = format_numbered_lines(lines) if matched and matched == len(expected) else text
+    return result, {"lines_matched": matched, "lines_total": len(expected)}
 
 
 def process_analysis_job(job_id: str) -> None:
@@ -590,12 +591,13 @@ def _single_pass(job_id, analysis_id, opts, target, cancelled) -> None:
         _finish_cancelled(job_id, analysis_id, text)
         return
 
+    coverage = {}
     if opts["analysis_type"] == "translate":
-        text = _finish_translation(job_id, opts, text)
+        text, coverage = _finish_translation(job_id, opts, text)
     _persist(analysis_id, text=text, status="done")
     push_event(
         job_id, "done", 1.0, "Analysis complete.",
-        data={"result_text": text, "analysis_id": analysis_id},
+        data={"result_text": text, "analysis_id": analysis_id, **coverage},
     )
     append_job_log(job_id, "INFO", "Analysis job finished successfully")
 
@@ -654,11 +656,11 @@ def _map_reduce(job_id, analysis_id, opts, target, input_budget, cancelled) -> N
         partials.append(text.strip())
 
     if concatenate:
-        result = _finish_translation(job_id, opts, "\n\n".join(p for p in partials if p))
+        result, coverage = _finish_translation(job_id, opts, "\n\n".join(p for p in partials if p))
         _persist(analysis_id, text=result, status="done")
         push_event(
             job_id, "done", 1.0, "Analysis complete.",
-            data={"result_text": result, "analysis_id": analysis_id},
+            data={"result_text": result, "analysis_id": analysis_id, **coverage},
         )
         append_job_log(job_id, "INFO", f"Analysis finished ({total} chunks, concatenated)")
         return

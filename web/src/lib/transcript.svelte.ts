@@ -31,6 +31,7 @@ export const transcriptState = $state({
   currentRecording: null as Recording | null,
   result: null as TranscriptResult | null,
   audioUrl: null as string | null,
+  startAt: null as number | null,
   filteredSegments: [] as TranscriptSegment[],
   searchQuery: "",
   activeSpeakerFilter: null as string | null,
@@ -64,6 +65,7 @@ function showError(msg: string): void {
 }
 
 function resetOpenState(): void {
+  transcriptState.startAt = null;
   transcriptState.activeSpeakerFilter = null;
   transcriptState.currentSegmentId = null;
   transcriptState.searchQuery = "";
@@ -116,7 +118,7 @@ export async function hydrateFromJob(jobId: string, recordingId: string | null):
 }
 
 /** Open a recording from the library into the transcript view. */
-export async function openRecording(rec: { id: string; status: string; filename: string }): Promise<boolean> {
+export async function openRecording(rec: { id: string; status: string; filename: string }, startAt?: number): Promise<boolean> {
   if (rec.status !== "done") {
     showError(`This recording has status "${rec.status}" and cannot be opened yet.`);
     return false;
@@ -139,6 +141,7 @@ export async function openRecording(rec: { id: string; status: string; filename:
     transcriptState.audioUrl = URL.createObjectURL(audioBlob);
     transcriptState.filteredSegments = result.segments;
     resetOpenState();
+    transcriptState.startAt = startAt ?? null;
 
     try {
       const recRes = await fetch(`/api/recordings/${rec.id}`);
@@ -161,10 +164,11 @@ export async function reloadCurrentRecording(): Promise<void> {
     const res = await fetch(`/api/recordings/${recId}/transcript`);
     if (!res.ok) throw new Error("Transcript not found");
     const data = await res.json();
+    if (transcriptState.recordingId !== recId) return;
     transcriptState.result = data.json_data;
     applyFilters();
   } catch (err) {
-    showError(`Failed to reload recording: ${(err as Error).message}`);
+    if (transcriptState.recordingId === recId) showError(`Failed to reload recording: ${(err as Error).message}`);
   }
 }
 
@@ -221,7 +225,8 @@ export function clearSegmentSelection(): void {
 }
 
 export async function renameSpeaker(oldName: string, newName: string): Promise<void> {
-  if (!newName || newName === oldName || !transcriptState.recordingId || !transcriptState.result) return;
+  const result = transcriptState.result;
+  if (!newName || newName === oldName || !transcriptState.recordingId || !result) return;
   try {
     const fd = new FormData();
     fd.append("old_name", oldName);
@@ -230,12 +235,9 @@ export async function renameSpeaker(oldName: string, newName: string): Promise<v
       await fetch(`/api/recordings/${transcriptState.recordingId}/transcript/rename-speaker`, { method: "POST", body: fd }),
       "Rename failed.",
     );
-    const idx = transcriptState.result.speakers.indexOf(oldName);
-    if (idx !== -1) {
-      transcriptState.result.speakers[idx] = newName;
-      transcriptState.result.speakers.sort();
-    }
-    transcriptState.result.segments.forEach((seg) => {
+    if (result !== transcriptState.result) return;
+    result.speakers = [...new Set(result.speakers.map((s) => s === oldName ? newName : s))].sort();
+    result.segments.forEach((seg) => {
       if (seg.speaker === oldName) seg.speaker = newName;
     });
     if (transcriptState.activeSpeakerFilter === oldName) transcriptState.activeSpeakerFilter = newName;
