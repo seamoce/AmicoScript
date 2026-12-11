@@ -46,6 +46,18 @@
     }
   });
 
+  const LANGUAGE_CODES: Record<string, string> = {
+    english: "EN", italian: "IT", spanish: "ES", french: "FR", german: "DE", portuguese: "PT", dutch: "NL",
+    polish: "PL", romanian: "RO", ukrainian: "UK", russian: "RU", turkish: "TR", arabic: "AR", hindi: "HI",
+    chinese: "ZH", japanese: "JA", korean: "KO",
+  };
+
+  /** Short label for the translation's language; Whisper's own translations are English. */
+  function languageTag(language: string | undefined): string {
+    if (!language) return "EN";
+    return LANGUAGE_CODES[language.trim().toLowerCase()] || language.trim().slice(0, 12);
+  }
+
   function escapeHtml(s: string): string {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
@@ -150,8 +162,8 @@
           {:else}
             <button
               type="button"
-              title={segment.translation ? "Already translated to English" : "Translate this line to English"}
-              aria-label={segment.translation ? "Already translated to English" : "Translate this line to English"}
+              title={segment.translation ? "Already translated" : "Translate this line to English"}
+              aria-label={segment.translation ? "Already translated" : "Translate this line to English"}
               disabled={!!segment.translation}
               onclick={onTranslateClick}
               class="flex h-8 w-8 items-center justify-center rounded-md text-ink-muted transition hover:bg-surface-alt hover:text-ink disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent"
@@ -181,7 +193,7 @@
     {:else}
       <p class="max-w-[66ch] font-serif text-[18px] leading-[1.65]" ondblclick={() => showActions && startEdit()}>{@html highlighted(segment.text)}</p>
       {#if segment.translation}
-        <p class="max-w-[66ch] font-serif text-[16px] leading-[1.6] text-ink-muted italic"><span class="mr-1.5 align-[1px] font-sans text-[11px] font-semibold tracking-wide not-italic uppercase">EN</span>{segment.translation}</p>
+        <p class="max-w-[66ch] font-serif text-[16px] leading-[1.6] text-ink-muted italic"><span class="mr-1.5 align-[1px] font-sans text-[11px] font-semibold tracking-wide not-italic uppercase">{languageTag(segment.translation_language)}</span>{segment.translation}</p>
       {/if}
       {#if segment.edited}<span class="text-[12px] text-warning">Edited</span>{/if}
     {/if}

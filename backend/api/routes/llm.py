@@ -1,12 +1,13 @@
 """LLM settings, provider presets, server detection and connection testing."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 
 import requests as _req
+import settings
+from core.analysis import chat_payload
 from fastapi import APIRouter, Form, HTTPException
 from fastapi.responses import StreamingResponse
-from starlette.concurrency import run_in_threadpool
-
 from llm_providers import (
     DEFAULT_PROVIDER,
     build_headers,
@@ -24,9 +25,7 @@ from llm_providers import (
     normalize_models,
     provider_catalog,
 )
-from concurrent.futures import ThreadPoolExecutor
-
-import settings
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter()
 
@@ -168,12 +167,7 @@ async def test_llm_connection() -> dict:
             "model_info": None,
         }
 
-    payload = {
-        "model": model,
-        "messages": [{"role": "user", "content": "Say 'ok' in one word."}],
-        "stream": False,
-        "max_tokens": 5,
-    }
+    payload = chat_payload(provider_id, model, "Say 'ok' in one word.", stream=False, max_tokens=5)
     try:
         resp = await run_in_threadpool(
             lambda: _req.post(

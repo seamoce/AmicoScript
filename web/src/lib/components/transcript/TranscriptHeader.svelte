@@ -1,10 +1,10 @@
 <script lang="ts">
   import { pop } from "$lib/motion";
-  import { transcriptState, fmtDur, setRecordingFolder, toggleRecordingTag, translateAll } from "$lib/transcript.svelte";
+  import { transcriptState, fmtDur, setRecordingFolder, toggleRecordingTag, clearTranslations } from "$lib/transcript.svelte";
   import { foldersState, visibleFolders, selectFolder, fetchFolders } from "$lib/folders.svelte";
   import { tagsState, fetchTags, createTag } from "$lib/tags.svelte";
   import { fetchLibrary, saveAlias } from "$lib/library.svelte";
-  import { aiHubState, toggleHub } from "$lib/aiHub.svelte";
+  import { aiHubState, toggleHub, openTranslate } from "$lib/aiHub.svelte";
   import { PALETTE } from "$lib/palette";
   import { describeApiError } from "$lib/apiError";
 
@@ -24,7 +24,7 @@
   const model = $derived(String((rec?.transcription_options as Record<string, unknown> | undefined)?.model || ""));
   const recorded = $derived(rec?.created_at ? new Date(rec.created_at * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
   const assigned = $derived(new Set((rec?.tags || []).map((t) => t.id)));
-  const canTranslateAll = $derived(!!transcriptState.recordingId && (result?.language || "en") !== "en");
+  const hasTranslations = $derived(!!result?.segments.some((seg) => seg.translation));
 
   let open = $state<"tags" | "export" | "more" | null>(null);
   let renaming = $state(false);
@@ -202,16 +202,26 @@
               <option value="">No folder</option>
               {#each visibleFolders() as f (f.id)}<option value={f.id}>{f.name}</option>{/each}
             </select>
-            {#if canTranslateAll}
+            <button
+              type="button"
+              onclick={() => {
+                open = null;
+                openTranslate();
+              }}
+              class="mt-4 h-10 w-full rounded-lg border border-border-strong bg-surface text-[15px] transition hover:bg-surface-alt"
+            >
+              Translate…
+            </button>
+            {#if hasTranslations}
               <button
                 type="button"
                 onclick={() => {
                   open = null;
-                  translateAll();
+                  clearTranslations();
                 }}
-                class="mt-4 h-10 w-full rounded-lg border border-border-strong bg-surface text-[15px] transition hover:bg-surface-alt"
+                class="mt-2 h-10 w-full rounded-lg text-[15px] text-ink-muted transition hover:bg-surface-alt hover:text-ink"
               >
-                {transcriptState.translateAllJobId ? `Stop translating (${Math.round(transcriptState.translateAllProgress * 100)}%)` : "Translate every line to English"}
+                Remove translations from the lines
               </button>
             {/if}
           </div>

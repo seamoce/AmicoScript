@@ -350,3 +350,99 @@ def test_a_cloud_provider_runs_once_allowed(monkeypatch, analysis_job):
     assert len(fake.prompts) == 1
     assert fake.targets[0].provider_id == "openrouter"
     assert _stored(analysis_id)[0] == "done"
+
+
+def test_numbered_lines_round_trip():
+    segments = [{"text": " Ciao   a tutti "}, {"text": ""}, {"text": "Come state?"}]
+    numbered = analysis.numbered_lines(segments)
+    assert numbered == "[0] Ciao a tutti\n\n[2] Come state?"
+
+    reply = "[0] Hello everyone\n[2] How are\nyou?\n[7]"
+    assert analysis.parse_numbered_lines(reply) == {0: "Hello everyone", 2: "How are you?"}
+
+    leaky = "<think>plan</think>[0] Hola\n[1] Adiós. </think> I cannot continue\nbecause...\n\nNote: this was hard."
+    assert analysis.parse_numbered_lines(leaky) == {0: "Hola", 1: "Adiós."}
+    assert analysis.strip_line_numbers("[0] Hello\n[2] Bye") == "Hello\nBye"
+
+
+@pytest.mark.usefixtures("api_app")
+def test_translation_lands_under_each_transcript_line(monkeypatch, analysis_job):
+    import json
+
+    from db import new_session
+    from models import Recording, Transcript
+    from sqlmodel import select
+
+    with new_session() as session:
+        session.add(Recording(id="rec-1", filename="a.wav", file_path="/x/a.wav", status="done"))
+        segs = [{"id": 0, "start": 0, "end": 1, "text": "Ciao"}, {"id": 1, "start": 1, "end": 2, "text": "Grazie"}]
+        session.add(Transcript(recording_id="rec-1", json_data=json.dumps({"segments": segs}), full_text="Ciao Grazie"))
+        session.commit()
+
+    fake = _FakeLLM(reply="[0] Bonjour\n[1] Merci")
+    monkeypatch.setattr(analysis, "run_completion", fake)
+    job_id, analysis_id = analysis_job("[0] Ciao\n\n[1] Grazie", analysis_type="translate")
+    analysis.process_analysis_job(job_id)
+
+    assert "[12]" in fake.prompts[0]  # the numbering rules reach the model
+    with new_session() as session:
+        tr = session.exec(select(Transcript).where(Transcript.recording_id == "rec-1")).first()
+        saved = json.loads(tr.json_data)["segments"]
+    assert [(s["translation"], s["translation_language"]) for s in saved] == [("Bonjour", "French"), ("Merci", "French")]
+    assert _stored(analysis_id) == ("done", "[0] Bonjour\n[1] Merci")
+
+
+def test_a_saved_translation_can_be_reapplied_and_cleared(client):
+    import json
+
+    from db import new_session
+    from models import Analysis, Recording, Transcript
+    from sqlmodel import select
+
+    with new_session() as session:
+        session.add(Recording(id="rec-2", filename="b.wav", file_path="/x/b.wav", status="done"))
+        segs = [{"id": 0, "start": 0, "end": 1, "text": "Ciao"}]
+        session.add(Transcript(recording_id="rec-2", json_data=json.dumps({"segments": segs}), full_text="Ciao"))
+        session.add(Analysis(id="an-1", recording_id="rec-2", analysis_type="translate", target_language="German", result_text="[0] Hallo", status="done"))
+        session.add(Analysis(id="an-2", recording_id="rec-2", analysis_type="summary", result_text="x", status="done"))
+        session.commit()
+
+    def first_segment():
+        with new_session() as session:
+            tr = session.exec(select(Transcript).where(Transcript.recording_id == "rec-2")).first()
+            return json.loads(tr.json_data)["segments"][0]
+
+    assert client.post("/api/recordings/rec-2/analyses/an-1/apply").json() == {"ok": True, "lines": 1}
+    assert first_segment()["translation_language"] == "German"
+    assert client.post("/api/recordings/rec-2/analyses/an-2/apply").status_code == 400
+    assert client.delete("/api/recordings/rec-2/transcript/translations").status_code == 200
+    assert "translation" not in first_segment()
+
+
+def test_thinking_is_turned_off_only_for_ollama():
+    ollama = analysis.chat_payload("ollama", "qwen3.5:4b", "hi", stream=True, max_tokens=10)
+    other = analysis.chat_payload("lmstudio", "qwen3.5:4b", "hi", stream=True, max_tokens=10)
+    assert ollama["reasoning_effort"] == "none"
+    assert "reasoning_effort" not in other
+
+
+def test_an_answer_that_is_all_thinking_is_reported(monkeypatch):
+    class _Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def raise_for_status(self):
+            pass
+
+        def iter_lines(self):
+            yield b'data: {"choices":[{"delta":{"reasoning":"hmm"}}]}'
+            yield b'data: {"choices":[{"delta":{"content":""},"finish_reason":"length"}]}'
+            yield b"data: [DONE]"
+
+    monkeypatch.setattr(analysis._req, "post", lambda *a, **k: _Resp())
+    target = analysis.LLMTarget(base_url="http://x", model_name="m", api_key="", provider_id="lmstudio")
+    with pytest.raises(analysis.LLMError, match="thinking"):
+        analysis._stream_completion(target, "hi")

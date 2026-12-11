@@ -10,9 +10,12 @@
     deleteSavedAnalysis,
     renderMarkdown,
     ANALYSIS_LABELS,
+    readableResult,
     type AnalysisType,
+    type SavedAnalysis,
   } from "$lib/aiHub.svelte";
-  import { transcriptState } from "$lib/transcript.svelte";
+  import { transcriptState, reloadCurrentRecording } from "$lib/transcript.svelte";
+  import { describeApiError } from "$lib/apiError";
   import { llmSettings } from "$lib/llm.svelte";
   import { viewport } from "$lib/session.svelte";
   import { openSettingsModal } from "$lib/settings.svelte";
@@ -23,9 +26,31 @@
     ["translate", "Translate"],
   ];
 
+  const LANGUAGES = ["English", "Italian", "Spanish", "French", "German", "Portuguese", "Dutch", "Polish", "Romanian", "Ukrainian", "Russian", "Turkish", "Arabic", "Hindi", "Chinese", "Japanese", "Korean"];
+
   const busy = $derived(!!aiHubState.jobId);
+  let applyingId = $state<string | null>(null);
+  let languageInput: HTMLInputElement | undefined = $state();
+
+  // Focus the language as soon as the form shows, whether from the button or the ⋯ menu.
+  $effect(() => {
+    if (aiHubState.translateFormOpen && languageInput) languageInput.focus();
+  });
+
+  async function showUnderLines(a: SavedAnalysis): Promise<void> {
+    if (!transcriptState.recordingId) return;
+    applyingId = a.id;
+    try {
+      const res = await fetch(`/api/recordings/${transcriptState.recordingId}/analyses/${a.id}/apply`, { method: "POST" });
+      if (!res.ok) throw new Error(await describeApiError(res, "Could not show this translation."));
+      await reloadCurrentRecording();
+    } catch (err) {
+      transcriptState.errorMessage = (err as Error).message;
+    } finally {
+      applyingId = null;
+    }
+  }
   let question = $state("");
-  let translating = $state(false);
   let copiedId = $state<string | null>(null);
   let bodyEl: HTMLDivElement | undefined = $state();
 
@@ -42,17 +67,17 @@
   function quick(type: AnalysisType): void {
     if (busy) return;
     if (type === "translate") {
-      translating = !translating;
+      aiHubState.translateFormOpen = !aiHubState.translateFormOpen;
       return;
     }
-    translating = false;
+    aiHubState.translateFormOpen = false;
     setAnalyzeType(type);
     runAnalysis();
   }
 
   function runTranslate(e: SubmitEvent): void {
     e.preventDefault();
-    translating = false;
+    aiHubState.translateFormOpen = false;
     setAnalyzeType("translate");
     runAnalysis();
   }
@@ -126,8 +151,8 @@
               type="button"
               disabled={busy}
               onclick={() => quick(type)}
-              aria-expanded={type === "translate" ? translating : undefined}
-              class="h-9 rounded-lg border px-3 text-sm transition disabled:opacity-50 {type === 'translate' && translating
+              aria-expanded={type === "translate" ? aiHubState.translateFormOpen : undefined}
+              class="h-9 rounded-lg border px-3 text-sm transition disabled:opacity-50 {type === 'translate' && aiHubState.translateFormOpen
                 ? 'border-brand bg-brand-muted text-brand-hover'
                 : 'border-border-strong bg-surface hover:bg-surface-alt'}"
             >
@@ -135,15 +160,18 @@
             </button>
           {/each}
         </div>
-        {#if translating}
+        {#if aiHubState.translateFormOpen}
           <form onsubmit={runTranslate} class="flex gap-2">
             <label class="flex h-9 flex-1 items-center rounded-lg border border-border-strong px-3 focus-within:border-brand">
               <span class="sr-only">Translate into</span>
-              <!-- svelte-ignore a11y_autofocus -->
-              <input bind:value={aiHubState.targetLanguage} autofocus placeholder="Into which language? English if empty" class="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+              <input bind:this={languageInput} bind:value={aiHubState.targetLanguage} list="ai-languages" placeholder="Into which language? English if empty" class="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+              <datalist id="ai-languages">
+                {#each LANGUAGES as l (l)}<option value={l}></option>{/each}
+              </datalist>
             </label>
-            <button type="submit" class="h-9 rounded-lg bg-brand px-3 text-sm text-white">Translate</button>
+            <button type="submit" class="h-9 rounded-lg bg-brand px-3 text-sm text-white hover:bg-brand-hover">Translate</button>
           </form>
+          <p class="text-[13px] text-ink-muted">Every line is translated by your AI model and shown under it in the transcript.</p>
         {/if}
       </div>
 
@@ -157,9 +185,18 @@
                   <span class="text-[13px] text-ink-muted">{a.auto_generated ? "Made after the call" : "Saved"} {when(a.created_at)}</span>
                 </summary>
                 <div class="flex flex-col gap-3 px-4 pb-4">
-                  <div class="prose-ai font-serif text-base leading-[1.65]">{@html renderMarkdown(a.result_text || "")}</div>
-                  <div class="flex gap-2">
-                  <button type="button" onclick={() => copy(a.id, a.result_text)} class="h-8 self-start rounded-lg border border-border-strong px-3 text-sm hover:bg-surface-alt">
+                  {#if a.analysis_type === "translate"}
+                    <div class="max-h-96 overflow-y-auto font-serif text-base leading-[1.65] whitespace-pre-line">{readableResult(a.analysis_type, a.result_text || "")}</div>
+                  {:else}
+                    <div class="prose-ai font-serif text-base leading-[1.65]">{@html renderMarkdown(a.result_text || "")}</div>
+                  {/if}
+                  <div class="flex flex-wrap gap-2">
+                  {#if a.analysis_type === "translate" && /^\s*\[\d+\]/m.test(a.result_text || "")}
+                    <button type="button" disabled={applyingId === a.id} onclick={() => showUnderLines(a)} class="h-8 rounded-lg border border-border-strong px-3 text-sm hover:bg-surface-alt disabled:opacity-50">
+                      Show under the lines
+                    </button>
+                  {/if}
+                  <button type="button" onclick={() => copy(a.id, readableResult(a.analysis_type, a.result_text))} class="h-8 self-start rounded-lg border border-border-strong px-3 text-sm hover:bg-surface-alt">
                     {copiedId === a.id ? "Copied" : "Copy"}
                   </button>
                   <button type="button" onclick={() => removeSaved(a.id, ANALYSIS_LABELS[a.analysis_type] || "result")} class="h-8 rounded-lg px-3 text-sm text-danger hover:bg-danger-muted">

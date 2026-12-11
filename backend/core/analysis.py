@@ -13,16 +13,18 @@ translated passages would rewrite them.
 """
 import json as _json
 import re
+import time
 from dataclasses import dataclass
 from json import JSONDecodeError
 
 import requests as _req
-
 import state
-from core.job_helpers import append_job_log, handle_job_error, push_event
 from db import new_session
 from llm_providers import build_headers, chat_url, get_provider
-from models import Analysis
+from models import Analysis, Transcript
+from sqlmodel import select
+
+from core.job_helpers import append_job_log, handle_job_error, push_event
 
 # Rough characters-per-token ratio for English prose. Real tokenizers vary by
 # model, so this is deliberately conservative — over-estimating the token count
@@ -55,6 +57,65 @@ def _split_paragraphs(text: str) -> list[str]:
 def _hard_split(piece: str, max_chars: int) -> list[str]:
     """Last resort for a single unit longer than a whole chunk (no punctuation)."""
     return [piece[i:i + max_chars] for i in range(0, len(piece), max_chars)]
+
+
+_LINE_RULES = (
+    "Each line starts with a number in square brackets, like [12]. Translate every line "
+    "separately and start each translated line with the same number. Never merge, split "
+    "or skip lines. Output only the numbered translated lines, no explanations."
+)
+
+_NUMBERED_LINE = re.compile(r"^\s*\[(\d+)\]\s?(.*)$")
+
+
+def numbered_lines(segments: list[dict]) -> str:
+    """Transcript lines as "[index] text", one paragraph each so chunks split between lines."""
+    return "\n\n".join(
+        f"[{i}] {' '.join(str(seg.get('text', '')).split())}"
+        for i, seg in enumerate(segments)
+        if str(seg.get("text", "")).strip()
+    )
+
+
+_THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+
+
+def parse_numbered_lines(text: str) -> dict[int, str]:
+    """Map line index to its translation.
+
+    Small models sometimes leak their reasoning ("<think>…</think>", or a stray
+    closing tag) or add a remark after the last line. Text after a closing tag
+    is dropped, and unnumbered text only continues a line when no blank line
+    separates them: a new paragraph without a number is commentary.
+    """
+    text = _THINK_BLOCK.sub("", text)
+    result: dict[int, str] = {}
+    current: int | None = None
+    for raw in text.splitlines():
+        cut = raw.lower().find("</think>")
+        leaked = cut >= 0
+        if leaked:
+            raw = raw[:cut]
+        match = _NUMBERED_LINE.match(raw)
+        if match:
+            current = int(match.group(1))
+            result[current] = match.group(2).strip()
+        elif current is not None and raw.strip():
+            result[current] = f"{result[current]} {raw.strip()}".strip()
+        elif not raw.strip():
+            current = None
+        if leaked:
+            current = None
+    return {k: v for k, v in result.items() if v}
+
+
+def format_numbered_lines(lines: dict[int, str]) -> str:
+    return "\n".join(f"[{i}] {lines[i]}" for i in sorted(lines))
+
+
+def strip_line_numbers(text: str) -> str:
+    """The translation as plain text, for reading and copying."""
+    return "\n".join(_NUMBERED_LINE.sub(r"\2", line) for line in text.splitlines())
 
 
 def chunk_text(text: str, max_tokens: int) -> list[str]:
@@ -127,8 +188,10 @@ def build_analysis_prompt(
         return (
             f"You are a professional translator. Translate the following audio transcript "
             f"into {lang}. Preserve the meaning and tone faithfully. "
-            "Output only the translated text, no explanations.\n\n"
+            + _LINE_RULES
+            + "\n\n"
             + text_block
+            + f"\n\nWrite every line in {lang}, not in English unless {lang} is English."
         )
     if analysis_type == "custom":
         return f"{custom_prompt}\n\n{text_block}{lang_suffix}"
@@ -166,7 +229,8 @@ def _build_map_prompt(
         lang = target_language.strip() or "English"
         return (
             f"You are a professional translator. {position} Translate it into {lang}, "
-            "preserving meaning and tone. Output only the translated text.\n\n" + text_block
+            "preserving meaning and tone. " + _LINE_RULES + "\n\n" + text_block
+            + f"\n\nWrite every line in {lang}, not in English unless {lang} is English."
         )
     if analysis_type == "custom":
         return f"{custom_prompt}\n\n{position}\n\n{text_block}{lang_suffix}"
@@ -253,17 +317,41 @@ def _headers(api_key: str, provider_id: str = "") -> dict:
     return build_headers(provider_id, api_key)
 
 
+def chat_payload(provider_id: str, model: str, prompt: str, *, stream: bool, max_tokens: int) -> dict:
+    """The chat request body, with thinking turned off where the server allows it.
+
+    Thinking models (Qwen 3.5, Gemma 4, gpt-oss…) otherwise spend the whole
+    output allowance reasoning and return an empty answer. Ollama accepts
+    ``reasoning_effort: "none"``; other servers may reject an unknown value,
+    so it is only sent to Ollama.
+    """
+    payload = {
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+        "stream": stream,
+        "max_tokens": max_tokens,
+    }
+    if provider_id == "ollama":
+        payload["reasoning_effort"] = "none"
+    return payload
+
+
+_ONLY_THOUGHT = (
+    "The model spent its whole answer allowance thinking and wrote no answer. "
+    "Raise 'Max output tokens' in Settings → AI, or pick a model that does not think first."
+)
+
+
 def _stream_completion(
     target: LLMTarget, prompt: str, on_delta=None, should_cancel=None,
 ) -> tuple[str, bool]:
     """Stream one completion. Returns (text, cancelled)."""
-    payload = {
-        "model": target.model_name,
-        "messages": [{"role": "user", "content": prompt}],
-        "stream": True,
-        "max_tokens": target.max_output_tokens,
-    }
+    payload = chat_payload(
+        target.provider_id, target.model_name, prompt,
+        stream=True, max_tokens=target.max_output_tokens,
+    )
     collected: list[str] = []
+    thought = False
 
     with _req.post(
         chat_url(target.base_url),
@@ -287,23 +375,26 @@ def _stream_completion(
                 chunk = _json.loads(line)
             except JSONDecodeError:
                 continue
-            delta = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
+            choice_delta = (chunk.get("choices") or [{}])[0].get("delta", {}) or {}
+            delta = choice_delta.get("content", "") or ""
+            if choice_delta.get("reasoning") or choice_delta.get("reasoning_content"):
+                thought = True
             if delta:
                 collected.append(delta)
                 if on_delta is not None:
                     on_delta(delta, "".join(collected))
 
+    if thought and not "".join(collected).strip():
+        raise LLMError(_ONLY_THOUGHT)
     return "".join(collected), False
 
 
 def _blocking_completion(target: LLMTarget, prompt: str) -> str:
     """Non-streaming request, used when the server does not support SSE."""
-    payload = {
-        "model": target.model_name,
-        "messages": [{"role": "user", "content": prompt}],
-        "stream": False,
-        "max_tokens": target.max_output_tokens,
-    }
+    payload = chat_payload(
+        target.provider_id, target.model_name, prompt,
+        stream=False, max_tokens=target.max_output_tokens,
+    )
     resp = _req.post(
         chat_url(target.base_url),
         json=payload,
@@ -313,7 +404,11 @@ def _blocking_completion(target: LLMTarget, prompt: str) -> str:
     resp.raise_for_status()
     data = resp.json()
     try:
-        return data["choices"][0]["message"]["content"] or ""
+        message = data["choices"][0]["message"]
+        content = message["content"] or ""
+        if not content.strip() and (message.get("reasoning") or message.get("reasoning_content")):
+            raise LLMError(_ONLY_THOUGHT)
+        return content
     except (KeyError, IndexError, TypeError) as exc:
         raise LLMError(f"Unexpected response from LLM endpoint: {data!r}") from exc
 
@@ -360,6 +455,42 @@ def _persist(analysis_id: str, *, text: str | None = None, status: str | None = 
         session.commit()
 
 
+def _apply_line_translations(job_id: str, recording_id: str | None, text: str, language: str) -> int:
+    """Put each translated line under its line in the transcript. Returns how many matched."""
+    lines = parse_numbered_lines(text)
+    if not recording_id or not lines:
+        return 0
+    with new_session() as session:
+        tr = session.exec(select(Transcript).where(Transcript.recording_id == recording_id)).first()
+        if not tr:
+            return 0
+        data = _json.loads(tr.json_data or "{}")
+        segments = data.get("segments", [])
+        matched = 0
+        for index, translation in lines.items():
+            if 0 <= index < len(segments):
+                segments[index]["translation"] = translation
+                segments[index]["translation_language"] = language
+                matched += 1
+        data["segments"] = segments
+        tr.json_data = _json.dumps(data)
+        tr.updated_at = time.time()
+        session.add(tr)
+        session.commit()
+    append_job_log(job_id, "INFO", f"Translation placed under {matched} of {len(segments)} lines")
+    return matched
+
+
+def _finish_translation(job_id: str, opts: dict, text: str) -> str:
+    """Place the lines under the transcript and return the translation cleaned of any remarks."""
+    job = state.jobs.get(job_id, {})
+    _apply_line_translations(
+        job_id, job.get("recording_id"), text, opts.get("target_language", "") or "English"
+    )
+    lines = parse_numbered_lines(text)
+    return format_numbered_lines(lines) if lines else text
+
+
 def process_analysis_job(job_id: str) -> None:
     """Run the analysis job and stream progress to the SSE queue."""
     job = state.jobs[job_id]
@@ -389,6 +520,10 @@ def process_analysis_job(job_id: str) -> None:
         input_budget = max(
             512, context_tokens - target.max_output_tokens - _PROMPT_OVERHEAD_TOKENS
         )
+        if analysis_type == "translate":
+            # A translation is about as long as what it translates, so a part
+            # must also fit in what the model may write back.
+            input_budget = max(256, min(input_budget, int(target.max_output_tokens * 0.8)))
         needed = estimate_tokens(full_text)
 
         if needed <= input_budget:
@@ -455,6 +590,8 @@ def _single_pass(job_id, analysis_id, opts, target, cancelled) -> None:
         _finish_cancelled(job_id, analysis_id, text)
         return
 
+    if opts["analysis_type"] == "translate":
+        text = _finish_translation(job_id, opts, text)
     _persist(analysis_id, text=text, status="done")
     push_event(
         job_id, "done", 1.0, "Analysis complete.",
@@ -517,7 +654,7 @@ def _map_reduce(job_id, analysis_id, opts, target, input_budget, cancelled) -> N
         partials.append(text.strip())
 
     if concatenate:
-        result = "\n\n".join(p for p in partials if p)
+        result = _finish_translation(job_id, opts, "\n\n".join(p for p in partials if p))
         _persist(analysis_id, text=result, status="done")
         push_event(
             job_id, "done", 1.0, "Analysis complete.",

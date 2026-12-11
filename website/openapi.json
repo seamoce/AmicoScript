@@ -2479,6 +2479,60 @@
         ]
       }
     },
+    "/api/recordings/{recording_id}/analyses/{analysis_id}/apply": {
+      "post": {
+        "description": "Show a saved translation under the transcript lines again, replacing the one there.",
+        "operationId": "apply_translation_api_recordings__recording_id__analyses__analysis_id__apply_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recording_id",
+            "required": true,
+            "schema": {
+              "title": "Recording Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "analysis_id",
+            "required": true,
+            "schema": {
+              "title": "Analysis Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Apply Translation Api Recordings  Recording Id  Analyses  Analysis Id  Apply Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Apply Translation",
+        "tags": [
+          "Analyses"
+        ]
+      }
+    },
     "/api/recordings/{recording_id}/audio": {
       "get": {
         "operationId": "get_recording_audio_api_recordings__recording_id__audio_get",
@@ -3134,6 +3188,51 @@
         "summary": "Translate All Api",
         "tags": [
           "Transcription"
+        ]
+      }
+    },
+    "/api/recordings/{recording_id}/transcript/translations": {
+      "delete": {
+        "description": "Remove the translation shown under every line. Saved translations are kept.",
+        "operationId": "clear_translations_api_recordings__recording_id__transcript_translations_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recording_id",
+            "required": true,
+            "schema": {
+              "title": "Recording Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Clear Translations Api Recordings  Recording Id  Transcript Translations Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clear Translations",
+        "tags": [
+          "Analyses"
         ]
       }
     },

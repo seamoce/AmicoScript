@@ -9,6 +9,7 @@ export interface TranscriptSegment {
   text: string;
   speaker?: string | null;
   translation?: string;
+  translation_language?: string;
   edited?: boolean;
   original_text?: string;
 }
@@ -22,8 +23,8 @@ export interface TranscriptResult {
   filename?: string;
 }
 
-export const SPEAKER_COLORS = ["#2e49c9", "#d19a3a", "#1f7a6e", "#8e5ba8", "#c2563f", "#5b8fd6", "#6f7d2c", "#b0507a"];
-export const SPEAKER_TEXT_COLORS = ["#2e49c9", "#8a5a0e", "#1a6a5f", "#7a4796", "#a8432e", "#2f64ad", "#566120", "#9a3d66"];
+export const SPEAKER_COLORS = ["#2961c5", "#d19a3a", "#1f7a6e", "#8e5ba8", "#c2563f", "#5b8fd6", "#6f7d2c", "#b0507a"];
+export const SPEAKER_TEXT_COLORS = ["#2961c5", "#8a5a0e", "#1a6a5f", "#7a4796", "#a8432e", "#2f64ad", "#566120", "#9a3d66"];
 
 export const transcriptState = $state({
   recordingId: null as string | null,
@@ -38,8 +39,6 @@ export const transcriptState = $state({
   editRequestId: null as number | null,
   selectedSegmentIds: new Set<number>(),
   lastSelectedSegmentId: null as number | null,
-  translateAllJobId: null as string | null,
-  translateAllProgress: 0,
   errorMessage: "",
 });
 
@@ -329,53 +328,20 @@ export async function translateSegment(segId: number): Promise<void> {
   }
 }
 
-export async function translateAll(): Promise<void> {
+/** Removes the translation shown under every line; saved translations stay in Ask about this. */
+export async function clearTranslations(): Promise<void> {
   const recId = transcriptState.recordingId;
-  if (!recId) return;
-
-  if (transcriptState.translateAllJobId) {
-    if (!window.confirm("Stop the translation job?")) return;
-    await fetch(`/api/jobs/${transcriptState.translateAllJobId}/cancel`, { method: "POST" }).catch(() => {});
-    transcriptState.translateAllJobId = null;
-    return;
-  }
-
-  if (!window.confirm("Translate all segments to English? This may take a while.")) return;
-
+  if (!recId || !transcriptState.result) return;
   try {
-    const res = await throwIfFailed(
-      await fetch(`/api/recordings/${recId}/transcript/translate-all`, { method: "POST" }),
-      "Bulk translation failed.",
+    await throwIfFailed(
+      await fetch(`/api/recordings/${recId}/transcript/translations`, { method: "DELETE" }),
+      "Could not remove the translations.",
     );
-    const { job_id } = await res.json();
-    transcriptState.translateAllJobId = job_id;
-    transcriptState.translateAllProgress = 0;
-
-    const es = new EventSource(`/api/jobs/${job_id}/stream`);
-    es.onmessage = (e) => {
-      let data: any;
-      try {
-        data = JSON.parse(e.data);
-      } catch {
-        return;
-      }
-      if (data.heartbeat) return;
-      if (data.status === "translating") {
-        transcriptState.translateAllProgress = data.progress || 0;
-      } else if (data.status === "done") {
-        es.close();
-        transcriptState.translateAllJobId = null;
-        if (recId === transcriptState.recordingId) reloadCurrentRecording();
-      } else if (data.status === "error" || data.status === "cancelled") {
-        es.close();
-        transcriptState.translateAllJobId = null;
-        if (data.status === "error") showError(`Translation failed: ${data.message}`);
-      }
-    };
-    es.onerror = () => {
-      es.close();
-      transcriptState.translateAllJobId = null;
-    };
+    for (const seg of transcriptState.result.segments) {
+      delete seg.translation;
+      delete seg.translation_language;
+    }
+    applyFilters();
   } catch (err) {
     showError((err as Error).message);
   }

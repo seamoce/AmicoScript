@@ -1,6 +1,6 @@
 import { marked } from "marked";
 import { clientLog } from "./consoleLog.svelte";
-import { transcriptState } from "./transcript.svelte";
+import { reloadCurrentRecording, transcriptState } from "./transcript.svelte";
 
 export type AnalysisType = "summary" | "action_items" | "translate" | "custom";
 
@@ -40,7 +40,14 @@ export const aiHubState = $state({
   jobId: null as string | null,
   messages: [] as AiMessage[],
   pastCount: 0,
+  // The "Into which language?" form under the Translate button.
+  translateFormOpen: false,
 });
+
+/** A translation comes back as "[12] text" per line, to match it to the transcript; readers see plain text. */
+export function readableResult(type: string, text: string): string {
+  return type === "translate" ? text.replace(/^\s*\[\d+\]\s?/gm, "") : text;
+}
 
 function escHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -52,6 +59,12 @@ export function toggleHub(): void {
     clientLog("AI Assistant opened");
     if (transcriptState.recordingId) loadPastCount(transcriptState.recordingId);
   }
+}
+
+/** Opens the panel with the translation form ready. */
+export function openTranslate(): void {
+  if (!aiHubState.open) toggleHub();
+  aiHubState.translateFormOpen = true;
 }
 
 export function closeHub(): void {
@@ -113,15 +126,16 @@ export async function runAnalysis(): Promise<void> {
     const res = await fetch(`/api/recordings/${recId}/analyses`, { method: "POST", body: fd });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Failed");
     const { job_id } = await res.json();
-    connectAnalysisSSE(job_id, msgId, recId);
+    connectAnalysisSSE(job_id, msgId, recId, type);
   } catch (err) {
     updateMessage(msgId, `<span class="text-danger">Error: ${escHtml((err as Error).message)}</span>`);
   }
 }
 
-function connectAnalysisSSE(jobId: string, msgId: string, recId: string): void {
+function connectAnalysisSSE(jobId: string, msgId: string, recId: string, type: AnalysisType): void {
   aiHubState.jobId = jobId;
   rawAiText = "";
+  const shown = () => readableResult(type, rawAiText);
   es = new EventSource(`/api/jobs/${jobId}/stream`);
   es.onmessage = (e) => {
     let data: any;
@@ -133,12 +147,24 @@ function connectAnalysisSSE(jobId: string, msgId: string, recId: string): void {
     if (data.heartbeat) return;
     if (data.status === "streaming" && data.data?.chunk) {
       rawAiText += data.data.chunk;
-      updateMessage(msgId, escHtml(rawAiText).replace(/\n/g, "<br>"), "Generating…");
+      updateMessage(msgId, escHtml(shown()).replace(/\n/g, "<br>"), type === "translate" ? "Translating…" : "Generating…");
     } else if (data.status === "done") {
       es?.close();
       es = null;
       aiHubState.jobId = null;
-      updateMessage(msgId, marked.parse(rawAiText) as string);
+      if (type === "translate") {
+        // The server's copy is cleaned of any remarks the model added.
+        if (typeof data.data?.result_text === "string") rawAiText = data.data.result_text;
+        // Lines are kept apart rather than run together as markdown paragraphs.
+        updateMessage(
+          msgId,
+          escHtml(shown()).replace(/\n/g, "<br>") +
+            '<p class="mt-3 text-[13px] text-ink-muted">The translation now also appears under each line of the transcript.</p>',
+        );
+        if (recId === transcriptState.recordingId) reloadCurrentRecording();
+      } else {
+        updateMessage(msgId, marked.parse(rawAiText) as string);
+      }
       clientLog("AI analysis complete");
       loadPastCount(recId);
     } else if (data.status === "error") {
@@ -150,14 +176,14 @@ function connectAnalysisSSE(jobId: string, msgId: string, recId: string): void {
       es?.close();
       es = null;
       aiHubState.jobId = null;
-      updateMessage(msgId, rawAiText ? (marked.parse(rawAiText) as string) : "<em>Cancelled</em>");
+      updateMessage(msgId, rawAiText ? (marked.parse(shown()) as string) : "<em>Cancelled</em>");
     }
   };
   es.onerror = () => {
     es?.close();
     es = null;
     aiHubState.jobId = null;
-    updateMessage(msgId, rawAiText ? (marked.parse(rawAiText) as string) : "<em>Connection lost</em>");
+    updateMessage(msgId, rawAiText ? (marked.parse(shown()) as string) : "<em>Connection lost</em>");
   };
 }
 
