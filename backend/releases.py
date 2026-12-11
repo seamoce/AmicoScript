@@ -75,7 +75,7 @@ async def poll_latest_release(app) -> None:
     Returns immediately when no repository is configured, which is also how the
     test suite keeps startup off the network.
     """
-    owner = os.environ.get("GITHUB_OWNER", "sim186")
+    owner = os.environ.get("GITHUB_OWNER", "seamoce")
     repo = os.environ.get("GITHUB_REPO", "AmicoScript")
     token = os.environ.get("GITHUB_TOKEN", "")
     if not owner or not repo:

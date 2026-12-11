@@ -134,8 +134,8 @@ app = FastAPI(
     version=releases.local_version() or "0.0.0",
     description=API_DESCRIPTION,
     openapi_tags=OPENAPI_TAGS,
-    license_info={"name": "MIT", "url": "https://github.com/sim186/AmicoScript/blob/main/LICENSE"},
-    contact={"name": "AmicoScript on GitHub", "url": "https://github.com/sim186/AmicoScript"},
+    license_info={"name": "MIT", "url": "https://github.com/seamoce/AmicoScript/blob/main/LICENSE"},
+    contact={"name": "AmicoScript on GitHub", "url": "https://github.com/seamoce/AmicoScript"},
     servers=[{"url": "http://localhost:8002", "description": "Local install (default)"}],
 )
 

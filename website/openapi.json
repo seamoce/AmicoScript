@@ -675,12 +675,12 @@
   "info": {
     "contact": {
       "name": "AmicoScript on GitHub",
-      "url": "https://github.com/sim186/AmicoScript"
+      "url": "https://github.com/seamoce/AmicoScript"
     },
     "description": "\nThe HTTP API behind the AmicoScript desktop app, web UI, and TUI. Everything the\ninterface can do — uploading audio, following a job, reading transcripts, running\nan LLM analysis — goes through the endpoints below, so a script can drive the same\nworkflow the UI does.\n\nThe server runs on your own machine (or your own Docker host). There is no hosted\nAmicoScript API: the base URL is wherever you started it, `http://localhost:8002`\nby default.\n\n### Authentication\n\nAmicoScript is local-first, so what a request needs depends on where it comes from\nand on the `AMICOSCRIPT_AUTH` mode (see `backend/auth.py`):\n\n* **Loopback requests** (`127.0.0.1`, `::1`) are served without credentials in the\n  default `auto` mode — the usual case for a desktop or local Docker install.\n* **Everything else** needs a session cookie from `POST /api/auth/login`, or the\n  API token in an `Authorization: Bearer <token>` header (`X-Amicoscript-Token` also\n  works). Non-loopback requests are refused with `503` until a password is set, so\n  exposing the app publicly fails closed rather than publishing your library.\n\nRetrieve the token for headless clients with `GET /api/auth/api-token` from the\nmachine itself, or from the app's Security settings.\n\n```bash\ncurl -H \"Authorization: Bearer $AMICOSCRIPT_TOKEN\" \\\n  https://amicoscript.example.com/api/library\n```\n\n### Streaming endpoints\n\nJob progress is delivered over Server-Sent Events rather than polling:\n`GET /api/jobs/{job_id}/stream` emits a JSON event per update until the job reaches\n`done`, `error`, or `cancelled`, with a heartbeat every 30s in between. OpenAPI has\nno vocabulary for an SSE stream, so it is documented below as an ordinary `GET` —\nread it with an EventSource/SSE client, not a single-shot request.\n",
     "license": {
       "name": "MIT",
-      "url": "https://github.com/sim186/AmicoScript/blob/main/LICENSE"
+      "url": "https://github.com/seamoce/AmicoScript/blob/main/LICENSE"
     },
     "title": "AmicoScript API",
     "version": "1.20.1"

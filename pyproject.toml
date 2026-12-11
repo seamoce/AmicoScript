@@ -88,10 +88,10 @@ watcher = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/sim186/AmicoScript"
-Repository = "https://github.com/sim186/AmicoScript"
-Changelog = "https://github.com/sim186/AmicoScript/blob/main/CHANGELOG.md"
-Issues = "https://github.com/sim186/AmicoScript/issues"
+Homepage = "https://github.com/seamoce/AmicoScript"
+Repository = "https://github.com/seamoce/AmicoScript"
+Changelog = "https://github.com/seamoce/AmicoScript/blob/main/CHANGELOG.md"
+Issues = "https://github.com/seamoce/AmicoScript/issues"
 
 [project.scripts]
 amicoscript = "amicoscript.cli:main"

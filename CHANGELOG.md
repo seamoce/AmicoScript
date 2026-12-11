@@ -140,7 +140,7 @@ Also in this change:
 ### 📖 A published API reference that cannot go stale
 
 The site now hosts the full HTTP API at
-[amicoscript/api.html](https://sim186.github.io/AmicoScript/api.html) — all 73
+[amicoscript/api.html](https://seamoce.github.io/AmicoScript/api.html) — all 73
 endpoints, grouped by area, with request bodies, parameters and response codes.
 
 It is generated, not written. `scripts/generate_openapi.py` imports the app and

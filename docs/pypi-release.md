@@ -76,7 +76,7 @@ repo secrets. It needs a publisher configured once on the PyPI side:
    create a [pending publisher] before the project exists).
 2. Go to *Manage project → Publishing → Add a new publisher*, GitHub tab.
 3. Fill in:
-   - Owner: `sim186`
+   - Owner: `seamoce`
    - Repository: `AmicoScript`
    - Workflow name: `release.yml`
    - Environment: leave blank — the workflow does not declare one. If you add a

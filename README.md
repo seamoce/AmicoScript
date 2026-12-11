@@ -7,16 +7,16 @@
 <p align="center"><strong>AmicoScript local audio transcription tool.</strong></p>
 
 <p align="center">
-  <img src="https://img.shields.io/github/downloads/sim186/AmicoScript/total?style=flat-square" alt="Downloads" />
-  <img src="https://img.shields.io/github/stars/sim186/AmicoScript?style=flat-square" alt="Stars" />
-  <img src="https://img.shields.io/github/v/release/sim186/AmicoScript?style=flat-square" alt="Latest Release" />
-  <img src="https://img.shields.io/github/license/sim186/AmicoScript?style=flat-square" alt="License" />
+  <img src="https://img.shields.io/github/downloads/seamoce/AmicoScript/total?style=flat-square" alt="Downloads" />
+  <img src="https://img.shields.io/github/stars/seamoce/AmicoScript?style=flat-square" alt="Stars" />
+  <img src="https://img.shields.io/github/v/release/seamoce/AmicoScript?style=flat-square" alt="Latest Release" />
+  <img src="https://img.shields.io/github/license/seamoce/AmicoScript?style=flat-square" alt="License" />
   <img src="https://img.shields.io/badge/python-3.10%2B-blue?style=flat-square" alt="Python 3.10+" />
   <a href="https://docs.astral.sh/uv/getting-started/installation/"><img src="https://img.shields.io/badge/install-uv%20tool%20install%20amicoscript-6c63ff?style=flat-square" alt="Install with uv" /></a>
 </p>
 
 <p align="center">
-  🌐 <strong><a href="https://sim186.github.io/AmicoScript/">Website</a></strong> · ⭐ <strong><a href="https://github.com/sim186/AmicoScript">Star if useful</a></strong> · 💬 <strong><a href="https://t.me/amicoscript">Telegram @amicoscript</a></strong> · 📊 <strong><a href="BENCHMARKS.md">Benchmarks</a></strong> · 🐛 <strong><a href="https://github.com/sim186/AmicoScript/issues">Issues welcome</a></strong>
+  🌐 <strong><a href="https://seamoce.github.io/AmicoScript/">Website</a></strong> · ⭐ <strong><a href="https://github.com/seamoce/AmicoScript">Star if useful</a></strong> · 💬 <strong><a href="https://t.me/amicoscript">Telegram @amicoscript</a></strong> · 📊 <strong><a href="BENCHMARKS.md">Benchmarks</a></strong> · 🐛 <strong><a href="https://github.com/seamoce/AmicoScript/issues">Issues welcome</a></strong>
 </p>
 
 **AmicoScript** is a privacy-focused, local-first transcription tool built on OpenAI's Whisper models. It allows you to transform audio recordings into structured, searchable transcripts without your data ever leaving your repository or machine. Whether you need speaker identification (diarization), translation, or simple subtitles, AmicoScript provides a fast, free, and secure alternative to cloud services.
@@ -61,7 +61,7 @@ AmicoScript keeps everything local.
 | Web UI | ✅ | ❌ | ❌ | ✅ | ❌ |
 | **Library backup / import** | ✅ | ❌ | ❌ | ❌ | ❌ |
 
-*Comparison based on official READMEs as of April 2026. See something wrong? [Open a PR](https://github.com/sim186/AmicoScript/pulls).*
+*Comparison based on official READMEs as of April 2026. See something wrong? [Open a PR](https://github.com/seamoce/AmicoScript/pulls).*
 
 ---
 
@@ -243,7 +243,7 @@ pytest -q
 > is the recommended route and avoids Gatekeeper / SmartScreen warnings entirely.
 
 If you want a traditional downloaded app instead:
-In the [releases](https://github.com/sim186/AmicoScript/releases) page you can download the application for Windows or Mac (Linux is coming). Be careful that the .exe (or. the dmg) might be recognized as suspicious by the OS. See the [code signing policy](#-code-signing-policy).
+In the [releases](https://github.com/seamoce/AmicoScript/releases) page you can download the application for Windows or Mac (Linux is coming). Be careful that the .exe (or. the dmg) might be recognized as suspicious by the OS. See the [code signing policy](#-code-signing-policy).
 
 There is one download per platform — no separate CPU and GPU builds. The app
 checks for an NVIDIA GPU on the machine it is running on and fetches the
@@ -279,8 +279,8 @@ Only artifacts built by this repository's [GitHub Actions release workflow](.git
 
 **Team roles**
 
-- Committers and reviewers: [@sim186](https://github.com/sim186)
-- Approvers: [@sim186](https://github.com/sim186)
+- Committers and reviewers: [@seamoce](https://github.com/seamoce)
+- Approvers: [@seamoce](https://github.com/seamoce)
 
 Pull requests from anyone outside these roles are reviewed by a committer before merging.
 
@@ -434,7 +434,7 @@ Full documentation (API, setup, details):
 
 [Documentation](docs/doc.md) · [Desktop shell (window, packaging, Tauri roadmap)](docs/desktop-shell.md)
 
-**[API reference](https://sim186.github.io/AmicoScript/api.html)** — every endpoint the UI uses,
+**[API reference](https://seamoce.github.io/AmicoScript/api.html)** — every endpoint the UI uses,
 generated from the FastAPI routes with `python scripts/generate_openapi.py` and published with the
 site. A running install serves the same thing at `http://localhost:8002/docs`.
 

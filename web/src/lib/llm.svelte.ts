@@ -349,5 +349,5 @@ export function shareBenchmarkUrl(): string | null {
 
   const title = encodeURIComponent(`[Benchmark] ${machineLabel} — ${d.date}`);
   const bodyEnc = encodeURIComponent(body);
-  return `https://github.com/sim186/AmicoScript/issues/new?labels=benchmark-result&title=${title}&body=${bodyEnc}`;
+  return `https://github.com/seamoce/AmicoScript/issues/new?labels=benchmark-result&title=${title}&body=${bodyEnc}`;
 }

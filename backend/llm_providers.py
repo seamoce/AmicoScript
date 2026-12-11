@@ -152,7 +152,7 @@ PROVIDERS: tuple[Provider, ...] = (
         ),
         # Optional attribution headers OpenRouter documents for API clients.
         extra_headers={
-            "HTTP-Referer": "https://github.com/sim186/AmicoScript",
+            "HTTP-Referer": "https://github.com/seamoce/AmicoScript",
             "X-Title": "AmicoScript",
         },
     ),

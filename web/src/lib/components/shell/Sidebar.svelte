@@ -168,7 +168,7 @@
       <button id="changelog-view-btn" type="button" onclick={() => fetchAndShowChangelog()} class="hover:text-ink">What's new</button>
       <button id="shortcuts-view-btn" type="button" onclick={() => toggleShortcutsOverlay(true)} class="hover:text-ink">Shortcuts</button>
       <a id="github-link" href={versionState.githubUrl} target="_blank" rel="noopener" class="hover:text-ink">GitHub</a>
-      <a href="https://github.com/sim186/AmicoScript/issues/new/choose" target="_blank" rel="noopener" class="hover:text-ink">Feedback</a>
+      <a href="https://github.com/seamoce/AmicoScript/issues/new/choose" target="_blank" rel="noopener" class="hover:text-ink">Feedback</a>
     </div>
   </div>
 </nav>
