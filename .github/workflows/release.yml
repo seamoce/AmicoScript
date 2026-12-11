@@ -325,9 +325,21 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # GHCR drops pushes now and then: v2.0.0-slim failed twice, once with a
+      # bare "denied" after every layer had uploaded and once with a timeout on
+      # one layer, and went through unchanged on the third try. Layers already
+      # uploaded are skipped on the next attempt, so retrying is cheap.
       - name: Publish the tested image
         if: github.event_name == 'push' || inputs.publish
-        run: docker push "$IMAGE"
+        run: |
+          for attempt in 1 2 3 4; do
+            docker push "$IMAGE" && exit 0
+            [ "$attempt" = 4 ] && break
+            echo "::warning::Push of $IMAGE failed (attempt $attempt); retrying in $((attempt * 30))s"
+            sleep $((attempt * 30))
+          done
+          echo "::error::Push of $IMAGE failed after 4 attempts"
+          exit 1
 
   release:
     name: Publish release
