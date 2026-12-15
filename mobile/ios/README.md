@@ -1,0 +1,78 @@
+# AmicoScript for iOS — local beta
+
+Native SwiftUI app for iOS 18+. Version 0.3 opens in the [Option A library](Design/variant-a.md), with English and Italian text, IBM Plex, and matching light and dark palettes. Import M4A/WAV or record from the microphone, transcribe locally, organize recordings with one optional folder and multiple tags, find a result by title or transcript words, and tap a timestamp to listen. Exports are JSON, TXT, SRT and benchmark JSON; choose **On My iPhone** in Files to keep them local. There is no account, desktop dependency, or server. Audio, the SQLite library, and models stay in the app container and are excluded from device backups. Only explicit model preparation downloads anything; inference is always local.
+
+Transcription keeps the display awake only while the app is active and a run is loading or decoding. If you lock the phone or leave the app, the job pauses and retains completed windows. Microphone capture is separate: after you explicitly start recording, iOS can keep capturing under screen lock; unlocking lets you stop and save. An interrupted or unfinalized recording is offered in **Local library → Recover recordings** if a draft file exists. Force-quitting can leave an unreadable draft and isn't a way to stop a recording.
+
+Open **Settings** to choose **System**, **Light**, or **Dark** appearance. **Welcome** reopens the introduction without changing setup. **About** shows the installed version, project links, model sources, and open-source credits.
+
+## Build and run
+
+1. Open `mobile/ios/AmicoScript.xcodeproj` in Xcode 26 or newer. The first build resolves the pinned Swift packages (including FluidAudio's upstream binary artifact).
+2. Select the **AmicoScript** scheme. For a physical iPhone, choose a signing team under **AmicoScript → Signing & Capabilities**. If Xcode says the bundle ID is taken, use a unique `PRODUCT_BUNDLE_IDENTIFIER` in `App/App.xcconfig`. Enable **Developer Mode** on the phone if prompted.
+3. Choose the iPhone as the run destination and run the scheme. On first install, if the phone reports an untrusted developer, open **Settings → General → VPN & Device Management** and trust the development profile under **Developer App**. The scheme launches a **Release** build without a debugger for benchmarking. You can also build/run in Simulator to verify the app; do not use simulator timings to decide which engine ships.
+
+From the repository root, no signing required:
+
+```sh
+SCRATCH="$HOME/dev/agents/scratch/amicoscript-mobile"
+xcodebuild -project mobile/ios/AmicoScript.xcodeproj -scheme AmicoScript \
+  -configuration Release -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath "$SCRATCH/DerivedData" \
+  -clonedSourcePackagesDirPath "$SCRATCH/Packages" \
+  -packageCachePath "$SCRATCH/package-cache" CODE_SIGNING_ALLOWED=NO build
+swift test --package-path mobile/ios/Core --scratch-path "$SCRATCH/core-build"
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s mobile/ios/Tools -v
+```
+
+## Verify the beta on a physical iPhone
+
+1. **Display and resume.** With normal Auto-Lock enabled, start a long run with the app in front and confirm the screen stays on. Lock the phone deliberately after two saved windows, then unlock and check the saved position. Resume; separately force-quit mid-window and relaunch. Verify that only the unfinished window can be redone, then check that Auto-Lock works normally again when the run finishes or pauses. Keep networking off after model preparation for the recovery check.
+2. **Library and playback.** Search for a word that appears in the transcript but not the title. Open the match, confirm it opens the correct run even if a newer run exists, and play from the suggested timestamp. Correct a line and check search and export, then restore it. Export the same run in JSON and SRT. Find benchmark export and word-timing settings under **Settings → Diagnostics**.
+3. **Microphone.** A startup guard introduced in 0.3 prevented the app from requesting microphone access. That guard is fixed, but the 0.2 report of unreliable capture on a physical iPhone still needs retesting. Tap **Record** and confirm the timer starts. If it does not, note the exact error or whether it stays on **Preparing microphone**. If it starts, check that the waveform responds to your voice and settles when you go quiet. Say a phrase, lock the screen, say a second phrase, then unlock and tap **Done**. Play it back and verify both phrases are present and that the microphone stops. Use your own voice or consented speech. Simulator and host tests do not verify physical lock-screen capture.
+
+## Collect the phone benchmark
+
+1. Generate the same short note, 10-minute conversation, and 60-minute meeting on your Mac (Python 3.11+, macOS `say`/`afconvert`). The long files alternate two English/Italian voices, add seeded noise, and speak known phrases across 26-second checkpoint boundaries. These are synthetic inputs, not evidence about the accuracy of real meetings. For a stronger accuracy check, add a consented or public meeting with a known reference.
+
+   ```sh
+   INPUTS="$HOME/dev/agents/amicoscript-mobile/benchmark-inputs"
+   python3 mobile/ios/Tools/benchmark_audio.py "$INPUTS"
+   ```
+
+   If a voice isn't installed, select an English and an Italian voice from `say -v '?'` and pass `--english` and `--italian`. The generator expects a new output directory. Transfer the three audio files to the iPhone before going offline; keep the references and manifest on the Mac. Allow several GB of free phone storage for the two model caches, temporary downloads, and imported files.
+
+2. In the app, select **Whisper Small**, then **Download and prepare model**, and repeat for **Parakeet v3**. First setup records download plus first Core ML load/specialization separately. A retried or cached download isn't a clean download measurement. For a clean setup, remove that engine's local model, download again, and note that iOS may still reuse its own specialization cache.
+3. Unplug the phone, cool it back to nominal, and disable Low Power Mode. Turn on Airplane Mode **and check that Wi‑Fi is off**. Keep the app in the foreground; beta 0.2 keeps the display awake during a run. For 0.1 only, temporarily set **Settings → Display & Brightness → Auto-Lock → Never** if needed. Do not time a run under the debugger or while charging. Import one copy of each recording. For each clip and each engine, turn on **Settings → Diagnostics → Word timings**, select **Transcribe** or **Transcribe again**, and let it finish without interruptions. Alternate engine order across repeats and cool the phone between long runs.
+4. After each run, save **Settings → Diagnostics → Export measurements** and **Export → JSON** to **On My iPhone**. The report identifies the exact input by SHA-256, records the model revision and decoding settings, and separates warm model load, saved-window processing time, and sustained transcription wall time/memory/thermal/battery. It includes no filename, audio, or transcript text. Move the JSON files to the Mac when you choose. To score, use the same reference for each engine and for a local desktop run of the same original file:
+
+   ```sh
+   python3 mobile/ios/Tools/score_transcript.py \
+     "$INPUTS/conversation-10m.txt" /path/to/whisper-transcript.json \
+     --manifest "$INPUTS/manifest.json"
+   ```
+
+   In the desktop app, keep remote processing off. Export desktop JSON for Whisper Small (auto language, CPU int8, beam 5, VAD off, word times on) and Parakeet TDT 0.6B v3 (auto language and word times on). Record any differences in settings. The scorer reports WER and, with the manifest, nearby text for synthetic boundary cues; review omitted or repeated cue words as well as overall WER.
+5. **Run a separate recovery trial on both engines.** Start another 60-minute run offline. After at least two saved windows, tap **Pause**; wait for it to stop and check the saved position. Resume, then force-quit the app from the app switcher after another checkpoint. Relaunch offline, check the saved position and transcript are still present, and use **Resume from …**. Only the unfinished window may be redone. Compare the resumed transcript to the uninterrupted one around the interruption points; do not use the resumed run for the sustained RTF target. Restore Auto-Lock when finished.
+
+See [BENCHMARKS.md](BENCHMARKS.md) for what has actually been measured and how to interpret the exported metrics.
+
+## Accuracy follow-up: real voices and the short-note omission
+
+The optional tools below run on your Mac. They download only public benchmark audio; no private audio needs to leave the device.
+
+```sh
+SCRATCH="$HOME/dev/agents/scratch/amicoscript-mobile"
+# uv, Python 3.11+, and ffmpeg; these commands need new output directories.
+uv run --no-project --with pyarrow python mobile/ios/Tools/benchmark_public_speech.py "$SCRATCH/public-speech"
+python3 mobile/ios/Tools/benchmark_note_probes.py "$SCRATCH/generated/note.m4a" "$SCRATCH/note-probes"
+```
+
+The first command alternates ten attributed English and Italian VoxPopuli speakers. These are excerpts of real public speech, **not** a recording of one natural bilingual conversation. Compare both engines on the generated WAV and `.txt` reference, then repeat with a consented, naturally bilingual recording before generalizing the result. The second command leaves the spoken samples unchanged while shortening or padding the silence, and includes an English-only control. Import each variation, select Parakeet, and check if it retains the English sentence.
+
+## Implementation notes
+
+- `App/` contains the SwiftUI workbench, local engine adapters and the benchmark instrumentation. `Core/` contains the Swift package for bounded AVFoundation reads, cancellation/checkpointing, GRDB storage, and the desktop-compatible transcript schema. `Fixtures/desktop-transcript.json` is checked by Swift and the actual desktop export formatter; no desktop DB tables are shared.
+- Both engines receive up to 30 seconds of mono PCM at a time: a 26-second owned window and up to 2 seconds of context on each side. FluidAudio also uses its native sliding windows inside that input. The stitcher uses word midpoints in original-recording time, arbitrates timestamp jitter where the two decodes overlap, and saves unresolved right-context words in the same transaction as the transcript and resume cursor. It falls back to midpoint ownership for a Whisper segment without word timings. Boundary WER still needs listening and review, especially for code-switching and noisy speech.
+- Whisper word alignment and Parakeet token timing are on for stitching **even when word timestamps are omitted from the export**. Parakeet does not provide a language label with these settings; Whisper's aggregate `language` is blank if it reports several languages. The schema preserves optional speakers, but there is no diarization in this milestone.
+- Background audio is declared for user-initiated microphone capture, not inference. On backgrounding, transcription requests cancellation; a native call may finish before cancellation takes effect. The app does not rely on a background task to save work already committed. The library indexes checkpoint text locally with SQLite FTS5, including runs imported into the schema from the PoC.

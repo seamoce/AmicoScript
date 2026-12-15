@@ -1,0 +1,12 @@
+# Option A — implementation status
+
+Version 0.3 uses the Library variant in native SwiftUI. The app bundles the Variant A IBM Plex fonts and the unchanged AmicoScript mark, including Home Screen icons on the light stone and dark canvas backgrounds. English and Italian are provided by `App/Localizable.xcstrings`. Models and transcription defaults are unchanged.
+
+- **Library:** card rows, search, folder and tag filters, multi-selection, the Import/Record dock, rename/delete, and capture recovery. Old clips do not get fabricated dates. Search opens the exact matching run and seeks without playing.
+- **Reading:** B-style cobalt player with a seekable local waveform, ±15 seconds and four speeds above an expandable transcript drawer that follows the current line. Correction previews the selected audio excerpt without leaving the editor. Find, restore original, saved versions and native sharing as TXT, SRT or desktop-compatible JSON remain available; export opens in a bottom drawer. Corrections leave checkpoint text intact.
+- **Run states:** optional new-transcription setup, live saved-window progress, pause/resume and the no-speech state. Model preparation and removal are available from Settings, and benchmark JSON now lives in Diagnostics.
+- **Recording:** the full-screen Variant A flow uses the existing capture path. A controller guard that prevented this flow from reaching the microphone permission check is fixed; the older physical-iPhone capture issue still needs retesting. The live waveform shows local microphone peak levels while the recorder is visible; it does not draw predicted audio. Pause during microphone capture is not implemented. Folder and tag rename/delete are also deferred, as specified by the handoff.
+
+- **Settings:** appearance can follow the system or be set to Light or Dark. Welcome can be revisited without resetting setup. About lists the installed version and build, project links, model sources, and credits; bundled licenses are readable offline.
+
+The Simulator build and host tests cover legacy-library migration, organization and deletion, correction/restore, search, export, and resume. Previewed the library and reader on a 390 pt iPhone simulator in light and dark appearance, and exercised large accessibility text in the reader. These are representative checks, not a comparison of all 45 mockups. Real-iPhone microphone, lock-screen, accessibility, and uninterrupted transcription checks are still required.

@@ -1,0 +1,176 @@
+# Copy
+
+English is the development language; Italian ships alongside it in a String Catalog. Where an image has different words, this file wins. Text in `‹ ›` is a value. Use plural rules for counts and system formatters for dates, durations and numbers.
+
+Voice: short, concrete, first person for what the app is doing ("I'm preparing it"). No jargon outside Diagnostics, no exclamation marks, and no promise the app cannot keep.
+
+## Shared
+
+| Where | English | Italian |
+|---|---|---|
+| Actions | Record / Import / Cancel / Done | Registra / Importa / Annulla / Fine |
+| Actions | Save / Delete / Rename / Export | Salva / Elimina / Rinomina / Esporta |
+| Actions | Try again / Later / Not now | Riprova / Più tardi / Non ora |
+| List | Recordings | Registrazioni |
+| List | Search transcripts | Cerca nelle trascrizioni |
+| List | Not transcribed | Non trascritta |
+| List | Saved up to ‹32:04› | Salvata fino a ‹32:04› |
+| List, running | ‹61›%. Keep the app open. | ‹61›%. Tieni aperta l’app. |
+| Reason for disabled Record | Record when the transcription finishes | Registra appena finisce la trascrizione |
+
+## First run
+
+| Where | English | Italian |
+|---|---|---|
+| A title | Record, transcribe, read back. | Registra, trascrivi, rileggi. |
+| A text | Everything happens on this iPhone. Your voice is never sent to a server. | Tutto succede su questo iPhone. La voce non viene mai inviata a un server. |
+| A points | Audio and text stay here / Works offline too / No account | Audio e testi restano qui / Funziona anche senza rete / Nessun account |
+| B title | Press. Speak. Read. | Premi. Parla. Leggi. |
+| B text | Voice becomes text on this iPhone. No server, no account, even offline. | La voce diventa testo su questo iPhone. Niente server, niente account, anche senza rete. |
+| C title | What you say, well written. | Quello che dici, scritto bene. |
+| C text | AmicoScript listens and writes on this iPhone. No server, no account, even offline. | AmicoScript ascolta e scrive su questo iPhone. Niente server, niente account, anche senza rete. |
+| Button | Start | Inizia |
+| Model title | Choose a model | Scegli il modello |
+| Model text | It turns voice into text. It downloads once, then works offline. | È il motore che trasforma la voce in testo. Si scarica una volta e poi funziona senza rete. |
+| Parakeet v3 | Fastest on long recordings. 25 European languages. | Il più rapido sulle registrazioni lunghe. 25 lingue europee. |
+| Whisper Small | More reliable on short notes in several languages. | Più affidabile sulle note brevi in più lingue. |
+| Model note | You can change it or add the other one at any time. | Puoi cambiarlo o aggiungere l’altro in qualsiasi momento. |
+| Button | Download ‹Whisper Small› | Scarica ‹Whisper Small› |
+| Download | Downloading ‹Whisper Small› | Scarico ‹Whisper Small› |
+| Download | The network is only needed now. Keep the app open. | Serve la rete solo adesso. Tieni l’app aperta. |
+| First load | Preparing it for this iPhone | Lo preparo per questo iPhone |
+| First load | This happens only the first time and can take a while. Keep the app open. | Succede solo la prima volta e può volerci un po’. Tieni l’app aperta. |
+| Failure | The model is not ready | Il modello non è pronto |
+| Failure | Check the connection and try again. The network is only needed to download the model. | Controlla la connessione e riprova. Serve la rete solo per scaricare il modello. |
+
+The failure title differs from the images on purpose: the same screen covers failed preparation, not only a failed download. On iPad, use "this iPad" / "questo iPad".
+
+## Empty, search, recovery
+
+| Where | English | Italian |
+|---|---|---|
+| A empty | No recordings yet | Ancora nessuna registrazione |
+| A empty | Record something now, or import an M4A or WAV file. | Registra qualcosa adesso, oppure importa un file M4A o WAV. |
+| B home | Tap to record | Tocca per registrare |
+| B empty | Recordings will appear here. Already have an M4A or WAV file? | Le registrazioni compariranno qui. Hai già un file M4A o WAV? |
+| B sheet | Latest / See all / Back to the recorder | Ultime / Vedi tutte / Torna al registratore |
+| B import | Import a file | Importa un file |
+| C empty | The first page is blank. | La prima pagina è bianca. |
+| C empty | Record something, or import an M4A or WAV file. The text will appear here. | Registra qualcosa, oppure importa un file M4A o WAV. Il testo apparirà qui. |
+| C list | Index | Indice |
+| Search count | ‹2› recordings | ‹2› registrazioni |
+| No results | No results for “‹february›” | Nessun risultato per “‹febbraio›” |
+| No results | Search looks in titles and in text already transcribed. | La ricerca guarda nei titoli e nei testi già trascritti. |
+| Recovery | One recording was not saved | Una registrazione non è stata salvata |
+| Recovery | ‹Today, 9:14›. Length ‹4:20›. | ‹Oggi, 9:14›. Durata ‹4:20›. |
+| Unreadable draft | This recording is incomplete and cannot be opened. | Questa registrazione è incompleta e non si può aprire. |
+
+## Recording and importing
+
+| Where | English | Italian |
+|---|---|---|
+| Title | New recording | Nuova registrazione |
+| Status | Recording / Paused | Sto registrando / In pausa |
+| Actions | Discard / Pause / Resume | Scarta / Pausa / Riprendi |
+| Discard title | Discard this recording? | Scartare la registrazione? |
+| Discard text | The ‹12:47› recorded will be deleted. This cannot be undone. | I ‹12:47› registrati verranno eliminati. Non si può annullare. |
+| Discard actions | Discard recording / Keep recording | Scarta registrazione / Continua a registrare |
+| Saved | Recording saved | Registrazione salvata |
+| Saved fields | Title / Length | Titolo / Durata |
+| Default title | Recording, ‹15 December› | Registrazione del ‹15 dicembre› |
+| Saved actions | Transcribe / Not now | Trascrivi / Non ora |
+| Interrupted | iOS stopped the microphone. The recording is saved. | iOS ha fermato il microfono. La registrazione è salvata. |
+| Permission | The microphone is off for AmicoScript | Il microfono è spento per AmicoScript |
+| Permission | Turn it on in iPhone Settings to record. You can still import a file. | Attivalo nelle Impostazioni dell’iPhone per registrare. Puoi comunque importare un file. |
+| Permission | Open Settings | Apri Impostazioni |
+| New transcription | New transcription | Nuova trascrizione |
+| New transcription | Keep the app open until the end. If you leave, resume from the last saved point. | Tieni l’app aperta fino alla fine. Se esci, riprendi dall’ultimo punto salvato. |
+
+## Transcribing
+
+| Where | English | Italian |
+|---|---|---|
+| Warm load | Preparing the model | Preparo il modello |
+| Position | ‹14:44› of ‹24:03› | ‹14:44› di ‹24:03› |
+| Running | Keep the app open. Each finished part is already saved. | Tieni l’app aperta. Ogni parte finita è già salvata. |
+| C running | Writing: ‹61›%, ‹14:44› of ‹24:03› | Scrivo: ‹61›%, ‹14:44› di ‹24:03› |
+| Button | Pause / Pausing | Metti in pausa / Mi fermo |
+| Stopped | Stopped at ‹32:04› | Si è fermata a ‹32:04› (C: Ferma a ‹32:04›) |
+| `.background` | The app left the foreground. The text below is saved. | L’app è uscita dal primo piano. Il testo qui sotto è salvato. |
+| `.user` | You paused it. The text below is saved. | L’hai messa in pausa. Il testo qui sotto è salvato. |
+| `.failed` | Something went wrong. The text below is saved. | Qualcosa è andato storto. Il testo qui sotto è salvato. |
+| Button | Resume from ‹32:04› | Riprendi da ‹32:04› |
+| No speech | I found no words | Non ho trovato parole |
+| No speech | This can happen when the voice is far away or covered by noise. Listen again or try the other model. | Può succedere se la voce è molto lontana o coperta dal rumore. Riascolta l’audio o prova l’altro modello. |
+| No speech | Try the other model | Prova l’altro modello |
+
+In C the saved text is above the notice, so say "The text so far is saved." / "Il testo scritto fin qui è salvato."
+
+## Reading and editing
+
+| Where | English | Italian |
+|---|---|---|
+| Menu | Find in text / Correct the current line | Cerca nel testo / Correggi la riga attiva |
+| Menu | Versions / Transcribe again | Versioni / Trascrivi di nuovo |
+| Find | ‹1› of ‹2› in this recording | ‹1› di ‹2› in questa registrazione |
+| Follow | Back to the current line | Torna alla riga attiva |
+| Edit | Correct line / Listen again from ‹0:34› | Correggi riga / Riascolta da ‹0:34› |
+| Edit | Restore original | Ripristina l’originale |
+| Versions | Every transcription is kept. Choose which one to read. | Ogni trascrizione resta salvata. Scegli quale leggere. |
+| Versions | Complete / Stopped at ‹12:08› | Completa / Ferma a ‹12:08› |
+| Delete title | Delete “‹Budget meeting›”? | Eliminare “‹Riunione budget›”? |
+| Delete text | The audio and its transcripts will disappear from this iPhone. This cannot be undone. | Audio e trascrizioni spariscono da questo iPhone. Non si può annullare. |
+| Delete button | Delete recording | Elimina registrazione |
+| Export TXT | Text. TXT file, to read or paste | Testo. File TXT, da leggere o incollare |
+| Export SRT | Subtitles. SRT file, with the time of each line | Sottotitoli. File SRT, con i tempi di ogni riga |
+| Export JSON | JSON. Compatible with AmicoScript desktop | JSON. Compatibile con AmicoScript desktop |
+| Export | Include times / Share / Copy text | Includi i tempi / Condividi / Copia il testo |
+
+## Settings
+
+| Where | English | Italian |
+|---|---|---|
+| Appearance | System / Light / Dark | Sistema / Chiaro / Scuro |
+| Rows | Models / Diagnostics / Welcome / About | Modelli / Diagnostica / Benvenuto / Informazioni |
+| About version | Version ‹0.3.0› · Build ‹4› | Versione ‹0.3.0› · Build ‹4› |
+| About privacy | Recordings and transcripts stay on this device unless you export them. | Registrazioni e trascrizioni restano su questo dispositivo finché non le esporti. |
+| About groups | Project / Transcription models / Acknowledgments | Progetto / Modelli di trascrizione / Riconoscimenti |
+| About links | Website / Documentation / Source code / Benchmarks | Sito web / Documentazione / Codice sorgente / Benchmark |
+| About links | Report an issue / Telegram community / Open-source licenses | Segnala un problema / Community su Telegram / Licenze open source |
+| Status | In use, ready offline / Not downloaded | In uso, pronto senza rete / Non scaricato |
+| Remove | Remove ‹Parakeet v3›? | Rimuovere ‹Parakeet v3›? |
+| Remove | Transcripts are kept. To use it again you will have to download it again. | Le trascrizioni restano. Per usarlo di nuovo dovrai riscaricarlo. |
+| Remove | Remove model | Rimuovi modello |
+| Diagnostics | Audio length / Transcription time / Speed (RTF) | Durata audio / Tempo di trascrizione / Velocità (RTF) |
+| Diagnostics | Peak memory / Highest thermal state / Battery | Picco di memoria / Temperatura massima / Batteria |
+| Diagnostics | Word timings. In new transcriptions | Tempi delle parole. Nelle nuove trascrizioni |
+| Diagnostics | Export measurements. JSON file, without audio or text | Esporta misure. File JSON, senza audio né testo |
+| Diagnostics | Unavailable | Non disponibile |
+
+## Folders and tags, A only
+
+| Where | English | Italian |
+|---|---|---|
+| Segments | All / Folders / Tags | Tutte / Cartelle / Tag |
+| Folders | All recordings / No folder | Tutte le registrazioni / Senza cartella |
+| New folder | New folder / Folder name / Create folder | Nuova cartella / Nome della cartella / Crea cartella |
+| Move | Move to folder / No folder | Sposta in cartella / Nessuna cartella |
+| Filters | All / All folders | Tutti / Tutte le cartelle |
+| Tags | On this recording / Add a tag / Recently used | Su questa registrazione / Aggiungi un tag / Usati di recente |
+| Tags | Tags work across folders: a recording can have as many as you like. | I tag funzionano trasversalmente: una registrazione può averne quanti vuoi, in qualsiasi cartella. |
+| Selection | ‹2› selected / Move / Tag / Delete | ‹2› selezionate / Sposta / Tag / Elimina |
+
+## VoiceOver labels
+
+| Control | English | Italian |
+|---|---|---|
+| Bar icons | Back / Close / Settings / More actions | Indietro / Chiudi / Impostazioni / Altre azioni |
+| List icons | Select / Search / Close search | Seleziona / Cerca / Chiudi ricerca |
+| C bar | Index / Back to the document | Indice / Torna al documento |
+| Player | Play / Pause | Ascolta / Pausa |
+| Player | Back 15 seconds / Forward 15 seconds | Indietro di 15 secondi / Avanti di 15 secondi |
+| Player | Playback speed, ‹1.5› times / Position | Velocità, ‹1,5› volte / Posizione |
+| Line action | Play from ‹0 minutes 34 seconds› | Ascolta da ‹0 minuti 34 secondi› |
+| Find | Previous result / Next result | Risultato precedente / Risultato successivo |
+| Fields | Line text / Title | Testo della riga / Titolo |
+| Tags | Remove tag ‹budget› / Add tag | Rimuovi il tag ‹budget› / Aggiungi il tag |
