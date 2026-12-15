@@ -1,0 +1,241 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		AC0000000000000000000001 /* AmicoCore in Frameworks */ = {isa = PBXBuildFile; productRef = AC0000000000000000000021 /* AmicoCore */; };
+		AC0000000000000000000002 /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = AC0000000000000000000022 /* WhisperKit */; };
+		AC0000000000000000000003 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = AC0000000000000000000023 /* FluidAudio */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		AC0000000000000000000004 /* AmicoScript.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = AmicoScript.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		AC0000000000000000000005 /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = App;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		AC0000000000000000000006 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AC0000000000000000000001 /* AmicoCore in Frameworks */,
+				AC0000000000000000000002 /* WhisperKit in Frameworks */,
+				AC0000000000000000000003 /* FluidAudio in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		AC0000000000000000000007 = {
+			isa = PBXGroup;
+			children = (
+				AC0000000000000000000005 /* App */,
+				AC0000000000000000000008 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		AC0000000000000000000008 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				AC0000000000000000000004 /* AmicoScript.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		AC0000000000000000000009 /* AmicoScript */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AC0000000000000000000015 /* Build configuration list for PBXNativeTarget "AmicoScript" */;
+			buildPhases = (
+				AC000000000000000000000B /* Sources */,
+				AC0000000000000000000006 /* Frameworks */,
+				AC000000000000000000000C /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				AC0000000000000000000005 /* App */,
+			);
+			name = AmicoScript;
+			packageProductDependencies = (
+				AC0000000000000000000021 /* AmicoCore */,
+				AC0000000000000000000022 /* WhisperKit */,
+				AC0000000000000000000023 /* FluidAudio */,
+			);
+			productName = AmicoScript;
+			productReference = AC0000000000000000000004 /* AmicoScript.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		AC000000000000000000000A /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1630;
+			};
+			buildConfigurationList = AC0000000000000000000016 /* Build configuration list for PBXProject "AmicoScript" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = AC0000000000000000000007;
+			packageReferences = (
+				AC000000000000000000001D /* XCLocalSwiftPackageReference "Core" */,
+				AC000000000000000000001E /* XCRemoteSwiftPackageReference "argmax-oss-swift" */,
+				AC000000000000000000001F /* XCRemoteSwiftPackageReference "FluidAudio" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = AC0000000000000000000008 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				AC0000000000000000000009 /* AmicoScript */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		AC000000000000000000000C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		AC000000000000000000000B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		AC0000000000000000000011 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		AC0000000000000000000012 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		AC0000000000000000000013 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = AC0000000000000000000005 /* App */;
+			baseConfigurationReferenceRelativePath = App.xcconfig;
+			buildSettings = {
+				DEVELOPMENT_TEAM = 76DDR2GMCZ;
+			};
+			name = Debug;
+		};
+		AC0000000000000000000014 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = AC0000000000000000000005 /* App */;
+			baseConfigurationReferenceRelativePath = App.xcconfig;
+			buildSettings = {
+				DEVELOPMENT_TEAM = 76DDR2GMCZ;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		AC0000000000000000000015 /* Build configuration list for PBXNativeTarget "AmicoScript" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AC0000000000000000000013 /* Debug */,
+				AC0000000000000000000014 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AC0000000000000000000016 /* Build configuration list for PBXProject "AmicoScript" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AC0000000000000000000011 /* Debug */,
+				AC0000000000000000000012 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		AC000000000000000000001D /* XCLocalSwiftPackageReference "Core" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Core;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		AC000000000000000000001E /* XCRemoteSwiftPackageReference "argmax-oss-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/argmaxinc/argmax-oss-swift.git";
+			requirement = {
+				kind = exactVersion;
+				version = 1.1.1;
+			};
+		};
+		AC000000000000000000001F /* XCRemoteSwiftPackageReference "FluidAudio" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/FluidInference/FluidAudio.git";
+			requirement = {
+				kind = exactVersion;
+				version = 0.18.7;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		AC0000000000000000000021 /* AmicoCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AC000000000000000000001D /* XCLocalSwiftPackageReference "Core" */;
+			productName = AmicoCore;
+		};
+		AC0000000000000000000022 /* WhisperKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AC000000000000000000001E /* XCRemoteSwiftPackageReference "argmax-oss-swift" */;
+			productName = WhisperKit;
+		};
+		AC0000000000000000000023 /* FluidAudio */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AC000000000000000000001F /* XCRemoteSwiftPackageReference "FluidAudio" */;
+			productName = FluidAudio;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = AC000000000000000000000A /* Project object */;
+}
