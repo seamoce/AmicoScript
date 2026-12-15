@@ -67,7 +67,7 @@ struct RecordingLibrary: View {
         .notebookPage()
         .task(id: query) { await search(query) }
         .sheet(item: $sheet) { content in
-            OrganizationEditor(content: content, model: model).presentationCornerRadius(28)
+            OrganizationEditor(content: content, model: model)
         }
         .confirmationDialog(deleteQuestion, isPresented: Binding(
             get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }

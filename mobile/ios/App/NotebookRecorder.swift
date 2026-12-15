@@ -8,12 +8,12 @@ struct NotebookRecorder: View {
     let finish: (Bool) -> Void
 
     @State private var discard = false
-    @State private var title = ""
-    @State private var saveError: String?
+    @State private var savedSheet: Clip?
+    @State private var transcribeAfterSheet = false
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var textSize
 
-    private var saved: Clip? {
+    private var completedClip: Clip? {
         guard model.phase == .idle, model.clip?.id != previousClipID else { return nil }
         return model.clip
     }
@@ -22,9 +22,8 @@ struct NotebookRecorder: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
-                    if let saved { savedPanel(saved) }
-                    else if model.microphonePermissionDenied { permissionPanel }
-                    else if model.phase == .idle {
+                    if model.microphonePermissionDenied { permissionPanel }
+                    else if model.phase == .idle, completedClip == nil {
                         NotebookEmpty(symbol: "mic.slash", title: ui("Unable to start recording"),
                                       subtitle: model.error ?? ui("You can try again or import an audio file."))
                         NotebookButton(ui("Try again")) { model.startRecording() }
@@ -35,7 +34,7 @@ struct NotebookRecorder: View {
                 .notebookColumn()
             }
             .notebookPage()
-            .notebookBar(saved == nil ? ui("New recording") : ui("Recording saved"))
+            .notebookBar(ui("New recording"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     NotebookIcon(symbol: "xmark", title: ui("Close")) {
@@ -53,9 +52,15 @@ struct NotebookRecorder: View {
             Button(ui("Discard recording"), role: .destructive) { model.discardActiveRecording(); finish(false) }
             Button(ui("Keep recording"), role: .cancel) {}
         } message: { Text(ui("The original audio file will be deleted. This cannot be undone.")) }
-        .onChange(of: saved?.id, initial: true) { _, _ in
-            if let saved {
-                title = saved.createdAt.map { ui("Recording, %@", $0.formatted(date: .abbreviated, time: .shortened)) } ?? saved.displayTitle
+        .sheet(item: $savedSheet, onDismiss: { finish(transcribeAfterSheet) }) { clip in
+            RecordedClipDrawer(clip: clip, model: model) { transcribe in
+                transcribeAfterSheet = transcribe
+                savedSheet = nil
+            }.interactiveDismissDisabled(false)
+        }
+        .onChange(of: completedClip?.id, initial: true) { _, _ in
+            if let completedClip {
+                savedSheet = completedClip
                 UIAccessibility.post(notification: .announcement, argument: ui("Recording saved"))
             }
         }
@@ -66,35 +71,31 @@ struct NotebookRecorder: View {
 
     private var capturePanel: some View {
         VStack(spacing: 32) {
-            // No metering data is available from the recorder yet. A flat trace
-            // is intentionally used instead of suggesting a fake audio level.
-            GeometryReader { proxy in
-                HStack(spacing: 5) {
-                    ForEach(0..<45) { _ in
-                        Capsule().fill(Palette.mark)
-                            .frame(width: 3, height: 3)
-                    }
-                }
-                .frame(width: proxy.size.width, height: proxy.size.height)
-                .clipped()
+            let isRecording = model.phase == .recording
+            if isRecording || model.phase == .savingRecording || completedClip != nil {
+                RecordingWaveform(isMeasuring: isRecording, readPeak: model.recordingPeakPower)
+                    .frame(height: textSize.isAccessibilitySize ? 75 : 170)
             }
-            .frame(height: textSize.isAccessibilitySize ? 75 : 170)
-            .accessibilityHidden(true)
-            if let start = model.recordingStartedAt, model.phase == .recording {
+            if let start = model.recordingStartedAt, isRecording {
                 TimelineView(.periodic(from: start, by: 1)) { context in
-                    let elapsed = context.date.timeIntervalSince(start)
-                    Text(clockText(elapsed)).font(PlexType.mono(68, .medium, relativeTo: .largeTitle))
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                        .accessibilityLabel(ui("Recording elapsed time"))
-                        .accessibilityValue(spokenTime(elapsed))
+                    elapsedTime(context.date.timeIntervalSince(start))
                 }
                 Label(ui("Recording"), systemImage: "circle.fill").font(PlexType.sans(17, .medium)).foregroundStyle(Palette.danger)
+            } else if let clip = completedClip {
+                elapsedTime(clip.duration)
             } else {
                 ProgressView(model.phase == .savingRecording ? ui("Saving recording") : ui("Preparing microphone"))
                     .font(PlexType.sans(17))
             }
         }
         .padding(.top, 60)
+    }
+
+    private func elapsedTime(_ elapsed: Double) -> some View {
+        Text(clockText(elapsed)).font(PlexType.mono(68, .medium, relativeTo: .largeTitle))
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .accessibilityLabel(ui("Recording elapsed time"))
+            .accessibilityValue(spokenTime(elapsed))
     }
 
     private var recordingDock: some View {
@@ -114,20 +115,6 @@ struct NotebookRecorder: View {
         .padding(.vertical, 16).notebookColumn().background(Palette.canvas)
     }
 
-    private func savedPanel(_ clip: Clip) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Label(ui("Recording saved"), systemImage: "checkmark.circle.fill")
-                .font(PlexType.sans(28, .bold, relativeTo: .title)).foregroundStyle(Palette.good)
-            TextField(ui("Title"), text: $title).font(PlexType.sans(17)).padding(14)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 13))
-            LabeledContent(ui("Length"), value: clockText(clip.duration)).font(PlexType.mono(15))
-            if let notice = model.notice { Text(notice).foregroundStyle(Palette.inkMuted) }
-            if let saveError { Text(saveError).foregroundStyle(Palette.danger) }
-            NotebookButton(ui("Transcribe")) { saveTitle(clip, transcribe: true) }.disabled(blank)
-            NotebookButton(ui("Not now"), tone: .secondary) { saveTitle(clip, transcribe: false) }.disabled(blank)
-        }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-
     private var permissionPanel: some View {
         VStack(spacing: 14) {
             NotebookEmpty(symbol: "mic.slash", title: ui("The microphone is off for AmicoScript"),
@@ -139,11 +126,44 @@ struct NotebookRecorder: View {
             NotebookButton(ui("Later"), tone: .secondary) { finish(false) }
         }
     }
+}
 
-    private var blank: Bool { title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+private struct RecordedClipDrawer: View {
+    let clip: Clip
+    let model: Workstation
+    let finish: (Bool) -> Void
 
-    private func saveTitle(_ clip: Clip, transcribe: Bool) {
+    @State private var title: String
+    @State private var error: String?
+
+    init(clip: Clip, model: Workstation, finish: @escaping (Bool) -> Void) {
+        self.clip = clip
+        self.model = model
+        self.finish = finish
+        _title = State(initialValue: clip.createdAt.map {
+            ui("Recording, %@", $0.formatted(date: .abbreviated, time: .shortened))
+        } ?? clip.displayTitle)
+    }
+
+    var body: some View {
+        NotebookDrawer(title: ui("Recording saved"), detent: .height(model.notice == nil && error == nil ? 330 : 382)) {
+            NotebookDrawerField(title: ui("Title"), text: $title)
+            LabeledContent {
+                Text(clockText(clip.duration)).font(PlexType.mono(15)).foregroundStyle(Palette.inkMuted)
+            } label: {
+                Text(ui("Length")).font(PlexType.sans(17))
+            }
+            if let notice = model.notice { Text(notice).foregroundStyle(Palette.inkMuted) }
+            if let error { Text(error).foregroundStyle(Palette.danger) }
+            VStack(spacing: 8) {
+                NotebookButton(ui("Transcribe")) { saveTitle(transcribe: true) }
+                NotebookButton(ui("Not now"), tone: .secondary) { saveTitle(transcribe: false) }
+            }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+    }
+
+    private func saveTitle(transcribe: Bool) {
         do { try model.rename(clip.id, to: title); finish(transcribe) }
-        catch { saveError = error.localizedDescription }
+        catch { self.error = error.localizedDescription }
     }
 }

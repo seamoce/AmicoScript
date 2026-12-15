@@ -237,6 +237,8 @@ final class Workstation {
         }
     }
 
+    func recordingPeakPower() -> Float? { microphone.peakPower() }
+
     func stopRecording() { microphone.stop() }
 
     func discardActiveRecording() {

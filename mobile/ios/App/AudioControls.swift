@@ -19,6 +19,7 @@ final class MicrophoneCapture: NSObject, AVAudioRecorderDelegate {
             ])
             recorder.delegate = self
             guard recorder.record() else { throw CaptureError.cannotStart }
+            recorder.isMeteringEnabled = true
             self.completion = completion
             self.recorder = recorder
             let captureID = ObjectIdentifier(recorder)
@@ -35,6 +36,12 @@ final class MicrophoneCapture: NSObject, AVAudioRecorderDelegate {
             try? session.setActive(false, options: .notifyOthersOnDeactivation)
             throw error
         }
+    }
+
+    func peakPower() -> Float? {
+        guard let recorder, recorder.isRecording else { return nil }
+        recorder.updateMeters()
+        return recorder.peakPower(forChannel: 0)
     }
 
     func stop(notice: String? = nil) {

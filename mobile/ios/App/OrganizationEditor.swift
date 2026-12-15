@@ -19,67 +19,116 @@ struct OrganizationEditor: View {
     let model: Workstation
     @State private var text = ""
     @State private var error: String?
+    @State private var creatingInMove = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(title).font(PlexType.sans(24, .bold, relativeTo: .title2)).accessibilityAddTraits(.isHeader)
-                    switch content {
-                    case let .rename(clip):
-                        field(ui("Title"))
-                        NotebookButton(ui("Save")) { apply { try model.rename(clip.id, to: text); dismiss() } }.disabled(blank)
-                    case .newFolder:
-                        field(ui("Folder name"))
-                        NotebookButton(ui("Create folder")) { apply { try model.createFolder(text); dismiss() } }.disabled(blank)
-                    case let .move(ids):
-                        VStack(spacing: 0) {
-                            folderRow(ui("No folder"), id: nil, ids: ids)
-                            ForEach(model.library?.folders ?? []) { folder in
-                                NotebookRule()
-                                folderRow(folder.name, id: folder.id, ids: ids)
-                            }
-                        }.padding(.horizontal, 14).background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
-                    case let .tags(ids):
-                        tagEditor(ids)
-                    }
-                    if let error {
-                        Label(error, systemImage: "exclamationmark.circle").foregroundStyle(Palette.danger).font(PlexType.sans(15))
-                    }
+        NotebookDrawer(title: title, subtitle: subtitle, detent: compactDetent, close: close) {
+            if creatingInMove { folderForm }
+            else {
+                switch content {
+                case let .rename(clip):
+                    NotebookDrawerField(title: ui("Title"), text: $text)
+                        .submitLabel(.done).onSubmit { rename(clip) }
+                    NotebookButton(ui("Save")) { rename(clip) }.disabled(blank)
+                case .newFolder:
+                    folderForm
+                case let .move(ids):
+                    folderPicker(ids)
+                case let .tags(ids):
+                    tagEditor(ids)
                 }
-                .notebookColumn().padding(.vertical, 16)
             }
-            .notebookPage()
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ui("Done")) { dismiss() } } }
+            if let error {
+                Label(error, systemImage: "exclamationmark.circle").foregroundStyle(Palette.danger).font(PlexType.sans(15))
+            }
         }
         .task { if case let .rename(clip) = content { text = clip.displayTitle } }
     }
 
     private var title: String {
+        if creatingInMove { return ui("New folder") }
         switch content {
-        case .rename: ui("Rename")
-        case .newFolder: ui("New folder")
-        case .move: ui("Move to folder")
-        case .tags: ui("Tags")
+        case .rename: return ui("Rename")
+        case .newFolder: return ui("New folder")
+        case .move: return ui("Move to folder")
+        case .tags: return ui("Tags")
+        }
+    }
+
+    private var subtitle: String? {
+        guard !creatingInMove, case let .move(ids) = content, ids.count == 1 else { return nil }
+        return model.library?.recordings.first { ids.contains($0.id) }?.clip.displayTitle
+    }
+
+    private var compactDetent: PresentationDetent {
+        switch content {
+        case .rename: .height(230)
+        case .newFolder: .height(295)
+        case .move: .height(min(450, max(295, 175 + CGFloat((model.library?.folders.count ?? 0) + 1) * 52)))
+        case .tags: .medium
         }
     }
 
     private var blank: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
-    private func field(_ label: String) -> some View {
-        TextField(label, text: $text).font(PlexType.sans(17))
-            .padding(14).frame(minHeight: 52).background(Palette.surface, in: RoundedRectangle(cornerRadius: 13))
+    private var folderForm: some View {
+        VStack(spacing: 8) {
+            NotebookDrawerField(title: ui("Folder name"), text: $text)
+                .submitLabel(.done).onSubmit(createFolder).padding(.bottom, 6)
+            NotebookButton(ui("Create folder"), action: createFolder).disabled(blank)
+            NotebookButton(ui("Cancel"), tone: .quiet, action: close)
+        }
     }
 
-    private func folderRow(_ title: String, id: UUID?, ids: Set<UUID>) -> some View {
+    private func createFolder() {
+        guard !blank else { return }
+        apply { try model.createFolder(text); close() }
+    }
+
+    private func rename(_ clip: Clip) {
+        guard !blank else { return }
+        apply { try model.rename(clip.id, to: text); dismiss() }
+    }
+
+    private func close() {
+        if creatingInMove {
+            creatingInMove = false
+            text = ""
+            error = nil
+        } else { dismiss() }
+    }
+
+    private func folderPicker(_ ids: Set<UUID>) -> some View {
         let clips = model.library?.recordings.filter { ids.contains($0.id) } ?? []
+        return VStack(spacing: 14) {
+            VStack(spacing: 0) {
+                folderRow(ui("No folder"), id: nil, ids: ids, clips: clips)
+                ForEach(model.library?.folders ?? []) { folder in
+                    NotebookRule()
+                    folderRow(folder.name, id: folder.id, ids: ids, clips: clips)
+                }
+            }.padding(.horizontal, 14).background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
+            NotebookButton(ui("New folder"), icon: "plus", tone: .secondary) {
+                text = ""
+                error = nil
+                creatingInMove = true
+            }
+        }
+    }
+
+    private func folderRow(_ title: String, id: UUID?, ids: Set<UUID>, clips: [LibraryRecording]) -> some View {
         let selected = !clips.isEmpty && clips.allSatisfy { $0.folderID == id }
         return Button {
             apply { try model.move(ids, to: id); dismiss() }
         } label: {
             HStack {
-                Label(title, systemImage: id == nil ? "tray" : "folder")
+                Label {
+                    Text(title)
+                } icon: {
+                    Image(systemName: id == nil ? "tray" : "folder")
+                        .foregroundStyle(id == nil ? Palette.inkMuted : Palette.brand)
+                }
                 Spacer()
                 if selected { Image(systemName: "checkmark").foregroundStyle(Palette.brand).accessibilityHidden(true) }
             }
@@ -106,7 +155,7 @@ struct OrganizationEditor: View {
                     }.padding(.leading, 14).background(Palette.surface, in: RoundedRectangle(cornerRadius: 12))
                 }
             }
-            field(ui("Add a tag"))
+            NotebookDrawerField(title: ui("Add a tag"), text: $text)
             NotebookButton(ui("Add a tag")) { apply { try model.addTag(text, to: ids); text = "" } }.disabled(blank)
             if !tags.isEmpty {
                 Text(ui("Tags in the library")).font(PlexType.sans(15, .medium)).foregroundStyle(Palette.inkMuted)
