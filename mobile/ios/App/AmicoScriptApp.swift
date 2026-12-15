@@ -12,7 +12,7 @@ struct AmicoScriptApp: App {
 
 private enum NotebookRoute: Hashable {
     case reading(UUID, focus: Int?, prepare: Bool)
-    case settings, models, diagnostics
+    case settings, models, diagnostics, welcome, about
 }
 
 private struct NotebookRoot: View {
@@ -26,6 +26,7 @@ private struct NotebookRoot: View {
     @State private var openSavedRecording = false
     @State private var onboarding = false
     @AppStorage("libraryWelcomeSeen") private var welcomeSeen = false
+    @AppStorage("notebookAppearance") private var appearance: NotebookAppearance = .system
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -49,11 +50,18 @@ private struct NotebookRoot: View {
                         TranscriptReader(model: model, playback: playback, focus: focus, prepareOnAppear: prepare)
                     }
                 case .settings:
-                    NotebookSettings(models: { path.append(.models) }, diagnostics: { path.append(.diagnostics) })
+                    NotebookSettings(appearance: $appearance, models: { path.append(.models) },
+                                     diagnostics: { path.append(.diagnostics) }, welcome: { path.append(.welcome) },
+                                     about: { path.append(.about) })
                 case .models:
                     NotebookModels(model: model)
                 case .diagnostics:
                     NotebookDiagnostics(model: model)
+                case .welcome:
+                    NotebookWelcome(model: model, allowsSetup: false) { path.removeLast() }
+                        .notebookBar(ui("Welcome"))
+                case .about:
+                    NotebookAbout()
                 }
             }
         }
@@ -111,6 +119,7 @@ private struct NotebookRoot: View {
             UIApplication.shared.isIdleTimerDisabled = awake
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .preferredColorScheme(appearance.colorScheme)
     }
 
     private func open(_ hit: LibraryHit) {

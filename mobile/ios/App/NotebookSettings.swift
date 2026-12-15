@@ -2,23 +2,65 @@ import AmicoCore
 import SwiftUI
 import UIKit
 
+enum NotebookAppearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .system: ui("System")
+        case .light: ui("Light")
+        case .dark: ui("Dark")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .system: "circle.lefthalf.filled"
+        case .light: "sun.max"
+        case .dark: "moon"
+        }
+    }
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}
+
 struct NotebookSettings: View {
+    @Binding var appearance: NotebookAppearance
     let models: () -> Void
     let diagnostics: () -> Void
+    let welcome: () -> Void
+    let about: () -> Void
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 24) {
+                NotebookSettingsGroup(title: ui("Appearance")) {
+                    ForEach(NotebookAppearance.allCases) { option in
+                        Button { appearance = option } label: {
+                            NotebookSettingsRow(title: option.title, symbol: option.symbol,
+                                                indicator: appearance == option ? .selected : .none)
+                        }
+                        .buttonStyle(NotebookPress())
+                        .accessibilityAddTraits(appearance == option ? .isSelected : [])
+                        if option != NotebookAppearance.allCases.last { NotebookRule() }
+                    }
+                }
+
+                NotebookSettingsGroup(title: ui("Transcription")) {
                     row(ui("Models"), symbol: "cpu", action: models)
                     NotebookRule()
                     row(ui("Diagnostics"), symbol: "waveform.path.ecg", action: diagnostics)
+                }
+                NotebookSettingsGroup(title: ui("AmicoScript")) {
+                    row(ui("Welcome"), symbol: "hand.wave", action: welcome)
                     NotebookRule()
-                    LabeledContent(ui("Version"), value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "–")
-                        .font(PlexType.sans(17)).frame(minHeight: 54)
-                }.padding(.horizontal, 16).background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
-                Label(ui("Audio and text stay on this iPhone until you export them. The network is only used to download models."), systemImage: "lock")
-                    .font(PlexType.sans(15)).foregroundStyle(Palette.inkMuted)
+                    row(ui("About"), symbol: "info.circle", action: about)
+                }
             }.padding(.vertical, 16).notebookColumn()
         }
         .notebookPage().notebookBar(ui("Settings"))
@@ -26,12 +68,56 @@ struct NotebookSettings: View {
 
     private func row(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack {
-                Label(title, systemImage: symbol).font(PlexType.sans(17, .medium))
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(Palette.inkMuted).accessibilityHidden(true)
-            }.frame(minHeight: 54).contentShape(Rectangle())
+            NotebookSettingsRow(title: title, symbol: symbol)
         }.buttonStyle(NotebookPress())
+    }
+}
+
+struct NotebookSettingsGroup<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(PlexType.sans(15, .medium)).foregroundStyle(Palette.inkMuted)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) { content }
+                .padding(.horizontal, 16)
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: Metrics.cardRadius))
+        }
+    }
+}
+
+struct NotebookSettingsRow: View {
+    enum Indicator { case navigation, external, selected, none }
+
+    let title: String
+    let symbol: String
+    var detail: String? = nil
+    var indicator: Indicator = .navigation
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.system(size: 19, weight: .medium))
+                .foregroundStyle(Palette.brand).frame(width: 24).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(PlexType.sans(17, .medium)).foregroundStyle(Palette.ink)
+                if let detail { Text(detail).font(PlexType.sans(14)).foregroundStyle(Palette.inkMuted) }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            if let trailingSymbol {
+                Image(systemName: trailingSymbol).font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(indicator == .selected ? Palette.brand : Palette.inkMuted).accessibilityHidden(true)
+            }
+        }.padding(.vertical, 8).frame(minHeight: 54).contentShape(Rectangle())
+    }
+
+    private var trailingSymbol: String? {
+        switch indicator {
+        case .navigation: "chevron.right"
+        case .external: "arrow.up.right"
+        case .selected: "checkmark"
+        case .none: nil
+        }
     }
 }
 
@@ -121,6 +207,7 @@ struct PreparationProgress: View {
 
 struct NotebookWelcome: View {
     let model: Workstation
+    var allowsSetup = true
     let done: () -> Void
     @State private var choosing = false
 
@@ -161,7 +248,8 @@ struct NotebookWelcome: View {
                             NotebookRule()
                             welcomeRow(ui("No account"), symbol: "checkmark")
                         }.padding(.horizontal, 16).background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
-                        NotebookButton(ui("Start")) { choosing = true }
+                        if allowsSetup { NotebookButton(ui("Start")) { choosing = true } }
+                        else { NotebookButton(ui("Done"), action: done) }
                     }
                 }
                 .frame(minHeight: max(0, proxy.size.height - (choosing ? 22 : 48)), alignment: .topLeading)

@@ -153,7 +153,7 @@ struct RecordingLibrary: View {
         return layout {
             ForEach(Shelf.allCases, id: \.self) { item in
                 Button { shelf = item; group = nil; tagFilter = nil; folderFilter = nil } label: {
-                    Text(ui(item.rawValue.capitalized))
+                    Text(ui(item == .all ? "library.tab.all" : item.rawValue.capitalized))
                         .font(PlexType.sans(16, shelf == item ? .bold : .medium))
                         .foregroundStyle(shelf == item ? Palette.ink : Palette.inkMuted)
                         .frame(maxWidth: .infinity, minHeight: 42)
