@@ -39,31 +39,31 @@ class WelcomeScreen(Screen):
     #welcome-panel {
         width: auto;
         height: auto;
-        border: round #4a47c0;
+        border: round #2961c5;
         padding: 1 5;
         align: center middle;
     }
     #app-title {
-        color: #dde1ff;
+        color: #dde7fa;
         width: 100%;
         text-align: center;
         height: auto;
     }
     #tagline {
-        color: #6b6e9a;
+        color: #6b7fa1;
         width: 100%;
         text-align: center;
         height: auto;
         padding: 0 0 1 0;
     }
     #quick-actions {
-        color: #dde1ff;
+        color: #dde7fa;
         width: auto;
         height: auto;
         padding: 1 0;
     }
     #keyref {
-        color: #3a3d6a;
+        color: #34486b;
         width: 100%;
         text-align: center;
         height: auto;
@@ -79,14 +79,14 @@ class WelcomeScreen(Screen):
                     "local-first audio & video transcription", id="tagline"
                 )
                 yield Static(
-                    "[bold #7c79f0]/[/] [bold #dde1ff]library[/]      browse recordings\n"
-                    "[bold #7c79f0]/[/] [bold #dde1ff]transcribe[/]   upload & transcribe a file\n"
-                    "[bold #7c79f0]/[/] [bold #dde1ff]import[/]       browse filesystem\n"
-                    "[bold #7c79f0]/[/] [bold #dde1ff]jobs[/]         active & completed jobs\n"
-                    "[bold #7c79f0]/[/] [bold #dde1ff]settings[/]     configure models & tokens\n"
-                    "[bold #7c79f0]/[/] [bold #dde1ff]search[/]       full-text search transcripts\n"
-                    "[bold #7c79f0]/[/] [bold #dde1ff]models[/]       pick Whisper model\n"
-                    "[bold #7c79f0]/[/] [bold #dde1ff]llm[/]          pick LLM model",
+                    "[bold #6f9ae6]/[/] [bold #dde7fa]library[/]      browse recordings\n"
+                    "[bold #6f9ae6]/[/] [bold #dde7fa]transcribe[/]   upload & transcribe a file\n"
+                    "[bold #6f9ae6]/[/] [bold #dde7fa]import[/]       browse filesystem\n"
+                    "[bold #6f9ae6]/[/] [bold #dde7fa]jobs[/]         active & completed jobs\n"
+                    "[bold #6f9ae6]/[/] [bold #dde7fa]settings[/]     configure models & tokens\n"
+                    "[bold #6f9ae6]/[/] [bold #dde7fa]search[/]       full-text search transcripts\n"
+                    "[bold #6f9ae6]/[/] [bold #dde7fa]models[/]       pick Whisper model\n"
+                    "[bold #6f9ae6]/[/] [bold #dde7fa]llm[/]          pick LLM model",
                     id="quick-actions",
                 )
                 yield Static(

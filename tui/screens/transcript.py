@@ -43,35 +43,35 @@ class TranscriptScreen(Screen):
     #meta {
         height: 1;
         padding: 0 2;
-        background: #12152a;
-        color: #dde1ff;
-        border-bottom: solid #2a2860;
+        background: #101829;
+        color: #dde7fa;
+        border-bottom: solid #1f3560;
     }
     #legend {
         height: 1;
         padding: 0 2;
-        background: #0c0e1a;
-        color: #6b6e9a;
-        border-bottom: solid #2a2860;
+        background: #0a101a;
+        color: #6b7fa1;
+        border-bottom: solid #1f3560;
     }
     #findline {
         height: 3;
         padding: 0 2;
-        background: #12152a;
-        color: #dde1ff;
-        border-bottom: solid #2a2860;
+        background: #101829;
+        color: #dde7fa;
+        border-bottom: solid #1f3560;
         display: none;
     }
     #findline Static {
         width: 6;
         height: 3;
         content-align: left middle;
-        color: #7c79f0;
+        color: #6f9ae6;
     }
     #findline Input {
         height: 3;
-        background: #12152a;
-        color: #dde1ff;
+        background: #101829;
+        color: #dde7fa;
         border: none;
     }
     """
@@ -148,22 +148,22 @@ class TranscriptScreen(Screen):
                           for s in segs} - {""})
         word_count = sum(len((s.get("text") or "").split()) for s in segs)
         meta.update(
-            f"[b #dde1ff]{name}[/]  [#6b6e9a]·  "
+            f"[b #dde7fa]{name}[/]  [#6b7fa1]·  "
             f"{self._fmt_dur(self.duration_s)}  ·  {word_count:,} words  ·  "
-            f"{len(speakers)} speakers  ·  [/][#7c79f0]{model}[/]"
+            f"{len(speakers)} speakers  ·  [/][#6f9ae6]{model}[/]"
         )
         if speakers:
             chips = "  ".join(
-                f"[{seg_list.speaker_color(sp)}]■[/] [#dde1ff]{sp}[/]"
+                f"[{seg_list.speaker_color(sp)}]■[/] [#dde7fa]{sp}[/]"
                 for sp in speakers
             )
         else:
-            chips = "[#6b6e9a]no speakers[/]"
+            chips = "[#6b7fa1]no speakers[/]"
         legend.update(
             f"{chips}        "
-            f"[#6b6e9a]export:[/] [#7c79f0]/export json[/]  "
-            f"[#7c79f0]/export srt[/]  [#7c79f0]/export vtt[/]  [#7c79f0]/export txt[/]  "
-            f"[#7c79f0]/export md[/]  [#7c79f0]/export csv[/]"
+            f"[#6b7fa1]export:[/] [#6f9ae6]/export json[/]  "
+            f"[#6f9ae6]/export srt[/]  [#6f9ae6]/export vtt[/]  [#6f9ae6]/export txt[/]  "
+            f"[#6f9ae6]/export md[/]  [#6f9ae6]/export csv[/]"
         )
 
         self.run_worker(self._load_audio(), exclusive=False, name="audio")

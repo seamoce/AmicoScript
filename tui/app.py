@@ -21,18 +21,19 @@ from .server import ServerManager
 
 
 # Mockup palette (see amicoscript_tui_mockups.html).
-COLOR_BG = "#0c0e1a"
-COLOR_SURFACE = "#12152a"
-COLOR_SURFACE2 = "#1a1d35"
-COLOR_BORDER = "#4a47c0"
-COLOR_BORDER_DIM = "#2a2860"
-COLOR_BORDER_BRIGHT = "#7c79f0"
-COLOR_TEXT = "#dde1ff"
-COLOR_TEXT_DIM = "#6b6e9a"
-COLOR_TEXT_MUTED = "#3a3d6a"
-COLOR_PURPLE = "#7c79f0"
-COLOR_PURPLE_BG = "#1e1b52"
-COLOR_PURPLE_SEL = "#2d2a7a"
+COLOR_BG = "#0a101a"
+COLOR_SURFACE = "#101829"
+COLOR_SURFACE2 = "#182339"
+COLOR_BORDER = "#2961c5"
+COLOR_BORDER_DIM = "#1f3560"
+COLOR_BORDER_BRIGHT = "#6f9ae6"
+COLOR_TEXT = "#dde7fa"
+COLOR_TEXT_DIM = "#6b7fa1"
+COLOR_TEXT_MUTED = "#34486b"
+COLOR_BRAND = "#6f9ae6"
+COLOR_BRAND_FILL = "#2961c5"
+COLOR_BRAND_BG = "#12294f"
+COLOR_BRAND_SEL = "#1a3a78"
 COLOR_AMBER = "#f59e0b"
 COLOR_GREEN = "#22c55e"
 COLOR_RED = "#ef4444"
@@ -43,8 +44,8 @@ class AmicoTUI(App):
     """AmicoScript terminal interface."""
 
     CSS = f"""
-    $primary: {COLOR_PURPLE};
-    $accent: {COLOR_PURPLE};
+    $primary: {COLOR_BRAND};
+    $accent: {COLOR_BRAND};
     $surface: {COLOR_BG};
     $panel: {COLOR_SURFACE};
     $boost: {COLOR_SURFACE2};
@@ -59,8 +60,8 @@ class AmicoTUI(App):
         color: {COLOR_TEXT};
     }}
     Header {{
-        background: {COLOR_PURPLE_BG};
-        color: {COLOR_PURPLE};
+        background: {COLOR_BRAND_BG};
+        color: {COLOR_BRAND};
     }}
     Footer {{
         background: {COLOR_SURFACE};
@@ -76,7 +77,7 @@ class AmicoTUI(App):
         text-style: none;
     }}
     DataTable > .datatable--cursor {{
-        background: {COLOR_PURPLE_SEL};
+        background: {COLOR_BRAND_SEL};
         color: {COLOR_TEXT};
     }}
     DataTable > .datatable--hover {{
@@ -88,7 +89,7 @@ class AmicoTUI(App):
         border: none;
     }}
     OptionList > .option-list--option-highlighted {{
-        background: {COLOR_PURPLE_SEL};
+        background: {COLOR_BRAND_SEL};
         color: {COLOR_TEXT};
     }}
     OptionList > .option-list--option-hover {{
@@ -103,15 +104,15 @@ class AmicoTUI(App):
         border: tall {COLOR_BORDER_BRIGHT};
     }}
     Button {{
-        background: {COLOR_PURPLE_BG};
-        color: {COLOR_PURPLE};
+        background: {COLOR_BRAND_BG};
+        color: {COLOR_BRAND};
         border: tall {COLOR_BORDER};
     }}
     Button:hover {{
-        background: {COLOR_PURPLE_SEL};
+        background: {COLOR_BRAND_SEL};
     }}
     Button.-primary {{
-        background: {COLOR_PURPLE};
+        background: {COLOR_BRAND_FILL};
         color: {COLOR_TEXT};
     }}
     Log {{
