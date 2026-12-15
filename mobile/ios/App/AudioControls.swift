@@ -106,7 +106,7 @@ final class RecordingPlayback {
         position = 0
     }
 
-    func play(from timestamp: Double? = nil) throws {
+    func play(from timestamp: Double? = nil, through end: Double? = nil) throws {
         guard let url else { return }
         let player = try self.player ?? AVAudioPlayer(contentsOf: url)
         self.player = player
@@ -125,10 +125,11 @@ final class RecordingPlayback {
         ticker?.cancel()
         ticker = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(200))
-                guard !Task.isCancelled, let self else { return }
-                guard let player = self.player, player.isPlaying else {
+                try? await Task.sleep(for: .milliseconds(end == nil ? 160 : 60))
+                guard !Task.isCancelled, let self, let player = self.player else { return }
+                if !player.isPlaying || (end.map { player.currentTime >= $0 } ?? false) {
                     self.pause()
+                    self.seek(to: end ?? player.duration)
                     return
                 }
                 self.position = player.currentTime

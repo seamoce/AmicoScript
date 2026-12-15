@@ -30,6 +30,16 @@ enum Palette {
     /// Accent behind white text. The same in both appearances.
     static let brandFill = Color(light: 0x2961C5, dark: 0x2961C5)
     static let brandMuted = Color(light: 0xE3EBF8, dark: 0x1E2F4E)
+    /// Variant B's fixed audio surface, adopted for reading and correction.
+    private static let audioFieldLight: UInt32 = 0x2961C5
+    private static let audioFieldDark: UInt32 = 0x12294F
+    static let audioField = Color(light: audioFieldLight, dark: audioFieldDark)
+    static let onAudioFieldMuted = Color(uiColor: UIColor(hex: 0xDBE6FA))
+
+    static func audioField(in scheme: ColorScheme) -> Color {
+        // The toolbar uses a dark foreground scheme for white controls; resolve its background against the app scheme.
+        Color(uiColor: UIColor(hex: scheme == .dark ? audioFieldDark : audioFieldLight))
+    }
     static let good = Color(light: 0x1F7A4E, dark: 0x6CC596)
     static let warning = Color(light: 0x8A5A0E, dark: 0xE3B566)
     static let danger = Color(light: 0xA8322A, dark: 0xF2A198)

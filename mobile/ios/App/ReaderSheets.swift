@@ -56,23 +56,75 @@ struct NewTranscriptionSheet: View {
 struct CorrectionSheet: View {
     let model: Workstation
     let segment: TranscriptSegment
-    let listen: (Double) -> Void
+    let playback: RecordingPlayback
     @State private var text = ""
     @State private var error: String?
+    @FocusState private var editing: Bool
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    private var seconds: ClosedRange<Double> {
+        let duration = model.clip?.duration ?? 0
+        let start = min(duration, max(0, segment.start))
+        return start...max(start, min(duration, segment.end))
+    }
 
     var body: some View {
-        SheetFrame(title: ui("Correct line")) {
-            Text(clockText(segment.start)).font(PlexType.mono(14)).foregroundStyle(Palette.inkMuted)
-            TextEditor(text: $text).font(PlexType.sans(18)).foregroundStyle(Palette.ink)
-                .scrollContentBackground(.hidden).frame(minHeight: 116)
-                .padding(8).background(Palette.surface, in: RoundedRectangle(cornerRadius: 13))
-                .accessibilityLabel(ui("Line text"))
-            NotebookButton(ui("Listen again from %@", clockText(segment.start)), icon: "play.circle", tone: .secondary) { listen(segment.start) }
-            NotebookButton(ui("Save")) { apply(text) }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            if segment.edited == true { NotebookButton(ui("Restore original"), tone: .quiet) { apply(nil) } }
-            if let error { Text(error).foregroundStyle(Palette.danger) }
-        }.task { text = segment.text }
+        VStack(spacing: 0) {
+            header
+            VStack(alignment: .leading, spacing: 10) {
+                Text(clockText(segment.start)).font(PlexType.mono(14, .bold)).foregroundStyle(Palette.brand)
+                TextEditor(text: $text).font(PlexType.sans(20)).foregroundStyle(Palette.ink)
+                    .scrollContentBackground(.hidden).focused($editing)
+                    .accessibilityLabel(ui("Line text"))
+                if let error { Text(error).font(PlexType.sans(15)).foregroundStyle(Palette.danger) }
+                if segment.edited == true { NotebookButton(ui("Restore original"), tone: .quiet) { apply(nil) } }
+            }.frame(maxWidth: Metrics.maximumContentWidth, alignment: .leading).padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background {
+                    UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28)
+                        .fill(Palette.canvas).ignoresSafeArea(edges: .bottom)
+                }
+                .tint(Palette.brand)
+        }
+        .defaultFocus($editing, true)
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(28)
+        .presentationBackground(Palette.audioField)
+        .onAppear {
+            text = segment.text
+            playback.select(model.audioURL)
+            playback.pause()
+            playback.seek(to: seconds.lowerBound)
+        }
+        .onDisappear { playback.pause() }
+    }
+
+    private var header: some View {
+        VStack(spacing: 8) {
+            let arrangement = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
+            arrangement {
+                Button(ui("Cancel")) { dismiss() }.frame(minHeight: 44)
+                Text(ui("Correct line")).accessibilityAddTraits(.isHeader)
+                    .frame(maxWidth: .infinity).multilineTextAlignment(.center)
+                Button(ui("Save")) { apply(text) }.frame(minHeight: 44)
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }.font(PlexType.sans(17, .bold)).buttonStyle(NotebookPress())
+            HStack(spacing: 14) {
+                FieldPlayButton(isPlaying: playback.isPlaying, diameter: 48, action: togglePreview)
+                PlaybackWaveform(url: model.audioURL, seconds: seconds, position: playback.position, seek: playback.seek)
+                    .frame(height: 48)
+            }.disabled(seconds.upperBound <= seconds.lowerBound || model.audioURL == nil)
+        }.notebookColumn().padding(.top, 20).padding(.bottom, 14).foregroundStyle(.white).tint(.white)
+    }
+
+    private func togglePreview() {
+        if playback.isPlaying { playback.pause(); return }
+        let position = playback.position
+        let start = position >= seconds.lowerBound && position < seconds.upperBound ? position : seconds.lowerBound
+        do { try playback.play(from: start, through: seconds.upperBound) }
+        catch { self.error = error.localizedDescription }
     }
 
     private func apply(_ value: String?) {
@@ -90,25 +142,25 @@ struct TranscriptExportSheet: View {
     @State private var error: String?
 
     var body: some View {
-        SheetFrame(title: ui("Export")) {
-            VStack(spacing: 0) {
+        NotebookDrawer(title: ui("Export"), detent: .height(490)) {
+            VStack(spacing: 6) {
                 ForEach([TranscriptFormat.txt, .srt, .json]) { item in
                     Button { format = item; copied = false } label: {
                         HStack(alignment: .top, spacing: 12) {
-                            Image(systemName: format == item ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(format == item ? Palette.brand : Palette.mark).accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(ui(title(item))).font(PlexType.sans(17, .bold))
                                 Text(ui(summary(item))).font(PlexType.sans(15)).foregroundStyle(Palette.inkMuted)
                             }.frame(maxWidth: .infinity, alignment: .leading)
+                            Image(systemName: format == item ? "largecircle.fill.circle" : "circle")
+                                .foregroundStyle(format == item ? Palette.brand : Palette.mark).accessibilityHidden(true)
                         }.padding(14).contentShape(Rectangle())
                     }.buttonStyle(NotebookPress()).accessibilityAddTraits(format == item ? .isSelected : [])
-                    if item != .json { NotebookRule().padding(.horizontal, 14) }
+                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
                 }
-            }.background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
+            }
             if format == .txt {
-                Toggle(ui("Include times"), isOn: $includeTimes).font(PlexType.sans(17)).padding(12)
-                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 13))
+                Toggle(ui("Include times"), isOn: $includeTimes).font(PlexType.sans(17)).padding(.horizontal, 4)
+                    .frame(minHeight: 44)
             }
             NotebookButton(ui("Share"), icon: "square.and.arrow.up") {
                 do {

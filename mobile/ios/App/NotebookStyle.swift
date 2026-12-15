@@ -61,8 +61,8 @@ struct NotebookButton: View {
             .foregroundStyle(ink)
             .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: Metrics.buttonHeight)
             .padding(.horizontal, inset)
-            .background(ground, in: RoundedRectangle(cornerRadius: 14))
-            .contentShape(RoundedRectangle(cornerRadius: 14))
+            .background(ground, in: Capsule())
+            .contentShape(Capsule())
         }
         .buttonStyle(NotebookPress())
     }
@@ -149,39 +149,6 @@ extension View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Palette.canvas, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
-    }
-}
-
-struct NotebookScrubber: View {
-    let position: Double
-    let duration: Double
-    let seek: (Double) -> Void
-
-    var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Palette.surfaceAlt)
-                Capsule().fill(Palette.brandFill)
-                    .frame(width: proxy.size.width * min(1, max(0, position / duration)))
-            }
-            .frame(height: 5)
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { gesture in
-                guard proxy.size.width > 0 else { return }
-                seek(min(1, max(0, gesture.location.x / proxy.size.width)) * duration)
-            })
-        }
-        .frame(height: 44)
-        .accessibilityLabel(ui("Position"))
-        .accessibilityValue(spokenTime(position))
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: seek(min(duration, position + 15))
-            case .decrement: seek(max(0, position - 15))
-            @unknown default: break
-            }
-        }
     }
 }
 

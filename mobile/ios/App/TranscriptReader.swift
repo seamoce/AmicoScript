@@ -26,7 +26,7 @@ struct TranscriptReader: View {
     @State private var sheet: Sheet?
     @State private var sharing: NotebookShareFile?
     @State private var shareAfterSheet: NotebookShareFile?
-    @State private var activeLine: Int?
+    @State private var expanded = false
     @State private var follow = true
     @State private var finding = false
     @State private var term = ""
@@ -35,12 +35,12 @@ struct TranscriptReader: View {
     @FocusState private var searchFocus: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.colorScheme) private var colorScheme
 
     private var running: Bool { model.phase == .transcribing || model.phase == .warmLoad || model.phase == .pausing }
-    private var currentLine: Int? {
-        guard playback.isPlaying else { return activeLine ?? focus }
-        return model.segments.last(where: { $0.start <= playback.position })?.id
-    }
+    private var duration: Double { model.clip?.duration ?? 0 }
+    private var currentLine: Int? { model.segments.last(where: { $0.start <= playback.position })?.id }
     private var matches: [Match] {
         guard !term.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
         return model.segments.flatMap { segment in
@@ -49,76 +49,30 @@ struct TranscriptReader: View {
     }
 
     var body: some View {
-        ScrollViewReader { reader in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 4) {
-                    if finding { findBar(reader) }
-                    if let error = error ?? model.error { notice(error) }
-                    if running || model.job?.isComplete == false { runCard.padding(.bottom, 6) }
-                    if model.segments.isEmpty { emptyText }
-                    ForEach(model.segments) { segment in line(segment).id(segment.id) }
-                    if model.phase == .transcribing {
-                        VStack(alignment: .leading, spacing: 10) {
-                            ForEach([0, 1, 2], id: \.self) { i in
-                                RoundedRectangle(cornerRadius: 5).fill(Palette.surfaceAlt)
-                                    .frame(maxWidth: i == 2 ? 224 : nil).frame(height: 13)
-                            }
-                        }.padding(.top, 14).accessibilityHidden(true)
-                    }
-                }
-                .frame(maxWidth: Metrics.maximumContentWidth).padding(.horizontal, 8)
-                .frame(maxWidth: .infinity).padding(.vertical, 12)
+        let beside = verticalSizeClass == .compact && !textSize.isAccessibilitySize && duration > 0 && !running
+        let layout = beside ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+        layout {
+            if duration > 0, !running {
+                playerHeader(compact: expanded && !beside)
+                    .frame(width: beside ? 310 : nil)
             }
-            .scrollDismissesKeyboard(.interactively)
-            .onScrollPhaseChange { _, phase in
-                if phase == .interacting { follow = false }
-            }
-            .task {
-                if let focus, !entered {
-                    await Task.yield()
-                    reader.scrollTo(focus, anchor: .top)
-                    activeLine = focus
-                    follow = false
-                }
-                if prepareOnAppear, !entered { sheet = .prepare }
-                if !entered { entered = true }
-            }
-            .onChange(of: currentLine) { _, value in
-                if follow, playback.isPlaying, let value { scroll(reader, to: value, anchor: .center) }
-            }
-            .onChange(of: model.segments.last?.id) { _, value in
-                if follow, model.phase == .transcribing, let value { scroll(reader, to: value, anchor: .bottom) }
-            }
-            .onChange(of: model.phase) { old, new in
-                if new == .transcribing { follow = true }
-                if (old == .transcribing || old == .pausing) && new == .idle {
-                    UIAccessibility.post(notification: .announcement, argument: ui(model.job?.isComplete == true ? "Transcription complete" : "Transcription stopped"))
-                }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if running { pauseDock }
-                else if model.clip != nil {
-                    VStack(spacing: 0) {
-                        if !follow && playback.isPlaying, let currentLine {
-                            NotebookButton(ui("Back to the current line"), tone: .quiet) {
-                                follow = true
-                                scroll(reader, to: currentLine, anchor: .center)
-                            }
-                            .background(Palette.canvas)
-                        }
-                        playerDock
-                    }
-                }
-            }
+            transcriptDrawer(beside: beside)
         }
-        .notebookPage().notebookBar(model.clip?.displayTitle ?? ui("Recordings"))
+        .background(Palette.audioField.ignoresSafeArea(edges: [.top, .horizontal]))
+        .background(Palette.canvas.ignoresSafeArea())
+        .navigationTitle(model.clip?.displayTitle ?? ui("Recordings"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Palette.audioField(in: colorScheme), for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        .tint(.white)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Text(model.clip?.displayTitle ?? ui("Recordings")).font(PlexType.sans(17, .bold, relativeTo: .headline))
-                    .lineLimit(1).accessibilityAddTraits(.isHeader)
+                    .foregroundStyle(.white).lineLimit(1).accessibilityAddTraits(.isHeader)
             }
             ToolbarItem(placement: .topBarTrailing) {
-                NotebookIcon(symbol: "ellipsis", title: ui("More actions")) { sheet = .more }.disabled(model.busy)
+                NotebookIcon(symbol: "ellipsis", title: ui("More actions"), color: .white) { sheet = .more }.disabled(model.busy)
             }
         }
         .sheet(item: $sheet, onDismiss: {
@@ -132,12 +86,12 @@ struct TranscriptReader: View {
             case .versions:
                 VersionPicker(model: model) { version in
                     model.openVersion(version)
-                    activeLine = nil
                     sheet = nil
                 }
             case .prepare:
                 NewTranscriptionSheet(model: model) {
                     playback.pause()
+                    follow = true
                     sheet = nil
                     model.start(resume: false)
                 }
@@ -147,22 +101,111 @@ struct TranscriptReader: View {
                     sheet = nil
                 }
             case let .correction(segment):
-                CorrectionSheet(model: model, segment: segment) { position in sheet = nil; play(at: position) }
+                CorrectionSheet(model: model, segment: segment, playback: playback)
             }
         }
         .sheet(item: $sharing) { NotebookActivity(file: $0) }
         .onDisappear { playback.pause() }
     }
 
+    private func transcriptDrawer(beside: Bool) -> some View {
+        ScrollViewReader { reader in
+            VStack(spacing: 0) {
+                if duration > 0, !running, !beside { drawerHandle }
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 4) {
+                        if finding { findBar(reader) }
+                        if let error = error ?? model.error { notice(error) }
+                        if running || model.job?.isComplete == false { runCard.padding(.bottom, 6) }
+                        if model.segments.isEmpty { emptyText }
+                        ForEach(model.segments) { segment in line(segment).id(segment.id) }
+                        if model.phase == .transcribing {
+                            VStack(alignment: .leading, spacing: 10) {
+                                ForEach([0, 1, 2], id: \.self) { i in
+                                    RoundedRectangle(cornerRadius: 5).fill(Palette.surfaceAlt)
+                                        .frame(maxWidth: i == 2 ? 224 : nil).frame(height: 13)
+                                }
+                            }.padding(.top, 14).accessibilityHidden(true)
+                        }
+                    }
+                    .frame(maxWidth: Metrics.maximumContentWidth).padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity).padding(.bottom, 12)
+                    .padding(.top, beside || running ? 16 : 0)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .onScrollPhaseChange { _, phase in
+                    if phase == .interacting { follow = false }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Palette.canvas, in: UnevenRoundedRectangle(topLeadingRadius: 28,
+                bottomLeadingRadius: beside ? 28 : 0, topTrailingRadius: beside ? 0 : 28))
+            .foregroundStyle(Palette.ink)
+            .tint(Palette.brand)
+            .task {
+                if !entered, let line = focus ?? currentLine {
+                    await Task.yield()
+                    reader.scrollTo(line, anchor: focus == nil ? .center : .top)
+                    if focus != nil { follow = false }
+                }
+                if prepareOnAppear, !entered { sheet = .prepare }
+                if !entered { entered = true }
+            }
+            .onChange(of: currentLine) { _, value in
+                if follow, !running, let value { scroll(reader, to: value, anchor: .center) }
+            }
+            .onChange(of: follow) { _, value in
+                if value, !running, let currentLine { scroll(reader, to: currentLine, anchor: .center) }
+            }
+            .onChange(of: model.segments.last?.id) { _, value in
+                if follow, model.phase == .transcribing, let value { scroll(reader, to: value, anchor: .bottom) }
+            }
+            .onChange(of: model.phase) { old, new in
+                if new == .transcribing { follow = true }
+                if (old == .transcribing || old == .pausing) && new == .idle {
+                    UIAccessibility.post(notification: .announcement, argument: ui(model.job?.isComplete == true ? "Transcription complete" : "Transcription stopped"))
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if running { pauseDock }
+                else if !follow, playback.isPlaying, currentLine != nil {
+                    NotebookButton(ui("Back to the current line"), tone: .secondary) { follow = true }
+                        .notebookColumn().padding(.vertical, 8).background(Palette.canvas)
+                }
+            }
+        }
+    }
+
+    private var drawerHandle: some View {
+        Button { setExpanded(!expanded) } label: {
+            Capsule().fill(Palette.mark).frame(width: 38, height: 5)
+                .frame(maxWidth: .infinity, alignment: .center).padding(.top, 8)
+                .frame(height: 44, alignment: .top).contentShape(Rectangle())
+        }
+        .buttonStyle(NotebookPress())
+        .accessibilityLabel(ui(expanded ? "Collapse transcript" : "Expand transcript"))
+        .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { value in
+            if abs(value.translation.height) >= 20 { setExpanded(value.translation.height < 0) }
+        })
+    }
+
+    private func setExpanded(_ value: Bool) {
+        if reduceMotion { expanded = value }
+        else { withAnimation(.easeInOut(duration: 0.2)) { expanded = value } }
+    }
+
     private func line(_ segment: TranscriptSegment) -> some View {
         let active = currentLine == segment.id
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) :
+            AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
         return Button {
-            activeLine = segment.id
             follow = true
             play(at: segment.start)
         } label: {
-            VStack(alignment: .leading, spacing: 3) {
+            layout {
                 Text(clockText(segment.start)).font(PlexType.mono(14, active ? .bold : .regular, relativeTo: .subheadline))
+                    .fixedSize(horizontal: true, vertical: false)
+                    .frame(minWidth: duration >= 3_600 ? 58 : 40, alignment: .leading)
                     .foregroundStyle(active ? Palette.brand : Palette.inkMuted)
                 Text(highlighted(segment)).font(PlexType.sans(18)).lineSpacing(5)
                     .foregroundStyle(Palette.ink)
@@ -253,32 +296,48 @@ struct TranscriptReader: View {
             .disabled(model.phase == .pausing).notebookColumn().padding(.vertical, 12).background(Palette.canvas)
     }
 
-    private var playerDock: some View {
-        VStack(spacing: 0) {
-            NotebookRule()
-            if let duration = model.clip?.duration, duration > 0 {
-                VStack(spacing: 2) {
-                    NotebookScrubber(position: playback.position, duration: duration, seek: playback.seek)
-                    HStack {
-                        Text(clockText(playback.position))
-                        Spacer()
-                        Text(clockText(duration))
-                    }.font(PlexType.mono(14)).foregroundStyle(Palette.inkMuted)
-                    if textSize.isAccessibilitySize {
-                        VStack(spacing: 2) {
-                            HStack(spacing: 6) { backButton; playButton; forwardButton }
-                            HStack { rateButton; Spacer(); exportButton }
-                        }
-                    } else {
-                        HStack(spacing: 0) {
-                            rateButton; Spacer(minLength: 0)
-                            HStack(spacing: 5) { backButton; playButton; forwardButton }
-                            Spacer(minLength: 0); exportButton
-                        }.padding(.top, 5)
+    private func playerHeader(compact: Bool) -> some View {
+        VStack(spacing: compact ? 4 : 8) {
+            Text(ui("%@ of %@", clockText(playback.position), clockText(duration)))
+                .font(PlexType.mono(14)).foregroundStyle(Palette.onAudioFieldMuted)
+            if compact {
+                HStack(spacing: 12) {
+                    FieldPlayButton(isPlaying: playback.isPlaying, diameter: 44, action: togglePlayback)
+                    waveform(height: 44)
+                    exportButton
+                }
+            } else {
+                waveform(height: 64)
+                if textSize.isAccessibilitySize {
+                    VStack(spacing: 2) {
+                        HStack(spacing: 8) { backButton; playButton; forwardButton }
+                        HStack { rateButton; Spacer(); exportButton }
                     }
-                }.notebookColumn().padding(.vertical, 6)
+                } else {
+                    HStack(spacing: 0) {
+                        rateButton; Spacer(minLength: 0)
+                        HStack(spacing: 8) { backButton; playButton; forwardButton }
+                        Spacer(minLength: 0); exportButton
+                    }
+                }
             }
-        }.background(Palette.surface).disabled(model.busy)
+        }.notebookColumn().padding(.top, 4).padding(.bottom, compact ? 10 : 16)
+            .foregroundStyle(.white).disabled(model.busy)
+    }
+
+    private func waveform(height: CGFloat) -> some View {
+        PlaybackWaveform(url: model.audioURL, seconds: 0...duration, position: playback.position, seek: seek)
+            .frame(height: height)
+    }
+
+    private func seek(to position: Double) {
+        follow = true
+        playback.seek(to: min(duration, max(0, position)))
+    }
+
+    private func togglePlayback() {
+        if playback.isPlaying { playback.pause() }
+        else { follow = true; play() }
     }
 
     private var rateButton: some View {
@@ -288,7 +347,7 @@ struct TranscriptReader: View {
             }
         } label: {
             Text(playback.rate.formatted() + "×").font(PlexType.sans(17, .bold))
-                .frame(minWidth: 44, minHeight: 44).foregroundStyle(Palette.ink)
+                .frame(minWidth: 44, minHeight: 44).foregroundStyle(.white)
         }
         .accessibilityLabel(ui("Playback speed, %@ times", playback.rate.formatted()))
     }
@@ -297,24 +356,18 @@ struct TranscriptReader: View {
     private var forwardButton: some View { skipButton(15, title: ui("Forward 15 seconds")) }
 
     private func skipButton(_ delta: Double, title: String) -> some View {
-        Button { playback.seek(to: min(model.clip?.duration ?? 0, playback.position + delta)) } label: {
-            Text(delta < 0 ? "−15" : "+15").font(PlexType.sans(17, .bold)).foregroundStyle(Palette.ink)
+        Button { seek(to: playback.position + delta) } label: {
+            Text(delta < 0 ? "−15" : "+15").font(PlexType.sans(17, .bold)).foregroundStyle(.white)
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }.buttonStyle(NotebookPress()).accessibilityLabel(title)
     }
 
     private var playButton: some View {
-        Button {
-            if playback.isPlaying { playback.pause() } else { follow = true; play() }
-        } label: {
-            Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
-                .font(.system(size: 23, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 60, height: 60).background(Palette.brandFill, in: Circle())
-        }.buttonStyle(NotebookPress()).accessibilityLabel(ui(playback.isPlaying ? "Pause" : "Play"))
+        FieldPlayButton(isPlaying: playback.isPlaying, diameter: 64, action: togglePlayback)
     }
 
     private var exportButton: some View {
-        NotebookIcon(symbol: "square.and.arrow.up", title: ui("Export"), color: Palette.brand) { sheet = .export }
+        NotebookIcon(symbol: "square.and.arrow.up", title: ui("Export"), color: .white) { sheet = .export }
             .disabled(model.segments.isEmpty)
     }
 

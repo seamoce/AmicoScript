@@ -279,6 +279,26 @@ private func writeAAC(to url: URL) throws {
     #expect(withoutWords.segments.allSatisfy { $0.words == [] })
 }
 
+@Test func waveformUsesRealPeaksAndPreservesTheRequestedTimeRange() throws {
+    let scratch = try makeScratch()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let url = scratch.appending(path: "peaks.wav")
+    let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 2))
+    let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 32_000))
+    buffer.frameLength = 32_000
+    let samples = try #require(buffer.floatChannelData)
+    for i in 0..<32_000 {
+        let level: Float = i < 16_000 ? 0 : (i < 24_000 ? 0.25 : 0.75)
+        samples[0][i] = level
+        samples[1][i] = -level // Opposite phases must not cancel in the displayed peaks.
+    }
+    do { try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer) }
+
+    #expect(try LocalAudio.waveformPeaks(at: url, limit: 4) == [0, 0, 0.25, 0.75])
+    #expect(try LocalAudio.waveformPeaks(at: url, seconds: 1...2, limit: 2) == [0.25, 0.75])
+    #expect(try LocalAudio.waveformPeaks(at: url, seconds: 3...4, limit: 4).isEmpty)
+}
+
 private func makeScratch() throws -> URL {
     let root = FileManager.default.homeDirectoryForCurrentUser.appending(path: "dev/agents/scratch/amicoscript-mobile/tests")
     let url = root.appending(path: UUID().uuidString)
