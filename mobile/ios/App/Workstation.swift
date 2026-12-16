@@ -35,7 +35,7 @@ final class Workstation {
     private(set) var pendingRecordings: [RecordingDraft] = []
     private(set) var library: LibrarySnapshot?
     private(set) var microphonePermissionDenied = false
-    private(set) var recordingStartedAt: Date?
+    private(set) var recordingPaused = false
     var includeWords = false
     var notice: String?
     var error: String?
@@ -223,7 +223,7 @@ final class Workstation {
             do {
                 try self.microphone.start(at: draft.audioURL) { [weak self] notice in
                     guard let self else { return }
-                    self.recordingStartedAt = nil
+                    self.recordingPaused = false
                     self.phase = .idle
                     if self.discardCapture { self.discardRecording(draft) }
                     else { self.saveRecording(draft, notice: notice) }
@@ -232,12 +232,29 @@ final class Workstation {
                 try? store.discardRecording(draft)
                 throw error
             }
-            self.recordingStartedAt = .now
             self.phase = .recording
         }
     }
 
     func recordingPeakPower() -> Float? { microphone.peakPower() }
+
+    /// Comes from the recorder, so pauses are not counted.
+    func recordingElapsed() -> Double { microphone.elapsed }
+
+    func pauseRecording() {
+        guard phase == .recording, !recordingPaused else { return }
+        microphone.pause()
+        recordingPaused = true
+    }
+
+    func resumeRecording() {
+        guard phase == .recording, recordingPaused else { return }
+        do {
+            try microphone.resume()
+            recordingPaused = false
+            error = nil
+        } catch { self.error = error.localizedDescription }
+    }
 
     func stopRecording() { microphone.stop() }
 

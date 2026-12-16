@@ -67,20 +67,30 @@ struct NotebookRecorder: View {
         .onChange(of: model.phase) { _, phase in
             if phase == .recording { UIAccessibility.post(notification: .announcement, argument: ui("Recording")) }
         }
+        .onChange(of: model.recordingPaused) { _, paused in
+            guard model.phase == .recording else { return }
+            UIAccessibility.post(notification: .announcement, argument: ui(paused ? "Paused" : "Recording"))
+        }
     }
 
     private var capturePanel: some View {
         VStack(spacing: 32) {
             let isRecording = model.phase == .recording
             if isRecording || model.phase == .savingRecording || completedClip != nil {
-                RecordingWaveform(isMeasuring: isRecording, readPeak: model.recordingPeakPower)
+                RecordingWaveform(isMeasuring: isRecording, isPaused: model.recordingPaused, readPeak: model.recordingPeakPower)
                     .frame(height: textSize.isAccessibilitySize ? 75 : 170)
             }
-            if let start = model.recordingStartedAt, isRecording {
-                TimelineView(.periodic(from: start, by: 1)) { context in
-                    elapsedTime(context.date.timeIntervalSince(start))
+            if isRecording {
+                // The recorder owns the time; refresh often enough that no second is skipped.
+                TimelineView(.animation(minimumInterval: 0.2, paused: model.recordingPaused)) { _ in
+                    elapsedTime(model.recordingElapsed())
                 }
-                Label(ui("Recording"), systemImage: "circle.fill").font(PlexType.sans(17, .medium)).foregroundStyle(Palette.danger)
+                Label(ui(model.recordingPaused ? "Paused" : "Recording"), systemImage: model.recordingPaused ? "pause.fill" : "circle.fill")
+                    .font(PlexType.sans(17, .medium))
+                    .foregroundStyle(model.recordingPaused ? Palette.warning : Palette.danger)
+                if model.recordingPaused, let error = model.error {
+                    Text(error).font(PlexType.sans(15)).foregroundStyle(Palette.danger).multilineTextAlignment(.center)
+                }
             } else if let clip = completedClip {
                 elapsedTime(clip.duration)
             } else {
@@ -103,12 +113,12 @@ struct NotebookRecorder: View {
         return layout {
             NotebookButton(ui("Discard"), tone: .neutral, fillsWidth: false) { discard = true }
             if !textSize.isAccessibilitySize { Spacer(minLength: 0) }
-            Button { model.stopRecording() } label: {
-                Image(systemName: "stop.fill").font(.system(size: 26, weight: .bold))
+            Button { if model.recordingPaused { model.resumeRecording() } else { model.pauseRecording() } } label: {
+                Image(systemName: model.recordingPaused ? "mic" : "pause.fill").font(.system(size: 26, weight: .bold))
                     .foregroundStyle(Palette.onDanger)
                     .frame(width: 88, height: 88).background(Palette.danger, in: Circle())
             }
-            .buttonStyle(NotebookPress()).accessibilityLabel(ui("Stop and save recording"))
+            .buttonStyle(NotebookPress()).accessibilityLabel(ui(model.recordingPaused ? "Resume" : "Pause"))
             if !textSize.isAccessibilitySize { Spacer(minLength: 0) }
             NotebookButton(ui("Done"), tone: .quiet, fillsWidth: false) { model.stopRecording() }
         }

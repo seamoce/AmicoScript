@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RecordingWaveform: View {
     let isMeasuring: Bool
+    var isPaused = false
     let readPeak: @MainActor () -> Float?
 
     @Environment(\.scenePhase) private var scenePhase
@@ -24,7 +25,7 @@ struct RecordingWaveform: View {
                 let frame = CGRect(x: (CGFloat(slot) + 0.5) * slotWidth - barWidth / 2,
                                    y: (size.height - height) / 2, width: barWidth, height: height)
                 context.fill(Path(roundedRect: frame, cornerRadius: barWidth / 2),
-                             with: .color(measured ? Palette.brand : Palette.mark))
+                             with: .color(measured && !isPaused ? Palette.brand : Palette.mark))
             }
         }
         .accessibilityHidden(true)

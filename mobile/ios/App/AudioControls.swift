@@ -5,6 +5,8 @@ import Observation
 @MainActor
 final class MicrophoneCapture: NSObject, AVAudioRecorderDelegate {
     private var recorder: AVAudioRecorder?
+    /// Recorded length at the moment of pausing; nil while capturing.
+    private var pausedAt: Double?
     private var interruptionObserver: (any NSObjectProtocol)?
     private var completion: (@MainActor (String?) -> Void)?
 
@@ -29,6 +31,8 @@ final class MicrophoneCapture: NSObject, AVAudioRecorderDelegate {
                 guard note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue else { return }
                 Task { @MainActor [weak self] in
                     guard let self, self.recorder.map(ObjectIdentifier.init) == captureID else { return }
+                    // A paused capture has nothing to lose: keep it open and reactivate the session on resume.
+                    guard self.pausedAt == nil else { return }
                     self.stop(notice: "Recording was interrupted by iOS.")
                 }
             }
@@ -36,6 +40,22 @@ final class MicrophoneCapture: NSObject, AVAudioRecorderDelegate {
             try? session.setActive(false, options: .notifyOthersOnDeactivation)
             throw error
         }
+    }
+
+    /// Recorded time, without pauses.
+    var elapsed: Double { pausedAt ?? recorder?.currentTime ?? 0 }
+
+    func pause() {
+        guard let recorder, pausedAt == nil else { return }
+        pausedAt = recorder.currentTime
+        recorder.pause()
+    }
+
+    func resume() throws {
+        guard let recorder, pausedAt != nil else { return }
+        try AVAudioSession.sharedInstance().setActive(true)
+        guard recorder.record() else { throw CaptureError.cannotStart }
+        pausedAt = nil
     }
 
     func peakPower() -> Float? {
@@ -69,6 +89,7 @@ final class MicrophoneCapture: NSObject, AVAudioRecorderDelegate {
     private func finish(_ id: ObjectIdentifier, notice: String?) {
         guard recorder.map(ObjectIdentifier.init) == id else { return }
         recorder = nil
+        pausedAt = nil
         if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
         interruptionObserver = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)

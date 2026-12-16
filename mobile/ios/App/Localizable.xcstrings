@@ -991,6 +991,16 @@
         }
       }
     },
+    "Paused": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In pausa"
+          }
+        }
+      }
+    },
     "Pausing": {
       "localizations": {
         "it": {
@@ -1251,6 +1261,16 @@
         }
       }
     },
+    "Resume": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riprendi"
+          }
+        }
+      }
+    },
     "Resume from %@": {
       "localizations": {
         "it": {
@@ -1397,16 +1417,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Inizia"
-          }
-        }
-      }
-    },
-    "Stop and save recording": {
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ferma e salva la registrazione"
           }
         }
       }

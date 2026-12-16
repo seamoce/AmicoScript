@@ -77,7 +77,7 @@ While `busy`, `selectClip`, `selectEngine`, recording, importing and playback ar
 | 2 | all | **Titles.** Add `title: String?`; display it, or `name` without its extension. `renameClip` updates the payload and the clip's row in `library_fts` in one transaction. Keep `name` as the original file name. |
 | 3 | all | **Delete a recording.** In one transaction remove its index rows, checkpoints, jobs and clip, then the audio file. If the file removal fails, retry at launch. That clean-up must skip audio with a marker in `PendingCaptures`: drafts live in the same `Recordings` folder. |
 | 4 | all | **Corrections.** New table `segment_edit(jobID, segmentID, text)`. Never rewrite checkpoints. Apply edits in `segments(jobID:)`, export and search. Export an edited segment with empty `words`, because its timings no longer match. |
-| 5 | all | **Recording controls.** Discard and live level metering are implemented. Pause and resume still need to take elapsed time from the recorder, not from `recordingStartedAt`, or pauses are counted. |
+| 5 | all | **Recording controls.** Discard, pause, resume and live level metering are implemented. Elapsed time comes from the recorder, so pauses are not counted. |
 | 6 | all | **Library summary.** One query returning, per clip, the preferred run's first words, completion and stop reason. Do not load every transcript to draw the list. |
 | 7 | all | **All runs of a clip.** `jobs(clipID:engine:)` filters by engine; add a version without it. |
 | 8 | all | **TXT without times.** `TranscriptFormat.txt` always writes them. Keep that as an option. |
