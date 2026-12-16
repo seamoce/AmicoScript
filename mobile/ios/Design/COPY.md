@@ -37,14 +37,16 @@ Voice: short, concrete, first person for what the app is doing ("I'm preparing i
 | Whisper Small | More reliable on short notes in several languages. | Più affidabile sulle note brevi in più lingue. |
 | Model note | You can change it or add the other one at any time. | Puoi cambiarlo o aggiungere l’altro in qualsiasi momento. |
 | Button | Download ‹Whisper Small› | Scarica ‹Whisper Small› |
+| Screen title | Preparation | Preparazione |
 | Download | Downloading ‹Whisper Small› | Scarico ‹Whisper Small› |
-| Download | The network is only needed now. Keep the app open. | Serve la rete solo adesso. Tieni l’app aperta. |
+| Download | Then I’ll prepare it for this iPhone. The first time can take a while. | Poi lo preparo per questo iPhone. La prima volta può volerci un po’. |
 | First load | Preparing it for this iPhone | Lo preparo per questo iPhone |
 | First load | This happens only the first time and can take a while. Keep the app open. | Succede solo la prima volta e può volerci un po’. Tieni l’app aperta. |
-| Failure | The model is not ready | Il modello non è pronto |
-| Failure | Check the connection and try again. The network is only needed to download the model. | Controlla la connessione e riprova. Serve la rete solo per scaricare il modello. |
+| Offline failure | No connection | Connessione assente |
+| Offline failure | The network is only needed to download the model. Connect and try again. | Serve la rete solo per scaricare il modello. Collegati e riprova. |
+| Other failures | The model is not ready | Il modello non è pronto |
 
-The failure title differs from the images on purpose: the same screen covers failed preparation, not only a failed download. On iPad, use "this iPad" / "questo iPad".
+On iPad, use "this iPad" / "questo iPad".
 
 ## Empty, search, recovery
 
@@ -124,7 +126,8 @@ In C the saved text is above the notice, so say "The text so far is saved." / "I
 | Delete button | Delete recording | Elimina registrazione |
 | Export TXT | Text. TXT file, to read or paste | Testo. File TXT, da leggere o incollare |
 | Export SRT | Subtitles. SRT file, with the time of each line | Sottotitoli. File SRT, con i tempi di ogni riga |
-| Export JSON | JSON. Compatible with AmicoScript desktop | JSON. Compatibile con AmicoScript desktop |
+| Export Markdown | Markdown. MD file, for notes and writing apps | Markdown. File MD, per app di note e scrittura |
+| Export JSON (feature flag) | JSON. Compatible with AmicoScript desktop | JSON. Compatibile con AmicoScript desktop |
 | Export | Include times / Share / Copy text | Includi i tempi / Condividi / Copia il testo |
 
 ## Settings
@@ -133,7 +136,7 @@ In C the saved text is above the notice, so say "The text so far is saved." / "I
 |---|---|---|
 | Appearance | System / Light / Dark | Sistema / Chiaro / Scuro |
 | Rows | Models / Diagnostics / Welcome / About | Modelli / Diagnostica / Benvenuto / Informazioni |
-| About version | Version ‹0.3.0› · Build ‹4› | Versione ‹0.3.0› · Build ‹4› |
+| About version | Version ‹0.4.0› · Build ‹5› | Versione ‹0.4.0› · Build ‹5› |
 | About privacy | Recordings and transcripts stay on this device unless you export them. | Registrazioni e trascrizioni restano su questo dispositivo finché non le esporti. |
 | About groups | Project / Transcription models / Acknowledgments | Progetto / Modelli di trascrizione / Riconoscimenti |
 | About links | Website / Documentation / Source code / Benchmarks | Sito web / Documentazione / Codice sorgente / Benchmark |
@@ -165,7 +168,8 @@ In C the saved text is above the notice, so say "The text so far is saved." / "I
 
 | Where | English | Italian |
 |---|---|---|
-| Filter menu | Folders / Tags / All tags | Cartelle / Tag / Tutti i tag |
+| Filter drawer | Show / Folders / Tags / All tags | Mostra / Cartelle / Tag / Tutti i tag |
+| Library menu | Manage folders and tags | Gestisci cartelle e tag |
 | Folders | All recordings / No folder | Tutte le registrazioni / Senza cartella |
 | New folder | New folder / Folder name / Create folder | Nuova cartella / Nome della cartella / Crea cartella |
 | Move | Move to folder / No folder | Sposta in cartella / Nessuna cartella |

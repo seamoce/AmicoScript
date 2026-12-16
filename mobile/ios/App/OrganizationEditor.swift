@@ -2,12 +2,12 @@ import AmicoCore
 import SwiftUI
 
 enum OrganizationSheet: Identifiable {
-    case rename(Clip), newFolder, move(Set<UUID>), tags(Set<UUID>)
+    case rename(Clip), manage, move(Set<UUID>), tags(Set<UUID>)
 
     var id: String {
         switch self {
         case .rename: "rename"
-        case .newFolder: "folder"
+        case .manage: "manage"
         case .move: "move"
         case .tags: "tags"
         }
@@ -19,20 +19,39 @@ struct OrganizationEditor: View {
     let model: Workstation
     @State private var text = ""
     @State private var error: String?
-    @State private var creatingInMove = false
+    @State private var creatingFolder = false
+    @State private var deleting: Deletion?
+
+    private enum Deletion {
+        case folder(RecordingFolder), tag(String)
+
+        var title: String {
+            switch self {
+            case .folder(let folder): ui("Delete folder %@?", folder.name)
+            case .tag(let tag): ui("Delete tag #%@?", tag)
+            }
+        }
+
+        var message: String {
+            switch self {
+            case .folder: ui("Recordings in this folder will move to No folder. Audio and transcripts are kept.")
+            case .tag: ui("This tag will be removed from all recordings. Audio and transcripts are kept.")
+            }
+        }
+    }
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NotebookDrawer(title: title, subtitle: subtitle, detent: compactDetent, close: close) {
-            if creatingInMove { folderForm }
+            if creatingFolder { folderForm }
             else {
                 switch content {
                 case let .rename(clip):
                     NotebookDrawerField(title: ui("Title"), text: $text)
                         .submitLabel(.done).onSubmit { rename(clip) }
                     NotebookButton(ui("Save")) { rename(clip) }.disabled(blank)
-                case .newFolder:
-                    folderForm
+                case .manage:
+                    management
                 case let .move(ids):
                     folderPicker(ids)
                 case let .tags(ids):
@@ -44,27 +63,40 @@ struct OrganizationEditor: View {
             }
         }
         .task { if case let .rename(clip) = content { text = clip.displayTitle } }
+        .alert(deleting?.title ?? "", isPresented: Binding(
+            get: { deleting != nil }, set: { if !$0 { deleting = nil } }
+        ), presenting: deleting) { item in
+            Button(ui("Delete"), role: .destructive) {
+                apply {
+                    switch item {
+                    case .folder(let folder): try model.deleteFolder(folder.id)
+                    case .tag(let tag): try model.deleteTag(tag)
+                    }
+                }
+            }
+            Button(ui("Cancel"), role: .cancel) {}
+        } message: { item in Text(item.message) }
     }
 
     private var title: String {
-        if creatingInMove { return ui("New folder") }
+        if creatingFolder { return ui("New folder") }
         switch content {
         case .rename: return ui("Rename")
-        case .newFolder: return ui("New folder")
+        case .manage: return ui("Manage folders and tags")
         case .move: return ui("Move to folder")
         case .tags: return ui("Tags")
         }
     }
 
     private var subtitle: String? {
-        guard !creatingInMove, case let .move(ids) = content, ids.count == 1 else { return nil }
+        guard !creatingFolder, case let .move(ids) = content, ids.count == 1 else { return nil }
         return model.library?.recordings.first { ids.contains($0.id) }?.clip.displayTitle
     }
 
     private var compactDetent: PresentationDetent {
         switch content {
         case .rename: .height(230)
-        case .newFolder: .height(295)
+        case .manage: .height(530)
         case .move: .height(min(450, max(295, 175 + CGFloat((model.library?.folders.count ?? 0) + 1) * 52)))
         case .tags: .medium
         }
@@ -92,11 +124,54 @@ struct OrganizationEditor: View {
     }
 
     private func close() {
-        if creatingInMove {
-            creatingInMove = false
+        if creatingFolder {
+            creatingFolder = false
             text = ""
             error = nil
         } else { dismiss() }
+    }
+
+    private var newFolderButton: some View {
+        NotebookButton(ui("New folder"), icon: "plus", tone: .secondary) {
+            text = ""
+            error = nil
+            creatingFolder = true
+        }
+    }
+
+    private var management: some View {
+        let folders = model.library?.folders ?? []
+        let tags = Set(model.library?.recordings.flatMap(\.tags) ?? []).sorted()
+        return VStack(alignment: .leading, spacing: 16) {
+            newFolderButton
+            NotebookSettingsGroup(title: ui("Folders")) {
+                if folders.isEmpty { emptyNote(ui("No folders yet")) }
+                ForEach(folders) { folder in
+                    if folder.id != folders.first?.id { NotebookRule() }
+                    deletionRow(folder.name, symbol: "folder", item: .folder(folder))
+                }
+            }
+            NotebookSettingsGroup(title: ui("Tags")) {
+                if tags.isEmpty { emptyNote(ui("Press and hold a recording to add a tag.")) }
+                ForEach(tags, id: \.self) { tag in
+                    if tag != tags.first { NotebookRule() }
+                    deletionRow("#\(tag)", symbol: "tag", item: .tag(tag))
+                }
+            }
+        }
+    }
+
+    private func emptyNote(_ text: String) -> some View {
+        Text(text).font(PlexType.sans(15)).foregroundStyle(Palette.inkMuted)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+    }
+
+    private func deletionRow(_ title: String, symbol: String, item: Deletion) -> some View {
+        HStack(spacing: 8) {
+            NotebookSettingsRow(title: title, symbol: symbol, indicator: .none)
+            NotebookIcon(symbol: "trash", title: item.title, color: Palette.danger) { deleting = item }
+                .disabled(model.busy)
+        }
     }
 
     private func folderPicker(_ ids: Set<UUID>) -> some View {
@@ -109,11 +184,7 @@ struct OrganizationEditor: View {
                     folderRow(folder.name, id: folder.id, ids: ids, clips: clips)
                 }
             }.padding(.horizontal, 14).background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
-            NotebookButton(ui("New folder"), icon: "plus", tone: .secondary) {
-                text = ""
-                error = nil
-                creatingInMove = true
-            }
+            newFolderButton
         }
     }
 

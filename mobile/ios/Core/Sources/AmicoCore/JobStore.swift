@@ -404,12 +404,14 @@ public struct JobStore: Sendable {
     }
 
     public func exportTranscript(jobID: UUID, as format: TranscriptFormat, includeTimes: Bool = true) throws -> Data {
-        let transcript = try queue.read { db in
+        let (transcript, title) = try queue.read { db in
             let job = try Self.readJob(jobID, db: db)
-            return Transcript(language: job.languages.count == 1 ? job.languages[0] : "", duration: job.duration,
-                              segments: try Self.readSegments(jobID, db: db), includeWords: job.options.includeWords)
+            let transcript = Transcript(language: job.languages.count == 1 ? job.languages[0] : "", duration: job.duration,
+                                        segments: try Self.readSegments(jobID, db: db), includeWords: job.options.includeWords)
+            let title = format == .markdown ? try Self.readClip(job.clipID, db: db)?.displayTitle : nil
+            return (transcript, title)
         }
-        return try format.render(transcript, includeTimes: includeTimes)
+        return try format.render(transcript, includeTimes: includeTimes, title: title)
     }
 
     static func originalSegments(_ jobID: UUID, db: Database) throws -> [TranscriptSegment] {

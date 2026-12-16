@@ -24,8 +24,8 @@ While `busy`, `selectClip`, `selectEngine`, recording, importing and playback ar
 ### First run
 - `benvenuto`: shown automatically once for an empty library with no pending captures and no prepared model. Start opens `modello`. Settings → Welcome revisits the introduction without restarting model setup.
 - `modello`: preselects `model.engine`. The main button names the selected engine and calls `selectEngine` then `prepare()`.
-- `download`, `ottimizza`: Cancel calls `stop()`. Completed partial downloads are reused, so do not promise a restart from zero. On success go to the home.
-- `offline`: any preparation failure. Show the general message, with `model.error` below it in secondary text. "Later" goes home: recording, importing and listening work without a model.
+- `download`, `ottimizza`: the full-screen Preparation flow shows real download progress, then a spinner during local setup. Cancel calls `stop()`. Completed partial downloads are reused, so do not promise a restart from zero. On success return to Models or New transcription, or to the library from first run.
+- `offline`: show the connection-specific message when the download fails offline. For another preparation failure, show a general title and the error detail. Retry stays in Preparation; Later goes to the library from first run, otherwise back to the screen that opened Preparation.
 
 ### Finding recordings
 - `vuota`: no clips and no pending recordings.
@@ -58,7 +58,7 @@ While `busy`, `selectClip`, `selectEngine`, recording, importing and playback ar
 - `leggi`: a fixed cobalt player shows a seekable waveform derived from the local file. Tapping a line plays from its start. The transcript drawer highlights the last segment whose start is not after the playhead. Follow it until the user scrolls, then show a "Back to the current line" button. The drawer can expand without hiding the waveform.
 - `trova`: searches the open run, ignoring case and accents. Arrows wrap around. "1 of 2" counts matches, not lines.
 - `modifica`: edits the active line; with none active, use the first line. Preview and seek inside that line’s audio without leaving the editor. Restore original appears only on an edited line. An empty text disables Save.
-- `esporta`: a bottom drawer chooses TXT, SRT or JSON before opening the system share sheet. "Include times" affects TXT only, so hide it for the others. Copy places plain text on a pasteboard marked `.localOnly`. Delete temporary export files afterwards.
+- `esporta`: a bottom drawer chooses TXT, Markdown or SRT before opening the system share sheet. Transcript JSON is available only in an internal build with the export flag. "Include times" affects TXT and Markdown only. Copy places plain text on a pasteboard marked `.localOnly`. Delete temporary export files afterwards.
 - `altro`: Versions appears only when there is more than one run.
 - `versioni`: every run of the recording across both engines, newest first: engine, then "Complete" or "Stopped at 12:08". Choosing one calls `selectEngine` and `selectRun`.
 

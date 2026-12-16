@@ -156,6 +156,7 @@ extension View {
 struct NotebookProgress: View {
     let value: Double
     var track = Palette.surfaceAlt
+    var height: CGFloat = 8
 
     var body: some View {
         GeometryReader { proxy in
@@ -165,7 +166,7 @@ struct NotebookProgress: View {
                     .frame(width: proxy.size.width * min(1, max(0, value)))
             }
         }
-        .frame(height: 8)
+        .frame(height: height)
         .accessibilityValue(value.formatted(.percent.precision(.fractionLength(0))))
     }
 }

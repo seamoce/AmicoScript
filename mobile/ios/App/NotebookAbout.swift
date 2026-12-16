@@ -59,7 +59,12 @@ struct NotebookAbout: View {
             Text("AmicoScript").font(PlexType.sans(34, .bold, relativeTo: .largeTitle)).tracking(-0.65)
                 .accessibilityAddTraits(.isHeader)
             Text(version).font(PlexType.mono(14)).foregroundStyle(Palette.inkMuted)
-            Text(ui("An open-source transcription app by Simone Celestino.")).font(PlexType.sans(17))
+            Text(ui("An open-source transcription app.")).font(PlexType.sans(17))
+            Link(destination: URL(string: "https://github.com/seamoce")!) {
+                Label("GitHub · @seamoce", systemImage: "arrow.up.right")
+                    .font(PlexType.sans(17, .medium)).foregroundStyle(Palette.brand)
+                    .frame(minHeight: Metrics.minimumTarget)
+            }.buttonStyle(NotebookPress())
             Label(ui("Recordings and transcripts stay on this device unless you export them."), systemImage: "lock")
                 .font(PlexType.sans(15)).foregroundStyle(Palette.inkMuted)
                 .padding(.top, 4)

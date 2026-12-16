@@ -1,6 +1,7 @@
 import AmicoCore
 import AVFoundation
 import Foundation
+import Network
 import Observation
 import UIKit
 
@@ -25,6 +26,11 @@ final class Workstation {
         }
     }
 
+    enum PreparationOutcome: Equatable {
+        case ready, cancelled, offline, failed(String)
+    }
+
+    private(set) var preparationOutcome: PreparationOutcome?
     private(set) var phase: Phase = .idle
     private(set) var clips: [Clip] = []
     private(set) var clip: Clip?
@@ -108,6 +114,11 @@ final class Workstation {
         refreshLibrary()
     }
 
+    func deleteFolder(_ id: UUID) throws {
+        try requireStore().deleteFolder(id)
+        refreshLibrary()
+    }
+
     func move(_ recordings: Set<UUID>, to folder: UUID?) throws {
         try requireStore().moveClips(recordings, to: folder)
         refreshLibrary()
@@ -120,6 +131,11 @@ final class Workstation {
 
     func removeTag(_ name: String, from id: UUID) throws {
         try requireStore().removeTag(name, from: id)
+        refreshLibrary()
+    }
+
+    func deleteTag(_ name: String) throws {
+        try requireStore().deleteTag(name)
         refreshLibrary()
     }
 
@@ -404,20 +420,48 @@ final class Workstation {
         } catch { self.error = error.localizedDescription }
     }
 
-    func prepare() {
-        guard let models else { return }
+    func prepare() -> Bool {
+        guard !busy, let models else { return false }
         let engine = engine
+        preparationOutcome = nil
         perform(.downloading(0)) { [weak self] id in
-            let setup = try await models.prepare(engine) { [weak self] value in
-                Task { @MainActor [weak self] in
-                    guard let self, self.operationID == id, case let .downloading(current) = self.phase else { return }
-                    self.phase = .downloading(max(current, value))
+            // The download SDK can report an offline-cache error instead of a URL error.
+            let connection = NWPathMonitor()
+            connection.start(queue: DispatchQueue.global(qos: .utility))
+            defer { connection.cancel() }
+            do {
+                let setup = try await models.prepare(engine) { [weak self] value in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.operationID == id, case let .downloading(current) = self.phase else { return }
+                        self.phase = .downloading(max(current, value))
+                    }
+                } onFirstLoad: { [weak self] in
+                    await self?.advance(to: .firstLoad)
                 }
-            } onFirstLoad: { [weak self] in
-                await self?.advance(to: .firstLoad)
+                self?.setup = setup
+                self?.preparationOutcome = .ready
+            } catch where Task.isCancelled {
+                self?.preparationOutcome = .cancelled
+            } catch {
+                guard let self else { return }
+                if case .downloading = self.phase,
+                   connection.currentPath.status == .unsatisfied || Self.isOfflineError(error as NSError) {
+                    self.preparationOutcome = .offline
+                } else {
+                    self.preparationOutcome = .failed(error.localizedDescription)
+                }
             }
-            self?.setup = setup
         }
+        return true
+    }
+
+    private static func isOfflineError(_ error: NSError, depth: Int = 0) -> Bool {
+        if error.domain == NSURLErrorDomain,
+           [URLError.notConnectedToInternet.rawValue, URLError.networkConnectionLost.rawValue].contains(error.code) {
+            return true
+        }
+        guard depth < 4, let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError else { return false }
+        return isOfflineError(underlying, depth: depth + 1)
     }
 
     func removeModel(_ model: Engine? = nil) {

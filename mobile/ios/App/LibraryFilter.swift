@@ -25,7 +25,6 @@ struct LibraryFilterMenu: View {
     let library: LibrarySnapshot?
     let current: LibraryFilter?
     let choose: (LibraryFilter?) -> Void
-    let newFolder: () -> Void
 
     @State private var showsAllTags = false
     @Environment(\.dynamicTypeSize) private var textSize
@@ -39,51 +38,37 @@ struct LibraryFilterMenu: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                row(ui("All recordings"), symbol: "line.3.horizontal", filter: nil, count: recordings.count)
-                NotebookRule()
+        NotebookDrawer(title: ui("Show"), detent: .height(580), headerAlignment: .center) {
+            row(ui("All recordings"), symbol: "line.3.horizontal", filter: nil, count: recordings.count)
+                .padding(.horizontal, 16)
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: Metrics.cardRadius))
+            VStack(alignment: .leading, spacing: 6) {
                 heading("Folders")
-                ForEach(folders) { folder in
-                    row(folder.name, symbol: "folder", filter: .folder(folder.id))
-                    NotebookRule()
-                }
-                if !folders.isEmpty {
-                    row(ui("library.noFolder"), symbol: "tray", filter: .folder(nil))
-                    NotebookRule()
-                }
-                Button(action: newFolder) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "plus").frame(width: 24).accessibilityHidden(true)
-                        Text(ui("New folder"))
+                VStack(spacing: 0) {
+                    ForEach(folders) { folder in
+                        row(folder.name, symbol: "folder", filter: .folder(folder.id))
+                        NotebookRule()
                     }
-                    .font(PlexType.sans(17, .medium)).foregroundStyle(Palette.brand)
-                    .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
-                    .contentShape(Rectangle())
+                    row(ui("library.noFolder"), symbol: "tray", filter: .folder(nil))
                 }
-                .buttonStyle(NotebookPress())
-                NotebookRule()
+                .padding(.horizontal, 16)
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: Metrics.cardRadius))
+            }
+            VStack(alignment: .leading, spacing: 6) {
                 heading("Tags")
                 if tags.isEmpty {
                     Text(ui("Press and hold a recording to add a tag.")).font(PlexType.sans(15)).foregroundStyle(Palette.inkMuted)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 16).padding(.bottom, 16)
+                        .padding(.horizontal, 16)
                 } else { tagCloud }
             }
-            .padding(.top, 6)
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(idealWidth: 322, maxWidth: 420)
-        .foregroundStyle(Palette.ink)
-        .background(Palette.surface)
-        .presentationBackground(Palette.surface)
-        .presentationCompactAdaptation(.popover)
+        .presentationSizing(.page)
     }
 
     private func heading(_ key: String) -> some View {
-        Text(ui(key)).font(PlexType.sans(14, .medium, relativeTo: .subheadline)).foregroundStyle(Palette.inkMuted)
+        Text(ui(key)).font(PlexType.sans(15, .medium, relativeTo: .subheadline)).foregroundStyle(Palette.inkMuted)
             .accessibilityAddTraits(.isHeader)
-            .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
+            .padding(.horizontal, 16)
     }
 
     private func row(_ name: String, symbol: String, filter: LibraryFilter?, count: Int? = nil) -> some View {
@@ -91,14 +76,18 @@ struct LibraryFilterMenu: View {
         return Button { choose(filter) } label: {
             HStack(spacing: 12) {
                 // Very large text needs the whole width.
-                if !textSize.isAccessibilitySize { Image(systemName: symbol).frame(width: 24).accessibilityHidden(true) }
-                Text(name).font(PlexType.sans(17, selected ? .bold : .regular)).multilineTextAlignment(.leading)
-                Spacer(minLength: 8)
+                if !textSize.isAccessibilitySize {
+                    Image(systemName: symbol).font(.system(size: 19, weight: .medium))
+                        .frame(width: 22).accessibilityHidden(true)
+                }
+                Text(name).font(PlexType.sans(17, filter == nil || selected ? .bold : .medium))
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if selected { Image(systemName: "checkmark").fontWeight(.semibold).accessibilityHidden(true) }
                 Text((count ?? recordings.count { filter?.includes($0) ?? true }).formatted())
                     .font(PlexType.mono(15, relativeTo: .subheadline)).foregroundStyle(Palette.inkMuted)
             }
-            .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 46)
+            .padding(.vertical, 6).frame(minHeight: 50)
             .contentShape(Rectangle())
         }
         .buttonStyle(NotebookPress())
@@ -111,11 +100,11 @@ struct LibraryFilterMenu: View {
                 let selected = current == .tag(tag.name)
                 Button { choose(.tag(tag.name)) } label: {
                     HStack(spacing: 6) {
-                        Text("#\(tag.name)").font(PlexType.sans(16, .medium)).lineLimit(1)
+                        Text("#\(tag.name)").font(PlexType.sans(16, .medium))
                         Text(tag.count.formatted()).font(PlexType.sans(14, relativeTo: .subheadline))
                     }
                     .foregroundStyle(selected ? .white : Palette.brand)
-                    .padding(.horizontal, 14).frame(minHeight: Metrics.minimumTarget)
+                    .padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: Metrics.minimumTarget)
                     .background(selected ? Palette.brandFill : Palette.brandMuted, in: Capsule())
                 }
                 .buttonStyle(NotebookPress())
@@ -125,7 +114,6 @@ struct LibraryFilterMenu: View {
                 NotebookButton(ui("All tags"), tone: .quiet, fillsWidth: false) { showsAllTags = true }
             }
         }
-        .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 16)
     }
 }
 
@@ -149,7 +137,7 @@ private struct WrappingRow: Layout {
         var lineHeight: CGFloat = 0
         return subviews.map { view in
             var size = view.sizeThatFits(.unspecified)
-            size.width = min(size.width, width)
+            if size.width > width { size = view.sizeThatFits(.init(width: width, height: nil)) }
             if origin.x > 0, origin.x + size.width > width {
                 origin = CGPoint(x: 0, y: origin.y + lineHeight + spacing)
                 lineHeight = 0

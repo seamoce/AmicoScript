@@ -13,9 +13,7 @@ struct RecordingLibrary: View {
     let recover: (RecordingDraft) -> Void
 
     @State private var filter: LibraryFilter?
-    /// Which of the two titles the filter menu hangs from.
-    @State private var filtering: TitlePlace?
-    @State private var newFolderAfterMenu = false
+    @State private var filtering = false
     /// The page title has scrolled away, so a compact bar replaces it.
     @State private var scrolled = false
     @State private var searchRevealed = false
@@ -83,6 +81,9 @@ struct RecordingLibrary: View {
         .notebookPage()
         .task(id: query) { await search(query) }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in today = .now }
+        .onChange(of: folders.map(\.id)) {
+            if case let .folder(id?) = filter, !folders.contains(where: { $0.id == id }) { filter = nil }
+        }
         .onChange(of: recordings.map(\.tags)) {
             // The last recording with this tag is gone, and the tag with it.
             if case .tag = filter, visible.isEmpty { filter = nil }
@@ -90,6 +91,13 @@ struct RecordingLibrary: View {
         .onChange(of: recordings.count) { before, now in
             // A filter must not hide the recording that was just added.
             if now > before { filter = nil }
+        }
+        .sheet(isPresented: $filtering) {
+            LibraryFilterMenu(library: model.library, current: filter) { choice in
+                filter = choice
+                searchRevealed = false
+                filtering = false
+            }
         }
         .sheet(item: $sheet) { content in
             OrganizationEditor(content: content, model: model)
@@ -158,7 +166,7 @@ struct RecordingLibrary: View {
     /// The title is the filter: it names what the list shows and opens the choices.
     private func titleButton(_ place: TitlePlace) -> some View {
         let large = place == .page
-        return Button { filtering = place } label: {
+        return Button { filtering = true } label: {
             HStack(spacing: large ? 8 : 5) {
                 Text(filterTitle).tracking(large ? -0.6 : 0).lineLimit(large ? 2 : 1).multilineTextAlignment(.leading)
                 Image(systemName: "chevron.down").font(.system(size: large ? 16 : 11, weight: .bold)).accessibilityHidden(true)
@@ -170,29 +178,15 @@ struct RecordingLibrary: View {
         .disabled(model.busy)
         .accessibilityAddTraits(.isHeader)
         .accessibilityHint(ui("Filters by folder or tag"))
-        .popover(isPresented: Binding(get: { filtering == place }, set: { if !$0, filtering == place { filtering = nil } }),
-                 attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
-            LibraryFilterMenu(library: model.library, current: filter) { choice in
-                filter = choice
-                searchRevealed = false
-                filtering = nil
-            } newFolder: {
-                newFolderAfterMenu = true
-                filtering = nil
-            }
-            .onDisappear {
-                // A drawer cannot open until the menu has closed.
-                if newFolderAfterMenu { newFolderAfterMenu = false; sheet = .newFolder }
-            }
-        }
     }
 
     @ViewBuilder private var tools: some View {
-        NotebookIcon(symbol: "plus", title: ui("Import"), action: importAudio)
+        NotebookIcon(symbol: "square.and.arrow.down", title: ui("Import"), action: importAudio)
             .disabled(model.busy || !model.available)
         Menu {
             Button(ui("Search"), systemImage: "magnifyingglass", action: startSearch).disabled(recordings.isEmpty)
             Button(ui("Select"), systemImage: "checklist") { selecting = true }.disabled(visible.isEmpty)
+            Button(ui("Manage folders and tags"), systemImage: "folder") { sheet = .manage }.disabled(!model.available)
             Button(ui("Settings"), systemImage: "slider.horizontal.3", action: settings)
         } label: {
             Image(systemName: "ellipsis").font(.system(size: 21, weight: .medium)).foregroundStyle(Palette.ink)

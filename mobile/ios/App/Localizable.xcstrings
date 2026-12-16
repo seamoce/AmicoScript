@@ -1892,8 +1892,60 @@
     "Acknowledgments": {
       "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Riconoscimenti" } } }
     },
-    "An open-source transcription app by Simone Celestino.": {
-      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Un’app di trascrizione open source di Simone Celestino." } } }
+    "An open-source transcription app.": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Un’app di trascrizione open source." } } }
+    },
+    "Back": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Indietro" } } }
+    },
+    "Cancelling": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Annullamento in corso" } } }
+    },
+    "Delete folder %@?": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Eliminare la cartella %@?" } } }
+    },
+    "Delete tag #%@?": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Eliminare il tag #%@?" } } }
+    },
+    "Download progress": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Avanzamento del download" } } }
+    },
+    "Manage folders and tags": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Gestisci cartelle e tag" } } }
+    },
+    "Markdown": {},
+    "MD file, for notes and writing apps": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "File MD, per app di note e scrittura" } } }
+    },
+    "No connection": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Connessione assente" } } }
+    },
+    "No folders yet": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Ancora nessuna cartella" } } }
+    },
+    "Preparation": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Preparazione" } } }
+    },
+    "Preparing it for this iPad": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Lo preparo per questo iPad" } } }
+    },
+    "Recordings in this folder will move to No folder. Audio and transcripts are kept.": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Le registrazioni di questa cartella passeranno in Senza cartella. L’audio e le trascrizioni restano." } } }
+    },
+    "Show": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Mostra" } } }
+    },
+    "The network is only needed to download the model. Connect and try again.": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Serve la rete solo per scaricare il modello. Collegati e riprova." } } }
+    },
+    "Then I’ll prepare it for this iPad. The first time can take a while.": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Poi lo preparo per questo iPad. La prima volta può volerci un po’." } } }
+    },
+    "Then I’ll prepare it for this iPhone. The first time can take a while.": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Poi lo preparo per questo iPhone. La prima volta può volerci un po’." } } }
+    },
+    "This tag will be removed from all recordings. Audio and transcripts are kept.": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Il tag verrà rimosso da tutte le registrazioni. L’audio e le trascrizioni restano." } } }
     },
     "Appearance": {
       "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Aspetto" } } }

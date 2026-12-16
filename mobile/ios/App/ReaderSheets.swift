@@ -33,22 +33,26 @@ struct VersionPicker: View {
 struct NewTranscriptionSheet: View {
     let model: Workstation
     let start: () -> Void
+    @State private var preparing = false
 
     var body: some View {
         NotebookDrawer(title: ui("New transcription"), subtitle: model.clip?.displayTitle, detent: .height(490), canClose: !model.busy) {
             Text(ui("Keep the app open until the end. If you leave, resume from the last saved point."))
                 .font(PlexType.sans(16)).foregroundStyle(Palette.inkMuted)
-            if model.busy { PreparationProgress(model: model) }
-            else {
-                EngineChoices(model: model, showStatus: true)
-                if model.setup == nil {
-                    NotebookButton(ui("Download %@", model.engine.title), icon: "arrow.down.circle") { model.prepare() }
-                } else {
-                    NotebookButton(ui("Transcribe"), icon: "waveform", action: start)
-                }
+            EngineChoices(model: model, showStatus: true)
+            if model.setup == nil {
+                NotebookButton(ui("Download %@", model.engine.title), icon: "arrow.down.circle") {
+                    preparing = model.prepare()
+                }.disabled(model.busy || !model.available)
+            } else {
+                NotebookButton(ui("Transcribe"), icon: "waveform", action: start).disabled(model.busy)
             }
             if !model.busy, let error = model.error { Text(error).font(PlexType.sans(15)).foregroundStyle(Palette.danger) }
-        }.interactiveDismissDisabled(model.busy)
+        }
+        .interactiveDismissDisabled(model.busy)
+        .fullScreenCover(isPresented: $preparing) {
+            ModelPreparation(model: model, close: { preparing = false }, later: { preparing = false }, ready: { preparing = false })
+        }
     }
 }
 
@@ -140,10 +144,20 @@ struct TranscriptExportSheet: View {
     @State private var copied = false
     @State private var error: String?
 
+    private var formats: [TranscriptFormat] {
+        #if AMICOSCRIPT_JSON_TRANSCRIPT_EXPORT
+        [.txt, .markdown, .srt, .json]
+        #else
+        [.txt, .markdown, .srt]
+        #endif
+    }
+
+    private var supportsTimes: Bool { format == .txt || format == .markdown }
+
     var body: some View {
-        NotebookDrawer(title: ui("Export"), detent: .height(490)) {
+        NotebookDrawer(title: ui("Export"), detent: .height(formats.count > 3 ? 565 : 490)) {
             VStack(spacing: 6) {
-                ForEach([TranscriptFormat.txt, .srt, .json]) { item in
+                ForEach(formats) { item in
                     Button { format = item; copied = false } label: {
                         HStack(alignment: .top, spacing: 12) {
                             VStack(alignment: .leading, spacing: 3) {
@@ -157,8 +171,9 @@ struct TranscriptExportSheet: View {
                         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
                 }
             }
-            if format == .txt {
+            if supportsTimes {
                 Toggle(ui("Include times"), isOn: $includeTimes).font(PlexType.sans(17)).padding(.horizontal, 4)
+                    .onChange(of: includeTimes) { copied = false }
                     .frame(minHeight: 44)
             }
             NotebookButton(ui("Share"), icon: "square.and.arrow.up") {
@@ -169,7 +184,7 @@ struct TranscriptExportSheet: View {
             }
             NotebookButton(ui(copied ? "Text copied" : "Copy text"), icon: "doc.on.doc", tone: .secondary) {
                 do {
-                    let data = try model.exportTranscript(as: .txt, includeTimes: format == .txt && includeTimes)
+                    let data = try model.exportTranscript(as: .txt, includeTimes: supportsTimes && includeTimes)
                     UIPasteboard.general.setItems([[UTType.plainText.identifier: String(decoding: data, as: UTF8.self)]], options: [.localOnly: true])
                     copied = true
                 } catch { self.error = error.localizedDescription }
@@ -179,12 +194,13 @@ struct TranscriptExportSheet: View {
     }
 
     private func title(_ item: TranscriptFormat) -> String {
-        switch item { case .txt: "Text"; case .srt: "Subtitles"; case .json: "JSON" }
+        switch item { case .txt: "Text"; case .markdown: "Markdown"; case .srt: "Subtitles"; case .json: "JSON" }
     }
 
     private func summary(_ item: TranscriptFormat) -> String {
         switch item {
         case .txt: "TXT file, to read or paste"
+        case .markdown: "MD file, for notes and writing apps"
         case .srt: "SRT file, with the time of each line"
         case .json: "Compatible with AmicoScript desktop"
         }

@@ -124,21 +124,27 @@ struct NotebookSettingsRow: View {
 struct NotebookModels: View {
     let model: Workstation
     @State private var removal: Engine?
+    @State private var preparing = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 EngineChoices(model: model, showStatus: true)
-                if model.busy { PreparationProgress(model: model) }
-                else if model.setup == nil {
-                    NotebookButton(ui("Download %@", model.engine.title), icon: "arrow.down.circle") { model.prepare() }
+                if model.setup == nil {
+                    NotebookButton(ui("Download %@", model.engine.title), icon: "arrow.down.circle") {
+                        preparing = model.prepare()
+                    }.disabled(model.busy || !model.available)
                 } else {
                     NotebookButton(ui("Remove model"), icon: "trash", tone: .secondary) { removal = model.engine }
+                        .disabled(model.busy)
                 }
                 if !model.busy, let error = model.error { Text(error).font(PlexType.sans(15)).foregroundStyle(Palette.danger) }
             }.padding(.vertical, 16).notebookColumn()
         }
         .notebookPage().notebookBar(ui("Models"))
+        .fullScreenCover(isPresented: $preparing) {
+            ModelPreparation(model: model, close: { preparing = false }, later: { preparing = false }, ready: { preparing = false })
+        }
         .confirmationDialog(ui("Remove %@?", removal?.title ?? ""), isPresented: Binding(
             get: { removal != nil }, set: { if !$0 { removal = nil } }
         ), titleVisibility: .visible, presenting: removal) { engine in
@@ -182,58 +188,35 @@ struct EngineChoices: View {
     }
 }
 
-struct PreparationProgress: View {
-    let model: Workstation
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            switch model.phase {
-            case let .downloading(value):
-                Text(ui("Downloading %@", model.engine.title)).font(PlexType.sans(24, .bold, relativeTo: .title2))
-                NotebookProgress(value: value, track: Palette.surface)
-                Text(value.formatted(.percent.precision(.fractionLength(0)))).font(PlexType.mono(15))
-                Text(ui("The network is only needed now. Keep the app open."))
-            case .firstLoad:
-                ProgressView(ui("Preparing it for this iPhone")).font(PlexType.sans(17, .medium))
-                Text(ui("This happens only the first time and can take a while. Keep the app open."))
-            default:
-                ProgressView(ui("Pausing"))
-            }
-            NotebookButton(ui("Cancel"), tone: .secondary) { model.stop() }.disabled(model.phase == .pausing)
-        }.font(PlexType.sans(15)).frame(maxWidth: .infinity, alignment: .leading).padding(16)
-            .background(Palette.brandMuted, in: RoundedRectangle(cornerRadius: 16))
-    }
-}
-
 struct NotebookWelcome: View {
     let model: Workstation
     var allowsSetup = true
     let done: () -> Void
     @State private var choosing = false
+    @State private var preparing = false
 
     var body: some View {
+        if preparing {
+            ModelPreparation(model: model, close: { preparing = false }, later: done, ready: done)
+        } else { introduction }
+    }
+
+    private var introduction: some View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     if choosing {
-                        if model.busy { PreparationProgress(model: model) }
-                        else if let error = model.error {
-                            NotebookEmpty(symbol: "wifi.slash", title: ui("The model is not ready"),
-                                          subtitle: ui("Check the connection and try again. The network is only needed to download the model."))
-                            Text(error).font(PlexType.sans(14)).foregroundStyle(Palette.inkMuted)
-                            NotebookButton(ui("Try again")) { model.prepare() }
-                            NotebookButton(ui("Later"), tone: .secondary, action: done)
-                        } else {
-                            Text(ui("Choose a model")).font(PlexType.sans(34, .bold, relativeTo: .largeTitle))
-                            Text(ui("It turns voice into text. It downloads once, then works offline."))
-                                .font(PlexType.sans(17)).foregroundStyle(Palette.inkMuted)
-                            EngineChoices(model: model)
-                            Text(ui("You can change it or add the other one at any time.")).foregroundStyle(Palette.inkMuted)
-                            Spacer(minLength: 18)
-                            if model.setup == nil { NotebookButton(ui("Download %@", model.engine.title)) { model.prepare() } }
-                            else { NotebookButton(ui("Done"), action: done) }
-                            NotebookButton(ui("Later"), tone: .secondary, action: done)
-                        }
+                        Text(ui("Choose a model")).font(PlexType.sans(34, .bold, relativeTo: .largeTitle))
+                        Text(ui("It turns voice into text. It downloads once, then works offline."))
+                            .font(PlexType.sans(17)).foregroundStyle(Palette.inkMuted)
+                        EngineChoices(model: model)
+                        Text(ui("You can change it or add the other one at any time.")).foregroundStyle(Palette.inkMuted)
+                        Spacer(minLength: 18)
+                        if model.setup == nil {
+                            NotebookButton(ui("Download %@", model.engine.title)) { preparing = model.prepare() }
+                                .disabled(model.busy || !model.available)
+                        } else { NotebookButton(ui("Done"), action: done) }
+                        NotebookButton(ui("Later"), tone: .secondary, action: done)
                     } else {
                         Image("AmicoMark").resizable().scaledToFit().frame(width: 94, height: 94).accessibilityHidden(true)
                         Text(ui("Record, transcribe, read back.")).font(PlexType.sans(40, .bold, relativeTo: .largeTitle)).tracking(-0.75)

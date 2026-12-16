@@ -21,8 +21,8 @@ One `NavigationStack`. Live recording is a full-screen cover. After saving, a bo
 
 Replaced on 16 December 2026 by the layout chosen with Simone; `07-home` and `15-cartelle` to `20-per-tag` show the earlier one.
 
-- Title 30 with a chevron, then Import and a … menu with Search, Select and Settings. The title names what the list shows and opens the filter menu.
-- Filter menu: a popover with All recordings, folders, No folder, New folder and tags, each with its count. The eight most used tags come first, then All tags. One choice at a time. While a filter is on, a chip under the title shows the count and removes it, and search stays inside the filter. Adding a recording clears the filter.
+- Title 30 with a chevron, then Import and a … menu with Search, Select, Manage folders and tags, and Settings. The title names what the list shows and opens the filter drawer.
+- Filter drawer: **Show**, with a close button and grabber. All recordings is a standalone card, folders and No folder share a card, and tags wrap as pills. All choices show counts. The eight most used tags come first, then All tags. One choice at a time. While a filter is on, a chip under the title shows the count and removes it, and search stays inside the filter. Adding a recording clears the filter.
 - Search takes no space: pulling the list down reveals the field (46 high, radius 13, `surfaceAlt`), which opens `10-cerca`.
 - Once the title scrolls away, a compact bar shows it at 17 with Search, Import and ….
 - List: one `surface` card for each day group, under a 15 medium muted heading. Each row has title (17 bold) and duration (15 mono), then one line of transcript (16, muted), then the date, the folder on `surfaceAlt` with its icon, and the tags in `brand` (14, one line). Under Today and Yesterday the date is only the time.
@@ -48,7 +48,7 @@ Only this variant has them: `15-cartelle` to `22-selezione`.
 
 - A recording is in **one folder or none**, and has **any number of tags**.
 - Folders are one level deep. The desktop allows nesting (`parent_id`) and colours; iOS does not show either.
-- Folders and tags are chosen from the title menu described in Home. New folder opens `17-nuova-cartella`.
+- Folders and tags are chosen from the title drawer described in Home. New folder under **… → Manage folders and tags** opens `17-nuova-cartella`.
 - `18-sposta`: a single choice, applied on tap. New folder opens the name form within the drawer; creating the folder returns to the choices without moving anything yet.
 - `21-tag-reg`: current tags with a remove button, a field to add one, and recent tags. Changes apply at once; Done closes.
 - `22-selezione`: Move, Tag and Delete on several recordings. Delete asks once, stating how many.
@@ -56,4 +56,4 @@ Only this variant has them: `15-cartelle` to `22-selezione`.
 
 Suggested tables: `folder(id, name, createdAt)`, `clip_folder(clipID PRIMARY KEY, folderID)`, `tag(id, name UNIQUE)`, `clip_tag(clipID, tagID)`. Deleting a recording removes its links.
 
-**Not drawn; confirm with Simone:** renaming and deleting folders and tags. Proposed: long press on the row, then Rename or Delete. Deleting a folder keeps its recordings, which move to No folder. Deleting a tag only removes it from recordings.
+In **Manage folders and tags**, the trash action asks before deleting. Deleting a folder keeps its recordings, which move to No folder. Deleting a tag only removes it from recordings. If the deleted item was the active filter, the library returns to All recordings.

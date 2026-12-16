@@ -273,6 +273,44 @@ private func writeAAC(to url: URL, amplitude: Float = 0.1) throws {
     #expect(try reopened.pendingRecordings().map(\.id) == [draft.id])
 }
 
+@Test func deletingFolderAndTagKeepsRecordingsTranscriptsAndOtherLabels() async throws {
+    let scratch = try makeScratch()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let directory = scratch.appending(path: "app-support")
+    let store = try JobStore(directory: directory)
+    let source = try makeWAV(in: scratch, duration: 2)
+    let first = try store.importClip(from: source)
+    let second = try store.importClip(from: source)
+    let work = try store.createFolder("Work")
+    let personal = try store.createFolder("Personal")
+    try store.moveClips([first.id], to: work.id)
+    try store.moveClips([second.id], to: personal.id)
+    try store.addTag("meeting", to: [first.id, second.id])
+    try store.addTag("keep", to: [first.id])
+    let job = try store.newJob(clip: first, options: .init(engine: .whisper, includeWords: false))
+    _ = try await TranscriptionRunner(store: store).run(audioURL: store.audioURL(for: first), jobID: job.id,
+                                                        decoder: ScriptedDecoder(windows: [speech(("Riunione", 0.1, 0.6))]))
+
+    try store.deleteFolder(work.id)
+    try store.deleteTag("meeting")
+
+    let reopened = try JobStore(directory: directory)
+    let library = try reopened.librarySnapshot()
+    #expect(library.folders == [personal])
+    let unfiled = try #require(library.recordings.first { $0.id == first.id })
+    let filed = try #require(library.recordings.first { $0.id == second.id })
+    #expect(unfiled.folderID == nil)
+    #expect(unfiled.tags == ["keep"])
+    #expect(filed.folderID == personal.id)
+    #expect(filed.tags.isEmpty)
+    #expect(try reopened.segments(jobID: job.id).first?.text == "Riunione")
+    #expect(FileManager.default.fileExists(atPath: reopened.audioURL(for: first).path))
+    #expect(FileManager.default.fileExists(atPath: reopened.audioURL(for: second).path))
+    #expect(try reopened.createFolder("Work").id != work.id)
+    try reopened.addTag("meeting", to: [second.id])
+    #expect(try reopened.librarySnapshot().recordings.filter { $0.tags.contains("meeting") }.map(\.id) == [second.id])
+}
+
 @Test func anExistingTranscriptCanSaveASummaryWithoutChangingItsTitle() async throws {
     let scratch = try makeScratch()
     defer { try? FileManager.default.removeItem(at: scratch) }
@@ -366,6 +404,12 @@ private func writeAAC(to url: URL, amplitude: Float = 0.1) throws {
     #expect(line.edited == true)
     let text = try reopened.exportTranscript(jobID: job.id, as: .txt, includeTimes: false)
     #expect(String(decoding: text, as: UTF8.self) == "Appuntamento a Milano")
+
+    try reopened.renameClip(clip.id, to: "Verbale [caffè]")
+    let markdown = try reopened.exportTranscript(jobID: job.id, as: .markdown)
+    #expect(String(decoding: markdown, as: UTF8.self) == "# Verbale \\[caffè\\]\n\n`00:00:01.125` Appuntamento a Milano\n")
+    let untimed = try reopened.exportTranscript(jobID: job.id, as: .markdown, includeTimes: false)
+    #expect(String(decoding: untimed, as: UTF8.self) == "# Verbale \\[caffè\\]\n\nAppuntamento a Milano\n")
 
     try reopened.correctSegment(jobID: job.id, segmentID: 0, text: nil)
     #expect(try reopened.searchLibrary("milano").isEmpty)

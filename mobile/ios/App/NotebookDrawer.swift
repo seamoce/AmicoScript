@@ -6,6 +6,7 @@ struct NotebookDrawer<Content: View>: View {
     let detent: PresentationDetent
     var canClose = true
     var close: (() -> Void)? = nil
+    var headerAlignment: VerticalAlignment = .top
     @ViewBuilder let content: () -> Content
 
     @Environment(\.dismiss) private var dismiss
@@ -13,7 +14,7 @@ struct NotebookDrawer<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: headerAlignment, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(PlexType.sans(24, .bold, relativeTo: .title2)).accessibilityAddTraits(.isHeader)
                     if let subtitle {

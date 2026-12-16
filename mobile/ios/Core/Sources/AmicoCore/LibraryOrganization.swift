@@ -109,6 +109,14 @@ extension JobStore {
         }
     }
 
+    /// Unfiles the recordings without touching their audio or transcripts.
+    public func deleteFolder(_ id: UUID) throws {
+        try queue.write { db in
+            try db.execute(sql: "DELETE FROM clip_folder WHERE folderID = ?", arguments: [id.uuidString])
+            try db.execute(sql: "DELETE FROM folder WHERE id = ?", arguments: [id.uuidString])
+        }
+    }
+
     public func moveClips(_ ids: Set<UUID>, to folder: UUID?) throws {
         try queue.write { db in
             for id in ids {
@@ -135,6 +143,14 @@ extension JobStore {
     public func removeTag(_ name: String, from id: UUID) throws {
         try queue.write { db in
             try db.execute(sql: "DELETE FROM clip_tag WHERE clipID = ? AND tag = ?", arguments: [id.uuidString, name])
+        }
+    }
+
+    /// Removes the tag from the library and from every recording that uses it.
+    public func deleteTag(_ name: String) throws {
+        try queue.write { db in
+            try db.execute(sql: "DELETE FROM clip_tag WHERE tag = ?", arguments: [name])
+            try db.execute(sql: "DELETE FROM tag WHERE name = ?", arguments: [name])
         }
     }
 
