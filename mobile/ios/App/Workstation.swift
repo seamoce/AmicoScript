@@ -92,7 +92,7 @@ final class Workstation {
     func openVersion(_ version: Job) {
         guard !busy, clip?.id == version.clipID else { return }
         selectEngine(version.options.engine)
-        selectRun(version)
+        if let latest = runs.first(where: { $0.id == version.id }) { selectRun(latest) }
     }
 
     @discardableResult
@@ -135,8 +135,9 @@ final class Workstation {
 
     func correct(_ segment: TranscriptSegment, text: String?) throws {
         guard let job else { throw JobError.missing }
-        try requireStore().correctSegment(jobID: job.id, segmentID: segment.id, text: text)
-        selectRun(job)
+        let store = try requireStore()
+        try store.correctSegment(jobID: job.id, segmentID: segment.id, text: text)
+        selectRun(try store.job(job.id))
         refreshLibrary()
     }
 
@@ -233,7 +234,7 @@ final class Workstation {
     }
 
     func suggestTitle(for jobID: UUID) async {
-        guard phase == .idle, job?.id == jobID, job?.isComplete == true,
+        guard phase == .idle, job?.id == jobID, job?.isComplete == true, job?.summary == nil,
               let transcript = RecordingTitles.sample(segments), requestedTitles.insert(jobID).inserted else { return }
         let title = await RecordingTitles.suggest(in: transcript)
         if Task.isCancelled { requestedTitles.remove(jobID); return }
@@ -241,6 +242,23 @@ final class Workstation {
     }
 
     func dismissSuggestedTitle(for jobID: UUID) { titleSuggestions[jobID] = nil }
+
+    func useSuggestedTitle(for jobID: UUID) throws {
+        guard job?.id == jobID, let title = titleSuggestions[jobID] else { throw JobError.missing }
+        let updated = try requireStore().acceptSuggestedTitle(jobID: jobID, title: title)
+        clip = updated.clip
+        job = updated.job
+        dismissSuggestedTitle(for: jobID)
+        refreshLibrary()
+    }
+
+    func generateSummary(for jobID: UUID, revision: Int) async throws {
+        guard !busy, job?.id == jobID, job?.summaryRevision == revision else { throw CancellationError() }
+        let text = try await RecordingSummaries.generate(for: segments)
+        try Task.checkCancellation()
+        guard !busy, job?.id == jobID, job?.summaryRevision == revision else { throw CancellationError() }
+        job = try requireStore().saveSummary(jobID: jobID, revision: revision, text: text)
+    }
 
     func searchLibrary(_ query: String) async throws -> [LibraryHit] {
         guard let store else { return [] }

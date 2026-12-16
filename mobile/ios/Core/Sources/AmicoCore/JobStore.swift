@@ -116,6 +116,12 @@ public enum RunStopReason: String, Codable, Sendable {
     case user, background, failed
 }
 
+/// Local summary state for a run. Edits advance the revision so an in-flight result cannot overwrite newer text.
+public struct TranscriptSummary: Codable, Sendable {
+    public fileprivate(set) var revision = 0
+    public fileprivate(set) var text: String? = nil
+}
+
 public struct Job: Codable, Identifiable, Sendable {
     public let id: UUID
     public let clipID: UUID
@@ -129,19 +135,22 @@ public struct Job: Codable, Identifiable, Sendable {
     public fileprivate(set) var languages: [String] = []
     public fileprivate(set) var attempts: [RunAttempt] = []
     public fileprivate(set) var stopReason: RunStopReason? = nil
+    public fileprivate(set) var summary: TranscriptSummary? = nil
 
     public var completedSeconds: Double { min(duration, Double(nextWindow) * TranscriptionRunner.stride) }
     public var isComplete: Bool { completedSeconds >= duration }
+    public var summaryRevision: Int? { isComplete && segmentCount > 0 ? summary?.revision ?? 0 : nil }
     public var rtf: Double? { completedSeconds > 0 ? processingSeconds / completedSeconds : nil }
 }
 
 public enum JobError: LocalizedError {
-    case missing, staleCheckpoint, checkpointVersion
+    case missing, staleCheckpoint, checkpointVersion, staleSummary
     public var errorDescription: String? {
         switch self {
         case .missing: "The selected recording or run was not found."
         case .staleCheckpoint: "This run has already advanced. Reload its checkpoint before continuing."
         case .checkpointVersion: "This run uses an older checkpoint format. Start a new run to transcribe it again."
+        case .staleSummary: "The summary no longer matches the current transcript."
         }
     }
 }
@@ -352,6 +361,43 @@ public struct JobStore: Sendable {
     }
 
     public func job(_ id: UUID) throws -> Job { try queue.read { try Self.readJob(id, db: $0) } }
+
+    /// Save the title and advance the reader to the summary prompt together.
+    public func acceptSuggestedTitle(jobID: UUID, title: String) throws -> (clip: Clip, job: Job) {
+        try queue.write { db in
+            var job = try Self.readJob(jobID, db: db)
+            guard job.summaryRevision != nil else { throw JobError.missing }
+            let clip = try Self.renameClip(job.clipID, to: title, db: db)
+            if job.summary == nil {
+                job.summary = TranscriptSummary()
+                try Self.save(job, db: db)
+            }
+            return (clip, job)
+        }
+    }
+
+    public func saveSummary(jobID: UUID, revision: Int, text: String) throws -> Job {
+        try queue.write { db in
+            var job = try Self.readJob(jobID, db: db)
+            // An edit may have landed while generation awaited the local model.
+            guard job.summaryRevision == revision else { throw JobError.staleSummary }
+            var summary = job.summary ?? TranscriptSummary()
+            summary.text = text
+            job.summary = summary
+            try Self.save(job, db: db)
+            return job
+        }
+    }
+
+    static func invalidateSummary(jobID: UUID, db: Database) throws {
+        var job = try Self.readJob(jobID, db: db)
+        guard let revision = job.summaryRevision else { return }
+        var summary = job.summary ?? TranscriptSummary()
+        summary.revision = revision + 1
+        summary.text = nil
+        job.summary = summary
+        try Self.save(job, db: db)
+    }
 
     public func segments(jobID: UUID) throws -> [TranscriptSegment] {
         try queue.read { try Self.readSegments(jobID, db: $0) }

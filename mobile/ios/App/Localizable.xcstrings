@@ -1,6 +1,13 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "AI-generated summary": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Riepilogo generato dall’IA"}}}},
+    "Couldn’t generate a summary.": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Impossibile generare il riepilogo."}}}},
+    "Dismiss summary prompt": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Ignora la richiesta di riepilogo"}}}},
+    "Generate summary": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Genera riepilogo"}}}},
+    "Generating summary…": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Generazione del riepilogo…"}}}},
+    "Read AI-generated summary": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Leggi il riepilogo generato dall’IA"}}}},
+    "Summarize on this iPhone?": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Creare un riepilogo su questo iPhone?"}}}},
     "Dismiss suggested title": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Ignora il titolo suggerito"}}}},
     "Record something now, share audio from another app, or import a file.": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Registra qualcosa, condividi un audio da un’altra app o importa un file."}}}},
     "Remove shared copy": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Rimuovi la copia condivisa"}}}},

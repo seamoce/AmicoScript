@@ -273,6 +273,76 @@ private func writeAAC(to url: URL, amplitude: Float = 0.1) throws {
     #expect(try reopened.pendingRecordings().map(\.id) == [draft.id])
 }
 
+@Test func anExistingTranscriptCanSaveASummaryWithoutChangingItsTitle() async throws {
+    let scratch = try makeScratch()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let directory = scratch.appending(path: "app-support")
+    let store = try JobStore(directory: directory)
+    let clip = try store.importClip(from: makeWAV(in: scratch, duration: 2))
+    let job = try store.newJob(clip: clip, options: .init(engine: .whisper, includeWords: false))
+    _ = try await TranscriptionRunner(store: store).run(audioURL: store.audioURL(for: clip), jobID: job.id,
+                                                        decoder: ScriptedDecoder(windows: [speech(("Riunione", 0.1, 0.6))]))
+    try store.renameClip(clip.id, to: "Titolo esistente")
+
+    let reopened = try JobStore(directory: directory)
+    let old = try reopened.job(job.id)
+    #expect(old.summary == nil)
+    let revision = try #require(old.summaryRevision)
+    _ = try reopened.saveSummary(jobID: job.id, revision: revision, text: "Una riunione.")
+    #expect(try reopened.job(job.id).summary?.text == "Una riunione.")
+    #expect(try reopened.clips().first?.displayTitle == "Titolo esistente")
+}
+
+@Test func editingAnExistingTranscriptInvalidatesItsInFlightFirstSummary() async throws {
+    let scratch = try makeScratch()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let store = try JobStore(directory: scratch.appending(path: "app-support"))
+    let clip = try store.importClip(from: makeWAV(in: scratch, duration: 2))
+    let job = try store.newJob(clip: clip, options: .init(engine: .whisper, includeWords: false))
+    let done = try await TranscriptionRunner(store: store).run(audioURL: store.audioURL(for: clip), jobID: job.id,
+                                                               decoder: ScriptedDecoder(windows: [speech(("Riunione", 0.1, 0.6))]))
+    let revision = try #require(done.summaryRevision)
+    try store.correctSegment(jobID: job.id, segmentID: 0, text: "Appuntamento")
+    #expect(throws: JobError.staleSummary) { try store.saveSummary(jobID: job.id, revision: revision, text: "Una riunione.") }
+    #expect(try store.job(job.id).summary?.text == nil)
+}
+
+@Test func acceptingSuggestedTitleMovesToSummaryOnlyForThatTranscriptVersion() async throws {
+    let scratch = try makeScratch()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let directory = scratch.appending(path: "app-support")
+    let store = try JobStore(directory: directory)
+    let clip = try store.importClip(from: makeWAV(in: scratch, duration: 2))
+    let options = TranscriptionOptions(engine: .whisper, includeWords: false)
+    let job = try store.newJob(clip: clip, options: options)
+    let otherVersion = try store.newJob(clip: clip, options: options)
+    #expect(throws: JobError.missing) { try store.acceptSuggestedTitle(jobID: job.id, title: "Too early") }
+    _ = try await TranscriptionRunner(store: store).run(audioURL: store.audioURL(for: clip), jobID: job.id,
+                                                        decoder: ScriptedDecoder(windows: [speech(("Riunione", 0.1, 0.6))]))
+    try store.renameClip(clip.id, to: "Manual title")
+    #expect(try store.job(job.id).summary == nil)
+    #expect(try store.job(job.id).summaryRevision == 0)
+    #expect(throws: JobError.staleSummary) { try store.saveSummary(jobID: otherVersion.id, revision: 0, text: "Not complete") }
+
+    let accepted = try store.acceptSuggestedTitle(jobID: job.id, title: "Titolo suggerito")
+    #expect(accepted.clip.displayTitle == "Titolo suggerito")
+    let revision = try #require(accepted.job.summary?.revision)
+    #expect(accepted.job.summary?.text == nil)
+    _ = try store.saveSummary(jobID: job.id, revision: revision, text: "Una riunione.")
+
+    let reopened = try JobStore(directory: directory)
+    #expect(try reopened.clips().first?.displayTitle == "Titolo suggerito")
+    #expect(try reopened.job(job.id).summary?.text == "Una riunione.")
+    #expect(try reopened.job(otherVersion.id).summary == nil)
+    try reopened.correctSegment(jobID: job.id, segmentID: 0, text: "Riunione")
+    #expect(try reopened.job(job.id).summary?.text == "Una riunione.")
+    try reopened.correctSegment(jobID: job.id, segmentID: 0, text: "Appuntamento")
+    let edited = try #require(reopened.job(job.id).summary)
+    #expect(edited.text == nil)
+    #expect(throws: JobError.staleSummary) { try reopened.saveSummary(jobID: job.id, revision: revision, text: "Old text") }
+    #expect(try reopened.saveSummary(jobID: job.id, revision: edited.revision, text: "Un appuntamento.").summary?.text == "Un appuntamento.")
+}
+
 @Test func correctingALineUpdatesSearchAndExportsWithoutMovingTheAudio() async throws {
     let scratch = try makeScratch()
     defer { try? FileManager.default.removeItem(at: scratch) }

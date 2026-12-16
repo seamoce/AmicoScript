@@ -4,7 +4,7 @@ import UIKit
 
 struct TranscriptReader: View {
     enum Sheet: Identifiable {
-        case more, versions, prepare, export, rename(Clip), correction(TranscriptSegment)
+        case more, versions, prepare, export, rename(Clip), correction(TranscriptSegment), summary(String)
         var id: String {
             switch self {
             case .more: "more"
@@ -12,12 +12,14 @@ struct TranscriptReader: View {
             case .prepare: "prepare"
             case .export: "export"
             case .rename: "rename"
+            case .summary: "summary"
             case let .correction(segment): "correction-\(segment.id)"
             }
         }
     }
 
     struct Match: Equatable { let segment: Int; let ordinal: Int }
+    private struct SummaryRequest: Equatable { let jobID: UUID; let revision: Int }
 
     let model: Workstation
     @Bindable var playback: RecordingPlayback
@@ -36,6 +38,10 @@ struct TranscriptReader: View {
     @State private var term = ""
     @State private var currentMatch = 0
     @State private var error: String?
+    @State private var settledTitleRequest: UUID?
+    @State private var summaryRequest: SummaryRequest?
+    @State private var summaryFailure: SummaryRequest?
+    @State private var hiddenSummaryFor: UUID?
     @FocusState private var searchFocus: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -49,6 +55,11 @@ struct TranscriptReader: View {
         guard scenePhase == .active, !model.busy, model.job?.isComplete == true else { return nil }
         return model.job?.id
     }
+    private var summaryTarget: SummaryRequest? {
+        guard let id = titleRequest, let revision = model.job?.summaryRevision else { return nil }
+        return SummaryRequest(jobID: id, revision: revision)
+    }
+    private var activeSummaryRequest: SummaryRequest? { summaryRequest == summaryTarget ? summaryRequest : nil }
     private var duration: Double { model.clip?.duration ?? 0 }
     private var currentLine: Int? { model.segments.last(where: { $0.start <= playback.position })?.id }
     private var matches: [Match] {
@@ -61,6 +72,8 @@ struct TranscriptReader: View {
     var body: some View {
         let beside = verticalSizeClass == .compact && !textSize.isAccessibilitySize && duration > 0 && !running
         let layout = beside ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+        let requestedTitle = titleRequest
+        let requestedSummary = activeSummaryRequest
         layout {
             if duration > 0, !running {
                 playerHeader(compact: expanded && !beside)
@@ -118,11 +131,27 @@ struct TranscriptReader: View {
                 OrganizationEditor(content: .rename(clip), model: model)
             case let .correction(segment):
                 CorrectionSheet(model: model, segment: segment, playback: playback)
+            case let .summary(text):
+                NotebookDrawer(title: ui("AI-generated summary"), detent: .medium) {
+                    Text(verbatim: text).font(PlexType.sans(18)).lineSpacing(5).textSelection(.enabled)
+                }
             }
         }
         .sheet(item: $sharing) { NotebookActivity(file: $0) }
-        .task(id: titleRequest) { if let titleRequest { await model.suggestTitle(for: titleRequest) } }
+        .task(id: requestedTitle) {
+            guard let requestedTitle, !Task.isCancelled else { return }
+            await model.suggestTitle(for: requestedTitle)
+            if !Task.isCancelled { settledTitleRequest = requestedTitle }
+        }
+        .task(id: requestedSummary) {
+            if let requestedSummary, !Task.isCancelled { await generateSummary(requestedSummary) }
+        }
+        .onChange(of: summaryTarget) { _, target in
+            if summaryRequest != target { summaryRequest = nil }
+            if summaryFailure != target { summaryFailure = nil }
+        }
         .onDisappear {
+            summaryRequest = nil
             playback.pause()
             // Deleting clears the open recording, so wait until the reader is off screen.
             if let id = deleteOnExit {
@@ -192,10 +221,8 @@ struct TranscriptReader: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if running { pauseDock }
-                else if let id = titleRequest, let title = model.titleSuggestions[id],
-                        let clip = model.clip, title.caseInsensitiveCompare(clip.displayTitle) != .orderedSame, !playback.isPlaying {
-                    titleSuggestion(title, clipID: clip.id, jobID: id)
-                } else if !follow, playback.isPlaying, currentLine != nil {
+                else if let target = summaryTarget, !playback.isPlaying { suggestion(for: target) }
+                else if !follow, playback.isPlaying, currentLine != nil {
                     NotebookButton(ui("Back to the current line"), tone: .secondary) { follow = true }
                         .notebookColumn().padding(.vertical, 8).background(Palette.canvas)
                 }
@@ -203,7 +230,27 @@ struct TranscriptReader: View {
         }
     }
 
-    private func titleSuggestion(_ title: String, clipID: UUID, jobID: UUID) -> some View {
+    @ViewBuilder private func suggestion(for target: SummaryRequest) -> some View {
+        if let text = model.job?.summary?.text {
+            suggestionDock { summaryPreview(text) }
+        } else if model.job?.summary == nil, activeSummaryRequest == nil, summaryFailure != target,
+                  let title = model.titleSuggestions[target.jobID], let clip = model.clip,
+                  title.caseInsensitiveCompare(clip.displayTitle) != .orderedSame {
+            suggestionDock { titleSuggestion(title, jobID: target.jobID) }
+        } else if hiddenSummaryFor != target.jobID,
+                  settledTitleRequest == target.jobID || model.job?.summary != nil || activeSummaryRequest != nil || summaryFailure == target,
+                  RecordingSummaries.isAvailable || activeSummaryRequest != nil || summaryFailure == target {
+            suggestionDock { summaryPrompt(target) }
+        }
+    }
+
+    private func suggestionDock<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        content().frame(maxWidth: .infinity, alignment: .leading).padding(10)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
+            .notebookColumn().padding(.vertical, 8).background(Palette.canvas)
+    }
+
+    private func titleSuggestion(_ title: String, jobID: UUID) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(ui("Suggested title")).font(PlexType.sans(13, .medium)).foregroundStyle(Palette.inkMuted)
@@ -211,16 +258,68 @@ struct TranscriptReader: View {
             }
             Spacer(minLength: 0)
             NotebookButton(ui("Use title"), tone: .secondary, fillsWidth: false) {
-                do {
-                    try model.rename(clipID, to: title)
-                    model.dismissSuggestedTitle(for: jobID)
-                } catch { self.error = error.localizedDescription }
+                do { try model.useSuggestedTitle(for: jobID) }
+                catch { self.error = error.localizedDescription }
             }
             NotebookIcon(symbol: "xmark", title: ui("Dismiss suggested title")) { model.dismissSuggestedTitle(for: jobID) }
         }
-        .padding(10)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
-        .notebookColumn().padding(.vertical, 8).background(Palette.canvas)
+    }
+
+    private func summaryPrompt(_ target: SummaryRequest) -> some View {
+        let generating = activeSummaryRequest == target
+        let failed = summaryFailure == target
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) :
+            AnyLayout(HStackLayout(spacing: 8))
+        return HStack(spacing: 4) {
+            layout {
+                if generating {
+                    HStack(spacing: 8) {
+                        ProgressView().accessibilityHidden(true)
+                        Text(ui("Generating summary…")).font(PlexType.sans(14, relativeTo: .subheadline))
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    NotebookButton(ui("Cancel"), tone: .quiet, fillsWidth: false) { summaryRequest = nil }
+                } else {
+                    Text(ui(failed ? "Couldn’t generate a summary." : "Summarize on this iPhone?"))
+                        .font(PlexType.sans(14, relativeTo: .subheadline)).foregroundStyle(Palette.inkMuted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    NotebookButton(ui(failed ? "Try again" : "Generate summary"), tone: .secondary, fillsWidth: false) {
+                        startSummary(target)
+                    }.disabled(!RecordingSummaries.isAvailable)
+                }
+            }
+            if !generating {
+                NotebookIcon(symbol: "xmark", title: ui("Dismiss summary prompt")) { hiddenSummaryFor = target.jobID }
+            }
+        }
+    }
+
+    private func summaryPreview(_ text: String) -> some View {
+        Button { sheet = .summary(text) } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(ui("AI-generated summary")).font(PlexType.sans(13, .medium)).foregroundStyle(Palette.inkMuted)
+                    Text(verbatim: text).font(PlexType.sans(16, relativeTo: .body)).lineLimit(textSize.isAccessibilitySize ? 1 : 2)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.up").foregroundStyle(Palette.brand).accessibilityHidden(true)
+            }.foregroundStyle(Palette.ink).multilineTextAlignment(.leading).contentShape(Rectangle())
+        }
+        .buttonStyle(NotebookPress())
+        .accessibilityLabel(ui("Read AI-generated summary"))
+    }
+
+    private func startSummary(_ target: SummaryRequest) {
+        hiddenSummaryFor = nil
+        summaryFailure = nil
+        summaryRequest = target
+    }
+
+    private func generateSummary(_ request: SummaryRequest) async {
+        defer { if !Task.isCancelled, summaryRequest == request { summaryRequest = nil } }
+        do { try await model.generateSummary(for: request.jobID, revision: request.revision) }
+        catch is CancellationError { }
+        catch {
+            if !Task.isCancelled, request == summaryTarget { summaryFailure = request }
+        }
     }
 
     private var drawerHandle: some View {
@@ -420,7 +519,9 @@ struct TranscriptReader: View {
 
     private var moreSheet: some View {
         let hasVersions = model.versions().count > 1
-        let rows = (model.segments.isEmpty ? 0 : 2) + (hasVersions ? 1 : 0) + 3
+        let summary = model.job?.summary?.text
+        let canGenerateSummary = summaryTarget != nil && activeSummaryRequest == nil && RecordingSummaries.isAvailable
+        let rows = (model.segments.isEmpty ? 0 : 2) + (hasVersions ? 1 : 0) + (summary != nil || canGenerateSummary ? 1 : 0) + 3
         return NotebookDrawer(title: model.clip?.displayTitle ?? "", subtitle: clipSummary,
                               detent: .height(CGFloat(132 + rows * 53))) {
             VStack(spacing: 0) {
@@ -442,6 +543,16 @@ struct TranscriptReader: View {
                 }
                 if hasVersions {
                     NotebookDrawerAction(title: ui("Versions"), symbol: "clock.arrow.circlepath") { sheet = .versions }
+                    NotebookRule()
+                }
+                if let summary {
+                    NotebookDrawerAction(title: ui("Read AI-generated summary"), symbol: "text.alignleft") { sheet = .summary(summary) }
+                    NotebookRule()
+                } else if canGenerateSummary, let target = summaryTarget {
+                    NotebookDrawerAction(title: ui("Generate summary"), symbol: "text.alignleft") {
+                        sheet = nil
+                        startSummary(target)
+                    }
                     NotebookRule()
                 }
                 NotebookDrawerAction(title: ui(model.job == nil ? "Transcribe" : "Transcribe again"), symbol: "arrow.clockwise") { sheet = .prepare }

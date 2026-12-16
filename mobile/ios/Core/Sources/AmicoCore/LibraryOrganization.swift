@@ -81,16 +81,18 @@ extension JobStore {
 
     @discardableResult
     public func renameClip(_ id: UUID, to title: String) throws -> Clip {
+        try queue.write { try Self.renameClip(id, to: title, db: $0) }
+    }
+
+    static func renameClip(_ id: UUID, to title: String, db: Database) throws -> Clip {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { throw LibraryIssue.emptyName }
-        return try queue.write { db in
-            guard var clip = try Self.readClip(id, db: db) else { throw JobError.missing }
-            clip.title = title
-            try db.execute(sql: "UPDATE clip SET payload = ? WHERE id = ?", arguments: [JSONEncoder().encode(clip), id.uuidString])
-            try db.execute(sql: "DELETE FROM library_fts WHERE clipID = ? AND jobID IS NULL", arguments: [id.uuidString])
-            try LibraryIndex.add(clip: clip, db: db)
-            return clip
-        }
+        guard var clip = try Self.readClip(id, db: db) else { throw JobError.missing }
+        clip.title = title
+        try db.execute(sql: "UPDATE clip SET payload = ? WHERE id = ?", arguments: [JSONEncoder().encode(clip), id.uuidString])
+        try db.execute(sql: "DELETE FROM library_fts WHERE clipID = ? AND jobID IS NULL", arguments: [id.uuidString])
+        try LibraryIndex.add(clip: clip, db: db)
+        return clip
     }
 
     @discardableResult
@@ -150,6 +152,9 @@ extension JobStore {
         try queue.write { db in
             guard let clipID = try String.fetchOne(db, sql: "SELECT clipID FROM job WHERE id = ?", arguments: [jobID.uuidString]),
                   var segment = try Self.originalSegments(jobID, db: db).first(where: { $0.id == segmentID }) else { throw JobError.missing }
+            let edited = try String.fetchOne(db, sql: "SELECT text FROM segment_edit WHERE jobID = ? AND segmentID = ?",
+                                             arguments: [jobID.uuidString, segmentID])
+            guard (edited ?? segment.text) != (cleaned ?? segment.text) else { return }
             if let cleaned, cleaned != segment.text {
                 try db.execute(sql: "INSERT OR REPLACE INTO segment_edit VALUES (?, ?, ?)", arguments: [jobID.uuidString, segmentID, cleaned])
                 segment.text = cleaned
@@ -158,6 +163,7 @@ extension JobStore {
             }
             try db.execute(sql: "DELETE FROM library_fts WHERE jobID = ? AND segmentID = ?", arguments: [jobID.uuidString, segmentID])
             try LibraryIndex.add(segments: [segment], jobID: jobID.uuidString, clipID: clipID, db: db)
+            try Self.invalidateSummary(jobID: jobID, db: db)
         }
     }
 
