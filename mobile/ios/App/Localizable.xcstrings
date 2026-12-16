@@ -121,32 +121,22 @@
         }
       }
     },
-    "All": {
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tutti"
-          }
-        }
-      }
-    },
-    "All folders": {
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tutte le cartelle"
-          }
-        }
-      }
-    },
     "All recordings": {
       "localizations": {
         "it": {
           "stringUnit": {
             "state": "translated",
             "value": "Tutte le registrazioni"
+          }
+        }
+      }
+    },
+    "All tags": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutti i tag"
           }
         }
       }
@@ -177,16 +167,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Durata audio"
-          }
-        }
-      }
-    },
-    "Back": {
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Indietro"
           }
         }
       }
@@ -561,6 +541,16 @@
         }
       }
     },
+    "Filters by folder or tag": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtra per cartella o tag"
+          }
+        }
+      }
+    },
     "Find in text": {
       "localizations": {
         "it": {
@@ -861,6 +851,16 @@
         }
       }
     },
+    "No date": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senza data"
+          }
+        }
+      }
+    },
     "No folder": {
       "localizations": {
         "it": {
@@ -887,16 +887,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nessun risultato per “%@”"
-          }
-        }
-      }
-    },
-    "No tags yet": {
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ancora nessun tag"
           }
         }
       }
@@ -1221,6 +1211,16 @@
         }
       }
     },
+    "Remove filter %@": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Togli il filtro %@"
+          }
+        }
+      }
+    },
     "Remove model": {
       "localizations": {
         "it": {
@@ -1277,6 +1277,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Riprendi da %@"
+          }
+        }
+      }
+    },
+    "Search": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerca"
           }
         }
       }
@@ -1477,16 +1487,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tag nella libreria"
-          }
-        }
-      }
-    },
-    "Tags work across folders: a recording can have as many as you like.": {
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I tag funzionano trasversalmente: una registrazione può averne quanti vuoi, in qualsiasi cartella."
           }
         }
       }
@@ -1988,22 +1988,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Senza cartella"
-          }
-        }
-      }
-    },
-    "library.tab.all": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tutte"
           }
         }
       }

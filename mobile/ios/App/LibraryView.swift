@@ -2,8 +2,7 @@ import AmicoCore
 import SwiftUI
 
 struct RecordingLibrary: View {
-    enum Shelf: String, CaseIterable { case all, folders, tags }
-    enum Group: Equatable { case folder(UUID?), tag(String) }
+    private enum TitlePlace { case page, bar }
 
     let model: Workstation
     let open: (LibraryHit) -> Void
@@ -12,10 +11,14 @@ struct RecordingLibrary: View {
     let importAudio: () -> Void
     let record: () -> Void
 
-    @State private var shelf: Shelf = .all
-    @State private var group: Group?
-    @State private var tagFilter: String?
-    @State private var folderFilter: UUID?
+    @State private var filter: LibraryFilter?
+    /// Which of the two titles the filter menu hangs from.
+    @State private var filtering: TitlePlace?
+    @State private var newFolderAfterMenu = false
+    /// The page title has scrolled away, so a compact bar replaces it.
+    @State private var scrolled = false
+    @State private var searchRevealed = false
+    @State private var today = Date.now
     @State private var searching = false
     @State private var query = ""
     @State private var hits: [LibraryHit] = []
@@ -28,11 +31,10 @@ struct RecordingLibrary: View {
     @State private var abandonedDraft: RecordingDraft?
     @FocusState private var searchFocus: Bool
     @Environment(\.dynamicTypeSize) private var textSize
-    @Environment(\.colorScheme) private var appearance
 
     private var recordings: [LibraryRecording] { model.library?.recordings ?? [] }
     private var folders: [RecordingFolder] { model.library?.folders ?? [] }
-    private var allTags: [String] { Set(recordings.flatMap(\.tags)).sorted() }
+    private var visible: [LibraryRecording] { filter.map { recordings.filter($0.includes) } ?? recordings }
     private var running: Bool { model.phase == .transcribing || model.phase == .warmLoad || model.phase == .pausing }
 
     var body: some View {
@@ -52,18 +54,25 @@ struct RecordingLibrary: View {
                 pageRow { searchField }
                 pageRow { VStack(alignment: .leading, spacing: 14) { searchResults } }
             } else {
-                if !selecting { pageRow { searchLink } }
-                if !selecting && group == nil { pageRow { shelfControl } }
-                if let group { grouped(group) }
-                else if selecting || shelf == .all { library }
-                else if shelf == .folders { pageRow { folderList } }
-                else { pageRow { tagList } }
+                if searchRevealed && !selecting { pageRow { searchLink } }
+                if let filter, !selecting { pageRow { filterChip(filter) } }
+                library
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, 1)
         .contentMargins(.top, 12, for: .scrollContent)
+        .contentMargins(.bottom, 16, for: .scrollContent)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
+            let past = offset > 48
+            if scrolled != past { withAnimation(.easeOut(duration: 0.15)) { scrolled = past } }
+            if offset < -50, !searchRevealed, !searching, !selecting, !model.busy, !recordings.isEmpty {
+                withAnimation { searchRevealed = true }
+            }
+        }
+        .sensoryFeedback(.selection, trigger: searchRevealed) { _, revealed in revealed }
+        .overlay(alignment: .top) { if scrolled && !searching && !selecting { compactBar } }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .scrollDismissesKeyboard(.interactively)
         .toolbar(.hidden, for: .navigationBar)
@@ -72,6 +81,15 @@ struct RecordingLibrary: View {
         }
         .notebookPage()
         .task(id: query) { await search(query) }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in today = .now }
+        .onChange(of: recordings.map(\.tags)) {
+            // The last recording with this tag is gone, and the tag with it.
+            if case .tag = filter, visible.isEmpty { filter = nil }
+        }
+        .onChange(of: recordings.count) { before, now in
+            // A filter must not hide the recording that was just added.
+            if now > before { filter = nil }
+        }
         .sheet(item: $sheet) { content in
             OrganizationEditor(content: content, model: model)
         }
@@ -111,27 +129,98 @@ struct RecordingLibrary: View {
     private var masthead: some View {
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 0))
         return layout {
-            if group != nil && !searching {
-                NotebookIcon(symbol: "chevron.left", title: ui("Back")) { group = nil; tagFilter = nil; folderFilter = nil }
-            }
-            Text(groupTitle)
-                .font(PlexType.sans(textSize.isAccessibilitySize ? 30 : 34, .bold, relativeTo: .largeTitle))
-                .tracking(-0.68)
-                .accessibilityAddTraits(.isHeader)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if !searching {
-                HStack(spacing: 0) {
-                    NotebookIcon(symbol: "checklist", title: ui("Select")) { selecting = true }
-                        .disabled(recordings.isEmpty || model.busy)
-                    NotebookIcon(symbol: "slider.horizontal.3", title: ui("Settings"), action: settings)
-                        .disabled(model.busy)
-                }
+            if searching {
+                Text(filterTitle).font(PlexType.sans(30, .bold, relativeTo: .largeTitle)).accessibilityAddTraits(.isHeader)
+            } else {
+                titleButton(.page)
+                Spacer(minLength: 0)
+                HStack(spacing: 0) { tools }
             }
         }
     }
 
+    private var compactBar: some View {
+        HStack(spacing: 0) {
+            titleButton(.bar)
+            Spacer(minLength: 0)
+            NotebookIcon(symbol: "magnifyingglass", title: ui("Search transcripts"), action: startSearch).disabled(model.busy)
+            tools
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .frame(maxWidth: Metrics.maximumContentWidth).padding(.horizontal, Metrics.gutter)
+        .frame(maxWidth: .infinity)
+        .background { Palette.canvas.ignoresSafeArea(edges: .top) }
+        .overlay(alignment: .bottom) { NotebookRule() }
+        .transition(.opacity)
+    }
+
+    /// The title is the filter: it names what the list shows and opens the choices.
+    private func titleButton(_ place: TitlePlace) -> some View {
+        let large = place == .page
+        return Button { filtering = place } label: {
+            HStack(spacing: large ? 8 : 5) {
+                Text(filterTitle).tracking(large ? -0.6 : 0).lineLimit(large ? 2 : 1).multilineTextAlignment(.leading)
+                Image(systemName: "chevron.down").font(.system(size: large ? 16 : 11, weight: .bold)).accessibilityHidden(true)
+            }
+            .font(PlexType.sans(large ? 30 : 17, .bold, relativeTo: large ? .largeTitle : .headline))
+            .frame(minHeight: Metrics.minimumTarget).contentShape(Rectangle())
+        }
+        .buttonStyle(NotebookPress())
+        .disabled(model.busy)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityHint(ui("Filters by folder or tag"))
+        .popover(isPresented: Binding(get: { filtering == place }, set: { if !$0, filtering == place { filtering = nil } }),
+                 attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
+            LibraryFilterMenu(library: model.library, current: filter) { choice in
+                filter = choice
+                searchRevealed = false
+                filtering = nil
+            } newFolder: {
+                newFolderAfterMenu = true
+                filtering = nil
+            }
+            .onDisappear {
+                // A drawer cannot open until the menu has closed.
+                if newFolderAfterMenu { newFolderAfterMenu = false; sheet = .newFolder }
+            }
+        }
+    }
+
+    @ViewBuilder private var tools: some View {
+        NotebookIcon(symbol: "square.and.arrow.down", title: ui("Import"), action: importAudio)
+            .disabled(model.busy || !model.available)
+        Menu {
+            Button(ui("Search"), systemImage: "magnifyingglass", action: startSearch).disabled(recordings.isEmpty)
+            Button(ui("Select"), systemImage: "checklist") { selecting = true }.disabled(visible.isEmpty)
+            Button(ui("Settings"), systemImage: "slider.horizontal.3", action: settings)
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: 21, weight: .medium)).foregroundStyle(Palette.ink)
+                .frame(minWidth: Metrics.minimumTarget, minHeight: Metrics.minimumTarget).contentShape(Rectangle())
+        }
+        .accessibilityLabel(ui("More actions"))
+        .disabled(model.busy)
+    }
+
+    private func startSearch() { searching = true; searchFocus = true }
+
+    private func filterChip(_ filter: LibraryFilter) -> some View {
+        Button { withAnimation { self.filter = nil } } label: {
+            HStack(spacing: 8) {
+                Image(systemName: filter.symbol)
+                Text(ui("%lld recordings", Int64(visible.count))).font(PlexType.sans(16, .medium))
+                Image(systemName: "xmark").font(.system(size: 12, weight: .bold))
+            }
+            .foregroundStyle(Palette.brand)
+            .padding(.horizontal, 16).frame(minHeight: Metrics.minimumTarget)
+            .background(Palette.brandMuted, in: Capsule())
+        }
+        .buttonStyle(NotebookPress())
+        .disabled(model.busy)
+        .accessibilityLabel(ui("Remove filter %@", filterTitle))
+    }
+
     private var selectionHeader: some View {
-        let visible = Set((group.map(entries) ?? recordings).map(\.id))
+        let visible = Set(visible.map(\.id))
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
         return layout {
             Button(ui("Cancel")) { selecting = false; selected = [] }
@@ -150,8 +239,8 @@ struct RecordingLibrary: View {
         .buttonStyle(NotebookPress())
     }
 
-    private var groupTitle: String {
-        switch group {
+    private var filterTitle: String {
+        switch filter {
         case .folder(let id): folders.first(where: { $0.id == id })?.name ?? ui("library.noFolder")
         case .tag(let name): "#\(name)"
         case nil: ui("Recordings")
@@ -159,7 +248,7 @@ struct RecordingLibrary: View {
     }
 
     private var searchLink: some View {
-        Button { searching = true; searchFocus = true } label: {
+        Button(action: startSearch) {
             Label(ui("Search transcripts"), systemImage: "magnifyingglass")
                 .font(PlexType.sans(17))
                 .foregroundStyle(Palette.inkMuted)
@@ -187,51 +276,49 @@ struct RecordingLibrary: View {
         .onAppear { searchFocus = true }
     }
 
-    private var shelfControl: some View {
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 2))
-        return layout {
-            ForEach(Shelf.allCases, id: \.self) { item in
-                Button { shelf = item; group = nil; tagFilter = nil; folderFilter = nil } label: {
-                    Text(ui(item == .all ? "library.tab.all" : item.rawValue.capitalized))
-                        .font(PlexType.sans(16, shelf == item ? .bold : .medium))
-                        .foregroundStyle(shelf == item ? Palette.ink : Palette.inkMuted)
-                        .frame(maxWidth: .infinity, minHeight: 42)
-                        .padding(.horizontal, 4)
-                        .background {
-                            if shelf == item {
-                                RoundedRectangle(cornerRadius: 10).fill(Palette.surface)
-                                    .shadow(color: .black.opacity(appearance == .dark ? 0 : 0.13), radius: 1, y: 1)
-                            }
-                        }
-                }
-                .buttonStyle(NotebookPress())
-                .accessibilityAddTraits(shelf == item ? .isSelected : [])
-            }
-        }
-        .padding(3)
-        .background(Palette.surfaceAlt, in: RoundedRectangle(cornerRadius: 13))
-    }
-
     @ViewBuilder private var library: some View {
-        if !selecting {
+        if !selecting && filter == nil {
             ForEach(model.pendingRecordings) { draft in pageRow { recoveryCard(draft) } }
         }
-        if recordings.isEmpty && model.pendingRecordings.isEmpty {
+        if visible.isEmpty && (filter != nil || model.pendingRecordings.isEmpty) {
             pageRow {
                 NotebookEmpty(symbol: "waveform", title: ui("No recordings yet"),
-                              subtitle: ui("Record something now, or import an M4A or WAV file."))
+                              subtitle: filter == nil ? ui("Record something now, or import an M4A or WAV file.") : "")
             }
-        } else if !recordings.isEmpty {
-            let ordered = running ? recordings.filter { $0.id == model.clip?.id } + recordings.filter { $0.id != model.clip?.id } : recordings
-            recordingCard(ordered)
+        }
+        // The recording in progress stays on top, above the days.
+        let active = running ? visible.filter { $0.id == model.clip?.id } : []
+        recordingCard(active, in: nil)
+        let sections = RecordingSection.group(visible.filter { entry in !active.contains { $0.id == entry.id } }, now: today)
+        ForEach(sections) { section in
+            let first = active.isEmpty && section.id == sections.first?.id
+            Text(heading(of: section.period))
+                .font(PlexType.sans(15, .medium, relativeTo: .subheadline)).foregroundStyle(Palette.inkMuted)
+                .accessibilityAddTraits(.isHeader)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .listRowInsets(EdgeInsets(top: first ? 0 : 18, leading: margin + 16, bottom: 8, trailing: margin + 16))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+            recordingCard(section.recordings, in: section.period)
         }
     }
 
-    private func recordingCard(_ entries: [LibraryRecording]) -> some View {
+    private func heading(of period: RecordingPeriod) -> String {
+        switch period {
+        case .today: ui("Today")
+        case .yesterday: ui("Yesterday")
+        case .undated: ui("No date")
+        case let .month(start):
+            (Calendar.current.isDate(start, equalTo: today, toGranularity: .year)
+                ? start.formatted(.dateTime.month(.wide)) : start.formatted(.dateTime.month(.wide).year())).localizedCapitalized
+        }
+    }
+
+    private func recordingCard(_ entries: [LibraryRecording], in period: RecordingPeriod?) -> some View {
         ForEach(entries) { entry in
             let top = entry.id == entries.first?.id ? Metrics.cardRadius : 0
             let bottom = entry.id == entries.last?.id ? Metrics.cardRadius : 0
-            confirmsDeletion(recordingRow(entry), when: !selecting && deleting == [entry.id])
+            confirmsDeletion(recordingRow(entry, in: period), when: !selecting && deleting == [entry.id])
                 .overlay(alignment: .bottom) { if bottom == 0 { NotebookRule() } }
                 .listRowInsets(EdgeInsets(top: 0, leading: margin + 16, bottom: 0, trailing: margin + 16))
                 .listRowSeparator(.hidden)
@@ -255,7 +342,7 @@ struct RecordingLibrary: View {
         }
     }
 
-    private func recordingRow(_ entry: LibraryRecording) -> some View {
+    private func recordingRow(_ entry: LibraryRecording, in period: RecordingPeriod?) -> some View {
         let active = running && entry.clip.id == model.clip?.id
         return Button {
             if selecting {
@@ -291,11 +378,7 @@ struct RecordingLibrary: View {
                             Text(entry.excerpt ?? ui("Not transcribed"))
                                 .lineLimit(textSize.isAccessibilitySize ? nil : 1).foregroundStyle(Palette.inkMuted)
                         }
-                        let metadata = metadata(for: entry)
-                        if !metadata.isEmpty {
-                            Text(metadata).font(PlexType.sans(14, relativeTo: .subheadline))
-                                .lineLimit(textSize.isAccessibilitySize ? nil : 1).foregroundStyle(Palette.inkMuted)
-                        }
+                        details(of: entry, in: period)
                     }
                 }
                 .font(PlexType.sans(16))
@@ -321,126 +404,36 @@ struct RecordingLibrary: View {
         Button(ui("Delete"), systemImage: "trash", role: .destructive) { deleting = [entry.id] }
     }
 
-    private func metadata(for entry: LibraryRecording) -> String {
-        let date = entry.clip.createdAt.map { date -> String in
-            let calendar = Calendar.current
-            let time = date.formatted(date: .omitted, time: .shortened)
-            if calendar.isDateInToday(date) { return "\(ui("Today")), \(time)" }
-            if calendar.isDateInYesterday(date) { return "\(ui("Yesterday")), \(time)" }
-            if calendar.isDate(date, equalTo: .now, toGranularity: .year) {
-                return date.formatted(.dateTime.day().month(.wide))
+    /// Date, folder and tags. Under Today and Yesterday the heading already says the day.
+    private func details(of entry: LibraryRecording, in period: RecordingPeriod?) -> some View {
+        let large = textSize.isAccessibilitySize
+        let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            if let date = entry.clip.createdAt {
+                Text(when(date, in: period)).foregroundStyle(Palette.inkMuted).fixedSize(horizontal: !large, vertical: false)
             }
-            return date.formatted(date: .abbreviated, time: .omitted)
-        }
-        let folder = folders.first { $0.id == entry.folderID }?.name
-        let tags = entry.tags.isEmpty ? nil : entry.tags.map { "#\($0)" }.joined(separator: " ")
-        return [date, folder, tags].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    private var folderList: some View {
-        VStack(spacing: 0) {
-            collectionRow(ui("All recordings"), symbol: "line.3.horizontal", count: recordings.count) { shelf = .all }
-            NotebookRule()
-            collectionRow(ui("library.noFolder"), symbol: "tray", count: recordings.filter { $0.folderID == nil }.count) { group = .folder(nil) }
-            ForEach(folders) { folder in
-                NotebookRule()
-                collectionRow(folder.name, symbol: "folder", count: recordings.filter { $0.folderID == folder.id }.count) { group = .folder(folder.id) }
-            }
-        }
-        .padding(.horizontal, 16)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Metrics.cardRadius))
-        .modifier(CollectionFooter {
-            NotebookButton(ui("New folder"), icon: "plus", tone: .quiet) { sheet = .newFolder }
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.border).allowsHitTesting(false))
-                .disabled(model.busy)
-        })
-    }
-
-    private var tagList: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if allTags.isEmpty {
-                NotebookEmpty(symbol: "tag", title: ui("No tags yet"), subtitle: ui("Press and hold a recording to add a tag."))
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(allTags, id: \.self) { tag in
-                        collectionRow("#\(tag)", symbol: "tag", count: recordings.filter { $0.tags.contains(tag) }.count) { group = .tag(tag) }
-                        if tag != allTags.last { NotebookRule() }
-                    }
+            if let folder = folders.first(where: { $0.id == entry.folderID }) {
+                HStack(spacing: 5) {
+                    Image(systemName: "folder").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
+                    Text(folder.name).font(PlexType.sans(14, .medium, relativeTo: .subheadline)).lineLimit(1)
                 }
-                .padding(.horizontal, 16)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: Metrics.cardRadius))
-                Text(ui("Tags work across folders: a recording can have as many as you like.")).font(PlexType.sans(14)).foregroundStyle(Palette.inkMuted)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(Palette.surfaceAlt, in: RoundedRectangle(cornerRadius: 8))
+                .layoutPriority(1)
+            }
+            if !entry.tags.isEmpty {
+                Text(entry.tags.map { "#\($0)" }.joined(separator: " "))
+                    .font(PlexType.sans(14, .medium, relativeTo: .subheadline))
+                    .foregroundStyle(Palette.brand).lineLimit(large ? nil : 1)
             }
         }
+        .font(PlexType.sans(14, relativeTo: .subheadline))
     }
 
-    private func collectionRow(_ name: String, symbol: String, count: Int, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol).foregroundStyle(Palette.brand).accessibilityHidden(true)
-                Text(name).font(PlexType.sans(17, .medium))
-                Spacer()
-                Text(count.formatted()).font(PlexType.mono(14, relativeTo: .subheadline)).foregroundStyle(Palette.inkMuted)
-            }
-            .frame(minHeight: 56)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(NotebookPress())
-        .disabled(model.busy)
-    }
-
-    private func members(of group: Group) -> [LibraryRecording] {
-        switch group {
-        case let .folder(id): recordings.filter { $0.folderID == id }
-        case let .tag(name): recordings.filter { $0.tags.contains(name) }
-        }
-    }
-
-    /// The members left after the active chip.
-    private func entries(in group: Group) -> [LibraryRecording] {
-        let subset = members(of: group)
-        switch group {
-        case .folder: return tagFilter.map { tag in subset.filter { $0.tags.contains(tag) } } ?? subset
-        case .tag: return folderFilter.map { id in subset.filter { $0.folderID == id } } ?? subset
-        }
-    }
-
-    @ViewBuilder private func grouped(_ group: Group) -> some View {
-        let subset = members(of: group)
-        let filtered = entries(in: group)
-        pageRow {
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    switch group {
-                    case .folder:
-                        chip(ui("All"), active: tagFilter == nil) { tagFilter = nil }
-                        ForEach(Set(subset.flatMap(\.tags)).sorted(), id: \.self) { tag in
-                            chip("#\(tag)", active: tagFilter == tag) { tagFilter = tag }
-                        }
-                    case .tag:
-                        chip(ui("All folders"), active: folderFilter == nil) { folderFilter = nil }
-                        ForEach(folders.filter { folder in subset.contains { $0.folderID == folder.id } }) { folder in
-                            chip(folder.name, active: folderFilter == folder.id) { folderFilter = folder.id }
-                        }
-                    }
-                }
-            }
-            .scrollIndicators(.hidden)
-        }
-        if filtered.isEmpty { pageRow { NotebookEmpty(symbol: "waveform", title: ui("No recordings yet"), subtitle: "") } }
-        else { recordingCard(filtered) }
-    }
-
-    private func chip(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(PlexType.sans(15, .medium))
-                .foregroundStyle(active ? Palette.brand : Palette.inkMuted)
-                .padding(.horizontal, 14).frame(minHeight: 44)
-                .background(active ? Palette.brandMuted : Palette.surfaceAlt, in: Capsule())
-        }
-        .buttonStyle(NotebookPress())
-        .accessibilityAddTraits(active ? .isSelected : [])
+    private func when(_ date: Date, in period: RecordingPeriod?) -> String {
+        if period == .today || period == .yesterday { return date.formatted(date: .omitted, time: .shortened) }
+        if Calendar.current.isDate(date, equalTo: today, toGranularity: .year) { return date.formatted(.dateTime.day().month(.wide)) }
+        return date.formatted(date: .abbreviated, time: .omitted)
     }
 
     @ViewBuilder private var searchResults: some View {
@@ -513,14 +506,17 @@ struct RecordingLibrary: View {
                     selectionAction(ui("Tag"), symbol: "tag") { sheet = .tags(selected) }
                     confirmsDeletion(selectionAction(ui("Delete"), symbol: "trash", color: Palette.danger) { deleting = selected }, when: selecting)
                 } else {
-                    NotebookButton(ui("Import"), icon: "square.and.arrow.down", tone: .secondary,
-                                   fillsWidth: textSize.isAccessibilitySize, inset: 20, action: importAudio).disabled(model.busy || !model.available)
-                    if !textSize.isAccessibilitySize { Spacer(minLength: 0) }
-                    NotebookButton(ui("Record"), icon: "mic", fillsWidth: textSize.isAccessibilitySize,
-                                   inset: 24, action: record).disabled(model.busy || !model.available)
+                    Button(action: record) {
+                        Image(systemName: "mic").font(.system(size: 29, weight: .medium)).foregroundStyle(.white)
+                            .frame(width: 72, height: 72).background(Palette.brandFill, in: Circle()).contentShape(Circle())
+                    }
+                    .buttonStyle(NotebookPress())
+                    .disabled(model.busy || !model.available)
+                    .accessibilityLabel(ui("Record"))
+                    .accessibilityShowsLargeContentViewer { Label(ui("Record"), systemImage: "mic") }
                 }
             }
-            .padding(.horizontal, 8).padding(.top, 14).notebookColumn()
+            .padding(.horizontal, 8).padding(.top, selecting ? 14 : 12).notebookColumn()
             if running {
                 Text(ui("Record when the transcription finishes")).font(PlexType.sans(14)).foregroundStyle(Palette.inkMuted)
                     .padding(.bottom, 5)
@@ -562,7 +558,8 @@ struct RecordingLibrary: View {
             try await Task.sleep(for: .milliseconds(150))
             let matches = try await model.searchLibrary(text)
             try Task.checkCancellation()
-            hits = matches
+            let searched = Set(visible.map(\.id))
+            hits = matches.filter { searched.contains($0.id) }
             fetching = false
         } catch where Task.isCancelled { /* A newer query owns the view. */ }
         catch { model.error = error.localizedDescription; fetching = false }
@@ -574,9 +571,4 @@ private struct PageLabel: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 8) { configuration.icon; configuration.title }
     }
-}
-
-private struct CollectionFooter<Footer: View>: ViewModifier {
-    @ViewBuilder let footer: () -> Footer
-    func body(content: Content) -> some View { VStack(spacing: 14) { content; footer() } }
 }

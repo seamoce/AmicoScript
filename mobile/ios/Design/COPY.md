@@ -12,6 +12,7 @@ Voice: short, concrete, first person for what the app is doing ("I'm preparing i
 | Actions | Save / Delete / Rename / Export | Salva / Elimina / Rinomina / Esporta |
 | Actions | Try again / Later / Not now | Riprova / Più tardi / Non ora |
 | List | Recordings | Registrazioni |
+| List | Today / Yesterday / No date | Oggi / Ieri / Senza data |
 | List | Search transcripts | Cerca nelle trascrizioni |
 | List | Not transcribed | Non trascritta |
 | List | Saved up to ‹32:04› | Salvata fino a ‹32:04› |
@@ -151,13 +152,12 @@ In C the saved text is above the notice, so say "The text so far is saved." / "I
 
 | Where | English | Italian |
 |---|---|---|
-| Segments | All / Folders / Tags | Tutte / Cartelle / Tag |
+| Filter menu | Folders / Tags / All tags | Cartelle / Tag / Tutti i tag |
 | Folders | All recordings / No folder | Tutte le registrazioni / Senza cartella |
 | New folder | New folder / Folder name / Create folder | Nuova cartella / Nome della cartella / Crea cartella |
 | Move | Move to folder / No folder | Sposta in cartella / Nessuna cartella |
-| Filters | All / All folders | Tutti / Tutte le cartelle |
+| Filter chip, for VoiceOver | Remove filter ‹Work› | Togli il filtro ‹Lavoro› |
 | Tags | On this recording / Add a tag / Recently used | Su questa registrazione / Aggiungi un tag / Usati di recente |
-| Tags | Tags work across folders: a recording can have as many as you like. | I tag funzionano trasversalmente: una registrazione può averne quanti vuoi, in qualsiasi cartella. |
 | Selection | ‹2› selected / Move / Tag / Delete | ‹2› selezionate / Sposta / Tag / Elimina |
 
 ## VoiceOver labels

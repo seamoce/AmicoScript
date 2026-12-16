@@ -29,7 +29,7 @@ While `busy`, `selectClip`, `selectEngine`, recording, importing and playback ar
 
 ### Finding recordings
 - `vuota`: no clips and no pending recordings.
-- `home` / `libreria`: newest first. Title, duration, date and, in A, the first words of the preferred run. With no transcript, show "Not transcribed". With an unfinished run, show "Saved up to 32:04".
+- `home` / `libreria`: newest first; in A, grouped under Today, Yesterday and then by month, with the year when it is not the current one. Recordings without a date come last. Title, duration, date and, in A, the first words of the preferred run. With no transcript, show "Not transcribed". With an unfinished run, show "Saved up to 32:04".
 - `attiva`: the running recording first, with progress. Tapping it opens `in-corso`.
 - `recupera`: one card per `pendingRecordings` entry. Save calls `saveRecording`; Delete asks first, then calls `discardRecording`. If `duration` is nil the file cannot be read: offer only Delete and say it is incomplete.
 - `cerca`: `searchLibrary`, with the existing 150 ms delay and cancellation. It returns **one result per recording**. Opening it goes through `openLibraryHit`, then scrolls to the segment and seeks without starting playback. Keep this exact-run behaviour.
@@ -39,9 +39,9 @@ While `busy`, `selectClip`, `selectEngine`, recording, importing and playback ar
 - `elimina`: removes the audio and every version. Not available for the recording in use.
 
 ### Recording and importing
-- `registra`: starts at once, after the system permission prompt. The waveform shows recent microphone peaks when the app is active. Recording continues with the screen locked without refreshing the waveform.
+- `registra`: starts at once, after the system permission prompt. A short vibration confirms that the microphone is on; iOS mutes haptics while recording, so they are allowed only for that moment. The waveform shows recent microphone peaks when the app is active. Recording continues with the screen locked without refreshing the waveform.
 - `pausa`: the timer stops and excludes paused time.
-- `scarta`: Discard **and** the close button both ask first. "Keep recording" returns to the state the user was in.
+- `scarta`: in the first 5 recorded seconds, Discard and the close button act at once, to undo a mistaken tap. After that both ask first. "Keep recording" returns to the state the user was in.
 - `salva`: slides up over the stopped recorder after Done. The file is **already saved** at this point. The drawer sets a title and offers Transcribe or Not now; closing or swiping it down returns to the library without starting a transcription.
 - If iOS interrupts the recording, it is saved and `model.notice` is shown on `salva`.
 - `microfono`: permission denied. Open Settings uses `UIApplication.openSettingsURLString`.

@@ -38,7 +38,7 @@ struct NotebookRecorder: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     NotebookIcon(symbol: "xmark", title: ui("Close")) {
-                        if model.phase == .recording { discard = true }
+                        if model.phase == .recording { askToDiscard() }
                         else { if model.phase == .requestingMicrophone { model.stop() }; finish(false) }
                     }
                     .disabled(model.phase == .savingRecording)
@@ -108,10 +108,16 @@ struct NotebookRecorder: View {
             .accessibilityValue(spokenTime(elapsed))
     }
 
+    /// In the first seconds it is a mistaken tap, with nothing to lose.
+    private func askToDiscard() {
+        if model.recordingElapsed() < 5 { model.discardActiveRecording(); finish(false) }
+        else { discard = true }
+    }
+
     private var recordingDock: some View {
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
         return layout {
-            NotebookButton(ui("Discard"), tone: .neutral, fillsWidth: false) { discard = true }
+            NotebookButton(ui("Discard"), tone: .neutral, fillsWidth: false) { askToDiscard() }
             if !textSize.isAccessibilitySize { Spacer(minLength: 0) }
             Button { if model.recordingPaused { model.resumeRecording() } else { model.pauseRecording() } } label: {
                 Image(systemName: model.recordingPaused ? "mic" : "pause.fill").font(.system(size: 26, weight: .bold))

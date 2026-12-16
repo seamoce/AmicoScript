@@ -25,7 +25,7 @@ The look is that of AmicoScript 2.0 on the desktop (`web/src/app.css`): pale sto
 | `onDanger` | `#FFFFFF` | `#1C2427` | On a `danger` fill |
 | `highlight` | `#F6E3A6` | `#F6E3A6` | Search match, with text `#1C2629` |
 
-Text pairs used in the mockups measure at least 4.5:1 in both appearances; the tightest is `onFieldMuted` on `field` at 4.6:1. Do not put `inkMuted`, `brand` or `danger` on `field`. Colour never carries meaning alone: pair it with words or an icon. One accent only: no teal, gradients, or shadows beyond the selected segment in A.
+Text pairs used in the mockups measure at least 4.5:1 in both appearances; the tightest is `onFieldMuted` on `field` at 4.6:1. Do not put `inkMuted`, `brand` or `danger` on `field`. Colour never carries meaning alone: pair it with words or an icon. One accent only: no teal, gradients, or shadows.
 
 ## Type
 

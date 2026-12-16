@@ -5,25 +5,28 @@ Opens on the list. The quickest to understand and the best with many recordings.
 ## Navigation
 
 ```
-Recordings  (All | Folders | Tags)
+Recordings, by day
  ├ recording → transcript → find, edit, export, versions
- ├ folder or tag → filtered list → transcript
- ├ search
- ├ select → move, tag, delete
+ ├ title → folder or tag → filtered list → transcript
+ ├ pull down, or … → search
+ ├ … → select → move, tag, delete
  ├ Import → file picker → new transcription → transcribing
  ├ Record → recording → saved → transcribing
- └ settings → appearance (System / Light / Dark), models, diagnostics, welcome, about
+ └ … → settings → appearance (System / Light / Dark), models, diagnostics, welcome, about
 ```
 
 One `NavigationStack`. Live recording is a full-screen cover. After saving, a bottom drawer slides over the stopped recorder. Rename, new folder, move to folder and tag editing use bottom drawers over the library; long content can scroll and the drawer can expand.
 
 ## Home: `07-home`
 
-- Large title 34, with Select and Settings on the right.
-- Search field: 46 high, radius 13, `surfaceAlt`. Tapping it opens `10-cerca`.
-- Segmented control: 48 high, 3 pt inset. The selected segment is `surface`, radius 10, with the only shadow in the app.
-- List: one `surface` card. Each row has title (17 bold) and duration (15 mono), then one line of transcript (16, muted), then date, folder and tags separated by middle dots (14, muted, one line).
-- Bottom bar through `safeAreaInset(edge: .bottom)`: `canvas`, hairline on top, Import on the left (secondary), Record on the right (primary). It stays visible in All, Folders and Tags, and is hidden in search and selection.
+Replaced on 16 December 2026 by the layout chosen with Simone; `07-home` and `15-cartelle` to `20-per-tag` show the earlier one.
+
+- Title 30 with a chevron, then Import and a … menu with Search, Select and Settings. The title names what the list shows and opens the filter menu.
+- Filter menu: a popover with All recordings, folders, No folder, New folder and tags, each with its count. The eight most used tags come first, then All tags. One choice at a time. While a filter is on, a chip under the title shows the count and removes it, and search stays inside the filter. Adding a recording clears the filter.
+- Search takes no space: pulling the list down reveals the field (46 high, radius 13, `surfaceAlt`), which opens `10-cerca`.
+- Once the title scrolls away, a compact bar shows it at 17 with Search, Import and ….
+- List: one `surface` card for each day group, under a 15 medium muted heading. Each row has title (17 bold) and duration (15 mono), then one line of transcript (16, muted), then the date, the folder on `surfaceAlt` with its icon, and the tags in `brand` (14, one line). Under Today and Yesterday the date is only the time.
+- Bottom bar through `safeAreaInset(edge: .bottom)`: `canvas`, hairline on top, a round 72 pt Record button in the centre. Hidden in search; selection replaces it with its actions.
 
 ## Reading, correction and export
 
@@ -45,9 +48,7 @@ Only this variant has them: `15-cartelle` to `22-selezione`.
 
 - A recording is in **one folder or none**, and has **any number of tags**.
 - Folders are one level deep. The desktop allows nesting (`parent_id`) and colours; iOS does not show either.
-- `15-cartelle`: All recordings, No folder, then folders by name, each with its count. New folder opens `17-nuova-cartella`.
-- `16-cartella`: recordings in the folder, with chips for the tags used in it. One chip active at a time.
-- `19-tag`, `20-per-tag`: the same by tag, with chips for folders.
+- Folders and tags are chosen from the title menu described in Home. New folder opens `17-nuova-cartella`.
 - `18-sposta`: a single choice, applied on tap. New folder opens the name form within the drawer; creating the folder returns to the choices without moving anything yet.
 - `21-tag-reg`: current tags with a remove button, a field to add one, and recent tags. Changes apply at once; Done closes.
 - `22-selezione`: Move, Tag and Delete on several recordings. Delete asks once, stating how many.

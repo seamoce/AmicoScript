@@ -233,6 +233,7 @@ final class Workstation {
                 throw error
             }
             self.phase = .recording
+            self.microphone.confirmStart()
         }
     }
 

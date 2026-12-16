@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Observation
+import UIKit
 
 @MainActor
 final class MicrophoneCapture: NSObject, AVAudioRecorderDelegate {
@@ -39,6 +40,18 @@ final class MicrophoneCapture: NSObject, AVAudioRecorderDelegate {
         } catch {
             try? session.setActive(false, options: .notifyOthersOnDeactivation)
             throw error
+        }
+    }
+
+    /// Tells the hand that the microphone is on. iOS mutes haptics while recording, so they
+    /// are allowed only for this moment: otherwise alert sounds would end up in the audio.
+    func confirmStart() {
+        let session = AVAudioSession.sharedInstance()
+        guard (try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)) != nil else { return }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            try? session.setAllowHapticsAndSystemSoundsDuringRecording(false)
         }
     }
 
