@@ -1,7 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "AmicoScript" : { "shouldTranslate" : false },
+    "Done" : {
+      "localizations" : { "it" : { "stringUnit" : { "state" : "translated", "value" : "Fine" } } }
+    },
     "Elapsed time: %@" : {
       "localizations" : { "it" : { "stringUnit" : { "state" : "translated", "value" : "Tempo trascorso: %@" } } }
     },
@@ -14,20 +16,17 @@
     "Pause recording" : {
       "localizations" : { "it" : { "stringUnit" : { "state" : "translated", "value" : "Metti in pausa la registrazione" } } }
     },
-    "Recording in progress" : {
-      "localizations" : { "it" : { "stringUnit" : { "state" : "translated", "value" : "Registrazione in corso" } } }
+    "Paused" : {
+      "localizations" : { "it" : { "stringUnit" : { "state" : "translated", "value" : "In pausa" } } }
     },
-    "Recording paused" : {
-      "localizations" : { "it" : { "stringUnit" : { "state" : "translated", "value" : "Registrazione in pausa" } } }
+    "Recording" : {
+      "localizations" : { "it" : { "stringUnit" : { "state" : "translated", "value" : "Sto registrando" } } }
     },
     "Resume" : {
       "localizations" : { "it" : { "stringUnit" : { "state" : "translated", "value" : "Riprendi" } } }
     },
     "Resume recording" : {
       "localizations" : { "it" : { "stringUnit" : { "state" : "translated", "value" : "Riprendi la registrazione" } } }
-    },
-    "Stop and save" : {
-      "localizations" : { "it" : { "stringUnit" : { "state" : "translated", "value" : "Ferma e salva" } } }
     },
     "Stop and save recording" : {
       "localizations" : { "it" : { "stringUnit" : { "state" : "translated", "value" : "Ferma e salva la registrazione" } } }

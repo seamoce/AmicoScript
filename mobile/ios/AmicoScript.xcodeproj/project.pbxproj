@@ -55,9 +55,24 @@
 		AC000000000000000000005B /* AudioShare.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = AudioShare.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		AC0000000000000000000070 /* Exceptions for "App" folder in "RecordingWidget" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				"Fonts/IBMPlexMono-Medium.ttf",
+				Fonts/IBMPlexSans.ttf,
+				Theme.swift,
+			);
+			target = AC0000000000000000000036 /* RecordingWidget */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		AC0000000000000000000005 /* App */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				AC0000000000000000000070 /* Exceptions for "App" folder in "RecordingWidget" target */,
+			);
 			path = App;
 			sourceTree = "<group>";
 		};

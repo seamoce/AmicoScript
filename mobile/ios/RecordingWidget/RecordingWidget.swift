@@ -6,116 +6,134 @@ import WidgetKit
 struct RecordingWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RecordingActivityAttributes.self) { context in
-            RecordingIndicator(recordingID: context.attributes.recordingID, state: context.state, isStale: context.isStale)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 14)
-                .activityBackgroundTint(Color(red: 0.07, green: 0.16, blue: 0.31))
-                .activitySystemActionForegroundColor(.white)
+            let scheme: ColorScheme = context.state.isDark ? .dark : .light
+            RecordingCard(recordingID: context.attributes.recordingID, state: context.state, isStale: context.isStale)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 13)
+                .environment(\.colorScheme, scheme)
+                .activityBackgroundTint(Palette.canvas.resolved(in: scheme))
+                .activitySystemActionForegroundColor(Palette.brand.resolved(in: scheme))
         } dynamicIsland: { context in
             let state = context.state
             let status = RecordingStatus(state: state, isStale: context.isStale)
+            // The island is black in both appearances, so it always takes the dark palette.
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    status.glyph.padding(.leading, 6)
+                    RecordingTimer(state: state, isStale: context.isStale, size: 24, alignment: .leading)
+                        .padding(.leading, 6)
+                        .environment(\.colorScheme, .dark)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    RecordingTimer(state: state, isStale: context.isStale)
-                        .frame(maxWidth: 80, alignment: .trailing)
-                        .padding(.trailing, 6)
+                    RecorderMark().padding(.trailing, 6).environment(\.colorScheme, .dark)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(status.title).font(.subheadline.weight(.semibold))
-                        MeterStrip(levels: context.isStale ? [] : state.levels, tint: status.meterTint)
-                            .frame(height: 20)
+                    VStack(spacing: 8) {
+                        HStack(spacing: 12) {
+                            status.label
+                            Spacer(minLength: 0)
+                            MeterStrip(levels: context.isStale ? [] : state.levels, tint: status.meterTint).frame(width: 150, height: 24)
+                        }
+                        if !context.isStale {
+                            RecordingControls(recordingID: context.attributes.recordingID, canPause: status.isRecording)
+                        }
                     }
                     .padding(.horizontal, 6)
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                    .environment(\.colorScheme, .dark)
                 }
             } compactLeading: {
-                status.glyph
+                status.glyph.environment(\.colorScheme, .dark)
             } compactTrailing: {
                 if !context.isStale {
-                    RecordingTimer(state: state, isStale: false)
-                        .font(.caption2.weight(.semibold))
-                        .frame(maxWidth: 48, alignment: .trailing)
+                    RecordingTimer(state: state, isStale: false, size: 14, alignment: .trailing)
+                        .frame(maxWidth: 52, alignment: .trailing)
+                        .environment(\.colorScheme, .dark)
                 }
             } minimal: {
-                status.glyph
+                status.glyph.environment(\.colorScheme, .dark)
             }
         }
     }
 }
 
-private struct RecordingIndicator: View {
+private extension Color {
+    /// The system reads these tints outside the card's environment.
+    func resolved(in scheme: ColorScheme) -> Color {
+        Color(uiColor: UIColor(self).resolvedColor(with: UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light)))
+    }
+}
+
+/// The recorder screen in small: stone ground, Plex Mono timer, cobalt waveform.
+private struct RecordingCard: View {
     let recordingID: UUID
     let state: RecordingActivityAttributes.ContentState
     let isStale: Bool
     @Environment(\.dynamicTypeSize) private var textSize
-    @ScaledMetric(relativeTo: .title2) private var timerWidth = 94.0
 
     var body: some View {
         let status = RecordingStatus(state: state, isStale: isStale)
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-                                                  : AnyLayout(HStackLayout(spacing: 10))
         VStack(alignment: .leading, spacing: 8) {
-            layout {
-                HStack(alignment: .firstTextBaseline, spacing: 9) {
-                    status.glyph.accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("AmicoScript").font(.caption2.weight(.medium)).foregroundStyle(RecordingStatus.cobalt)
-                        Text(status.title).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                    }
+            HStack(spacing: 0) {
+                status.label
+                Spacer(minLength: 8)
+                RecorderMark()
+            }
+            HStack(spacing: 12) {
+                RecordingTimer(state: state, isStale: isStale, size: 40, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !textSize.isAccessibilitySize {
+                    MeterStrip(levels: isStale ? [] : state.levels, tint: status.meterTint).frame(width: 170, height: 40)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                RecordingTimer(state: state, isStale: isStale)
-                    .font(.title2.weight(.semibold))
-                    .frame(width: timerWidth, alignment: textSize.isAccessibilitySize ? .leading : .trailing)
             }
-            MeterStrip(levels: isStale ? [] : state.levels, tint: status.meterTint).frame(height: 24)
-            if !isStale {
-                RecordingControls(recordingID: recordingID, canPause: status.isRecording)
-            }
+            if !isStale { RecordingControls(recordingID: recordingID, canPause: status.isRecording) }
         }
+        // iOS clips an activity taller than 160 pt, which would hide the controls.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+}
+
+private struct RecorderMark: View {
+    var body: some View {
+        Image("RecorderMark").resizable().frame(width: 24, height: 24)
+            .foregroundStyle(Palette.brand).accessibilityHidden(true)
     }
 }
 
 private struct RecordingControls: View {
     let recordingID: UUID
     let canPause: Bool
-    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-        layout {
+        HStack(spacing: 8) {
             if canPause {
                 Button(intent: PauseRecordingIntent(recordingID: recordingID)) {
-                    capsule("Pause", symbol: "pause.fill", fill: .white.opacity(0.13))
+                    capsule("Pause", symbol: "pause.fill", ink: Palette.ink, fill: Palette.surfaceAlt)
                 }
                 .accessibilityLabel(Text("Pause recording"))
             } else {
                 Button(intent: ResumeRecordingIntent(recordingID: recordingID)) {
-                    capsule("Resume", symbol: "mic.fill", fill: .white.opacity(0.13))
+                    capsule("Resume", symbol: "mic", ink: Palette.ink, fill: Palette.surfaceAlt)
                 }
                 .accessibilityLabel(Text("Resume recording"))
             }
             Button(intent: StopRecordingIntent(recordingID: recordingID)) {
-                capsule("Stop and save", symbol: "stop.fill", fill: Color(red: 0.16, green: 0.38, blue: 0.77))
+                capsule("Done", symbol: "stop.fill", ink: .white, fill: Palette.brandFill)
             }
             .accessibilityLabel(Text("Stop and save recording"))
         }
         .buttonStyle(.plain)
     }
 
-    private func capsule(_ title: LocalizedStringKey, symbol: String, fill: Color) -> some View {
-        Label(title, systemImage: symbol)
-            .font(.callout.weight(.semibold))
-            .multilineTextAlignment(.center)
-            .foregroundStyle(.white)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .background(fill, in: Capsule())
-            .contentShape(Capsule())
+    private func capsule(_ title: LocalizedStringKey, symbol: String, ink: Color, fill: Color) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol).font(.system(size: 15, weight: .semibold))
+            Text(title).font(PlexType.sans(16, .bold)).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .foregroundStyle(ink)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .background(fill, in: Capsule())
+        .contentShape(Capsule())
     }
 }
 
@@ -123,16 +141,23 @@ private struct RecordingStatus {
     let state: RecordingActivityAttributes.ContentState
     let isStale: Bool
 
-    static let cobalt = Color(red: 0.55, green: 0.69, blue: 0.95)
     var isRecording: Bool { state.timerOrigin != nil && !isStale }
-    var tint: Color { isStale ? Self.cobalt : isRecording ? Color(red: 1, green: 0.60, blue: 0.55) : Color(red: 0.91, green: 0.73, blue: 0.44) }
-    var meterTint: Color { isRecording ? Self.cobalt : .white.opacity(0.42) }
-    var symbol: String { isStale ? "mic.slash" : isRecording ? "mic.fill" : "pause.fill" }
-    var title: LocalizedStringKey { isStale ? "Open to check recording" : isRecording ? "Recording in progress" : "Recording paused" }
+    var tint: Color { isStale ? Palette.inkMuted : isRecording ? Palette.danger : Palette.warning }
+    var meterTint: Color { isRecording ? Palette.brand : Palette.mark }
+    var symbol: String { isStale ? "mic.slash" : isRecording ? "mic" : "pause.fill" }
+    var title: LocalizedStringKey { isStale ? "Open to check recording" : isRecording ? "Recording" : "Paused" }
+
+    var label: some View {
+        HStack(spacing: 7) {
+            glyph.accessibilityHidden(true)
+            Text(title).font(PlexType.sans(15, .medium, relativeTo: .subheadline)).foregroundStyle(tint)
+                .lineLimit(1).minimumScaleFactor(0.7)
+        }
+    }
 
     var glyph: some View {
         Image(systemName: symbol)
-            .font(.subheadline.weight(.semibold))
+            .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(tint)
             .accessibilityLabel(Text(title))
     }
@@ -141,6 +166,8 @@ private struct RecordingStatus {
 private struct RecordingTimer: View {
     let state: RecordingActivityAttributes.ContentState
     let isStale: Bool
+    let size: CGFloat
+    let alignment: TextAlignment
 
     private var time: Text {
         if let origin = state.timerOrigin, !isStale { return Text(origin, style: .timer) }
@@ -149,11 +176,12 @@ private struct RecordingTimer: View {
     }
 
     var body: some View {
-        time.monospacedDigit()
-            .foregroundStyle(.white)
+        time.font(.custom("IBMPlexMono-Medium", fixedSize: size))
+            .tracking(size * -0.03)
+            .foregroundStyle(Palette.ink)
             .lineLimit(1)
-            .minimumScaleFactor(0.65)
-            .multilineTextAlignment(.trailing)
+            .minimumScaleFactor(0.6)
+            .multilineTextAlignment(alignment)
             .accessibilityLabel(Text("Elapsed time: \(time)"))
     }
 }
@@ -166,7 +194,7 @@ private struct MeterStrip: View {
         Canvas { context, size in
             let slots = 20
             let stride = size.width / Double(slots)
-            let width = min(3, stride / 2)
+            let width = min(4, stride / 2)
             let recent = levels.suffix(slots)
             for i in 0..<slots {
                 let offset = i - (slots - recent.count)

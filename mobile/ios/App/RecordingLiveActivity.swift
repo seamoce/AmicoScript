@@ -1,5 +1,5 @@
 import ActivityKit
-import Foundation
+import UIKit
 
 @MainActor
 final class RecordingLiveActivity {
@@ -18,6 +18,7 @@ final class RecordingLiveActivity {
     private var updates: AsyncStream<Update>.Continuation?
     private var levels: [UInt8] = []
     private var lastPublication = ContinuousClock.now
+    private var isDark = false
 
     // Only on process launch. Rebuilding the SwiftUI root must not clear a current activity.
     private static let endOrphans: Void = {
@@ -96,10 +97,24 @@ final class RecordingLiveActivity {
         }
     }
 
+    private func refreshAppearance() {
+        switch UserDefaults.standard.string(forKey: "notebookAppearance").flatMap(NotebookAppearance.init) ?? .system {
+        case .light: isDark = false
+        case .dark: isDark = true
+        case .system:
+            // In the background iOS flips the scene's style to take app switcher snapshots; keep the last one seen.
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            if let scene = scenes.first(where: { $0.activationState == .foregroundActive }) {
+                isDark = scene.traitCollection.userInterfaceStyle == .dark
+            }
+        }
+    }
+
     private func snapshot(_ elapsed: Double, paused: Bool) -> Content {
         let now = Date.now
+        refreshAppearance()
         let state = Attributes.ContentState(timerOrigin: paused ? nil : now.addingTimeInterval(-elapsed),
-                                            elapsedSeconds: Int(elapsed), levels: levels)
+                                            elapsedSeconds: Int(elapsed), levels: levels, isDark: isDark)
         // A killed or suspended app cannot update the activity. Don't show an advancing
         // timer indefinitely if the recorder has stopped reporting.
         return Content(state: state, staleDate: now.addingTimeInterval(paused ? 15 * 60 : 45))

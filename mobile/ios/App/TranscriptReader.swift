@@ -4,7 +4,7 @@ import UIKit
 
 struct TranscriptReader: View {
     enum Sheet: Identifiable {
-        case more, versions, prepare, export, rename(Clip), correction(TranscriptSegment), summary(String)
+        case more, versions, prepare, export, rename(Clip), correction(TranscriptSegment)
         var id: String {
             switch self {
             case .more: "more"
@@ -12,7 +12,6 @@ struct TranscriptReader: View {
             case .prepare: "prepare"
             case .export: "export"
             case .rename: "rename"
-            case .summary: "summary"
             case let .correction(segment): "correction-\(segment.id)"
             }
         }
@@ -20,6 +19,7 @@ struct TranscriptReader: View {
 
     struct Match: Equatable { let segment: Int; let ordinal: Int }
     private struct SummaryRequest: Equatable { let jobID: UUID; let revision: Int }
+    private static let summaryID = "summary"
 
     let model: Workstation
     @Bindable var playback: RecordingPlayback
@@ -38,10 +38,9 @@ struct TranscriptReader: View {
     @State private var term = ""
     @State private var currentMatch = 0
     @State private var error: String?
-    @State private var settledTitleRequest: UUID?
     @State private var summaryRequest: SummaryRequest?
     @State private var summaryFailure: SummaryRequest?
-    @State private var hiddenSummaryFor: UUID?
+    @State private var revealingSummary = false
     @FocusState private var searchFocus: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -131,17 +130,12 @@ struct TranscriptReader: View {
                 OrganizationEditor(content: .rename(clip), model: model)
             case let .correction(segment):
                 CorrectionSheet(model: model, segment: segment, playback: playback)
-            case let .summary(text):
-                NotebookDrawer(title: ui("AI-generated summary"), detent: .medium) {
-                    Text(verbatim: text).font(PlexType.sans(18)).lineSpacing(5).textSelection(.enabled)
-                }
             }
         }
         .sheet(item: $sharing) { NotebookActivity(file: $0) }
         .task(id: requestedTitle) {
             guard let requestedTitle, !Task.isCancelled else { return }
             await model.suggestTitle(for: requestedTitle)
-            if !Task.isCancelled { settledTitleRequest = requestedTitle }
         }
         .task(id: requestedSummary) {
             if let requestedSummary, !Task.isCancelled { await generateSummary(requestedSummary) }
@@ -171,6 +165,7 @@ struct TranscriptReader: View {
                         if let error = error ?? model.error { notice(error) }
                         if running || model.job?.isComplete == false { runCard.padding(.bottom, 6) }
                         if model.segments.isEmpty { emptyText }
+                        else if !running, model.job?.isComplete == true { summarySection.id(Self.summaryID) }
                         ForEach(model.segments) { segment in line(segment).id(segment.id) }
                         if model.phase == .transcribing {
                             VStack(alignment: .leading, spacing: 10) {
@@ -196,7 +191,8 @@ struct TranscriptReader: View {
             .foregroundStyle(Palette.ink)
             .tint(Palette.brand)
             .task {
-                if !entered, let line = focus ?? currentLine {
+                // A fresh reading starts at the top, where the summary is.
+                if !entered, let line = focus ?? (playback.position > 0 ? currentLine : nil) {
                     await Task.yield()
                     reader.scrollTo(line, anchor: focus == nil ? .center : .top)
                     if focus != nil { follow = false }
@@ -210,6 +206,12 @@ struct TranscriptReader: View {
             .onChange(of: follow) { _, value in
                 if value, !running, let currentLine { scroll(reader, to: currentLine, anchor: .center) }
             }
+            .onChange(of: revealingSummary) { _, value in
+                guard value else { return }
+                follow = false
+                scroll(reader, to: Self.summaryID, anchor: .top)
+                revealingSummary = false
+            }
             .onChange(of: model.segments.last?.id) { _, value in
                 if follow, model.phase == .transcribing, let value { scroll(reader, to: value, anchor: .bottom) }
             }
@@ -221,33 +223,19 @@ struct TranscriptReader: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if running { pauseDock }
-                else if let target = summaryTarget, !playback.isPlaying { suggestion(for: target) }
+                else if let jobID = titleRequest, !playback.isPlaying, let title = model.titleSuggestions[jobID],
+                        let clip = model.clip, title.caseInsensitiveCompare(clip.displayTitle) != .orderedSame {
+                    titleSuggestion(title, jobID: jobID)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
+                        .notebookColumn().padding(.vertical, 8).background(Palette.canvas)
+                }
                 else if !follow, playback.isPlaying, currentLine != nil {
                     NotebookButton(ui("Back to the current line"), tone: .secondary) { follow = true }
                         .notebookColumn().padding(.vertical, 8).background(Palette.canvas)
                 }
             }
         }
-    }
-
-    @ViewBuilder private func suggestion(for target: SummaryRequest) -> some View {
-        if let text = model.job?.summary?.text {
-            suggestionDock { summaryPreview(text) }
-        } else if model.job?.summary == nil, activeSummaryRequest == nil, summaryFailure != target,
-                  let title = model.titleSuggestions[target.jobID], let clip = model.clip,
-                  title.caseInsensitiveCompare(clip.displayTitle) != .orderedSame {
-            suggestionDock { titleSuggestion(title, jobID: target.jobID) }
-        } else if hiddenSummaryFor != target.jobID,
-                  settledTitleRequest == target.jobID || model.job?.summary != nil || activeSummaryRequest != nil || summaryFailure == target,
-                  RecordingSummaries.isAvailable || activeSummaryRequest != nil || summaryFailure == target {
-            suggestionDock { summaryPrompt(target) }
-        }
-    }
-
-    private func suggestionDock<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        content().frame(maxWidth: .infinity, alignment: .leading).padding(10)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
-            .notebookColumn().padding(.vertical, 8).background(Palette.canvas)
     }
 
     private func titleSuggestion(_ title: String, jobID: UUID) -> some View {
@@ -265,50 +253,77 @@ struct TranscriptReader: View {
         }
     }
 
-    private func summaryPrompt(_ target: SummaryRequest) -> some View {
-        let generating = activeSummaryRequest == target
-        let failed = summaryFailure == target
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) :
-            AnyLayout(HStackLayout(spacing: 8))
-        return HStack(spacing: 4) {
-            layout {
-                if generating {
-                    HStack(spacing: 8) {
-                        ProgressView().accessibilityHidden(true)
-                        Text(ui("Generating summary…")).font(PlexType.sans(14, relativeTo: .subheadline))
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                    NotebookButton(ui("Cancel"), tone: .quiet, fillsWidth: false) { summaryRequest = nil }
-                } else {
-                    Text(ui(failed ? "Couldn’t generate a summary." : "Summarize on this iPhone?"))
-                        .font(PlexType.sans(14, relativeTo: .subheadline)).foregroundStyle(Palette.inkMuted)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    NotebookButton(ui(failed ? "Try again" : "Generate summary"), tone: .secondary, fillsWidth: false) {
-                        startSummary(target)
-                    }.disabled(!RecordingSummaries.isAvailable)
+    /// The summary opens the page, above the first line, and scrolls away with the text.
+    @ViewBuilder private var summarySection: some View {
+        if let text = model.job?.summary?.text {
+            let heading = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) :
+                AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+            VStack(alignment: .leading, spacing: 6) {
+                heading {
+                    Text(ui("Summary")).font(PlexType.sans(17, .bold, relativeTo: .headline))
+                        .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+                    Text(ui("AI-generated")).font(PlexType.sans(14, relativeTo: .subheadline)).foregroundStyle(Palette.inkMuted)
                 }
+                Text(verbatim: text).font(PlexType.sans(18)).lineSpacing(5).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                NotebookRule().padding(.top, 12)
             }
-            if !generating {
-                NotebookIcon(symbol: "xmark", title: ui("Dismiss summary prompt")) { hiddenSummaryFor = target.jobID }
+            .foregroundStyle(Palette.ink).padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 6)
+        } else if activeSummaryRequest != nil || summaryFailure != nil || RecordingSummaries.isAvailable {
+            VStack(spacing: 0) {
+                summaryRow.frame(minHeight: Metrics.buttonHeight)
+                NotebookRule()
             }
+            .padding(.horizontal, 12).padding(.bottom, 6)
         }
     }
 
-    private func summaryPreview(_ text: String) -> some View {
-        Button { sheet = .summary(text) } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(ui("AI-generated summary")).font(PlexType.sans(13, .medium)).foregroundStyle(Palette.inkMuted)
-                    Text(verbatim: text).font(PlexType.sans(16, relativeTo: .body)).lineLimit(textSize.isAccessibilitySize ? 1 : 2)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.up").foregroundStyle(Palette.brand).accessibilityHidden(true)
-            }.foregroundStyle(Palette.ink).multilineTextAlignment(.leading).contentShape(Rectangle())
+    @ViewBuilder private var summaryRow: some View {
+        if activeSummaryRequest != nil {
+            summaryStatus(ui("Generating summary…"), action: ui("Cancel")) { summaryRequest = nil } icon: {
+                ProgressView().accessibilityHidden(true)
+            }
+        } else if summaryFailure != nil {
+            summaryStatus(ui("Couldn’t generate a summary."), action: ui("Try again")) {
+                if let summaryTarget { startSummary(summaryTarget) }
+            } icon: {
+                Image(systemName: "exclamationmark.circle").foregroundStyle(Palette.danger).accessibilityHidden(true)
+            }
+        } else {
+            let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) :
+                AnyLayout(HStackLayout(spacing: 8))
+            Button { if let summaryTarget { startSummary(summaryTarget) } } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "text.alignleft").font(.system(size: 19, weight: .medium))
+                        .frame(width: 24).accessibilityHidden(true)
+                    layout {
+                        Text(ui("Generate summary")).font(PlexType.sans(17, .bold))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(ui("On this iPhone")).font(PlexType.sans(14, relativeTo: .subheadline)).foregroundStyle(Palette.inkMuted)
+                    }
+                }
+                .multilineTextAlignment(.leading).foregroundStyle(Palette.brand)
+                .frame(minHeight: Metrics.buttonHeight).contentShape(Rectangle())
+            }
+            .buttonStyle(NotebookPress())
         }
-        .buttonStyle(NotebookPress())
-        .accessibilityLabel(ui("Read AI-generated summary"))
+    }
+
+    private func summaryStatus<Icon: View>(_ message: String, action: String, perform: @escaping () -> Void,
+                                           @ViewBuilder icon: () -> Icon) -> some View {
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) :
+            AnyLayout(HStackLayout(spacing: 8))
+        return HStack(spacing: 12) {
+            icon().frame(width: 24)
+            layout {
+                Text(message).font(PlexType.sans(17)).foregroundStyle(Palette.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                NotebookButton(action, tone: .quiet, fillsWidth: false, inset: 0, action: perform)
+            }
+        }
     }
 
     private func startSummary(_ target: SummaryRequest) {
-        hiddenSummaryFor = nil
         summaryFailure = nil
         summaryRequest = target
     }
@@ -519,9 +534,9 @@ struct TranscriptReader: View {
 
     private var moreSheet: some View {
         let hasVersions = model.versions().count > 1
-        let summary = model.job?.summary?.text
+        let hasSummary = model.job?.summary?.text != nil
         let canGenerateSummary = summaryTarget != nil && activeSummaryRequest == nil && RecordingSummaries.isAvailable
-        let rows = (model.segments.isEmpty ? 0 : 2) + (hasVersions ? 1 : 0) + (summary != nil || canGenerateSummary ? 1 : 0) + 3
+        let rows = (model.segments.isEmpty ? 0 : 2) + (hasVersions ? 1 : 0) + (hasSummary || canGenerateSummary ? 1 : 0) + 3
         return NotebookDrawer(title: model.clip?.displayTitle ?? "", subtitle: clipSummary,
                               detent: .height(CGFloat(132 + rows * 53))) {
             VStack(spacing: 0) {
@@ -545,13 +560,17 @@ struct TranscriptReader: View {
                     NotebookDrawerAction(title: ui("Versions"), symbol: "clock.arrow.circlepath") { sheet = .versions }
                     NotebookRule()
                 }
-                if let summary {
-                    NotebookDrawerAction(title: ui("Read AI-generated summary"), symbol: "text.alignleft") { sheet = .summary(summary) }
+                if hasSummary {
+                    NotebookDrawerAction(title: ui("Read summary"), symbol: "text.alignleft") {
+                        sheet = nil
+                        revealingSummary = true
+                    }
                     NotebookRule()
                 } else if canGenerateSummary, let target = summaryTarget {
                     NotebookDrawerAction(title: ui("Generate summary"), symbol: "text.alignleft") {
                         sheet = nil
                         startSummary(target)
+                        revealingSummary = true
                     }
                     NotebookRule()
                 }
@@ -611,7 +630,7 @@ struct TranscriptReader: View {
         scroll(reader, to: hits[currentMatch].segment, anchor: .center)
     }
 
-    private func scroll(_ reader: ScrollViewProxy, to id: Int, anchor: UnitPoint) {
+    private func scroll(_ reader: ScrollViewProxy, to id: some Hashable, anchor: UnitPoint) {
         if reduceMotion { reader.scrollTo(id, anchor: anchor) }
         else { withAnimation(.easeInOut(duration: 0.2)) { reader.scrollTo(id, anchor: anchor) } }
     }

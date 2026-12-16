@@ -148,6 +148,19 @@ In C the saved text is above the notice, so say "The text so far is saved." / "I
 | Diagnostics | Export measurements. JSON file, without audio or text | Esporta misure. File JSON, senza audio né testo |
 | Diagnostics | Unavailable | Non disponibile |
 
+## Summary and Lock Screen
+
+| Where | English | Italian |
+|---|---|---|
+| Reader, before | Generate summary / On this iPhone | Crea riepilogo / Su questo iPhone |
+| Reader, working | Generating summary… / Cancel | Preparo il riepilogo… / Annulla |
+| Reader, failed | Couldn’t generate a summary. / Try again | Impossibile generare il riepilogo. / Riprova |
+| Reader, ready | Summary / AI-generated | Riepilogo / Generato dall’IA |
+| More actions | Read summary | Leggi il riepilogo |
+| Lock Screen | Recording / Paused | Sto registrando / In pausa |
+| Lock Screen | Pause / Resume / Done | Pausa / Riprendi / Fine |
+| Lock Screen, stale | Open to check recording | Apri per verificare la registrazione |
+
 ## Folders and tags, A only
 
 | Where | English | Italian |
