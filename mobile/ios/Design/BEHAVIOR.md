@@ -34,7 +34,7 @@ While `busy`, `selectClip`, `selectEngine`, recording, importing and playback ar
 - `recupera`: one card per `pendingRecordings` entry. Save calls `saveRecording`; Delete asks first, then calls `discardRecording`. If `duration` is nil the file cannot be read: offer only Delete and say it is incomplete.
 - `cerca`: `searchLibrary`, with the existing 150 ms delay and cancellation. It returns **one result per recording**. Opening it goes through `openLibraryHit`, then scrolls to the segment and seeks without starting playback. Keep this exact-run behaviour.
 - `niente`: no results.
-- `azioni`: long press or swipe on a row. Tap always opens the recording.
+- `azioni`: long press for every action; swipe left for Delete and Move, right for Rename. No swipes while selecting or during a run. Tap always opens the recording.
 - `rinomina`: trims spaces; an empty title disables Save.
 - `elimina`: removes the audio and every version. Not available for the recording in use.
 

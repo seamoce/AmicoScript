@@ -43,6 +43,9 @@ enum Palette {
     static let good = Color(light: 0x1F7A4E, dark: 0x6CC596)
     static let warning = Color(light: 0x8A5A0E, dark: 0xE3B566)
     static let danger = Color(light: 0xA8322A, dark: 0xF2A198)
+    /// Fills behind the system's white swipe-action icons. The same in both appearances.
+    static let dangerFill = Color(light: 0xA8322A, dark: 0xA8322A)
+    static let neutralFill = Color(light: 0x55625F, dark: 0x55625F)
     /// Text or icon on a `danger` fill.
     static let onDanger = Color(light: 0xFFFFFF, dark: 0x1C2427)
     static let highlight = Color(light: 0xF6E3A6, dark: 0xF6E3A6)

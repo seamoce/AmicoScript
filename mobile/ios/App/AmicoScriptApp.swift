@@ -33,7 +33,8 @@ private struct NotebookRoot: View {
         NavigationStack(path: $path) {
             RecordingLibrary(
                 model: model,
-                open: open,
+                open: { open($0) },
+                transcribe: { open(LibraryHit(clip: $0), prepare: true) },
                 settings: { path.append(.settings) },
                 importAudio: { importing = true },
                 record: {
@@ -122,7 +123,7 @@ private struct NotebookRoot: View {
         .preferredColorScheme(appearance.colorScheme)
     }
 
-    private func open(_ hit: LibraryHit) {
+    private func open(_ hit: LibraryHit, prepare: Bool = false) {
         if !model.busy { model.openLibraryHit(hit) }
         guard model.clip?.id == hit.clip.id else { return }
         playback.select(model.audioURL)
@@ -130,6 +131,6 @@ private struct NotebookRoot: View {
             playback.pause()
             playback.seek(to: position)
         }
-        path.append(.reading(hit.clip.id, focus: hit.segmentID, prepare: false))
+        path.append(.reading(hit.clip.id, focus: hit.segmentID, prepare: prepare))
     }
 }

@@ -7,6 +7,7 @@ struct RecordingLibrary: View {
 
     let model: Workstation
     let open: (LibraryHit) -> Void
+    let transcribe: (Clip) -> Void
     let settings: () -> Void
     let importAudio: () -> Void
     let record: () -> Void
@@ -23,6 +24,7 @@ struct RecordingLibrary: View {
     @State private var selected: Set<UUID> = []
     @State private var sheet: OrganizationSheet?
     @State private var deleting: Set<UUID> = []
+    @State private var width: CGFloat = 0
     @State private var abandonedDraft: RecordingDraft?
     @FocusState private var searchFocus: Bool
     @Environment(\.dynamicTypeSize) private var textSize
@@ -34,31 +36,35 @@ struct RecordingLibrary: View {
     private var running: Bool { model.phase == .transcribing || model.phase == .warmLoad || model.phase == .pausing }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if selecting { selectionHeader } else { masthead }
-                if let error = model.error, !model.busy {
+        // A List, so rows get the system swipe actions. Each part of the page is a plain row.
+        List {
+            if selecting { pageRow { selectionHeader } } else { pageRow { masthead } }
+            if let error = model.error, !model.busy {
+                pageRow {
                     HStack(alignment: .top) {
                         Label(error, systemImage: "exclamationmark.circle").font(PlexType.sans(15)).foregroundStyle(Palette.danger)
                         Spacer(minLength: 0)
                         NotebookIcon(symbol: "xmark", title: ui("Close")) { model.error = nil }
                     }
                 }
-                if searching {
-                    searchField
-                    searchResults
-                } else {
-                    if !selecting { searchLink }
-                    if !selecting && group == nil { shelfControl }
-                    if let group { grouped(group) }
-                    else if selecting || shelf == .all { library }
-                    else if shelf == .folders { folderList }
-                    else { tagList }
-                }
             }
-            .padding(.top, 12).padding(.bottom, 12)
-            .notebookColumn()
+            if searching {
+                pageRow { searchField }
+                pageRow { VStack(alignment: .leading, spacing: 14) { searchResults } }
+            } else {
+                if !selecting { pageRow { searchLink } }
+                if !selecting && group == nil { pageRow { shelfControl } }
+                if let group { grouped(group) }
+                else if selecting || shelf == .all { library }
+                else if shelf == .folders { pageRow { folderList } }
+                else { pageRow { tagList } }
+            }
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .environment(\.defaultMinListRowHeight, 1)
+        .contentMargins(.top, 12, for: .scrollContent)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .scrollDismissesKeyboard(.interactively)
         .toolbar(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -69,20 +75,37 @@ struct RecordingLibrary: View {
         .sheet(item: $sheet) { content in
             OrganizationEditor(content: content, model: model)
         }
-        .confirmationDialog(deleteQuestion, isPresented: Binding(
-            get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }
-        ), titleVisibility: .visible, presenting: deleting) { ids in
-            Button(ui(ids.count == 1 ? "Delete recording" : "Delete"), role: .destructive) {
-                update { try model.delete(ids) }
-                selected.subtract(ids)
-                if selected.isEmpty { selecting = false }
-            }
-        } message: { _ in Text(ui("The audio and its transcripts will disappear from this iPhone. This cannot be undone.")) }
         .confirmationDialog(ui("Discard this recording?"), isPresented: Binding(
             get: { abandonedDraft != nil }, set: { if !$0 { abandonedDraft = nil } }
         ), titleVisibility: .visible, presenting: abandonedDraft) { draft in
             Button(ui("Discard recording"), role: .destructive) { model.discardRecording(draft) }
         } message: { _ in Text(ui("The original audio file will be deleted. This cannot be undone.")) }
+    }
+
+    /// Matches `notebookColumn()`: a gutter on iPhone, a centred column on wide screens.
+    private var margin: CGFloat { max(Metrics.gutter, (width - Metrics.maximumContentWidth) / 2) }
+
+    private func pageRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .labelStyle(PageLabel())
+            .imageScale(.medium)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .listRowInsets(EdgeInsets(top: 0, leading: margin, bottom: 14, trailing: margin))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+    }
+
+    /// Attached to the control that asks, so the system anchors the question there.
+    private func confirmsDeletion(_ content: some View, when asking: Bool) -> some View {
+        content.confirmationDialog(deleteQuestion, isPresented: Binding(
+            get: { asking && !deleting.isEmpty }, set: { if !$0 { deleting = [] } }
+        ), titleVisibility: .visible, presenting: deleting) { ids in
+            Button(ui(ids.count == 1 ? "Delete recording" : "Delete"), role: .destructive) {
+                withAnimation { update { try model.delete(ids) } }
+                selected.subtract(ids)
+                if selected.isEmpty { selecting = false }
+            }
+        } message: { _ in Text(ui("The audio and its transcripts will disappear from this iPhone. This cannot be undone.")) }
     }
 
     private var masthead: some View {
@@ -191,11 +214,13 @@ struct RecordingLibrary: View {
 
     @ViewBuilder private var library: some View {
         if !selecting {
-            ForEach(model.pendingRecordings) { draft in recoveryCard(draft) }
+            ForEach(model.pendingRecordings) { draft in pageRow { recoveryCard(draft) } }
         }
         if recordings.isEmpty && model.pendingRecordings.isEmpty {
-            NotebookEmpty(symbol: "waveform", title: ui("No recordings yet"),
-                          subtitle: ui("Record something now, or import an M4A or WAV file."))
+            pageRow {
+                NotebookEmpty(symbol: "waveform", title: ui("No recordings yet"),
+                              subtitle: ui("Record something now, or import an M4A or WAV file."))
+            }
         } else if !recordings.isEmpty {
             let ordered = running ? recordings.filter { $0.id == model.clip?.id } + recordings.filter { $0.id != model.clip?.id } : recordings
             recordingCard(ordered)
@@ -203,14 +228,31 @@ struct RecordingLibrary: View {
     }
 
     private func recordingCard(_ entries: [LibraryRecording]) -> some View {
-        LazyVStack(spacing: 0) {
-            ForEach(entries) { entry in
-                recordingRow(entry)
-                if entry.id != entries.last?.id { NotebookRule() }
-            }
+        ForEach(entries) { entry in
+            let top = entry.id == entries.first?.id ? Metrics.cardRadius : 0
+            let bottom = entry.id == entries.last?.id ? Metrics.cardRadius : 0
+            confirmsDeletion(recordingRow(entry), when: !selecting && deleting == [entry.id])
+                .overlay(alignment: .bottom) { if bottom == 0 { NotebookRule() } }
+                .listRowInsets(EdgeInsets(top: 0, leading: margin + 16, bottom: 0, trailing: margin + 16))
+                .listRowSeparator(.hidden)
+                .listRowBackground(
+                    UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom,
+                                           bottomTrailingRadius: bottom, topTrailingRadius: top)
+                        .fill(Palette.surface).padding(.horizontal, margin)
+                )
+                .swipeActions(edge: .trailing) {
+                    if !model.busy && !selecting {
+                        // No destructive role: the row must stay in place until the question is answered.
+                        Button(ui("Delete"), systemImage: "trash") { deleting = [entry.id] }.tint(Palette.dangerFill)
+                        Button(ui("Move"), systemImage: "folder") { sheet = .move([entry.id]) }.tint(Palette.brandFill)
+                    }
+                }
+                .swipeActions(edge: .leading) {
+                    if !model.busy && !selecting {
+                        Button(ui("Rename"), systemImage: "pencil") { sheet = .rename(entry.clip) }.tint(Palette.neutralFill)
+                    }
+                }
         }
-        .padding(.horizontal, 16)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Metrics.cardRadius))
     }
 
     private func recordingRow(_ entry: LibraryRecording) -> some View {
@@ -273,6 +315,9 @@ struct RecordingLibrary: View {
         Button(ui("Rename"), systemImage: "pencil") { sheet = .rename(entry.clip) }
         Button(ui("Move to folder"), systemImage: "folder") { sheet = .move([entry.id]) }
         Button(ui("Tags"), systemImage: "tag") { sheet = .tags([entry.id]) }
+        Button(ui(entry.excerpt == nil && entry.savedSeconds == nil ? "Transcribe" : "Transcribe again"), systemImage: "arrow.clockwise") {
+            transcribe(entry.clip)
+        }
         Button(ui("Delete"), systemImage: "trash", role: .destructive) { deleting = [entry.id] }
     }
 
@@ -364,24 +409,26 @@ struct RecordingLibrary: View {
     @ViewBuilder private func grouped(_ group: Group) -> some View {
         let subset = members(of: group)
         let filtered = entries(in: group)
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                switch group {
-                case .folder:
-                    chip(ui("All"), active: tagFilter == nil) { tagFilter = nil }
-                    ForEach(Set(subset.flatMap(\.tags)).sorted(), id: \.self) { tag in
-                        chip("#\(tag)", active: tagFilter == tag) { tagFilter = tag }
-                    }
-                case .tag:
-                    chip(ui("All folders"), active: folderFilter == nil) { folderFilter = nil }
-                    ForEach(folders.filter { folder in subset.contains { $0.folderID == folder.id } }) { folder in
-                        chip(folder.name, active: folderFilter == folder.id) { folderFilter = folder.id }
+        pageRow {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    switch group {
+                    case .folder:
+                        chip(ui("All"), active: tagFilter == nil) { tagFilter = nil }
+                        ForEach(Set(subset.flatMap(\.tags)).sorted(), id: \.self) { tag in
+                            chip("#\(tag)", active: tagFilter == tag) { tagFilter = tag }
+                        }
+                    case .tag:
+                        chip(ui("All folders"), active: folderFilter == nil) { folderFilter = nil }
+                        ForEach(folders.filter { folder in subset.contains { $0.folderID == folder.id } }) { folder in
+                            chip(folder.name, active: folderFilter == folder.id) { folderFilter = folder.id }
+                        }
                     }
                 }
             }
+            .scrollIndicators(.hidden)
         }
-        .scrollIndicators(.hidden)
-        if filtered.isEmpty { NotebookEmpty(symbol: "waveform", title: ui("No recordings yet"), subtitle: "") }
+        if filtered.isEmpty { pageRow { NotebookEmpty(symbol: "waveform", title: ui("No recordings yet"), subtitle: "") } }
         else { recordingCard(filtered) }
     }
 
@@ -464,7 +511,7 @@ struct RecordingLibrary: View {
                 if selecting {
                     selectionAction(ui("Move"), symbol: "folder") { sheet = .move(selected) }
                     selectionAction(ui("Tag"), symbol: "tag") { sheet = .tags(selected) }
-                    selectionAction(ui("Delete"), symbol: "trash", color: Palette.danger) { deleting = selected }
+                    confirmsDeletion(selectionAction(ui("Delete"), symbol: "trash", color: Palette.danger) { deleting = selected }, when: selecting)
                 } else {
                     NotebookButton(ui("Import"), icon: "square.and.arrow.down", tone: .secondary,
                                    fillsWidth: textSize.isAccessibilitySize, inset: 20, action: importAudio).disabled(model.busy || !model.available)
@@ -519,6 +566,13 @@ struct RecordingLibrary: View {
             fetching = false
         } catch where Task.isCancelled { /* A newer query owns the view. */ }
         catch { model.error = error.localizedDescription; fetching = false }
+    }
+}
+
+/// A List enlarges and spaces out label icons; this keeps the usual proportions.
+private struct PageLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 8) { configuration.icon; configuration.title }
     }
 }
 
