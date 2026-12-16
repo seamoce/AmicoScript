@@ -8,9 +8,10 @@ Transcription keeps the display awake only while the app is active and a run is 
 
 Open **Settings** to choose **System**, **Light**, or **Dark** appearance. **Welcome** reopens the introduction without changing setup. **About** shows the installed version, project links, model sources, and open-source credits.
 
-## Shared audio
+## Shared audio and suggested titles
 
 - In WhatsApp, Telegram, Files, or another app that shares the actual audio, choose **Share → AmicoScript**. If it is not shown, check **More** in the system share sheet. Tap **Done** and open AmicoScript; the new audio comes into the local library without saving to Files first. The **＋** in the library still imports from Files. An unreadable shared copy stays visible for removal instead of appearing as an empty recording. Ogg Opus import is verified with synthetic audio on Simulator iOS 26.5; iOS 18 playback and the exact WhatsApp/Telegram sharing screens still need a device check.
+- When a transcript is complete, the reader can suggest a title using Apple’s on-device model on iOS 26+ with Apple Intelligence available. **Use title** applies it; the app never changes a title automatically. When the model is unavailable, including on iOS 18, the existing title stays in place. No transcript excerpts are sent by the app.
 
 ## Build and run
 

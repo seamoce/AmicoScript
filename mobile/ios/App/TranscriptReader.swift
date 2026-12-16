@@ -42,8 +42,13 @@ struct TranscriptReader: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
 
     private var running: Bool { model.phase == .transcribing || model.phase == .warmLoad || model.phase == .pausing }
+    private var titleRequest: UUID? {
+        guard scenePhase == .active, !model.busy, model.job?.isComplete == true else { return nil }
+        return model.job?.id
+    }
     private var duration: Double { model.clip?.duration ?? 0 }
     private var currentLine: Int? { model.segments.last(where: { $0.start <= playback.position })?.id }
     private var matches: [Match] {
@@ -116,6 +121,7 @@ struct TranscriptReader: View {
             }
         }
         .sheet(item: $sharing) { NotebookActivity(file: $0) }
+        .task(id: titleRequest) { if let titleRequest { await model.suggestTitle(for: titleRequest) } }
         .onDisappear {
             playback.pause()
             // Deleting clears the open recording, so wait until the reader is off screen.
@@ -186,12 +192,35 @@ struct TranscriptReader: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if running { pauseDock }
-                else if !follow, playback.isPlaying, currentLine != nil {
+                else if let id = titleRequest, let title = model.titleSuggestions[id],
+                        let clip = model.clip, title.caseInsensitiveCompare(clip.displayTitle) != .orderedSame, !playback.isPlaying {
+                    titleSuggestion(title, clipID: clip.id, jobID: id)
+                } else if !follow, playback.isPlaying, currentLine != nil {
                     NotebookButton(ui("Back to the current line"), tone: .secondary) { follow = true }
                         .notebookColumn().padding(.vertical, 8).background(Palette.canvas)
                 }
             }
         }
+    }
+
+    private func titleSuggestion(_ title: String, clipID: UUID, jobID: UUID) -> some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(ui("Suggested title")).font(PlexType.sans(13, .medium)).foregroundStyle(Palette.inkMuted)
+                Text(verbatim: title).font(PlexType.sans(16, .bold)).foregroundStyle(Palette.ink)
+            }
+            Spacer(minLength: 0)
+            NotebookButton(ui("Use title"), tone: .secondary, fillsWidth: false) {
+                do {
+                    try model.rename(clipID, to: title)
+                    model.dismissSuggestedTitle(for: jobID)
+                } catch { self.error = error.localizedDescription }
+            }
+            NotebookIcon(symbol: "xmark", title: ui("Dismiss suggested title")) { model.dismissSuggestedTitle(for: jobID) }
+        }
+        .padding(10)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
+        .notebookColumn().padding(.vertical, 8).background(Palette.canvas)
     }
 
     private var drawerHandle: some View {

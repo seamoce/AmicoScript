@@ -35,6 +35,7 @@ final class Workstation {
     private(set) var segments: [TranscriptSegment] = []
     private(set) var pendingRecordings: [RecordingDraft] = []
     private(set) var unreadableShares: [SharedAudioInbox.Entry] = []
+    private(set) var titleSuggestions: [UUID: String] = [:]
     private(set) var library: LibrarySnapshot?
     enum RecordingPause { case user, interruption }
 
@@ -56,6 +57,7 @@ final class Workstation {
     @ObservationIgnored private var discardCapture = false
     @ObservationIgnored private var resumeCaptureOnForeground = false
     @ObservationIgnored private var seenShares: Set<UUID> = []
+    @ObservationIgnored private var requestedTitles: Set<UUID> = []
 
     var audioURL: URL? { clip.flatMap { store?.audioURL(for: $0) } }
     var busy: Bool { phase != .idle }
@@ -229,6 +231,16 @@ final class Workstation {
             unreadableShares.removeAll { $0.id == entry.id }
         } catch { self.error = error.localizedDescription }
     }
+
+    func suggestTitle(for jobID: UUID) async {
+        guard phase == .idle, job?.id == jobID, job?.isComplete == true,
+              let transcript = RecordingTitles.sample(segments), requestedTitles.insert(jobID).inserted else { return }
+        let title = await RecordingTitles.suggest(in: transcript)
+        if Task.isCancelled { requestedTitles.remove(jobID); return }
+        if let title { titleSuggestions[jobID] = title }
+    }
+
+    func dismissSuggestedTitle(for jobID: UUID) { titleSuggestions[jobID] = nil }
 
     func searchLibrary(_ query: String) async throws -> [LibraryHit] {
         guard let store else { return [] }
