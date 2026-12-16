@@ -284,11 +284,11 @@ struct NotebookDiagnostics: View {
             ("Download time", seconds(setup?.downloadSeconds)),
             ("First load", seconds(setup?.firstLoadSeconds)),
             ("Warm model load", seconds(attempt?.warmLoadSeconds)),
-            ("Transcription time", job.map { seconds($0.processingSeconds) } ?? nil),
+            ("Transcription time", seconds(job?.processingSeconds)),
             ("Speed (RTF)", job?.rtf.map { $0.formatted(.number.precision(.fractionLength(3))) + "×" }),
             ("Wall time", seconds(health?.wallSeconds)),
             ("Peak memory", highest.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .memory) }),
-            ("Highest thermal state", health?.highestThermal.mapThermal),
+            ("Highest thermal state", health.map { ui($0.highestThermal.capitalized) }),
             ("Battery", battery(health)),
         ]
         return VStack(spacing: 0) {
@@ -305,8 +305,4 @@ struct NotebookDiagnostics: View {
         guard let start = health?.initialBatteryPercent, let end = health?.finalBatteryPercent else { return nil }
         return "\(Int(start))% → \(Int(end))%"
     }
-}
-
-private extension String {
-    var mapThermal: String { ui(capitalized) }
 }

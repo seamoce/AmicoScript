@@ -10,20 +10,6 @@ final class Workstation {
     enum Phase: Equatable {
         case idle, importing, requestingMicrophone, recording, savingRecording
         case downloading(Double), firstLoad, warmLoad, transcribing, pausing
-        var title: String {
-            switch self {
-            case .idle: "Ready"
-            case .importing: "Copying recording"
-            case .requestingMicrophone: "Preparing microphone"
-            case .recording: "Recording locally"
-            case .savingRecording: "Saving recording"
-            case .downloading: "Downloading model"
-            case .firstLoad: "Specializing Core ML model"
-            case .warmLoad: "Loading local model"
-            case .transcribing: "Transcribing on device"
-            case .pausing: "Stopping at checkpoint"
-            }
-        }
     }
 
     enum PreparationOutcome: Equatable {
@@ -178,11 +164,6 @@ final class Workstation {
         restoreSelection()
     }
 
-    func selectClip(_ clip: Clip) {
-        guard !busy else { return }
-        useClip(clip)
-    }
-
     private func useClip(_ clip: Clip) {
         self.clip = clip
         UserDefaults.standard.set(clip.id.uuidString, forKey: "lastClip")
@@ -192,7 +173,7 @@ final class Workstation {
     private func restoreSelection() {
         setup = models?.setup(engine)
         do {
-            runs = try clip.flatMap { try store?.jobs(clipID: $0.id, engine: engine) } ?? []
+            runs = try clip.flatMap { try store?.jobs(clipID: $0.id).filter { $0.options.engine == engine } } ?? []
             selectRun(runs.first)
         } catch {
             runs = []
@@ -269,10 +250,8 @@ final class Workstation {
     }
 
     func generateSummary(for jobID: UUID, revision: Int) async throws {
-        guard !busy, job?.id == jobID, job?.summaryRevision == revision else { throw CancellationError() }
         let text = try await RecordingSummaries.generate(for: segments)
-        try Task.checkCancellation()
-        guard !busy, job?.id == jobID, job?.summaryRevision == revision else { throw CancellationError() }
+        guard job?.id == jobID else { throw CancellationError() }
         job = try requireStore().saveSummary(jobID: jobID, revision: revision, text: text)
     }
 
@@ -402,7 +381,7 @@ final class Workstation {
         perform(.savingRecording) { _ in
             defer { self.pendingRecordings = (try? store.pendingRecordings()) ?? self.pendingRecordings }
             do {
-                let saved = try await self.storage.save(draft, in: store)
+                let saved = try await store.saveRecording(draft)
                 self.useClip(saved)
                 self.notice = notice
             } catch {
@@ -464,13 +443,11 @@ final class Workstation {
         return isOfflineError(underlying, depth: depth + 1)
     }
 
-    func removeModel(_ model: Engine? = nil) {
+    func removeModel(_ model: Engine) {
         guard !busy, let models else { return }
-        let removing = model ?? engine
         do {
-            try models.remove(removing)
-            if removing == engine { setup = nil }
-            refreshLibrary()
+            try models.remove(model)
+            if model == engine { setup = nil }
         } catch { self.error = error.localizedDescription }
     }
 
@@ -557,26 +534,22 @@ final class Workstation {
                 }
             }
             self.refreshLibrary()
-            do { if let clip { runs = try store?.jobs(clipID: clip.id, engine: engine) ?? [] } }
+            do { if let clip { runs = try store?.jobs(clipID: clip.id).filter { $0.options.engine == engine } ?? [] } }
             catch { self.error = error.localizedDescription }
         }
     }
 
     func exportBenchmark() throws -> Data {
         guard let clip, let job else { throw JobError.missing }
-        return try Self.encoder().encode(BenchmarkReport(clip: clip, job: job))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        encoder.dateEncodingStrategy = .iso8601
+        return try encoder.encode(BenchmarkReport(clip: clip, job: job))
     }
 
     func exportTranscript(as format: TranscriptFormat = .json, includeTimes: Bool = true) throws -> Data {
         guard let job, let store else { throw JobError.missing }
         return try store.exportTranscript(jobID: job.id, as: format, includeTimes: includeTimes)
-    }
-
-    private static func encoder() -> JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        encoder.dateEncodingStrategy = .iso8601
-        return encoder
     }
 }
 
@@ -590,9 +563,5 @@ private actor LocalStorageWorker {
     func search(_ query: String, in store: JobStore) throws -> [LibraryHit] {
         try Task.checkCancellation()
         return try store.searchLibrary(query)
-    }
-
-    func save(_ draft: RecordingDraft, in store: JobStore) async throws -> Clip {
-        try await store.saveRecording(draft)
     }
 }

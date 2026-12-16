@@ -42,26 +42,8 @@ enum RecordingParts {
         defer { try? fm.removeItem(at: staged) }
         guard let export = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetAppleM4A)
         else { throw AudioError.invalidFormat }
-        #if os(macOS)
-        if #unavailable(macOS 15) {
-            try await exportForMacOS14(export, to: staged)
-        } else {
-            try await export.export(to: staged, as: .m4a)
-        }
-        #else
         try await export.export(to: staged, as: .m4a)
-        #endif
         _ = try LocalAudio.duration(at: staged)
         try fm.moveItem(at: staged, to: destination)
     }
-
-    #if os(macOS)
-    @available(macOS, introduced: 14, obsoleted: 15)
-    private static func exportForMacOS14(_ export: AVAssetExportSession, to url: URL) async throws {
-        export.outputURL = url
-        export.outputFileType = .m4a
-        await export.export()
-        guard export.status == .completed else { throw export.error ?? AudioError.invalidFormat }
-    }
-    #endif
 }

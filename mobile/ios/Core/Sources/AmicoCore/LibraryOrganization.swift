@@ -189,8 +189,7 @@ extension JobStore {
                 guard let clip = try Self.readClip(id, db: db) else { continue }
                 // A marker can survive publishing a capture if iOS stopped between commit and cleanup.
                 // This is a saved clip, not an unsaved draft, so remove that redundant marker.
-                let marker = draftMarker(id)
-                if FileManager.default.fileExists(atPath: marker.path) { try FileManager.default.removeItem(at: marker) }
+                try removeRecordingDraft(id)
                 try db.execute(sql: """
                     INSERT OR IGNORE INTO pending_audio_removal VALUES (?, ?);
                     DELETE FROM library_fts WHERE clipID = ?;
@@ -207,10 +206,8 @@ extension JobStore {
         let removals = try queue.read { db in try Row.fetchAll(db, sql: "SELECT id, fileExtension FROM pending_audio_removal") }
         for row in removals {
             let raw: String = row["id"]
-            guard let id = UUID(uuidString: raw), !FileManager.default.fileExists(atPath: draftMarker(id).path) else { continue }
-            let ext: String = row["fileExtension"]
-            guard ["m4a", "wav", "audio"].contains(ext) else { continue }
-            let url = audioPath(id: id, fileExtension: ext)
+            guard let id = UUID(uuidString: raw) else { continue }
+            let url = audioPath(id: id, fileExtension: row["fileExtension"])
             do { if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) } }
             catch { continue } // Retry next launch, even if the device was locked during deletion.
             try queue.write { try $0.execute(sql: "DELETE FROM pending_audio_removal WHERE id = ?", arguments: [raw]) }

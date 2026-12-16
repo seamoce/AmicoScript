@@ -225,12 +225,9 @@ final class RecordingPlayback {
     }
 
     func setRate(_ rate: Float) {
-        guard [Float(1), 1.25, 1.5, 2].contains(rate) else { return }
         self.rate = rate
         player?.rate = rate
     }
-
-    func skip(_ seconds: Double) { seek(to: (player?.currentTime ?? position) + seconds) }
 
     func seek(to seconds: Double) {
         guard seconds.isFinite else { return }

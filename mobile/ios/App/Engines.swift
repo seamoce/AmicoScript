@@ -161,11 +161,10 @@ struct ModelFiles: Sendable {
 private struct LoadedWhisper: WindowDecoder, @unchecked Sendable {
     let pipe: WhisperKit
 
-    func decode(_ samples: [Float], options: TranscriptionOptions) async throws -> DecodedWindow {
+    func decode(_ samples: [Float]) async throws -> DecodedWindow {
         let results = try await pipe.transcribe(audioArray: samples, decodeOptions: DecodingOptions(
             detectLanguage: true, skipSpecialTokens: true, wordTimestamps: true, concurrentWorkerCount: 1
         ))
-        try Task.checkCancellation()
         let segments = results.flatMap(\.segments).compactMap { segment -> TranscriptSegment? in
             guard !segment.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             return TranscriptSegment(start: Double(segment.start), end: Double(segment.end), text: segment.text,
@@ -180,14 +179,13 @@ private struct LoadedWhisper: WindowDecoder, @unchecked Sendable {
 private struct LoadedParakeet: WindowDecoder {
     let manager: AsrManager
 
-    func decode(_ samples: [Float], options: TranscriptionOptions) async throws -> DecodedWindow {
+    func decode(_ samples: [Float]) async throws -> DecodedWindow {
         let layers = await manager.decoderLayerCount
         var state = TdtDecoderState.make(decoderLayers: layers)
         var audio = samples
         let minimum = ASRConstants.minimumRequiredSamples(forSampleRate: Int(LocalAudio.sampleRate))
         if audio.count < minimum { audio.append(contentsOf: repeatElement(0, count: minimum - audio.count)) }
         let result = try await manager.transcribe(audio, decoderState: &state)
-        try Task.checkCancellation()
         let words = buildWordTimings(from: result.tokenTimings ?? [])
         if words.isEmpty && !result.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             throw ModelFiles.EngineError.missingTimings

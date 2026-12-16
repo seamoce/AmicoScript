@@ -17,7 +17,6 @@ struct TranscriptReader: View {
         }
     }
 
-    struct Match: Equatable { let segment: Int; let ordinal: Int }
     private struct SummaryRequest: Equatable { let jobID: UUID; let revision: Int }
     private static let summaryID = "summary"
 
@@ -61,10 +60,11 @@ struct TranscriptReader: View {
     private var activeSummaryRequest: SummaryRequest? { summaryRequest == summaryTarget ? summaryRequest : nil }
     private var duration: Double { model.clip?.duration ?? 0 }
     private var currentLine: Int? { model.segments.last(where: { $0.start <= playback.position })?.id }
-    private var matches: [Match] {
+    /// The segment of each match, once per occurrence.
+    private var matches: [Int] {
         guard !term.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
         return model.segments.flatMap { segment in
-            allRanges(for: term, in: segment.text).indices.map { Match(segment: segment.id, ordinal: $0) }
+            allRanges(for: term, in: segment.text).map { _ in segment.id }
         }
     }
 
@@ -618,7 +618,7 @@ struct TranscriptReader: View {
             .onChange(of: term) { _, _ in
                 currentMatch = 0
                 follow = false
-                if let first = matches.first { scroll(reader, to: first.segment, anchor: .center) }
+                if let first = matches.first { scroll(reader, to: first, anchor: .center) }
             }
     }
 
@@ -627,7 +627,7 @@ struct TranscriptReader: View {
         guard !hits.isEmpty else { return }
         currentMatch = (currentMatch + delta + hits.count) % hits.count
         follow = false
-        scroll(reader, to: hits[currentMatch].segment, anchor: .center)
+        scroll(reader, to: hits[currentMatch], anchor: .center)
     }
 
     private func scroll(_ reader: ScrollViewProxy, to id: some Hashable, anchor: UnitPoint) {
@@ -651,7 +651,6 @@ struct TranscriptReader: View {
     }
 
     private func allRanges(for needle: String, in text: String) -> [Range<String.Index>] {
-        guard !needle.isEmpty else { return [] }
         var found: [Range<String.Index>] = []
         var start = text.startIndex
         while start < text.endIndex,

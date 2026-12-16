@@ -19,7 +19,6 @@ public enum LocalAudio {
         let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
         let format = file.processingFormat
         let rate = format.sampleRate
-        guard rate.isFinite, rate > 0 else { throw AudioError.invalidFormat }
         let duration = Double(file.length) / rate
         func frame(at time: Double) -> AVAudioFramePosition {
             let clamped = max(0, min(time, duration))

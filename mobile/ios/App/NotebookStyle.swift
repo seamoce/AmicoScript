@@ -32,7 +32,7 @@ struct NotebookRule: View {
 }
 
 struct NotebookButton: View {
-    enum Tone { case primary, secondary, quiet, neutral, destructive }
+    enum Tone { case primary, secondary, quiet, neutral }
 
     let title: String
     let icon: String?
@@ -52,7 +52,7 @@ struct NotebookButton: View {
     }
 
     var body: some View {
-        Button(role: tone == .destructive ? .destructive : nil, action: action) {
+        Button(action: action) {
             HStack(spacing: 8) {
                 if let icon { Image(systemName: icon).accessibilityHidden(true) }
                 Text(title).multilineTextAlignment(.center)
@@ -72,7 +72,6 @@ struct NotebookButton: View {
         case .primary: Palette.brandFill
         case .secondary: Palette.surfaceAlt
         case .quiet, .neutral: .clear
-        case .destructive: Palette.danger
         }
     }
 
@@ -82,7 +81,6 @@ struct NotebookButton: View {
         case .secondary: Palette.ink
         case .quiet: Palette.brand
         case .neutral: Palette.inkMuted
-        case .destructive: Palette.onDanger
         }
     }
 }

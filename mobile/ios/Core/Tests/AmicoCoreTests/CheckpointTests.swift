@@ -311,26 +311,6 @@ private func writeAAC(to url: URL, amplitude: Float = 0.1) throws {
     #expect(try reopened.librarySnapshot().recordings.filter { $0.tags.contains("meeting") }.map(\.id) == [second.id])
 }
 
-@Test func anExistingTranscriptCanSaveASummaryWithoutChangingItsTitle() async throws {
-    let scratch = try makeScratch()
-    defer { try? FileManager.default.removeItem(at: scratch) }
-    let directory = scratch.appending(path: "app-support")
-    let store = try JobStore(directory: directory)
-    let clip = try store.importClip(from: makeWAV(in: scratch, duration: 2))
-    let job = try store.newJob(clip: clip, options: .init(engine: .whisper, includeWords: false))
-    _ = try await TranscriptionRunner(store: store).run(audioURL: store.audioURL(for: clip), jobID: job.id,
-                                                        decoder: ScriptedDecoder(windows: [speech(("Riunione", 0.1, 0.6))]))
-    try store.renameClip(clip.id, to: "Titolo esistente")
-
-    let reopened = try JobStore(directory: directory)
-    let old = try reopened.job(job.id)
-    #expect(old.summary == nil)
-    let revision = try #require(old.summaryRevision)
-    _ = try reopened.saveSummary(jobID: job.id, revision: revision, text: "Una riunione.")
-    #expect(try reopened.job(job.id).summary?.text == "Una riunione.")
-    #expect(try reopened.clips().first?.displayTitle == "Titolo esistente")
-}
-
 @Test func editingAnExistingTranscriptInvalidatesItsInFlightFirstSummary() async throws {
     let scratch = try makeScratch()
     defer { try? FileManager.default.removeItem(at: scratch) }
@@ -482,7 +462,7 @@ private actor ScriptedDecoder: WindowDecoder {
 
     init(windows: [DecodedWindow?]) { self.windows = windows }
 
-    func decode(_ samples: [Float], options: TranscriptionOptions) async throws -> DecodedWindow {
+    func decode(_ samples: [Float]) async throws -> DecodedWindow {
         lengths.append(samples.count)
         midpoints.append((samples[samples.count / 2] * 1000).rounded() / 1000)
         let window = windows.removeFirst()

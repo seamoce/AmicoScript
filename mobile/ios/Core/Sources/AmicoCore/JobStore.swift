@@ -252,23 +252,19 @@ public struct JobStore: Sendable {
     /// Assemble before committing. Relaunch between assembly and the commit reuses the
     /// finished file; relaunch after the commit but before cleanup returns the same clip.
     public func saveRecording(_ draft: RecordingDraft) async throws -> Clip {
-        let url = try validatedRecordingURL(draft)
+        let url = draft.audioURL
         if let clip = try await queue.read({ try Self.readClip(draft.id, db: $0) }) { return clip }
         try await RecordingParts.assemble(in: draft.partsDirectory, to: url)
         let stamp = draft.createdAt.ISO8601Format().replacingOccurrences(of: ":", with: "-")
         let clip = try Clip(id: draft.id, name: "Recording \(stamp).m4a", sha256: Self.digest(url),
                             duration: LocalAudio.duration(at: url), fileExtension: "m4a", createdAt: draft.createdAt)
-        let saved = try await queue.write { db in
-            if let existing = try Self.readClip(draft.id, db: db) { return existing }
-            try Self.insert(clip, db: db)
-            return clip
-        }
+        try await queue.write { try Self.insert(clip, db: $0) }
         try? removeRecordingDraft(draft.id)
-        return saved
+        return clip
     }
 
     public func discardRecording(_ draft: RecordingDraft) throws {
-        let url = try validatedRecordingURL(draft)
+        let url = draft.audioURL
         try queue.write { db in
             guard try Self.readClip(draft.id, db: db) == nil else { return }
             if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
@@ -276,21 +272,15 @@ public struct JobStore: Sendable {
         }
     }
 
-    func draftMarker(_ id: UUID) -> URL { drafts.appending(path: id.uuidString).appendingPathExtension("json") }
+    private func draftMarker(_ id: UUID) -> URL { drafts.appending(path: id.uuidString).appendingPathExtension("json") }
 
     private func recordingPartsDirectory(_ id: UUID) -> URL { drafts.appending(path: id.uuidString, directoryHint: .isDirectory) }
 
-    private func removeRecordingDraft(_ id: UUID) throws {
+    func removeRecordingDraft(_ id: UUID) throws {
         let fm = FileManager.default
         for url in [recordingPartsDirectory(id), draftMarker(id)] where fm.fileExists(atPath: url.path) {
             try fm.removeItem(at: url)
         }
-    }
-
-    private func validatedRecordingURL(_ draft: RecordingDraft) throws -> URL {
-        let url = audioPath(id: draft.id, fileExtension: "m4a")
-        guard draft.audioURL == url, draft.partsDirectory == recordingPartsDirectory(draft.id) else { throw JobError.missing }
-        return url
     }
 
     private static func insert(_ clip: Clip, db: Database) throws {
@@ -334,30 +324,11 @@ public struct JobStore: Sendable {
         return job
     }
 
-    public func jobs(clipID: UUID, engine: Engine) throws -> [Job] {
-        try queue.read { db in
-            try Data.fetchAll(db, sql: "SELECT payload FROM job WHERE clipID = ? AND engine = ? ORDER BY rowid DESC",
-                              arguments: [clipID.uuidString, engine.rawValue]).map {
-                try JSONDecoder().decode(Job.self, from: $0)
-            }
-        }
-    }
-
     /// Browsing a recording should show its latest completed transcript, even if a newer
     /// run is unfinished or belongs to the other engine. Search hits open their exact run instead.
     public func preferredLibraryRun(clipID: UUID) throws -> Job? {
-        try queue.read { db in
-            let cursor = try Data.fetchCursor(db, sql: "SELECT payload FROM job WHERE clipID = ? ORDER BY rowid DESC",
-                                              arguments: [clipID.uuidString])
-            let decoder = JSONDecoder()
-            var latest: Job?
-            while let row = try cursor.next() {
-                let job = try decoder.decode(Job.self, from: row)
-                if job.isComplete { return job }
-                if latest == nil || (latest?.nextWindow == 0 && job.nextWindow > 0) { latest = job }
-            }
-            return latest
-        }
+        let jobs = try jobs(clipID: clipID)
+        return jobs.first(where: \.isComplete) ?? jobs.first { $0.nextWindow > 0 } ?? jobs.first
     }
 
     public func job(_ id: UUID) throws -> Job { try queue.read { try Self.readJob(id, db: $0) } }

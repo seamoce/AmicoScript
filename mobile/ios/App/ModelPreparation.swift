@@ -33,11 +33,11 @@ struct ModelPreparation: View {
             }
             VStack(spacing: 8) {
                 if isFailure {
-                    action(ui("Try again"), ink: .white, fill: Palette.brandFill) { _ = model.prepare() }
+                    NotebookButton(ui("Try again")) { _ = model.prepare() }
                         .disabled(model.busy)
-                    action(ui("Later"), ink: Palette.brand, fill: .clear, perform: later)
+                    NotebookButton(ui("Later"), tone: .quiet, action: later)
                 } else {
-                    action(ui("Cancel"), ink: Palette.ink, fill: Palette.surfaceAlt, perform: back)
+                    NotebookButton(ui("Cancel"), tone: .secondary, action: back)
                         .disabled(model.phase == .pausing)
                 }
             }.padding(.horizontal, 20).padding(.top, 8)
@@ -108,15 +108,5 @@ struct ModelPreparation: View {
     private func back() {
         if isFailure { close() }
         else if model.busy { model.stop() }
-    }
-
-    private func action(_ title: String, ink: Color, fill: Color, perform: @escaping () -> Void) -> some View {
-        Button(action: perform) {
-            Text(title).font(PlexType.sans(17, .bold)).multilineTextAlignment(.center)
-                .foregroundStyle(ink).padding(.horizontal, 14).padding(.vertical, 8)
-                .frame(maxWidth: .infinity, minHeight: Metrics.buttonHeight)
-                .background(fill, in: RoundedRectangle(cornerRadius: 14))
-                .contentShape(RoundedRectangle(cornerRadius: 14))
-        }.buttonStyle(NotebookPress())
     }
 }

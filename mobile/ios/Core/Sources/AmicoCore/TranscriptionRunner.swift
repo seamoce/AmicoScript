@@ -3,7 +3,7 @@ import Foundation
 /// Loaded on-device decoder. Input is one bounded window of mono 16 kHz PCM;
 /// output timestamps are relative to that window. Implementations cooperate with task cancellation.
 public protocol WindowDecoder: Sendable {
-    func decode(_ samples: [Float], options: TranscriptionOptions) async throws -> DecodedWindow
+    func decode(_ samples: [Float]) async throws -> DecodedWindow
 }
 
 public struct DecodedWindow: Sendable {
@@ -37,8 +37,7 @@ public struct TranscriptionRunner: Sendable {
     ) async throws -> Job {
         var job = try store.job(jobID)
         guard job.checkpointVersion == Self.checkpointVersion else { throw JobError.checkpointVersion }
-        let count = Self.windowCount(duration: job.duration)
-        while job.nextWindow < count {
+        while !job.isComplete {
             try Task.checkCancellation()
             let clock = ContinuousClock()
             let started = clock.now
@@ -47,21 +46,17 @@ public struct TranscriptionRunner: Sendable {
             let readStart = max(0, start - Self.context)
             let readEnd = min(job.duration, end + Self.context)
             let samples = try LocalAudio.samples(at: audioURL, from: readStart, to: readEnd)
-            try Task.checkCancellation()
-            let decoded = try await decoder.decode(samples, options: job.options)
+            let decoded = try await decoder.decode(samples)
             try Task.checkCancellation()
             let prior = try store.seamContext(jobID: jobID, after: start - Self.context)
             let stitched = Self.stitch(decoded.segments, offset: readStart, readEnd: readEnd,
                                        owned: start..<end, prior: prior, firstID: job.segmentCount)
-            try Task.checkCancellation()
             job = try store.checkpoint(job: job, segments: stitched.segments, deferred: stitched.deferred,
                                        language: decoded.language, seconds: started.duration(to: clock.now).secondsValue)
             await observe(job, stitched.segments)
         }
         return job
     }
-
-    public static func windowCount(duration: Double) -> Int { Int(ceil(duration / stride)) }
 
     private static func stitch(
         _ segments: [TranscriptSegment], offset: Double, readEnd: Double,
@@ -71,10 +66,6 @@ public struct TranscriptionRunner: Sendable {
             start.isFinite && end.isFinite && end >= start && end >= 0 && start < readEnd - offset
         }
         func absolute(_ time: Double) -> Double { min(readEnd, max(offset, offset + time)) }
-        func owns(_ start: Double, _ end: Double) -> Bool {
-            let midpoint = (start + end) / 2
-            return owned.contains(midpoint)
-        }
         var output: [TranscriptSegment] = []
         var candidates = prior.deferred
         var deferred: [TranscriptWord] = []
@@ -117,7 +108,7 @@ public struct TranscriptionRunner: Sendable {
                 guard valid(segment.start, segment.end) else { continue }
                 segment.start = absolute(segment.start)
                 segment.end = absolute(segment.end)
-                guard owns(segment.start, segment.end) else { continue }
+                guard owned.contains((segment.start + segment.end) / 2) else { continue }
                 atSeam = false
             }
             segment.text = segment.text.trimmingCharacters(in: .whitespacesAndNewlines)

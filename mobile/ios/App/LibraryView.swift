@@ -2,8 +2,6 @@ import AmicoCore
 import SwiftUI
 
 struct RecordingLibrary: View {
-    private enum TitlePlace { case page, bar }
-
     let model: Workstation
     let open: (LibraryHit) -> Void
     let transcribe: (Clip) -> Void
@@ -141,7 +139,7 @@ struct RecordingLibrary: View {
             if searching {
                 Text(filterTitle).font(PlexType.sans(30, .bold, relativeTo: .largeTitle)).accessibilityAddTraits(.isHeader)
             } else {
-                titleButton(.page)
+                titleButton(large: true)
                 Spacer(minLength: 0)
                 HStack(spacing: 0) { tools }
             }
@@ -150,7 +148,7 @@ struct RecordingLibrary: View {
 
     private var compactBar: some View {
         HStack(spacing: 0) {
-            titleButton(.bar)
+            titleButton(large: false)
             Spacer(minLength: 0)
             NotebookIcon(symbol: "magnifyingglass", title: ui("Search transcripts"), action: startSearch).disabled(model.busy)
             tools
@@ -164,9 +162,8 @@ struct RecordingLibrary: View {
     }
 
     /// The title is the filter: it names what the list shows and opens the choices.
-    private func titleButton(_ place: TitlePlace) -> some View {
-        let large = place == .page
-        return Button { filtering = true } label: {
+    private func titleButton(large: Bool) -> some View {
+        Button { filtering = true } label: {
             HStack(spacing: large ? 8 : 5) {
                 Text(filterTitle).tracking(large ? -0.6 : 0).lineLimit(large ? 2 : 1).multilineTextAlignment(.leading)
                 Image(systemName: "chevron.down").font(.system(size: large ? 16 : 11, weight: .bold)).accessibilityHidden(true)

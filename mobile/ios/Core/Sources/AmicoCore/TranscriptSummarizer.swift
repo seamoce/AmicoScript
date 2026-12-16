@@ -42,18 +42,13 @@ public enum TranscriptSummarizer {
     private static func pack(_ lines: [String]) -> [String] {
         var chunks: [String] = []
         var chunk = ""
-        var size = 0
 
         func append(_ text: String, separator: String) {
-            let bytes = text.utf8.count
-            if size > 0, size + 1 + bytes > sourceBytes {
+            if !chunk.isEmpty, chunk.utf8.count + 1 + text.utf8.count > sourceBytes {
                 chunks.append(chunk)
                 chunk = ""
-                size = 0
             }
-            if size > 0 { chunk += separator; size += 1 }
-            chunk += text
-            size += bytes
+            chunk += chunk.isEmpty ? text : separator + text
         }
 
         for line in lines where !line.isEmpty {
@@ -62,22 +57,7 @@ public enum TranscriptSummarizer {
                 continue
             }
             // An unusually long corrected line can span several requests. Prefer word boundaries.
-            for word in line.split(separator: " ") {
-                if word.utf8.count <= sourceBytes {
-                    append(String(word), separator: " ")
-                    continue
-                }
-                var part = ""
-                for scalar in word.unicodeScalars {
-                    let value = String(scalar)
-                    if part.utf8.count + value.utf8.count > sourceBytes {
-                        append(part, separator: " ")
-                        part = ""
-                    }
-                    part.unicodeScalars.append(scalar)
-                }
-                append(part, separator: " ")
-            }
+            for word in line.split(separator: " ") { append(String(word), separator: " ") }
         }
         if !chunk.isEmpty { chunks.append(chunk) }
         return chunks

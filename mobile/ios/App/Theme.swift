@@ -54,7 +54,6 @@ enum Palette {
 
 enum Metrics {
     static let gutter: CGFloat = 16
-    static let readingGutter: CGFloat = 24
     static let cardRadius: CGFloat = 16
     static let buttonHeight: CGFloat = 52
     static let minimumTarget: CGFloat = 44
