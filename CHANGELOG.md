@@ -6,6 +6,10 @@ Keep a Changelog format.
 
 ## [Unreleased]
 
+### Added
+- **iPhone app (beta)** for iOS 18 and later, in `mobile/ios`. It records, imports and transcribes on the phone with Whisper Small or Parakeet v3, and works offline once the model is downloaded. Search, folders, tags, corrections and export to text, Markdown and SRT are included. Summaries and title suggestions use Apple Intelligence on iOS 26 or later. Build it from source with Xcode; it is not on the App Store yet.
+- An iPhone section in the README, with a demo.
+
 ### Fixed
 - Linux meeting capture no longer reports missing system audio after a successful recording. On PipeWire without `parec`, the watcher records the output monitor instead of recording the microphone twice.
 
