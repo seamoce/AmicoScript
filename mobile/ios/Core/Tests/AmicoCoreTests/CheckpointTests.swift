@@ -215,6 +215,21 @@ import Testing
     #expect(!FileManager.default.fileExists(atPath: draft.partsDirectory.path))
 }
 
+@Test func sharedReceiptCanBeReplayedWithoutDuplicatingTheRecording() throws {
+    let scratch = try makeScratch()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let source = try makeWAV(in: scratch, duration: 2)
+    let database = scratch.appending(path: "app-support")
+    let id = UUID()
+    let first = try JobStore(directory: database).importClip(from: source, id: id)
+    let reopened = try JobStore(directory: database)
+    try FileManager.default.removeItem(at: source)
+    let retried = try reopened.importClip(from: source, id: id)
+    #expect(first.id == id && retried.id == id)
+    #expect(try reopened.clips().map(\.id) == [id])
+    #expect(FileManager.default.fileExists(atPath: reopened.audioURL(for: retried).path))
+}
+
 private func writeAAC(to url: URL, amplitude: Float = 0.1) throws {
     let settings: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1]
     let file = try AVAudioFile(forWriting: url, settings: settings)

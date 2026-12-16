@@ -188,12 +188,15 @@ public struct JobStore: Sendable {
     }
 
     /// The caller holds security-scoped access to source until this returns.
-    public func importClip(from source: URL) throws -> Clip {
+    public func importClip(from source: URL, id clipID: UUID = UUID()) throws -> Clip {
+        if let existing = try queue.read({ try Self.readClip(clipID, db: $0) }) { return existing }
         let ext = source.pathExtension.lowercased()
-        let clipID = UUID()
-        let destination = audioPath(id: clipID, fileExtension: ext == "m4a" || ext == "wav" ? ext : "audio")
+        let usableExtension = (1...12).contains(ext.utf8.count) && ext.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) }
+        let destination = audioPath(id: clipID, fileExtension: usableExtension ? ext : "audio")
         do {
             try Task.checkCancellation()
+            // A shared receipt reuses its ID after a relaunch. Replace only an uncommitted copy.
+            if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
             try FileManager.default.copyItem(at: source, to: destination)
             let clip = try Clip(id: clipID, name: source.lastPathComponent, sha256: Self.digest(destination),
                                 duration: LocalAudio.duration(at: destination), fileExtension: destination.pathExtension,

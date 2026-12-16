@@ -1,7 +1,6 @@
 import AmicoCore
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 
 @main
 struct AmicoScriptApp: App {
@@ -66,11 +65,11 @@ private struct NotebookRoot: View {
         .font(PlexType.sans(17))
         .tint(Palette.brand)
         .task {
-            if !welcomeSeen && model.available && model.clips.isEmpty && model.pendingRecordings.isEmpty && !model.hasPreparedModel {
+            if !welcomeSeen && model.available && model.clips.isEmpty && model.pendingRecordings.isEmpty && !model.hasPreparedModel && !model.hasSharedAudioWaiting {
                 onboarding = true
-            }
+            } else { importSharedAudioIfReady() }
         }
-        .fullScreenCover(isPresented: $onboarding) {
+        .fullScreenCover(isPresented: $onboarding, onDismiss: importSharedAudioIfReady) {
             NotebookWelcome(model: model) {
                 welcomeSeen = true
                 onboarding = false
@@ -78,9 +77,11 @@ private struct NotebookRoot: View {
             .interactiveDismissDisabled()
         }
         .fullScreenCover(isPresented: $recording, onDismiss: {
-            guard openSavedRecording, let clip = model.clip else { return }
-            openSavedRecording = false
-            path.append(.reading(clip.id, focus: nil, prepare: true))
+            if openSavedRecording, let clip = model.clip {
+                openSavedRecording = false
+                path.append(.reading(clip.id, focus: nil, prepare: true))
+            }
+            importSharedAudioIfReady()
         }) {
             NotebookRecorder(model: model, previousClipID: recordingStartedWith, recovery: recordingRecovery) { startTranscription in
                 openSavedRecording = startTranscription
@@ -88,7 +89,7 @@ private struct NotebookRoot: View {
             }
             .interactiveDismissDisabled()
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.wav, .mpeg4Audio]) { result in
+        .fileImporter(isPresented: $importing, allowedContentTypes: SharedAudioInbox.pickerTypes) { result in
             switch result {
             case let .success(url):
                 importedClipWillOpen = true
@@ -105,7 +106,10 @@ private struct NotebookRoot: View {
             }
         }
         .onChange(of: model.phase) { _, phase in
-            if phase == .idle, model.error != nil { importedClipWillOpen = false }
+            if phase == .idle {
+                if model.error != nil { importedClipWillOpen = false }
+                importSharedAudioIfReady()
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
@@ -113,6 +117,7 @@ private struct NotebookRoot: View {
                 model.stop(reason: .background)
             } else if phase == .active {
                 model.resumeRequestedCaptureIfNeeded()
+                importSharedAudioIfReady()
             }
         }
         .onChange(of: scenePhase == .active && model.keepsDisplayAwake, initial: true) { _, awake in
@@ -120,6 +125,11 @@ private struct NotebookRoot: View {
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         .preferredColorScheme(appearance.colorScheme)
+    }
+
+    private func importSharedAudioIfReady() {
+        guard scenePhase == .active, !recording, !onboarding, !importing else { return }
+        model.importSharedAudioIfNeeded()
     }
 
     private func record(from draft: RecordingDraft? = nil) {

@@ -34,6 +34,7 @@ final class Workstation {
     private(set) var job: Job?
     private(set) var segments: [TranscriptSegment] = []
     private(set) var pendingRecordings: [RecordingDraft] = []
+    private(set) var unreadableShares: [SharedAudioInbox.Entry] = []
     private(set) var library: LibrarySnapshot?
     enum RecordingPause { case user, interruption }
 
@@ -54,6 +55,7 @@ final class Workstation {
     @ObservationIgnored private let recordingActivity = RecordingLiveActivity()
     @ObservationIgnored private var discardCapture = false
     @ObservationIgnored private var resumeCaptureOnForeground = false
+    @ObservationIgnored private var seenShares: Set<UUID> = []
 
     var audioURL: URL? { clip.flatMap { store?.audioURL(for: $0) } }
     var busy: Bool { phase != .idle }
@@ -196,6 +198,36 @@ final class Workstation {
             let imported = try await self.storage.copy(url, into: store)
             self.useClip(imported)
         }
+    }
+
+    var hasSharedAudioWaiting: Bool {
+        guard let inbox = try? SharedAudioInbox.open() else { return false }
+        return (try? inbox.pending().isEmpty == false) ?? false
+    }
+
+    func importSharedAudioIfNeeded() {
+        guard !busy, let store, let inbox = try? SharedAudioInbox.open(),
+              let entries = try? inbox.pending().filter({ !seenShares.contains($0.id) }), !entries.isEmpty else { return }
+        perform(.importing) { _ in
+            for entry in entries {
+                try Task.checkCancellation()
+                do {
+                    let imported = try await self.storage.copy(entry.audioURL, id: entry.id, into: store)
+                    // A replay after a crash between database commit and inbox cleanup reuses the same clip ID.
+                    try? inbox.remove(entry)
+                    if self.clip == nil { self.useClip(imported) }
+                } catch where Task.isCancelled { throw CancellationError() }
+                catch { self.unreadableShares.append(entry) }
+                self.seenShares.insert(entry.id)
+            }
+        }
+    }
+
+    func removeSharedCopy(_ entry: SharedAudioInbox.Entry) {
+        do {
+            try SharedAudioInbox.open().remove(entry)
+            unreadableShares.removeAll { $0.id == entry.id }
+        } catch { self.error = error.localizedDescription }
     }
 
     func searchLibrary(_ query: String) async throws -> [LibraryHit] {
@@ -475,10 +507,10 @@ final class Workstation {
 }
 
 private actor LocalStorageWorker {
-    func copy(_ url: URL, into store: JobStore) throws -> Clip {
+    func copy(_ url: URL, id: UUID = UUID(), into store: JobStore) throws -> Clip {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        return try store.importClip(from: url)
+        return try store.importClip(from: url, id: id)
     }
 
     func search(_ query: String, in store: JobStore) throws -> [LibraryHit] {

@@ -188,7 +188,7 @@ struct RecordingLibrary: View {
     }
 
     @ViewBuilder private var tools: some View {
-        NotebookIcon(symbol: "square.and.arrow.down", title: ui("Import"), action: importAudio)
+        NotebookIcon(symbol: "plus", title: ui("Import"), action: importAudio)
             .disabled(model.busy || !model.available)
         Menu {
             Button(ui("Search"), systemImage: "magnifyingglass", action: startSearch).disabled(recordings.isEmpty)
@@ -280,11 +280,12 @@ struct RecordingLibrary: View {
     @ViewBuilder private var library: some View {
         if !selecting {
             ForEach(model.pendingRecordings) { draft in pageRow { recoveryCard(draft) } }
+            ForEach(model.unreadableShares) { entry in pageRow { unreadableShareCard(entry) } }
         }
-        if visible.isEmpty && (filter != nil || model.pendingRecordings.isEmpty) {
+        if visible.isEmpty && (filter != nil || (model.pendingRecordings.isEmpty && model.unreadableShares.isEmpty)) {
             pageRow {
                 NotebookEmpty(symbol: "waveform", title: ui("No recordings yet"),
-                              subtitle: filter == nil ? ui("Record something now, or import an M4A or WAV file.") : "")
+                              subtitle: filter == nil ? ui("Record something now, share audio from another app, or import a file.") : "")
             }
         }
         // The recording in progress stays on top, above the days.
@@ -493,6 +494,18 @@ struct RecordingLibrary: View {
                 if draft.duration != nil { NotebookButton(ui("Save"), tone: .quiet, fillsWidth: false) { model.saveRecording(draft) } }
                 NotebookButton(ui("Delete"), tone: .quiet, fillsWidth: false) { abandonedDraft = draft }
             }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
+        .disabled(model.busy)
+    }
+
+    private func unreadableShareCard(_ entry: SharedAudioInbox.Entry) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(ui("Shared audio could not be opened"), systemImage: "waveform.slash")
+                .font(PlexType.sans(17, .bold)).foregroundStyle(Palette.warning)
+            Text(entry.name).font(PlexType.sans(14)).foregroundStyle(Palette.inkMuted)
+            NotebookButton(ui("Remove shared copy"), tone: .quiet, fillsWidth: false) { model.removeSharedCopy(entry) }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(16)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))

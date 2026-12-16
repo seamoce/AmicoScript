@@ -1,6 +1,9 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Record something now, share audio from another app, or import a file.": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Registra qualcosa, condividi un audio da un’altra app o importa un file."}}}},
+    "Remove shared copy": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Rimuovi la copia condivisa"}}}},
+    "Shared audio could not be opened": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Impossibile aprire l’audio condiviso"}}}},
     "The original recording was kept in the local recovery list.": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"La registrazione è ancora disponibile nella sezione di recupero della libreria."}}}},
     "Unable to save recording": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Impossibile salvare la registrazione"}}}},
     "%@ of %@": {

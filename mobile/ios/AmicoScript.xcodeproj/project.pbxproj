@@ -11,6 +11,7 @@
 		AC0000000000000000000002 /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = AC0000000000000000000022 /* WhisperKit */; };
 		AC0000000000000000000003 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = AC0000000000000000000023 /* FluidAudio */; };
 		AC0000000000000000000030 /* RecordingWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = AC0000000000000000000032 /* RecordingWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AC0000000000000000000050 /* AudioShare.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = AC0000000000000000000052 /* AudioShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -20,6 +21,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = AC0000000000000000000036;
 			remoteInfo = RecordingWidget;
+		};
+		AC0000000000000000000051 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AC000000000000000000000A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AC0000000000000000000056;
+			remoteInfo = AudioShare;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -31,6 +39,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				AC0000000000000000000030 /* RecordingWidget.appex in Embed App Extensions */,
+				AC0000000000000000000050 /* AudioShare.appex in Embed App Extensions */,
 			);
 			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -42,6 +51,8 @@
 		AC0000000000000000000032 /* RecordingWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = RecordingWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		AC000000000000000000003B /* RecordingWidget.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = RecordingWidget.xcconfig; sourceTree = "<group>"; };
 		AC0000000000000000000041 /* Build.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Build.xcconfig; sourceTree = "<group>"; };
+		AC0000000000000000000052 /* AudioShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = AudioShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		AC000000000000000000005B /* AudioShare.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = AudioShare.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -60,6 +71,8 @@
 			path = RecordingWidget;
 			sourceTree = "<group>";
 		};
+		AC0000000000000000000054 /* ShareInbox */ = {isa = PBXFileSystemSynchronizedRootGroup; path = ShareInbox; sourceTree = "<group>"; };
+		AC0000000000000000000055 /* AudioShare */ = {isa = PBXFileSystemSynchronizedRootGroup; path = AudioShare; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -84,6 +97,9 @@
 				AC0000000000000000000035 /* RecordingWidget */,
 				AC0000000000000000000041 /* Build.xcconfig */,
 				AC000000000000000000003B /* RecordingWidget.xcconfig */,
+				AC0000000000000000000054 /* ShareInbox */,
+				AC0000000000000000000055 /* AudioShare */,
+				AC000000000000000000005B /* AudioShare.xcconfig */,
 				AC0000000000000000000008 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -93,6 +109,7 @@
 			children = (
 				AC0000000000000000000004 /* AmicoScript.app */,
 				AC0000000000000000000032 /* RecordingWidget.appex */,
+				AC0000000000000000000052 /* AudioShare.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -113,10 +130,12 @@
 			);
 			dependencies = (
 				AC0000000000000000000037 /* PBXTargetDependency */,
+				AC0000000000000000000057 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				AC0000000000000000000005 /* App */,
 				AC0000000000000000000034 /* RecordingActivity */,
+				AC0000000000000000000054 /* ShareInbox */,
 			);
 			name = AmicoScript;
 			packageProductDependencies = (
@@ -147,6 +166,25 @@
 			productReference = AC0000000000000000000032 /* RecordingWidget.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		AC0000000000000000000056 /* AudioShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AC0000000000000000000060 /* Build configuration list for PBXNativeTarget "AudioShare" */;
+			buildPhases = (
+				AC0000000000000000000058 /* Sources */,
+				AC0000000000000000000059 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (
+				AC0000000000000000000054 /* ShareInbox */,
+				AC0000000000000000000055 /* AudioShare */,
+			);
+			name = AudioShare;
+			packageProductDependencies = ();
+			productName = AudioShare;
+			productReference = AC0000000000000000000052 /* AudioShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -155,6 +193,10 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1630;
+				TargetAttributes = {
+					AC0000000000000000000009 = {SystemCapabilities = {com.apple.ApplicationGroups.iOS = {enabled = 1; }; }; };
+					AC0000000000000000000056 = {SystemCapabilities = {com.apple.ApplicationGroups.iOS = {enabled = 1; }; }; };
+				};
 			};
 			buildConfigurationList = AC0000000000000000000016 /* Build configuration list for PBXProject "AmicoScript" */;
 			developmentRegion = en;
@@ -176,6 +218,7 @@
 			targets = (
 				AC0000000000000000000009 /* AmicoScript */,
 				AC0000000000000000000036 /* RecordingWidget */,
+				AC0000000000000000000056 /* AudioShare */,
 			);
 		};
 /* End PBXProject section */
@@ -194,6 +237,7 @@
 			files = ();
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AC0000000000000000000059 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -210,6 +254,7 @@
 			files = ();
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AC0000000000000000000058 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -217,6 +262,11 @@
 			isa = PBXTargetDependency;
 			target = AC0000000000000000000036 /* RecordingWidget */;
 			targetProxy = AC0000000000000000000031 /* PBXContainerItemProxy */;
+		};
+		AC0000000000000000000057 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AC0000000000000000000056 /* AudioShare */;
+			targetProxy = AC0000000000000000000051 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -266,6 +316,8 @@
 			buildSettings = {};
 			name = Release;
 		};
+		AC000000000000000000005C /* Debug */ = {isa = XCBuildConfiguration; baseConfigurationReference = AC000000000000000000005B /* AudioShare.xcconfig */; buildSettings = {}; name = Debug; };
+		AC000000000000000000005D /* Release */ = {isa = XCBuildConfiguration; baseConfigurationReference = AC000000000000000000005B /* AudioShare.xcconfig */; buildSettings = {}; name = Release; };
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -293,6 +345,12 @@
 				AC000000000000000000003C /* Debug */,
 				AC000000000000000000003D /* Release */,
 			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AC0000000000000000000060 /* Build configuration list for PBXNativeTarget "AudioShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (AC000000000000000000005C /* Debug */, AC000000000000000000005D /* Release */, );
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};

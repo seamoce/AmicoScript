@@ -3,6 +3,7 @@ PRODUCT_NAME = AmicoScript
 PRODUCT_BUNDLE_IDENTIFIER = $(AMICOSCRIPT_BUNDLE_ID)
 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
 INFOPLIST_FILE = AppInfo.plist
+CODE_SIGN_ENTITLEMENTS = AudioShareGroup.entitlements
 INFOPLIST_KEY_CFBundleDisplayName = AmicoScript
 INFOPLIST_KEY_UILaunchScreen_Generation = YES
 INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight

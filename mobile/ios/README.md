@@ -1,6 +1,6 @@
 # AmicoScript for iOS — local beta
 
-Native SwiftUI app for iOS 18+. Version 0.3 opens in the [Option A library](Design/variant-a.md), with English and Italian text, IBM Plex, and matching light and dark palettes. Import M4A/WAV or record from the microphone, transcribe locally, organize recordings with one optional folder and multiple tags, find a result by title or transcript words, and tap a timestamp to listen. Exports are JSON, TXT, SRT and benchmark JSON; choose **On My iPhone** in Files to keep them local. There is no account, desktop dependency, or server. Audio, the SQLite library, and models stay in the app container and are excluded from device backups. Only explicit model preparation downloads anything; inference is always local.
+Native SwiftUI app for iOS 18+. Version 0.3 opens in the [Option A library](Design/variant-a.md), with English and Italian text, IBM Plex, and matching light and dark palettes. Share or import audio, or record from the microphone, transcribe locally, organize recordings with one optional folder and multiple tags, find a result by title or transcript words, and tap a timestamp to listen. Exports are JSON, TXT, SRT and benchmark JSON; choose **On My iPhone** in Files to keep them local. There is no account, desktop dependency, or server. Audio, the SQLite library, and models stay in the app container and are excluded from device backups. Only explicit model preparation downloads anything; inference is always local.
 
 Transcription keeps the display awake only while the app is active and a run is loading or decoding. If you lock the phone or leave the app, the job pauses and retains completed windows. Microphone capture is separate: after you explicitly start recording, iOS can keep capturing under screen lock. If Live Activities are allowed, the Lock Screen and Dynamic Island show capture status and elapsed time. The waveform shows recent microphone levels at the cadence iOS allows, not a continuously animated meter. On the Lock Screen, **Pause** freezes capture without opening the app. **Resume** reopens the recorder and restarts the mic only after unlocking. **Stop and save** opens AmicoScript and saves the draft to the local library.
 
@@ -8,10 +8,14 @@ Transcription keeps the display awake only while the app is active and a run is 
 
 Open **Settings** to choose **System**, **Light**, or **Dark** appearance. **Welcome** reopens the introduction without changing setup. **About** shows the installed version, project links, model sources, and open-source credits.
 
+## Shared audio
+
+- In WhatsApp, Telegram, Files, or another app that shares the actual audio, choose **Share → AmicoScript**. If it is not shown, check **More** in the system share sheet. Tap **Done** and open AmicoScript; the new audio comes into the local library without saving to Files first. The **＋** in the library still imports from Files. An unreadable shared copy stays visible for removal instead of appearing as an empty recording. Ogg Opus import is verified with synthetic audio on Simulator iOS 26.5; iOS 18 playback and the exact WhatsApp/Telegram sharing screens still need a device check.
+
 ## Build and run
 
 1. Open `mobile/ios/AmicoScript.xcodeproj` in Xcode 26 or newer. The first build resolves the pinned Swift packages (including FluidAudio's upstream binary artifact).
-2. Select the **AmicoScript** scheme. For a physical iPhone, use the same signing team for **AmicoScript** and **RecordingWidget**. If Xcode says the bundle ID is taken, set a unique `AMICOSCRIPT_BUNDLE_ID` in `Build.xcconfig`; the widget uses it as its bundle ID prefix. Enable **Developer Mode** on the phone if prompted.
+2. Select the **AmicoScript** scheme. For a physical iPhone, use the same signing team for **AmicoScript**, **RecordingWidget**, and **AudioShare**. If Xcode says the bundle ID is taken, set a unique `AMICOSCRIPT_BUNDLE_ID` in `Build.xcconfig`; extension IDs and the local App Group use it as their prefix. Enable that App Group for the app and AudioShare in the signing team. Enable **Developer Mode** on the phone if prompted.
 3. Choose the iPhone as the run destination and run the scheme. On first install, if the phone reports an untrusted developer, open **Settings → General → VPN & Device Management** and trust the development profile under **Developer App**. The scheme launches a **Release** build without a debugger for benchmarking. You can also build/run in Simulator to verify the app; do not use simulator timings to decide which engine ships.
 
 From the repository root, no signing required:
