@@ -111,6 +111,8 @@ private struct NotebookRoot: View {
             if phase == .background {
                 playback.pause()
                 model.stop(reason: .background)
+            } else if phase == .active {
+                model.resumeRequestedCaptureIfNeeded()
             }
         }
         .onChange(of: scenePhase == .active && model.keepsDisplayAwake, initial: true) { _, awake in

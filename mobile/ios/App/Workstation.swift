@@ -2,6 +2,7 @@ import AmicoCore
 import AVFoundation
 import Foundation
 import Observation
+import UIKit
 
 @MainActor @Observable
 final class Workstation {
@@ -50,7 +51,9 @@ final class Workstation {
     @ObservationIgnored private var activeRunID: UUID?
     @ObservationIgnored private let storage = LocalStorageWorker()
     @ObservationIgnored private let microphone = MicrophoneCapture()
+    @ObservationIgnored private let recordingActivity = RecordingLiveActivity()
     @ObservationIgnored private var discardCapture = false
+    @ObservationIgnored private var resumeCaptureOnForeground = false
 
     var audioURL: URL? { clip.flatMap { store?.audioURL(for: $0) } }
     var busy: Bool { phase != .idle }
@@ -229,8 +232,13 @@ final class Workstation {
             do {
                 try self.microphone.start(in: draft.partsDirectory, resumeAt: draft.duration ?? 0, onInterruption: { [weak self] in
                     self?.didPauseRecording(.interruption)
+                }, onSample: { [weak self] elapsed, peak in
+                    self?.recordingActivity.sample(elapsed: elapsed, peak: peak)
                 }) { [weak self] notice in
                     guard let self else { return }
+                    RecordingActivityCommands.unregister(draft.id)
+                    self.recordingActivity.end()
+                    self.resumeCaptureOnForeground = false
                     self.recordingPause = nil
                     self.phase = .idle
                     if self.discardCapture { self.discardRecording(draft) }
@@ -242,6 +250,10 @@ final class Workstation {
             }
             self.pendingRecordings.removeAll { $0.id == draft.id }
             self.phase = .recording
+            RecordingActivityCommands.register(draft.id) { [weak self] command in
+                await self?.runRecordingCommand(command)
+            }
+            self.recordingActivity.start(recordingID: draft.id, elapsed: self.microphone.elapsed)
             self.microphone.confirmStart()
         }
     }
@@ -251,15 +263,42 @@ final class Workstation {
     /// Comes from the recorder, so pauses are not counted.
     func recordingElapsed() -> Double { microphone.elapsed }
 
-    func pauseRecording() {
-        guard phase == .recording, !recordingPaused else { return }
+    func pauseRecording() { pauseRecording(whenPublished: nil) }
+
+    private func pauseRecording(whenPublished completion: CheckedContinuation<Void, Never>?) {
+        guard phase == .recording, !recordingPaused else { completion?.resume(); return }
         microphone.pause()
-        didPauseRecording(.user)
+        didPauseRecording(.user, whenPublished: completion)
     }
 
-    private func didPauseRecording(_ reason: RecordingPause) {
-        guard phase == .recording else { return }
+    private func didPauseRecording(_ reason: RecordingPause, whenPublished completion: CheckedContinuation<Void, Never>? = nil) {
+        guard phase == .recording else { completion?.resume(); return }
         recordingPause = reason
+        recordingActivity.pause(elapsed: microphone.elapsed, whenPublished: completion)
+    }
+
+    private func runRecordingCommand(_ command: RecordingActivityCommands.Command) async {
+        guard phase == .recording else { return }
+        switch command {
+        case .pause:
+            // Return to the system only after publishing the frozen state (or a newer state replaces it).
+            await withCheckedContinuation { pauseRecording(whenPublished: $0) }
+        case .resume:
+            // Foreground intents may be delivered during the scene transition. Don't reopen
+            // the microphone until the user has unlocked and the recorder is visible again.
+            if UIApplication.shared.applicationState == .active { resumeRecording() }
+            else { resumeCaptureOnForeground = true }
+        case .stop:
+            stopRecording()
+            // Keep the intent alive through the save while the app may be in the background.
+            await operation?.value
+        }
+    }
+
+    func resumeRequestedCaptureIfNeeded() {
+        guard resumeCaptureOnForeground else { return }
+        resumeCaptureOnForeground = false
+        resumeRecording()
     }
 
     func resumeRecording() {
@@ -267,6 +306,7 @@ final class Workstation {
         do {
             try microphone.resume()
             recordingPause = nil
+            recordingActivity.resume(elapsed: microphone.elapsed)
             error = nil
         } catch { self.error = error.localizedDescription }
     }

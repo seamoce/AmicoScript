@@ -39,7 +39,7 @@ While `busy`, `selectClip`, `selectEngine`, recording, importing and playback ar
 - `elimina`: removes the audio and every version. Not available for the recording in use.
 
 ### Recording and importing
-- `registra`: starts at once, after the system permission prompt. A short vibration confirms that the microphone is on; iOS mutes haptics while recording, so they are allowed only for that moment. The waveform shows recent microphone peaks.
+- `registra`: starts at once, after the system permission prompt. A short vibration confirms that the microphone is on; iOS mutes haptics while recording, so they are allowed only for that moment. The waveform shows recent microphone peaks. Under screen lock, a Live Activity shows status, elapsed time and occasional snapshots of those peaks when iOS allows it. Pause leaves the app closed. Resume requires authentication and opens the recorder; Stop and save opens the save screen. A stale card has no controls.
 - `pausa`: the timer stops, the current audio part is closed, and paused time is excluded. Resume starts a new part. Done saves the playable parts as one clip.
 - `scarta`: in the first 5 recorded seconds, Discard and the close button act at once when capturing, to undo a mistaken tap. When paused or after 5 seconds both ask first. "Keep recording" returns to the state the user was in.
 - `salva`: slides up over the stopped recorder after Done. The file is **already saved** at this point. The drawer sets a title and offers Transcribe or Not now; closing or swiping it down returns to the library without starting a transcription.

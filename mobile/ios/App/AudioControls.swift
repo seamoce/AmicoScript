@@ -18,10 +18,13 @@ final class MicrophoneCapture: NSObject, AVAudioRecorderDelegate {
     private var finishedSeconds = 0.0
     private var lastElapsed = 0.0
     private var incompletePart = false
+    private var meterTask: Task<Void, Never>?
     private var interruptionObserver: (any NSObjectProtocol)?
+    private var onSample: (@MainActor (Double, Float) -> Void)?
     private var completion: (@MainActor (String?) -> Void)?
 
     func start(in directory: URL, resumeAt elapsed: Double = 0, onInterruption: @escaping @MainActor () -> Void,
+               onSample: (@MainActor (Double, Float) -> Void)? = nil,
                completion: @escaping @MainActor (String?) -> Void) throws {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.record, mode: .default)
@@ -34,6 +37,7 @@ final class MicrophoneCapture: NSObject, AVAudioRecorderDelegate {
         lastElapsed = elapsed
         self.directory = directory
         self.completion = completion
+        self.onSample = onSample
         interruptionObserver = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification, object: session, queue: .main
         ) { [weak self] note in
@@ -61,6 +65,7 @@ final class MicrophoneCapture: NSObject, AVAudioRecorderDelegate {
             recorder.isMeteringEnabled = true
             self.recorder = recorder
             nextPart += 1
+            startMeter()
         } catch {
             try? FileManager.default.removeItem(at: url)
             try? session.setActive(false, options: .notifyOthersOnDeactivation)
@@ -97,11 +102,25 @@ final class MicrophoneCapture: NSObject, AVAudioRecorderDelegate {
     private func closePart() {
         guard let recorder else { return }
         self.recorder = nil // Ignore the delegate callback for this part's intentional stop.
+        meterTask?.cancel()
+        meterTask = nil
         recorder.stop()
         if let file = try? AVAudioFile(forReading: recorder.url), file.length > 0 {
             finishedSeconds += Double(file.length) / file.fileFormat.sampleRate
         } else { incompletePart = true }
         lastElapsed = finishedSeconds
+    }
+
+    private func startMeter() {
+        meterTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                let elapsed = self.elapsed
+                if let onSample = self.onSample, let peak = self.peakPower() { onSample(elapsed, peak) }
+                // Sample even if the UI isn't visible, but do not sample at display refresh rate.
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
     }
 
     func peakPower() -> Float? {
@@ -117,6 +136,7 @@ final class MicrophoneCapture: NSObject, AVAudioRecorderDelegate {
         nextPart = 0
         finishedSeconds = 0
         lastElapsed = 0
+        onSample = nil
         if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
         interruptionObserver = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
