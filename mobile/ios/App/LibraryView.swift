@@ -36,7 +36,7 @@ struct RecordingLibrary: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                masthead
+                if selecting { selectionHeader } else { masthead }
                 if let error = model.error, !model.busy {
                     HStack(alignment: .top) {
                         Label(error, systemImage: "exclamationmark.circle").font(PlexType.sans(15)).foregroundStyle(Palette.danger)
@@ -88,32 +88,48 @@ struct RecordingLibrary: View {
     private var masthead: some View {
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 0))
         return layout {
-            if group != nil && !selecting && !searching {
+            if group != nil && !searching {
                 NotebookIcon(symbol: "chevron.left", title: ui("Back")) { group = nil; tagFilter = nil; folderFilter = nil }
             }
-            Text(selecting ? ui("%lld selected", Int64(selected.count)) : groupTitle)
+            Text(groupTitle)
                 .font(PlexType.sans(textSize.isAccessibilitySize ? 30 : 34, .bold, relativeTo: .largeTitle))
                 .tracking(-0.68)
                 .accessibilityAddTraits(.isHeader)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if selecting || !searching {
+            if !searching {
                 HStack(spacing: 0) {
-                    if selecting {
-                        NotebookIcon(symbol: "xmark", title: ui("Done")) { selecting = false; selected = [] }
-                    } else {
-                        NotebookIcon(symbol: "checklist", title: ui("Select")) { selecting = true }
-                            .disabled(recordings.isEmpty || model.busy)
-                        NotebookIcon(symbol: "slider.horizontal.3", title: ui("Settings"), action: settings)
-                            .disabled(model.busy)
-                    }
+                    NotebookIcon(symbol: "checklist", title: ui("Select")) { selecting = true }
+                        .disabled(recordings.isEmpty || model.busy)
+                    NotebookIcon(symbol: "slider.horizontal.3", title: ui("Settings"), action: settings)
+                        .disabled(model.busy)
                 }
             }
         }
     }
 
+    private var selectionHeader: some View {
+        let visible = Set((group.map(entries) ?? recordings).map(\.id))
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            Button(ui("Cancel")) { selecting = false; selected = [] }
+                .frame(minWidth: Metrics.minimumTarget, minHeight: Metrics.minimumTarget)
+            Text(ui("%lld selected", Int64(selected.count)))
+                .font(PlexType.sans(20, .bold, relativeTo: .title3)).foregroundStyle(Palette.ink)
+                .accessibilityAddTraits(.isHeader)
+                .frame(maxWidth: .infinity, alignment: textSize.isAccessibilitySize ? .leading : .center)
+            Button(ui(visible.isSubset(of: selected) ? "Select none" : "Select all")) {
+                selected = visible.isSubset(of: selected) ? [] : visible
+            }
+            .frame(minWidth: Metrics.minimumTarget, minHeight: Metrics.minimumTarget)
+            .disabled(visible.isEmpty)
+        }
+        .font(PlexType.sans(17, .medium)).foregroundStyle(Palette.brand)
+        .buttonStyle(NotebookPress())
+    }
+
     private var groupTitle: String {
         switch group {
-        case .folder(let id): folders.first(where: { $0.id == id })?.name ?? ui("No folder")
+        case .folder(let id): folders.first(where: { $0.id == id })?.name ?? ui("library.noFolder")
         case .tag(let name): "#\(name)"
         case nil: ui("Recordings")
         }
@@ -280,7 +296,7 @@ struct RecordingLibrary: View {
         VStack(spacing: 0) {
             collectionRow(ui("All recordings"), symbol: "line.3.horizontal", count: recordings.count) { shelf = .all }
             NotebookRule()
-            collectionRow(ui("No folder"), symbol: "tray", count: recordings.filter { $0.folderID == nil }.count) { group = .folder(nil) }
+            collectionRow(ui("library.noFolder"), symbol: "tray", count: recordings.filter { $0.folderID == nil }.count) { group = .folder(nil) }
             ForEach(folders) { folder in
                 NotebookRule()
                 collectionRow(folder.name, symbol: "folder", count: recordings.filter { $0.folderID == folder.id }.count) { group = .folder(folder.id) }
@@ -329,19 +345,25 @@ struct RecordingLibrary: View {
         .disabled(model.busy)
     }
 
+    private func members(of group: Group) -> [LibraryRecording] {
+        switch group {
+        case let .folder(id): recordings.filter { $0.folderID == id }
+        case let .tag(name): recordings.filter { $0.tags.contains(name) }
+        }
+    }
+
+    /// The members left after the active chip.
+    private func entries(in group: Group) -> [LibraryRecording] {
+        let subset = members(of: group)
+        switch group {
+        case .folder: return tagFilter.map { tag in subset.filter { $0.tags.contains(tag) } } ?? subset
+        case .tag: return folderFilter.map { id in subset.filter { $0.folderID == id } } ?? subset
+        }
+    }
+
     @ViewBuilder private func grouped(_ group: Group) -> some View {
-        let subset: [LibraryRecording] = {
-            switch group {
-            case let .folder(id): return recordings.filter { $0.folderID == id }
-            case let .tag(name): return recordings.filter { $0.tags.contains(name) }
-            }
-        }()
-        let filtered: [LibraryRecording] = {
-            switch group {
-            case .folder: return tagFilter.map { tag in subset.filter { $0.tags.contains(tag) } } ?? subset
-            case .tag: return folderFilter.map { id in subset.filter { $0.folderID == id } } ?? subset
-            }
-        }()
+        let subset = members(of: group)
+        let filtered = entries(in: group)
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 switch group {
@@ -440,9 +462,9 @@ struct RecordingLibrary: View {
             let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
             layout {
                 if selecting {
-                    NotebookButton(ui("Move"), icon: "folder", tone: .secondary) { sheet = .move(selected) }.disabled(selected.isEmpty)
-                    NotebookButton(ui("Tag"), icon: "tag", tone: .secondary) { sheet = .tags(selected) }.disabled(selected.isEmpty)
-                    NotebookButton(ui("Delete"), icon: "trash", tone: .quiet) { deleting = selected }.disabled(selected.isEmpty)
+                    selectionAction(ui("Move"), symbol: "folder") { sheet = .move(selected) }
+                    selectionAction(ui("Tag"), symbol: "tag") { sheet = .tags(selected) }
+                    selectionAction(ui("Delete"), symbol: "trash", color: Palette.danger) { deleting = selected }
                 } else {
                     NotebookButton(ui("Import"), icon: "square.and.arrow.down", tone: .secondary,
                                    fillsWidth: textSize.isAccessibilitySize, inset: 20, action: importAudio).disabled(model.busy || !model.available)
@@ -458,6 +480,19 @@ struct RecordingLibrary: View {
             }
         }
         .background(Palette.canvas)
+    }
+
+    private func selectionAction(_ title: String, symbol: String, color: Color = Palette.ink, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: symbol).font(.system(size: 21, weight: .medium)).frame(height: 24).accessibilityHidden(true)
+                Text(title).font(PlexType.sans(14, .medium, relativeTo: .subheadline))
+            }
+            .foregroundStyle(color)
+            .frame(maxWidth: .infinity, minHeight: Metrics.buttonHeight).contentShape(Rectangle())
+        }
+        .buttonStyle(NotebookPress())
+        .disabled(selected.isEmpty)
     }
 
     private var deleteQuestion: String {

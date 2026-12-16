@@ -4,13 +4,14 @@ import UIKit
 
 struct TranscriptReader: View {
     enum Sheet: Identifiable {
-        case more, versions, prepare, export, correction(TranscriptSegment)
+        case more, versions, prepare, export, rename(Clip), correction(TranscriptSegment)
         var id: String {
             switch self {
             case .more: "more"
             case .versions: "versions"
             case .prepare: "prepare"
             case .export: "export"
+            case .rename: "rename"
             case let .correction(segment): "correction-\(segment.id)"
             }
         }
@@ -26,6 +27,9 @@ struct TranscriptReader: View {
     @State private var sheet: Sheet?
     @State private var sharing: NotebookShareFile?
     @State private var shareAfterSheet: NotebookShareFile?
+    @State private var confirmAfterSheet = false
+    @State private var confirmingDelete = false
+    @State private var deleteOnExit: UUID?
     @State private var expanded = false
     @State private var follow = true
     @State private var finding = false
@@ -33,6 +37,7 @@ struct TranscriptReader: View {
     @State private var currentMatch = 0
     @State private var error: String?
     @FocusState private var searchFocus: Bool
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -73,9 +78,13 @@ struct TranscriptReader: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 NotebookIcon(symbol: "ellipsis", title: ui("More actions"), color: .white) { sheet = .more }.disabled(model.busy)
+                    .confirmationDialog(ui("Delete “%@”?", model.clip?.displayTitle ?? ""), isPresented: $confirmingDelete, titleVisibility: .visible) {
+                        Button(ui("Delete recording"), role: .destructive) { deleteOnExit = model.clip?.id; dismiss() }
+                    } message: { Text(ui("The audio and its transcripts will disappear from this iPhone. This cannot be undone.")) }
             }
         }
         .sheet(item: $sheet, onDismiss: {
+            if confirmAfterSheet { confirmAfterSheet = false; confirmingDelete = true }
             if let file = shareAfterSheet {
                 shareAfterSheet = nil
                 Task { @MainActor in await Task.yield(); sharing = file }
@@ -100,12 +109,21 @@ struct TranscriptReader: View {
                     shareAfterSheet = file
                     sheet = nil
                 }
+            case let .rename(clip):
+                OrganizationEditor(content: .rename(clip), model: model)
             case let .correction(segment):
                 CorrectionSheet(model: model, segment: segment, playback: playback)
             }
         }
         .sheet(item: $sharing) { NotebookActivity(file: $0) }
-        .onDisappear { playback.pause() }
+        .onDisappear {
+            playback.pause()
+            // Deleting clears the open recording, so wait until the reader is off screen.
+            if let id = deleteOnExit {
+                deleteOnExit = nil
+                do { try model.delete([id]) } catch { model.error = error.localizedDescription }
+            }
+        }
     }
 
     private func transcriptDrawer(beside: Bool) -> some View {
@@ -372,25 +390,46 @@ struct TranscriptReader: View {
     }
 
     private var moreSheet: some View {
-        ScrollView {
-            VStack(spacing: 8) {
-                Text(ui("More actions")).font(PlexType.sans(24, .bold, relativeTo: .title2)).accessibilityAddTraits(.isHeader)
+        let hasVersions = model.versions().count > 1
+        let rows = (model.segments.isEmpty ? 0 : 2) + (hasVersions ? 1 : 0) + 3
+        return NotebookDrawer(title: model.clip?.displayTitle ?? "", subtitle: clipSummary,
+                              detent: .height(CGFloat(132 + rows * 53))) {
+            VStack(spacing: 0) {
                 if !model.segments.isEmpty {
-                    NotebookButton(ui("Find in text"), icon: "magnifyingglass", tone: .secondary) {
+                    NotebookDrawerAction(title: ui("Find in text"), symbol: "magnifyingglass") {
                         sheet = nil
                         finding = true
                         searchFocus = true
                     }
+                    NotebookRule()
                     if let segment = model.segments.first(where: { $0.id == currentLine }) ?? model.segments.first {
-                        NotebookButton(ui("Correct the current line"), icon: "pencil", tone: .secondary) { sheet = .correction(segment) }
+                        NotebookDrawerAction(title: ui("Correct the current line"), symbol: "pencil") { sheet = .correction(segment) }
+                        NotebookRule()
                     }
-                    NotebookButton(ui("Export"), icon: "square.and.arrow.up", tone: .secondary) { sheet = .export }
                 }
-                if model.versions().count > 1 { NotebookButton(ui("Versions"), icon: "clock.arrow.circlepath", tone: .secondary) { sheet = .versions } }
-                NotebookButton(ui(model.job == nil ? "Transcribe" : "Transcribe again"), icon: "arrow.clockwise", tone: .secondary) { sheet = .prepare }
-                NotebookButton(ui("Done"), tone: .quiet) { sheet = nil }
-            }.notebookColumn().padding(.vertical, 20)
-        }.notebookPage().presentationDetents([.medium, .large]).presentationDragIndicator(.visible).presentationCornerRadius(28)
+                if let clip = model.clip {
+                    NotebookDrawerAction(title: ui("Rename"), symbol: "character.cursor.ibeam") { sheet = .rename(clip) }
+                    NotebookRule()
+                }
+                if hasVersions {
+                    NotebookDrawerAction(title: ui("Versions"), symbol: "clock.arrow.circlepath") { sheet = .versions }
+                    NotebookRule()
+                }
+                NotebookDrawerAction(title: ui(model.job == nil ? "Transcribe" : "Transcribe again"), symbol: "arrow.clockwise") { sheet = .prepare }
+                NotebookRule()
+                NotebookDrawerAction(title: ui("Delete"), symbol: "trash", role: .destructive) {
+                    confirmAfterSheet = true
+                    sheet = nil
+                }
+            }
+            .padding(.horizontal, 16)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: Metrics.cardRadius))
+        }
+    }
+
+    private var clipSummary: String {
+        [model.clip?.createdAt?.formatted(date: .abbreviated, time: .shortened), clockText(duration),
+         model.job?.options.engine.title].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func notice(_ message: String) -> some View {

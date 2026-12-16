@@ -32,7 +32,7 @@ struct NotebookRule: View {
 }
 
 struct NotebookButton: View {
-    enum Tone { case primary, secondary, quiet, destructive }
+    enum Tone { case primary, secondary, quiet, neutral, destructive }
 
     let title: String
     let icon: String?
@@ -71,7 +71,7 @@ struct NotebookButton: View {
         switch tone {
         case .primary: Palette.brandFill
         case .secondary: Palette.surfaceAlt
-        case .quiet: .clear
+        case .quiet, .neutral: .clear
         case .destructive: Palette.danger
         }
     }
@@ -81,6 +81,7 @@ struct NotebookButton: View {
         case .primary: .white
         case .secondary: Palette.ink
         case .quiet: Palette.brand
+        case .neutral: Palette.inkMuted
         case .destructive: Palette.onDanger
         }
     }

@@ -101,7 +101,7 @@ struct NotebookRecorder: View {
     private var recordingDock: some View {
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
         return layout {
-            NotebookButton(ui("Discard"), tone: .quiet, fillsWidth: false) { discard = true }
+            NotebookButton(ui("Discard"), tone: .neutral, fillsWidth: false) { discard = true }
             if !textSize.isAccessibilitySize { Spacer(minLength: 0) }
             Button { model.stopRecording() } label: {
                 Image(systemName: "stop.fill").font(.system(size: 26, weight: .bold))

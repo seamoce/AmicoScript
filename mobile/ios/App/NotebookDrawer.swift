@@ -4,6 +4,7 @@ struct NotebookDrawer<Content: View>: View {
     let title: String
     var subtitle: String? = nil
     let detent: PresentationDetent
+    var canClose = true
     var close: (() -> Void)? = nil
     @ViewBuilder let content: () -> Content
 
@@ -22,7 +23,7 @@ struct NotebookDrawer<Content: View>: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 NotebookIcon(symbol: "xmark", title: ui("Close")) {
                     if let close { close() } else { dismiss() }
-                }.background(Palette.surfaceAlt, in: Circle())
+                }.background(Palette.surfaceAlt, in: Circle()).disabled(!canClose)
             }
             .padding(.horizontal, 20)
 
@@ -44,6 +45,28 @@ struct NotebookDrawer<Content: View>: View {
         .presentationCornerRadius(28)
         .presentationContentInteraction(.scrolls)
         .presentationCompactAdaptation(.sheet)
+    }
+}
+
+/// One action in a drawer's grouped list.
+struct NotebookDrawerAction: View {
+    let title: String
+    let symbol: String
+    var role: ButtonRole? = nil
+    let action: () -> Void
+
+    var body: some View {
+        Button(role: role, action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.system(size: 19, weight: .medium))
+                    .frame(width: 24).accessibilityHidden(true)
+                Text(title).font(PlexType.sans(17, .medium)).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(role == .destructive ? Palette.danger : Palette.ink)
+            .padding(.vertical, 8).frame(minHeight: 52).contentShape(Rectangle())
+        }
+        .buttonStyle(NotebookPress())
     }
 }
 

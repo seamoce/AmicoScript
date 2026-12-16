@@ -7,12 +7,9 @@ struct VersionPicker: View {
     let model: Workstation
     let select: (Job) -> Void
     @State private var jobs: [Job] = []
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        SheetFrame(title: ui("Versions")) {
-            Text(ui("Every transcription is kept. Choose which one to read."))
-                .font(PlexType.sans(16)).foregroundStyle(Palette.inkMuted)
+        NotebookDrawer(title: ui("Versions"), subtitle: ui("Every transcription is kept. Choose which one to read."), detent: .height(320)) {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(jobs) { job in
                     Button { select(job) } label: {
@@ -38,15 +35,17 @@ struct NewTranscriptionSheet: View {
     let start: () -> Void
 
     var body: some View {
-        SheetFrame(title: ui("New transcription"), canClose: !model.busy) {
+        NotebookDrawer(title: ui("New transcription"), subtitle: model.clip?.displayTitle, detent: .height(490), canClose: !model.busy) {
             Text(ui("Keep the app open until the end. If you leave, resume from the last saved point."))
                 .font(PlexType.sans(16)).foregroundStyle(Palette.inkMuted)
-            EngineChoices(model: model, showStatus: true)
             if model.busy { PreparationProgress(model: model) }
-            else if model.setup == nil {
-                NotebookButton(ui("Download %@", model.engine.title), icon: "arrow.down.circle") { model.prepare() }
-            } else {
-                NotebookButton(ui("Transcribe"), icon: "waveform", action: start)
+            else {
+                EngineChoices(model: model, showStatus: true)
+                if model.setup == nil {
+                    NotebookButton(ui("Download %@", model.engine.title), icon: "arrow.down.circle") { model.prepare() }
+                } else {
+                    NotebookButton(ui("Transcribe"), icon: "waveform", action: start)
+                }
             }
             if !model.busy, let error = model.error { Text(error).font(PlexType.sans(15)).foregroundStyle(Palette.danger) }
         }.interactiveDismissDisabled(model.busy)
@@ -189,25 +188,5 @@ struct TranscriptExportSheet: View {
         case .srt: "SRT file, with the time of each line"
         case .json: "Compatible with AmicoScript desktop"
         }
-    }
-}
-
-private struct SheetFrame<Content: View>: View {
-    let title: String
-    var canClose = true
-    @ViewBuilder let content: () -> Content
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(title).font(PlexType.sans(24, .bold, relativeTo: .title2)).accessibilityAddTraits(.isHeader)
-                    content()
-                }.notebookColumn().padding(.vertical, 12)
-            }
-            .notebookPage()
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(ui("Done")) { dismiss() }.disabled(!canClose) } }
-        }.presentationDragIndicator(.visible).presentationCornerRadius(28)
     }
 }
