@@ -38,13 +38,15 @@ public struct Clip: Codable, Identifiable, Sendable {
     }
 }
 
-/// The recorder writes into this local file. A draft can be recovered after relaunch
-/// until it is explicitly saved to the library or discarded.
+/// The recorder writes ordered parts until the draft is saved as one library file.
+/// Finalized parts can be recovered after relaunch even if the last part was interrupted.
 public struct RecordingDraft: Identifiable, Sendable {
     public let id: UUID
     public let audioURL: URL
+    public let partsDirectory: URL
     public let createdAt: Date
     public let duration: Double?
+    public let canResume: Bool
 }
 
 public struct RunHealth: Codable, Sendable {
@@ -206,36 +208,50 @@ public struct JobStore: Sendable {
 
     public func beginRecording() throws -> RecordingDraft {
         let id = UUID(), createdAt = Date()
-        try JSONEncoder().encode(createdAt).write(to: draftMarker(id), options: .atomic)
-        return RecordingDraft(id: id, audioURL: audioPath(id: id, fileExtension: "m4a"), createdAt: createdAt, duration: nil)
+        let directory = recordingPartsDirectory(id)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        do { try JSONEncoder().encode(createdAt).write(to: draftMarker(id), options: .atomic) }
+        catch { try? FileManager.default.removeItem(at: directory); throw error }
+        return RecordingDraft(id: id, audioURL: audioPath(id: id, fileExtension: "m4a"), partsDirectory: directory,
+                              createdAt: createdAt, duration: nil, canResume: false)
     }
 
     public func pendingRecordings() throws -> [RecordingDraft] {
         let files = try FileManager.default.contentsOfDirectory(at: drafts, includingPropertiesForKeys: nil)
         return try files.compactMap { marker -> RecordingDraft? in
-            guard marker.pathExtension == "json", let id = UUID(uuidString: marker.deletingPathExtension().lastPathComponent),
-                  try queue.read({ try Self.readClip(id, db: $0) }) == nil else { return nil }
+            guard marker.pathExtension == "json", let id = UUID(uuidString: marker.deletingPathExtension().lastPathComponent) else { return nil }
+            if try queue.read({ try Self.readClip(id, db: $0) }) != nil {
+                try? removeRecordingDraft(id)
+                return nil
+            }
             let url = audioPath(id: id, fileExtension: "m4a")
-            guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+            let directory = recordingPartsDirectory(id)
+            let parts = RecordingParts.files(in: directory)
+            let hasAudio = FileManager.default.fileExists(atPath: url.path)
+            guard hasAudio || !parts.isEmpty else { return nil }
+            let duration = hasAudio ? (try? LocalAudio.duration(at: url)) ?? 0 :
+                parts.compactMap { try? LocalAudio.duration(at: $0) }.reduce(0, +)
             let date = (try? JSONDecoder().decode(Date.self, from: Data(contentsOf: marker))) ?? .distantPast
-            return RecordingDraft(id: id, audioURL: url, createdAt: date, duration: try? LocalAudio.duration(at: url))
+            return RecordingDraft(id: id, audioURL: url, partsDirectory: directory,
+                                  createdAt: date, duration: duration > 0 ? duration : nil, canResume: !hasAudio && duration > 0)
         }.sorted { $0.createdAt > $1.createdAt }
     }
 
-    /// The finished file is already at its private library path. If relaunched
-    /// after the commit but before draft cleanup, saving again returns the same clip.
-    public func saveRecording(_ draft: RecordingDraft) throws -> Clip {
+    /// Assemble before committing. Relaunch between assembly and the commit reuses the
+    /// finished file; relaunch after the commit but before cleanup returns the same clip.
+    public func saveRecording(_ draft: RecordingDraft) async throws -> Clip {
         let url = try validatedRecordingURL(draft)
-        if let clip = try queue.read({ try Self.readClip(draft.id, db: $0) }) { return clip }
+        if let clip = try await queue.read({ try Self.readClip(draft.id, db: $0) }) { return clip }
+        try await RecordingParts.assemble(in: draft.partsDirectory, to: url)
         let stamp = draft.createdAt.ISO8601Format().replacingOccurrences(of: ":", with: "-")
         let clip = try Clip(id: draft.id, name: "Recording \(stamp).m4a", sha256: Self.digest(url),
                             duration: LocalAudio.duration(at: url), fileExtension: "m4a", createdAt: draft.createdAt)
-        let saved = try queue.write { db in
+        let saved = try await queue.write { db in
             if let existing = try Self.readClip(draft.id, db: db) { return existing }
             try Self.insert(clip, db: db)
             return clip
         }
-        try? FileManager.default.removeItem(at: draftMarker(draft.id))
+        try? removeRecordingDraft(draft.id)
         return saved
     }
 
@@ -244,15 +260,24 @@ public struct JobStore: Sendable {
         try queue.write { db in
             guard try Self.readClip(draft.id, db: db) == nil else { return }
             if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
-            try FileManager.default.removeItem(at: draftMarker(draft.id))
+            try removeRecordingDraft(draft.id)
         }
     }
 
     func draftMarker(_ id: UUID) -> URL { drafts.appending(path: id.uuidString).appendingPathExtension("json") }
 
+    private func recordingPartsDirectory(_ id: UUID) -> URL { drafts.appending(path: id.uuidString, directoryHint: .isDirectory) }
+
+    private func removeRecordingDraft(_ id: UUID) throws {
+        let fm = FileManager.default
+        for url in [recordingPartsDirectory(id), draftMarker(id)] where fm.fileExists(atPath: url.path) {
+            try fm.removeItem(at: url)
+        }
+    }
+
     private func validatedRecordingURL(_ draft: RecordingDraft) throws -> URL {
         let url = audioPath(id: draft.id, fileExtension: "m4a")
-        guard draft.audioURL == url else { throw JobError.missing }
+        guard draft.audioURL == url, draft.partsDirectory == recordingPartsDirectory(draft.id) else { throw JobError.missing }
         return url
     }
 

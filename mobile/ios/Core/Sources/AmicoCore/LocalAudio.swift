@@ -109,7 +109,7 @@ public enum LocalAudio {
         return Array(UnsafeBufferPointer(start: samples, count: Int(output.frameLength)))
     }
 
-    private enum AudioError: LocalizedError {
+    enum AudioError: LocalizedError {
         case invalidFormat
         var errorDescription: String? { "The file has no readable audio or uses an unsupported format." }
     }

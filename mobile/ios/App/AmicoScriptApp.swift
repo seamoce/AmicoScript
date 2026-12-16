@@ -23,6 +23,7 @@ private struct NotebookRoot: View {
     @State private var importedClipWillOpen = false
     @State private var recording = false
     @State private var recordingStartedWith: UUID?
+    @State private var recordingRecovery: RecordingDraft?
     @State private var openSavedRecording = false
     @State private var onboarding = false
     @AppStorage("libraryWelcomeSeen") private var welcomeSeen = false
@@ -37,12 +38,8 @@ private struct NotebookRoot: View {
                 transcribe: { open(LibraryHit(clip: $0), prepare: true) },
                 settings: { path.append(.settings) },
                 importAudio: { importing = true },
-                record: {
-                    playback.pause()
-                    recordingStartedWith = model.clip?.id
-                    recording = true
-                    model.startRecording()
-                }
+                record: { record() },
+                recover: { record(from: $0) }
             )
             .navigationDestination(for: NotebookRoute.self) { route in
                 switch route {
@@ -85,7 +82,7 @@ private struct NotebookRoot: View {
             openSavedRecording = false
             path.append(.reading(clip.id, focus: nil, prepare: true))
         }) {
-            NotebookRecorder(model: model, previousClipID: recordingStartedWith) { startTranscription in
+            NotebookRecorder(model: model, previousClipID: recordingStartedWith, recovery: recordingRecovery) { startTranscription in
                 openSavedRecording = startTranscription
                 recording = false
             }
@@ -121,6 +118,14 @@ private struct NotebookRoot: View {
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         .preferredColorScheme(appearance.colorScheme)
+    }
+
+    private func record(from draft: RecordingDraft? = nil) {
+        playback.pause()
+        recordingRecovery = draft
+        recordingStartedWith = model.clip?.id
+        recording = true
+        model.startRecording(from: draft)
     }
 
     private func open(_ hit: LibraryHit, prepare: Bool = false) {

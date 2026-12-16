@@ -29,24 +29,16 @@ struct RecordingWaveform: View {
             }
         }
         .accessibilityHidden(true)
-        .task(id: isMeasuring && scenePhase == .active) {
-            guard isMeasuring, scenePhase == .active else { return }
+        .task(id: isMeasuring && !isPaused && scenePhase == .active) {
+            guard isMeasuring, !isPaused, scenePhase == .active else { return }
             history.removeAll(keepingCapacity: true)
             while !Task.isCancelled {
                 if let peak = readPeak() {
                     if history.count == Self.historyCapacity { history.removeFirst() }
-                    history.append(Self.amplitude(for: peak))
+                    history.append(CGFloat(recordingAmplitude(peak)))
                 }
                 try? await Task.sleep(for: .milliseconds(70))
             }
         }
-    }
-
-    private static func amplitude(for decibels: Float) -> CGFloat {
-        guard decibels.isFinite else { return 0 }
-        // AVAudioRecorder reports dBFS. Suppress the low end so the room
-        // noise floor does not look like continuous speech.
-        let level = CGFloat(min(1, max(0, (decibels + 55) / 49)))
-        return level * level
     }
 }

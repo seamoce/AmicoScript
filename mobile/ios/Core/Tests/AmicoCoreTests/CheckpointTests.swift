@@ -151,7 +151,7 @@ import Testing
     #expect(!saved.isComplete)
 }
 
-@Test func aFinishedRecordingCanBeRecoveredAfterRelaunchAndSavedOnlyOnce() throws {
+@Test func aFinishedRecordingCanBeRecoveredAfterRelaunchAndSavedOnlyOnce() async throws {
     let scratch = try makeScratch()
     defer { try? FileManager.default.removeItem(at: scratch) }
     let database = scratch.appending(path: "app-support")
@@ -163,15 +163,16 @@ import Testing
     let reopened = try JobStore(directory: database)
     let recovered = try #require(reopened.pendingRecordings().first)
     #expect(recovered.id == draft.id)
-    let saved = try reopened.saveRecording(recovered)
-    let retried = try reopened.saveRecording(recovered)
+    #expect(!recovered.canResume) // Legacy single-file drafts can be saved but not appended to.
+    let saved = try await reopened.saveRecording(recovered)
+    let retried = try await reopened.saveRecording(recovered)
     #expect(retried.id == saved.id)
     #expect(try reopened.clips().map(\.id) == [saved.id])
     #expect(try reopened.pendingRecordings().isEmpty)
     #expect(abs(try LocalAudio.duration(at: reopened.audioURL(for: saved)) - 1) < 0.15)
 }
 
-@Test func anUnplayableInterruptedCaptureIsNotSilentlyDiscarded() throws {
+@Test func anUnplayableInterruptedCaptureIsNotSilentlyDiscarded() async throws {
     let scratch = try makeScratch()
     defer { try? FileManager.default.removeItem(at: scratch) }
     let database = scratch.appending(path: "app-support")
@@ -183,20 +184,44 @@ import Testing
     let reopened = try JobStore(directory: database)
     let recovered = try #require(reopened.pendingRecordings().first)
     #expect(recovered.duration == nil)
-    #expect(throws: (any Error).self) { try reopened.saveRecording(recovered) }
+    await #expect(throws: (any Error).self) { try await reopened.saveRecording(recovered) }
     #expect(try reopened.clips().isEmpty)
     #expect(try Data(contentsOf: recovered.audioURL) == incomplete)
     try reopened.discardRecording(recovered)
     #expect(try reopened.pendingRecordings().isEmpty)
 }
 
-private func writeAAC(to url: URL) throws {
+@Test func pausedRecordingRecoversPlayablePartsInOrderAsOneFile() async throws {
+    let scratch = try makeScratch()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let database = scratch.appending(path: "app-support")
+    let draft = try JobStore(directory: database).beginRecording()
+    try writeAAC(to: draft.partsDirectory.appending(path: "2.m4a"), amplitude: 0.1)
+    try writeAAC(to: draft.partsDirectory.appending(path: "10.m4a"), amplitude: 0.45)
+    try Data([0, 0, 0, 16, 102, 116, 121, 112]).write(to: draft.partsDirectory.appending(path: "11.m4a"))
+
+    let reopened = try JobStore(directory: database)
+    let recovered = try #require(reopened.pendingRecordings().first)
+    #expect(abs(try #require(recovered.duration) - 2) < 0.15)
+    #expect(recovered.canResume)
+    let clip = try await reopened.saveRecording(recovered)
+    let url = reopened.audioURL(for: clip)
+    #expect(abs(clip.duration - 2) < 0.15)
+    let first = try #require(LocalAudio.waveformPeaks(at: url, seconds: 0.2...0.8, limit: 1).first)
+    let second = try #require(LocalAudio.waveformPeaks(at: url, seconds: 1.2...1.8, limit: 1).first)
+    #expect(first > 0.05 && second > first * 2)
+    #expect(try reopened.clips().map(\.id) == [draft.id])
+    #expect(try reopened.pendingRecordings().isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: draft.partsDirectory.path))
+}
+
+private func writeAAC(to url: URL, amplitude: Float = 0.1) throws {
     let settings: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1]
     let file = try AVAudioFile(forWriting: url, settings: settings)
     let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 44_100))
     buffer.frameLength = 44_100
     let samples = try #require(buffer.floatChannelData?[0])
-    for i in 0..<44_100 { samples[i] = i % 64 < 32 ? 0.1 : -0.1 }
+    for i in 0..<44_100 { samples[i] = i % 64 < 32 ? amplitude : -amplitude }
     try file.write(from: buffer)
 }
 

@@ -1,6 +1,8 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "The original recording was kept in the local recovery list.": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"La registrazione è ancora disponibile nella sezione di recupero della libreria."}}}},
+    "Unable to save recording": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Impossibile salvare la registrazione"}}}},
     "%@ of %@": {
       "localizations": {
         "it": {
@@ -137,6 +139,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tutti i tag"
+          }
+        }
+      }
+    },
+    "An unreadable part was skipped. The playable audio was kept.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una parte illeggibile è stata saltata. L’audio riproducibile è stato conservato."
           }
         }
       }
@@ -1167,6 +1179,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tempo di registrazione trascorso"
+          }
+        }
+      }
+    },
+    "Recording interrupted. Tap the microphone to resume.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registrazione interrotta. Tocca il microfono per riprendere."
           }
         }
       }

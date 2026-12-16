@@ -3,18 +3,54 @@ import Foundation
 import Observation
 import UIKit
 
+/// Map measured dBFS to display amplitude, suppressing the ordinary room noise floor.
+func recordingAmplitude(_ decibels: Float) -> Float {
+    guard decibels.isFinite else { return 0 }
+    let level = min(1, max(0, (decibels + 55) / 49))
+    return level * level
+}
+
 @MainActor
 final class MicrophoneCapture: NSObject, AVAudioRecorderDelegate {
     private var recorder: AVAudioRecorder?
-    /// Recorded length at the moment of pausing; nil while capturing.
-    private var pausedAt: Double?
+    private var directory: URL?
+    private var nextPart = 0
+    private var finishedSeconds = 0.0
+    private var lastElapsed = 0.0
+    private var incompletePart = false
     private var interruptionObserver: (any NSObjectProtocol)?
     private var completion: (@MainActor (String?) -> Void)?
 
-    func start(at url: URL, completion: @escaping @MainActor (String?) -> Void) throws {
+    func start(in directory: URL, resumeAt elapsed: Double = 0, onInterruption: @escaping @MainActor () -> Void,
+               completion: @escaping @MainActor (String?) -> Void) throws {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.record, mode: .default)
+        // Never reuse a part number after recovery, even if its tail could not be decoded.
+        let existing = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "m4a" }.compactMap { Int($0.deletingPathExtension().lastPathComponent) }
+        nextPart = (existing.max() ?? -1) + 1
+        try startPart(in: directory)
+        finishedSeconds = elapsed
+        lastElapsed = elapsed
+        self.directory = directory
+        self.completion = completion
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: session, queue: .main
+        ) { [weak self] note in
+            guard note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue else { return }
+            // Delivery is on OperationQueue.main. Transition before iOS can suspend the app.
+            MainActor.assumeIsolated {
+                guard let self, self.directory == directory, self.recorder != nil else { return }
+                self.pause()
+                onInterruption()
+            }
+        }
+    }
+
+    private func startPart(in directory: URL) throws {
+        let session = AVAudioSession.sharedInstance()
         try session.setActive(true)
+        let url = directory.appending(path: "\(nextPart).m4a")
         do {
             let recorder = try AVAudioRecorder(url: url, settings: [
                 AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100,
@@ -23,21 +59,10 @@ final class MicrophoneCapture: NSObject, AVAudioRecorderDelegate {
             recorder.delegate = self
             guard recorder.record() else { throw CaptureError.cannotStart }
             recorder.isMeteringEnabled = true
-            self.completion = completion
             self.recorder = recorder
-            let captureID = ObjectIdentifier(recorder)
-            interruptionObserver = NotificationCenter.default.addObserver(
-                forName: AVAudioSession.interruptionNotification, object: session, queue: .main
-            ) { [weak self] note in
-                guard note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue else { return }
-                Task { @MainActor [weak self] in
-                    guard let self, self.recorder.map(ObjectIdentifier.init) == captureID else { return }
-                    // A paused capture has nothing to lose: keep it open and reactivate the session on resume.
-                    guard self.pausedAt == nil else { return }
-                    self.stop(notice: "Recording was interrupted by iOS.")
-                }
-            }
+            nextPart += 1
         } catch {
+            try? FileManager.default.removeItem(at: url)
             try? session.setActive(false, options: .notifyOthersOnDeactivation)
             throw error
         }
@@ -55,20 +80,28 @@ final class MicrophoneCapture: NSObject, AVAudioRecorderDelegate {
         }
     }
 
-    /// Recorded time, without pauses.
-    var elapsed: Double { pausedAt ?? recorder?.currentTime ?? 0 }
-
-    func pause() {
-        guard let recorder, pausedAt == nil else { return }
-        pausedAt = recorder.currentTime
-        recorder.pause()
+    /// currentTime is only valid while capturing; finished parts supply the paused duration.
+    var elapsed: Double {
+        if let recorder, recorder.isRecording { lastElapsed = max(lastElapsed, finishedSeconds + recorder.currentTime) }
+        return lastElapsed
     }
 
+    func pause() { closePart() }
+
     func resume() throws {
-        guard let recorder, pausedAt != nil else { return }
-        try AVAudioSession.sharedInstance().setActive(true)
-        guard recorder.record() else { throw CaptureError.cannotStart }
-        pausedAt = nil
+        guard let directory, recorder == nil else { return }
+        // Never restart a recorder that iOS interrupted: it can replace the existing AAC.
+        try startPart(in: directory)
+    }
+
+    private func closePart() {
+        guard let recorder else { return }
+        self.recorder = nil // Ignore the delegate callback for this part's intentional stop.
+        recorder.stop()
+        if let file = try? AVAudioFile(forReading: recorder.url), file.length > 0 {
+            finishedSeconds += Double(file.length) / file.fileFormat.sampleRate
+        } else { incompletePart = true }
+        lastElapsed = finishedSeconds
     }
 
     func peakPower() -> Float? {
@@ -78,15 +111,27 @@ final class MicrophoneCapture: NSObject, AVAudioRecorderDelegate {
     }
 
     func stop(notice: String? = nil) {
-        guard let recorder else { return }
-        recorder.stop() // Synchronously closes and finalizes the audio file.
-        finish(ObjectIdentifier(recorder), notice: notice)
+        guard directory != nil else { return }
+        closePart()
+        directory = nil
+        nextPart = 0
+        finishedSeconds = 0
+        lastElapsed = 0
+        if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
+        interruptionObserver = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        let handler = completion
+        let hadIncompletePart = incompletePart
+        completion = nil
+        incompletePart = false
+        handler?(notice ?? (hadIncompletePart ? ui("An unreadable part was skipped. The playable audio was kept.") : nil))
     }
 
     nonisolated func audioRecorderDidFinishRecording(_ recorder: AVAudioRecorder, successfully flag: Bool) {
         let id = ObjectIdentifier(recorder)
         Task { @MainActor [weak self] in
-            self?.finish(id, notice: flag ? nil : "iOS could not finish recording normally.")
+            guard let self, self.recorder.map(ObjectIdentifier.init) == id else { return }
+            self.stop(notice: flag ? nil : "iOS could not finish recording normally.")
         }
     }
 
@@ -97,18 +142,6 @@ final class MicrophoneCapture: NSObject, AVAudioRecorderDelegate {
             guard let self, self.recorder.map(ObjectIdentifier.init) == id else { return }
             self.stop(notice: notice)
         }
-    }
-
-    private func finish(_ id: ObjectIdentifier, notice: String?) {
-        guard recorder.map(ObjectIdentifier.init) == id else { return }
-        recorder = nil
-        pausedAt = nil
-        if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
-        interruptionObserver = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        let handler = completion
-        completion = nil
-        handler?(notice)
     }
 
     enum CaptureError: LocalizedError {

@@ -10,6 +10,7 @@ struct RecordingLibrary: View {
     let settings: () -> Void
     let importAudio: () -> Void
     let record: () -> Void
+    let recover: (RecordingDraft) -> Void
 
     @State private var filter: LibraryFilter?
     /// Which of the two titles the filter menu hangs from.
@@ -277,7 +278,7 @@ struct RecordingLibrary: View {
     }
 
     @ViewBuilder private var library: some View {
-        if !selecting && filter == nil {
+        if !selecting {
             ForEach(model.pendingRecordings) { draft in pageRow { recoveryCard(draft) } }
         }
         if visible.isEmpty && (filter != nil || model.pendingRecordings.isEmpty) {
@@ -486,7 +487,9 @@ struct RecordingLibrary: View {
             Text(draft.duration.map { "\(draft.createdAt.formatted(date: .abbreviated, time: .shortened)) · \(clockText($0))" }
                  ?? ui("This recording is incomplete and cannot be opened."))
                 .font(PlexType.sans(14)).foregroundStyle(Palette.inkMuted)
-            HStack {
+            let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                if draft.canResume { NotebookButton(ui("Resume"), tone: .secondary, fillsWidth: false) { recover(draft) } }
                 if draft.duration != nil { NotebookButton(ui("Save"), tone: .quiet, fillsWidth: false) { model.saveRecording(draft) } }
                 NotebookButton(ui("Delete"), tone: .quiet, fillsWidth: false) { abandonedDraft = draft }
             }

@@ -5,6 +5,7 @@ import UIKit
 struct NotebookRecorder: View {
     let model: Workstation
     let previousClipID: UUID?
+    let recovery: RecordingDraft?
     let finish: (Bool) -> Void
 
     @State private var discard = false
@@ -24,9 +25,13 @@ struct NotebookRecorder: View {
                 VStack(spacing: 20) {
                     if model.microphonePermissionDenied { permissionPanel }
                     else if model.phase == .idle, completedClip == nil {
-                        NotebookEmpty(symbol: "mic.slash", title: ui("Unable to start recording"),
-                                      subtitle: model.error ?? ui("You can try again or import an audio file."))
-                        NotebookButton(ui("Try again")) { model.startRecording() }
+                        if let notice = model.notice {
+                            NotebookEmpty(symbol: "exclamationmark.triangle", title: ui("Unable to save recording"), subtitle: notice)
+                        } else {
+                            NotebookEmpty(symbol: "mic.slash", title: ui("Unable to start recording"),
+                                          subtitle: model.error ?? ui("You can try again or import an audio file."))
+                            NotebookButton(ui("Try again")) { model.startRecording(from: recovery) }
+                        }
                         NotebookButton(ui("Close"), tone: .quiet) { finish(false) }
                     } else { capturePanel }
                 }
@@ -69,7 +74,8 @@ struct NotebookRecorder: View {
         }
         .onChange(of: model.recordingPaused) { _, paused in
             guard model.phase == .recording else { return }
-            UIAccessibility.post(notification: .announcement, argument: ui(paused ? "Paused" : "Recording"))
+            let key = model.recordingPause == .interruption ? "Recording interrupted. Tap the microphone to resume." : paused ? "Paused" : "Recording"
+            UIAccessibility.post(notification: .announcement, argument: ui(key))
         }
     }
 
@@ -90,6 +96,9 @@ struct NotebookRecorder: View {
                     .foregroundStyle(model.recordingPaused ? Palette.warning : Palette.danger)
                 if model.recordingPaused, let error = model.error {
                     Text(error).font(PlexType.sans(15)).foregroundStyle(Palette.danger).multilineTextAlignment(.center)
+                } else if model.recordingPause == .interruption {
+                    Text(ui("Recording interrupted. Tap the microphone to resume."))
+                        .font(PlexType.sans(15)).foregroundStyle(Palette.inkMuted).multilineTextAlignment(.center)
                 }
             } else if let clip = completedClip {
                 elapsedTime(clip.duration)
@@ -108,9 +117,9 @@ struct NotebookRecorder: View {
             .accessibilityValue(spokenTime(elapsed))
     }
 
-    /// In the first seconds it is a mistaken tap, with nothing to lose.
+    /// Never discard a paused draft implicitly, even if a call arrived just after start.
     private func askToDiscard() {
-        if model.recordingElapsed() < 5 { model.discardActiveRecording(); finish(false) }
+        if model.recordingElapsed() < 5, !model.recordingPaused { model.discardActiveRecording(); finish(false) }
         else { discard = true }
     }
 

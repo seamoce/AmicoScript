@@ -34,8 +34,11 @@ final class Workstation {
     private(set) var segments: [TranscriptSegment] = []
     private(set) var pendingRecordings: [RecordingDraft] = []
     private(set) var library: LibrarySnapshot?
+    enum RecordingPause { case user, interruption }
+
     private(set) var microphonePermissionDenied = false
-    private(set) var recordingPaused = false
+    private(set) var recordingPause: RecordingPause?
+    var recordingPaused: Bool { recordingPause != nil }
     var includeWords = false
     var notice: String?
     var error: String?
@@ -208,8 +211,11 @@ final class Workstation {
         } catch { self.error = error.localizedDescription }
     }
 
-    func startRecording() {
+    func startRecording(from recovery: RecordingDraft? = nil) {
         guard !busy, let store else { return }
+        if let recovery {
+            guard recovery.canResume, pendingRecordings.contains(where: { $0.id == recovery.id }) else { return }
+        }
         microphonePermissionDenied = false
         discardCapture = false
         perform(.requestingMicrophone) { [weak self] _ in
@@ -219,19 +225,22 @@ final class Workstation {
                 throw MicrophoneCapture.CaptureError.permissionDenied
             }
             try Task.checkCancellation()
-            let draft = try store.beginRecording()
+            let draft = try recovery ?? store.beginRecording()
             do {
-                try self.microphone.start(at: draft.audioURL) { [weak self] notice in
+                try self.microphone.start(in: draft.partsDirectory, resumeAt: draft.duration ?? 0, onInterruption: { [weak self] in
+                    self?.didPauseRecording(.interruption)
+                }) { [weak self] notice in
                     guard let self else { return }
-                    self.recordingPaused = false
+                    self.recordingPause = nil
                     self.phase = .idle
                     if self.discardCapture { self.discardRecording(draft) }
                     else { self.saveRecording(draft, notice: notice) }
                 }
             } catch {
-                try? store.discardRecording(draft)
+                if recovery == nil { try? store.discardRecording(draft) }
                 throw error
             }
+            self.pendingRecordings.removeAll { $0.id == draft.id }
             self.phase = .recording
             self.microphone.confirmStart()
         }
@@ -245,14 +254,19 @@ final class Workstation {
     func pauseRecording() {
         guard phase == .recording, !recordingPaused else { return }
         microphone.pause()
-        recordingPaused = true
+        didPauseRecording(.user)
+    }
+
+    private func didPauseRecording(_ reason: RecordingPause) {
+        guard phase == .recording else { return }
+        recordingPause = reason
     }
 
     func resumeRecording() {
         guard phase == .recording, recordingPaused else { return }
         do {
             try microphone.resume()
-            recordingPaused = false
+            recordingPause = nil
             error = nil
         } catch { self.error = error.localizedDescription }
     }
@@ -274,7 +288,7 @@ final class Workstation {
                 self.useClip(saved)
                 self.notice = notice
             } catch {
-                self.notice = "The original recording was kept in the local recovery list."
+                self.notice = ui("The original recording was kept in the local recovery list.")
                 throw error
             }
         }
@@ -432,7 +446,7 @@ private actor LocalStorageWorker {
         return try store.searchLibrary(query)
     }
 
-    func save(_ draft: RecordingDraft, in store: JobStore) throws -> Clip {
-        try store.saveRecording(draft)
+    func save(_ draft: RecordingDraft, in store: JobStore) async throws -> Clip {
+        try await store.saveRecording(draft)
     }
 }

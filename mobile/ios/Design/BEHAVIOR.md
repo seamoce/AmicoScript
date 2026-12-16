@@ -31,7 +31,7 @@ While `busy`, `selectClip`, `selectEngine`, recording, importing and playback ar
 - `vuota`: no clips and no pending recordings.
 - `home` / `libreria`: newest first; in A, grouped under Today, Yesterday and then by month, with the year when it is not the current one. Recordings without a date come last. Title, duration, date and, in A, the first words of the preferred run. With no transcript, show "Not transcribed". With an unfinished run, show "Saved up to 32:04".
 - `attiva`: the running recording first, with progress. Tapping it opens `in-corso`.
-- `recupera`: one card per `pendingRecordings` entry. Save calls `saveRecording`; Delete asks first, then calls `discardRecording`. If `duration` is nil the file cannot be read: offer only Delete and say it is incomplete.
+- `recupera`: one card per `pendingRecordings` entry. Resume is offered when finalized parts can be appended to, Save keeps the playable audio, and Delete asks first. If `duration` is nil the file cannot be read: offer only Delete and say it is incomplete. Recovery is visible even with a folder or tag filter selected.
 - `cerca`: `searchLibrary`, with the existing 150 ms delay and cancellation. It returns **one result per recording**. Opening it goes through `openLibraryHit`, then scrolls to the segment and seeks without starting playback. Keep this exact-run behaviour.
 - `niente`: no results.
 - `azioni`: long press for every action; swipe left for Delete and Move, right for Rename. No swipes while selecting or during a run. Tap always opens the recording.
@@ -39,11 +39,11 @@ While `busy`, `selectClip`, `selectEngine`, recording, importing and playback ar
 - `elimina`: removes the audio and every version. Not available for the recording in use.
 
 ### Recording and importing
-- `registra`: starts at once, after the system permission prompt. A short vibration confirms that the microphone is on; iOS mutes haptics while recording, so they are allowed only for that moment. The waveform shows recent microphone peaks when the app is active. Recording continues with the screen locked without refreshing the waveform.
-- `pausa`: the timer stops and excludes paused time.
-- `scarta`: in the first 5 recorded seconds, Discard and the close button act at once, to undo a mistaken tap. After that both ask first. "Keep recording" returns to the state the user was in.
+- `registra`: starts at once, after the system permission prompt. A short vibration confirms that the microphone is on; iOS mutes haptics while recording, so they are allowed only for that moment. The waveform shows recent microphone peaks.
+- `pausa`: the timer stops, the current audio part is closed, and paused time is excluded. Resume starts a new part. Done saves the playable parts as one clip.
+- `scarta`: in the first 5 recorded seconds, Discard and the close button act at once when capturing, to undo a mistaken tap. When paused or after 5 seconds both ask first. "Keep recording" returns to the state the user was in.
 - `salva`: slides up over the stopped recorder after Done. The file is **already saved** at this point. The drawer sets a title and offers Transcribe or Not now; closing or swiping it down returns to the library without starting a transcription.
-- If iOS interrupts the recording, it is saved and `model.notice` is shown on `salva`.
+- If an audio session interruption arrives while capturing, pause the draft and explain how to resume. Never reopen the microphone automatically after the call. A call while already paused leaves the current draft unchanged.
 - `microfono`: permission denied. Open Settings uses `UIApplication.openSettingsURLString`.
 - `prepara`: after an import, and for Transcribe again. Import opens the system file picker first (`.wav`, `.mpeg4Audio`). Choosing an engine that is not set up changes the button to "Download <engine>".
 
@@ -75,7 +75,7 @@ While `busy`, `selectClip`, `selectEngine`, recording, importing and playback ar
 |---|---|---|
 | 1 | all | **Dates.** `Clip` has none. Add `createdAt: Date?` to the payload, set on import and from `draft.createdAt`. Old clips decode as nil: show no date, do not invent one. |
 | 2 | all | **Titles.** Add `title: String?`; display it, or `name` without its extension. `renameClip` updates the payload and the clip's row in `library_fts` in one transaction. Keep `name` as the original file name. |
-| 3 | all | **Delete a recording.** In one transaction remove its index rows, checkpoints, jobs and clip, then the audio file. If the file removal fails, retry at launch. That clean-up must skip audio with a marker in `PendingCaptures`: drafts live in the same `Recordings` folder. |
+| 3 | all | **Delete a recording.** In one transaction remove its index rows, checkpoints, jobs and clip, then the audio file. If the file removal fails, retry at launch. That clean-up must skip assembled or legacy audio with a marker in `PendingCaptures`. Unassembled parts live beside their marker in `PendingCaptures`. |
 | 4 | all | **Corrections.** New table `segment_edit(jobID, segmentID, text)`. Never rewrite checkpoints. Apply edits in `segments(jobID:)`, export and search. Export an edited segment with empty `words`, because its timings no longer match. |
 | 5 | all | **Recording controls.** Discard, pause, resume and live level metering are implemented. Elapsed time comes from the recorder, so pauses are not counted. |
 | 6 | all | **Library summary.** One query returning, per clip, the preferred run's first words, completion and stop reason. Do not load every transcript to draw the list. |
