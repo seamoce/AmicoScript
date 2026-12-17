@@ -13,6 +13,7 @@
 | Baseline APK and emulator evidence (this Mac) | `~/dev/agents/amicoscript-android/phase0/` |
 | Previous app development APK and checksum (this Mac) | `~/dev/agents/amicoscript-android/app-dev/` |
 | Material 3 UI development APK and checksum (this Mac) | `~/dev/agents/amicoscript-android/ui-dev/` |
+| Latest `0.4-dev` APK and checksum, iPhone look (this Mac) | `~/dev/agents/amicoscript-android/iphone-style/` |
 
 The release APKs have the same sideload ID (`org.amicoscript.phase0`) and use this Mac’s local development key. Upgrade with `adb install -r`; do not clear data. Use the same signed APK for all timed comparisons on the two physical tiers. [Pinned model pack definitions](app/src/main/assets/models.json) are unchanged.
 
@@ -24,12 +25,44 @@ The release APKs have the same sideload ID (`org.amicoscript.phase0`) and use th
 
 - **UI increment `0.3-dev`:** cobalt Welcome with explicit model setup, grouped recording library with local title and latest-trial text search, live and paused recorder, separate import/share/save review sheets, committed transcription progress, and a fixed cobalt player above the Literata transcript. Search opens the matched saved trial and positions playback without starting it. Selection, acceptance of imports, deletion and exports still use the existing private storage. Pre-existing receipts stay readable and are not assigned invented dates. The new screen labels have English and Italian resources; older model, diagnostic and service copy is not fully localized.
 - **UI verification:** Android 16 ARM64 emulator: recorded, paused, resumed and saved a draft; installed a local model pack and transcribed a synthetic Opus file; opened a search hit at 0:27 without playing; skipped back 15 seconds and wrote an SRT through Files. Inspected light and dark reader layouts. This was a UI smoke test, not a model comparison or a physical-device check.
-- **Still to align:** the folder/tag filter and organization, editing titles in the save sheet, suggested titles from an on-device model, model removal and notification-action polish. There are no fake controls for these features. Physical phone validation and model selection remain separate.
+- **Recovery and model storage, `0.4-dev`:** unfinished recordings appear as cards in the library with Resume, Save and Discard. Models shows free space and pack sizes, and removes a pack without touching recordings or checkpoints; an unfinished trial then asks for its original pack.
+- **iPhone look, `0.4-dev`:** the iPhone palette, IBM Plex, white cards, yellow search matches, red recording state and Welcome layout replace the first Material palette, Roboto and Literata. Material navigation is unchanged. Save and export sheets open fully, and Record is now labelled for TalkBack.
+- **`0.4-dev` verification:** release build and lint, seven JVM and ten emulator instrumentation tests. On the Android 16 emulator: upgraded in place with data kept; killed the app with a paused draft, resumed and saved it; interrupted a pack install and reinstalled; started and paused a Whisper Base trial; checked library and reader in light and dark. Emulator microphone input was silent, so the moving waveform was not seen. Italian, large text and TalkBack were not checked.
+- **Still to align:** the folder/tag filter and organization, editing titles in the save sheet, suggested titles from an on-device model and notification-action polish. There are no fake controls for these features. Physical phone validation and model selection remain separate.
+
+## Start here next session
+
+Branch `feature/android-app`. Read this file, then [ANDROID.md](../ios/Design/ANDROID.md) and [BEHAVIOR.md](../ios/Design/BEHAVIOR.md). Look and controls are settled: the iPhone’s colours, type and cards on Material navigation. Next up is step 1 below.
+
+### Missing compared with the iPhone app
+
+From reading both codebases on 17 December 2026.
+
+| Step | Work | Today on Android |
+|---|---|---|
+| 1 | **Titles and rename**, in the save sheet and library; long-press actions, multi-select, delete from the library | Title is the import date or, for old clips, the file name. Delete is only in the reader |
+| 2 | **Folders, tags and filter** | No storage or UI |
+| 3 | **Find in text, correct a line** (with restore), copy text, share sheet, expandable transcript sheet | Export only saves through Files. Corrections must reach search and export without rewriting checkpoints |
+| 4 | **Settings**: appearance, Welcome, About, licences, diagnostics. Full Italian | No Settings screen. Text hardcoded in `MainActivity.kt`, services and `PhaseApp.kt` is English only |
+| 4 | **Product wording and identity** | “New trial”, “Saved trials” and “Export benchmark” in the UI; placeholder `ic_wave` icon; `org.amicoscript.phase0` ID. A new ID cannot read this app’s private data, so decide it before real users |
+| 5 | **In-app model download** | ZIP through Files; the manifest removes the network permission. Needs the default model decision |
+| 6 | **Summaries and suggested titles** | No on-device model chosen. Show no placeholder controls |
+
+Android’s design also continues transcription outside the app, which the iPhone does not.
+
+### Practical notes
+
+- Emulator: AVD `amico-phase0`. SDK, AVD files and logs are in `~/dev/agents/scratch/amico-android/`; set `ANDROID_HOME` to its `sdk` folder and `JAVA_HOME` to JDK 17.
+- `ui/emulator-ui.py` in that folder taps by visible text or label, such as `"More options" wait:1 Models list`. It needs `adb` on `PATH`.
+- The release app holds Simone’s own recordings: only upgrade it with `adb install -r`. Try destructive flows in `.debug`; connected tests wipe that package.
+- If `.debug` reopens on an old file picker, start it with `am start --activity-clear-task`.
+- Importing the same file twice opens the existing recording. This is intended.
+- Whisper is very slow in the debug build. Use release for timings.
 
 ## Product work vs. promotion
 
 1. **Hardware and audio owner:** run the protocol in [BENCHMARKS.md](BENCHMARKS.md#physical-phone-collection-required-before-any-model-choice). Use identical inputs on both tiers and score consented speech locally. Parakeet’s emulator hour was fast but exceeded the provisional 1.5 GB RSS threshold and missed seam speech; on the public-voice sample it omitted all five English utterances. Neither Whisper variant kept both original languages of the mixed note. Reproduce the omissions before tuning; do not silently route by clip length or reuse the iPhone ranking.
-2. **App work can continue without a default:** finish recovery, model storage controls and localization, and refine the recorder, library and reader on real devices. Keep saved data and exports compatible. Full library organization, edits, optional summaries and Play distribution are not part of this increment.
+2. **App work can continue without a default:** follow the steps above, except 5. Keep saved data and exports compatible.
 3. **Promotion gate:** pick a default only after a physical model passes accuracy, retention and sustained wall/RSS/thermal/battery checks on the supported tier. If background execution isn’t reliable, ship foreground-only with saved resume rather than promising continuous processing.
 
 Recordings, inference, and transcripts remain on-device unless the user chooses an export destination. App deletion does not remove Files exports, and is not a forensic wipe. No changes were made to the iPhone app.
