@@ -18,6 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -115,11 +116,16 @@ internal class PhaseApp : Application() {
         }
     }
 
-    fun deleteRecording(clipId: String) {
-        local("delete", "Deleting recording…", "Deletion could not finish. Restart the app to retry cleanup.") {
-            selection.update { if (it.clip == clipId) Selection() else it }
-            removals.remove(clipId)
-            notices.value = "Recording and all of its transcripts deleted from this phone."
+    /** Titles touch neither audio nor checkpoints, so this does not claim the operation slot. */
+    suspend fun rename(clipId: String, title: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching { clips.rename(clipId, title) }.isSuccess.also { changed() }
+    }
+
+    fun deleteRecordings(clipIds: List<String>) {
+        local("delete", getString(R.string.deleting), getString(R.string.delete_failed)) {
+            selection.update { if (it.clip in clipIds) Selection() else it }
+            removals.remove(clipIds)
+            notices.value = resources.getQuantityString(R.plurals.deleted, clipIds.size, clipIds.size)
         }
     }
 
@@ -130,7 +136,7 @@ internal class PhaseApp : Application() {
             val lines = journal.lines(runId)
             check(lines.isNotEmpty())
             requireNotNull(contentResolver.openOutputStream(uri, "wt")).use {
-                it.write(format.render(lines, includeTimes, clip.name).encodeToByteArray())
+                it.write(format.render(lines, includeTimes, clip.displayTitle(this@PhaseApp, resources.configuration.locales[0])).encodeToByteArray())
             }
             notices.value = "Transcript saved to the location you chose."
         }

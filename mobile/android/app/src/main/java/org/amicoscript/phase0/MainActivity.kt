@@ -29,9 +29,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
@@ -40,6 +44,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
@@ -124,7 +129,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var transcriptRunID by rememberSaveable { mutableStateOf("") }
     var formatName by rememberSaveable { mutableStateOf(TranscriptFormat.TXT.name) }
     var includeTimes by rememberSaveable { mutableStateOf(true) }
-    var deleteID by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteIDs by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var renameID by rememberSaveable { mutableStateOf<String?>(null) }
+    var picked by rememberSaveable { mutableStateOf(listOf<String>()) }
     val format = TranscriptFormat.valueOf(formatName)
     var notificationRefresh by remember { mutableIntStateOf(0) }
     val asrControls = remember(rev, notificationRefresh) { app.controls(ASR_CHANNEL) }
@@ -324,7 +331,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             pause = { op?.let { app.command(TranscribeService::class.java, it.id, PAUSE) } })
                         reader -> key(clip.id, run?.id) {
                             val lines = state.lines.takeIf { run != null }.orEmpty()
-                            NotebookReader(clip, lines, selected.line, !busy && deleteID == null, reading, back,
+                            NotebookReader(clip, lines, selected.line, !busy && deleteIDs.isEmpty(), reading, back,
                                 onExport = if (run != null && lines.isNotEmpty()) ({ transcriptRunID = run.id; transcriptOptions = true }) else null,
                                 reportError = { app.notices.value = "Playback could not open this audio." }, menu = {
                                     var actions by remember { mutableStateOf(false) }
@@ -337,7 +344,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                                     onClick = { actions = false; model?.let { app.startRun(clip, it, null) } })
                                             }
                                             DropdownMenuItem(text = { Text(stringResource(R.string.models)) }, onClick = { actions = false; setup = true })
-                                            DropdownMenuItem(text = { Text("Delete recording") }, onClick = { actions = false; deleteID = clip.id })
+                                            DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { actions = false; renameID = clip.id })
+                                            DropdownMenuItem(text = { Text(stringResource(R.string.delete_recording)) }, onClick = { actions = false; deleteIDs = listOf(clip.id) })
                                         }
                                     }
                                 }, controls = if (run?.done == true && state.runs.size == 1 && lines.isNotEmpty()) null else ({
@@ -361,6 +369,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                         }
                         state.loaded && (selected.clip == null || review != null) -> Box(Modifier.fillMaxSize()) {
                             val inSearch = searching && review == null
+                            val marked = picked.filter { id -> state.clips.any { it.id == id } }
                             Column(Modifier.fillMaxSize()) {
                                 NotebookLibrary(app, state.clips, state.drafts, rev, busy || review != null, asrControls && micControls,
                                     inSearch, query, onSearch = { searching = it; if (!it) query = "" }, onQuery = { query = it },
@@ -370,9 +379,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                                             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                                         else startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
-                                    }, resumeDraft = ::capture, saveDraft = ::saveDraft, discardDraft = { discardDraftID = it })
+                                    }, resumeDraft = ::capture, saveDraft = ::saveDraft, discardDraft = { discardDraftID = it },
+                                    picked = marked, onPick = { picked = it }, onRename = { renameID = it }, onDelete = { deleteIDs = it })
                             }
-                            if (!searching && !busy && review == null) {
+                            if (!searching && !busy && review == null && marked.isEmpty()) {
                                 ExtendedFloatingActionButton(onClick = { capture(null) }, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
                                     shape = CircleShape, containerColor = cobalt, contentColor = Color.White) {
                                     NotebookIcon(Glyph.Mic)
@@ -388,7 +398,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         }
         if (clip != null && review != null && !busy && !setup) {
             val close = { app.selection.value = Selection(); searching = false; query = "" }
-            SaveReviewSheet(clip, review, close, ready, modelChoice = {
+            SaveReviewSheet(app, clip, review, close, ready, modelChoice = {
                 ModelMenu(model?.label ?: stringResource(R.string.choose_model), state.models, state.ready, true) { item ->
                     modelID = item.id
                     app.selection.value = selected.copy(run = null)
@@ -433,16 +443,18 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     }
                 }) { Text(stringResource(R.string.model_remove), color = theme.error) }
             }, dismissButton = { TextButton(onClick = { removeModelID = null }) { Text(stringResource(R.string.model_keep)) } })
-        if (deleteID != null && clip?.id == deleteID) AlertDialog(
-            onDismissRequest = { deleteID = null }, title = { Text("Delete recording?") },
-            text = { Text("This removes the audio and every transcript and benchmark for this recording from the app. Files you already exported are not removed.") },
+        state.clips.firstOrNull { it.id == renameID }?.let { RenameDialog(app, it) { renameID = null; picked = emptyList() } }
+        val deleting = state.clips.filter { it.id in deleteIDs }
+        if (deleting.isNotEmpty()) AlertDialog(onDismissRequest = { deleteIDs = emptyList() },
+            title = { Text(deleting.singleOrNull()?.let { stringResource(R.string.delete_title, recordingTitle(it)) }
+                ?: pluralStringResource(R.plurals.delete_title_many, deleting.size, deleting.size)) },
+            text = { Text(stringResource(R.string.delete_detail)) },
             confirmButton = { TextButton(enabled = !busy, onClick = {
-                val id = deleteID
-                deleteID = null
-                if (id != null) app.deleteRecording(id)
-            }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { deleteID = null }) { Text("Keep recording") } }
-        )
+                deleteIDs = emptyList()
+                picked = emptyList()
+                app.deleteRecordings(deleting.map(Clip::id))
+            }) { Text(stringResource(R.string.delete), color = theme.error) } },
+            dismissButton = { TextButton(onClick = { deleteIDs = emptyList() }) { Text(stringResource(R.string.cancel)) } })
         if (transcriptOptions && run?.id == transcriptRunID && !busy) {
             ModalBottomSheet(onDismissRequest = { transcriptOptions = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = theme.surface) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -481,19 +493,39 @@ private fun MainActivity.Workbench(app: PhaseApp) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun SaveReviewSheet(clip: Clip, review: Review, close: () -> Unit, ready: Boolean,
+private fun SaveReviewSheet(app: PhaseApp, clip: Clip, review: Review, close: () -> Unit, ready: Boolean,
                             modelChoice: @Composable () -> Unit, transcribe: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface, scrimColor = colors.scrim.copy(alpha = .32f),
+    val current = recordingTitle(clip)
+    var title by rememberSaveable(clip.id, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(current, TextRange(current.length))) }
+    var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    // Read state when called: the sheet can hold a callback from an earlier composition.
+    fun canSave() = title.text.isNotBlank() && !saving
+    fun edited() = title.text.trim() != current // An untouched title stays automatic.
+    fun saveThen(next: () -> Unit) {
+        if (!canSave()) return
+        if (!edited()) return next()
+        saving = true
+        app.main.launch { if (app.rename(clip.id, title.text)) next() else { saving = false; failed = true } }
+    }
+    // The audio is already saved, so swiping the sheet away keeps a typed title too.
+    fun dismiss() {
+        if (canSave() && edited()) app.main.launch {
+            if (!app.rename(clip.id, title.text)) app.notices.value = app.getString(R.string.rename_failed)
+        }
+        close()
+    }
+    ModalBottomSheet(onDismissRequest = { dismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface, scrimColor = colors.scrim.copy(alpha = .32f),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            val title = when (review) {
+            val heading = when (review) {
                 Review.Imported -> R.string.new_transcription
                 Review.Shared -> R.string.shared_audio
                 Review.Recorded -> R.string.recording_saved
             }
-            Text(stringResource(title), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(heading), style = MaterialTheme.typography.headlineSmall)
             if (review != Review.Recorded) Surface(color = colors.surfaceContainerHigh, shape = RoundedCornerShape(16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     CompositionLocalProvider(LocalContentColor provides colors.primary) { NotebookIcon(Glyph.Audio) }
@@ -501,14 +533,16 @@ private fun SaveReviewSheet(clip: Clip, review: Review, close: () -> Unit, ready
                     Text(notebookTime(clip.duration), fontFamily = plexMono, color = colors.onSurfaceVariant)
                 }
             }
-            Text(recordingTitle(clip), style = MaterialTheme.typography.titleMedium)
+            val keyboard = LocalSoftwareKeyboardController.current
+            TitleField(title, done = { keyboard?.hide() }) { title = it }
+            if (failed) Text(stringResource(R.string.rename_failed), color = colors.error)
             Text(stringResource(R.string.saved_on_phone), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             modelChoice()
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = transcribe, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), colors = cobaltButton()) {
+                Button(onClick = { saveThen(transcribe) }, enabled = canSave(), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), colors = cobaltButton()) {
                     Text(stringResource(if (ready) R.string.transcribe else R.string.prepare_model))
                 }
-                FilledTonalButton(onClick = close, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(stringResource(R.string.not_now)) }
+                FilledTonalButton(onClick = { saveThen(close) }, enabled = canSave(), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(stringResource(R.string.not_now)) }
             }
         }
     }

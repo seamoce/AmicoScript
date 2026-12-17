@@ -264,6 +264,46 @@ class LocalPipelineTest {
         assertEquals(clip.sha, reopened.sha)
     }
 
+    @Test fun renamePersistsWithoutTouchingTheFileNameOrderOrAudio() = work { root ->
+        val audioRoot = File(root, "clips")
+        val clips = Clips(audioRoot)
+        val original = wavHeader(16000) + ByteArray(32000)
+        val clip = clips.import("voice.wav") { original.inputStream() }
+        val context = instrumentation.targetContext
+        assertNull(clip.title)
+        val directory = requireNotNull(clip.source.parentFile)
+        check(directory.setLastModified(1_000_000_000_000))
+
+        assertEquals("Budget meeting", clips.rename(clip.id, "  Budget\n meeting ").title)
+        val reopened = requireNotNull(Clips(audioRoot).get(clip.id))
+        assertEquals(clip.copy(title = "Budget meeting"), reopened)
+        assertEquals("Budget meeting", reopened.displayTitle(context, java.util.Locale.ENGLISH))
+        assertEquals(1_000_000_000_000, directory.lastModified())
+        assertThrows(IllegalArgumentException::class.java) { clips.rename(clip.id, " \n ") }
+        // Importing the same audio again keeps the chosen title.
+        assertEquals("Budget meeting", clips.import("again.wav") { original.inputStream() }.title)
+
+        // A title write interrupted before publication leaves the old one, and launch clears the leftover.
+        val torn = File(audioRoot, ".import-torn").apply { writeText("{") }
+        Clips(audioRoot).cleanStaging()
+        assertFalse(torn.exists())
+        assertEquals(listOf("Budget meeting"), clips.list().map { it.title })
+        clips.hideForRemoval(clip.id)
+        assertThrows(IllegalArgumentException::class.java) { clips.rename(clip.id, "Too late") }
+    }
+
+    @Test fun deletingSeveralRecordingsLeavesTheOthers() = work { root ->
+        val clips = Clips(File(root, "clips"))
+        val made = (1..3).map { n -> clips.import("$n.wav") { (wavHeader(8000L * n) + ByteArray(16000 * n)).inputStream() } }
+        Journal(File(root, "journal")).use { journal ->
+            made.forEach { journal.create(it.id, it.duration, "whisper", "pin") }
+            ClipRemoval(clips, Drafts(File(root, "drafts"), clips), journal).remove(made.take(2).map(Clip::id))
+            assertEquals(listOf(made[2].id), clips.list().map(Clip::id))
+            assertTrue(clips.pendingRemovals().isEmpty())
+            assertEquals(listOf(0, 0, 1), made.map { journal.runsFor(it.id).size })
+        }
+    }
+
     @Test fun libraryLookupSkipsSilentWindowsAndReturnsTheCommittedLineInTheChosenRun() = work { root ->
         Journal(File(root, "journal")).use { journal ->
             val run = journal.create("clip", 54.0, "first-model", "pin")

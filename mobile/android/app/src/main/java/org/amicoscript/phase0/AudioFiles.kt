@@ -37,7 +37,8 @@ internal fun File.publish(to: File) {
 }
 
 internal data class Clip(val id: String, val name: String, val sha: String, val frames: Long, val importSeconds: Double,
-                         val bytes: Long, val source: File, val pcm: File, val createdAt: Long? = null) {
+                         val bytes: Long, val source: File, val pcm: File, val createdAt: Long? = null,
+                         val title: String? = null) {
     val duration get() = frames.toDouble() / SAMPLE_RATE
 }
 
@@ -80,7 +81,25 @@ internal class Clips(private val root: File) {
         check(source.length() == manifest.getLong("bytes") && pcm.length() == frames * 2)
         return Clip(id, manifest.getString("name"), manifest.getString("sha256"), frames,
             manifest.getDouble("importSeconds"), source.length(), source, pcm,
-            manifest.optLong("createdAt").takeIf { it > 0L })
+            manifest.optLong("createdAt").takeIf { it > 0L }, manifest.optString("title").takeIf(String::isNotBlank))
+    }
+
+    /** Replace the receipt in one rename. `name` stays the original file name; audio and checkpoints are untouched. */
+    @Synchronized fun rename(id: String, title: String): Clip {
+        val clean = title.replace(Regex("[\\s\\p{Cntrl}]+"), " ").trim()
+        require(clean.isNotEmpty())
+        requireNotNull(get(id))
+        val dir = File(root, id)
+        val receipt = File(dir, "receipt.json")
+        val manifest = JSONObject(receipt.readText()).put("title", clean)
+        val modified = dir.lastModified()
+        val stage = File(root, ".import-${UUID.randomUUID()}") // Launch clears this if the app dies before publication.
+        try {
+            FileOutputStream(stage).use { it.write(manifest.toString().encodeToByteArray()); it.fd.sync() }
+            stage.publish(receipt)
+        } finally { stage.delete() }
+        dir.setLastModified(modified) // Undated recordings are ordered by this.
+        return requireNotNull(get(id))
     }
     fun list(): List<Clip> = root.listFiles().orEmpty().sortedByDescending(File::lastModified).mapNotNull { get(it.name) }
 

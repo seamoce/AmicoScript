@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -23,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -31,6 +34,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -93,7 +97,7 @@ private data class LibraryEntry(val clip: Clip, val run: Run?, val first: Line?)
 private data class LibraryHit(val entry: LibraryEntry, val line: Line?)
 private data class SearchResult(val query: String, val hits: List<LibraryHit>?)
 
-internal fun Clip.displayTitle(context: Context, locale: Locale): String = createdAt?.let {
+internal fun Clip.displayTitle(context: Context, locale: Locale): String = title ?: createdAt?.let {
     val date = android.text.format.DateFormat.getBestDateTimePattern(locale, "MMMMd")
     context.getString(R.string.audio_from_date, java.text.SimpleDateFormat(date, locale).format(Date(it)).replace(' ', '\u00A0'))
 } ?: name
@@ -106,6 +110,7 @@ internal fun NotebookLibrary(
     search: Boolean, query: String, onSearch: (Boolean) -> Unit, onQuery: (String) -> Unit,
     onOpen: (Selection) -> Unit, onImport: () -> Unit, onModels: () -> Unit, onNotifications: () -> Unit,
     resumeDraft: (String) -> Unit, saveDraft: (String) -> Unit, discardDraft: (String) -> Unit,
+    picked: List<String>, onPick: (List<String>) -> Unit, onRename: (String) -> Unit, onDelete: (List<String>) -> Unit,
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -124,8 +129,12 @@ internal fun NotebookLibrary(
         FullSearch(app, entries, query, onQuery, onBack = { onSearch(false) }, onOpen = onOpen, enabled = !busy)
         return
     }
+    val selecting = picked.isNotEmpty()
+    BackHandler(selecting && !busy) { onPick(emptyList()) }
     var menu by rememberSaveable { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(CircleShape)
+    if (selecting) SelectionBar(picked, clips.size, !busy, clear = { onPick(emptyList()) }, all = { onPick(clips.map(Clip::id)) },
+        rename = { onRename(picked.single()) }, delete = { onDelete(picked) })
+    else Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(CircleShape)
         .background(colors.secondaryContainer).padding(horizontal = 4.dp).heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).clickable(enabled = !busy) { onSearch(true) }.heightIn(min = 48.dp)
@@ -157,7 +166,7 @@ internal fun NotebookLibrary(
                     color = colors.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
             }
             itemsIndexed(drafts, key = { _, draft -> "draft-${draft.id}" }) { _, draft ->
-                DraftCard(draft, !busy, resume = { resumeDraft(draft.id) }, save = { saveDraft(draft.id) }, discard = { discardDraft(draft.id) })
+                DraftCard(draft, !busy && !selecting, resume = { resumeDraft(draft.id) }, save = { saveDraft(draft.id) }, discard = { discardDraft(draft.id) })
             }
             grouped.forEach { (date, rows) ->
                 item(key = "group-$date") {
@@ -169,9 +178,10 @@ internal fun NotebookLibrary(
                     val bottom = if (index == rows.lastIndex) 16.dp else 0.dp
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom)).background(colors.surfaceContainerLow)) {
                         if (index != 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
-                        LibraryRow(entry, entry.clip.displayTitle(context, locale), today, locale, busy) {
-                            onOpen(Selection(entry.clip.id, entry.run?.id))
-                        }
+                        LibraryRow(entry, entry.clip.displayTitle(context, locale), today, locale, busy,
+                            picked = if (selecting) entry.clip.id in picked else null,
+                            pick = { onPick(if (entry.clip.id in picked) picked - entry.clip.id else picked + entry.clip.id) },
+                            open = { onOpen(Selection(entry.clip.id, entry.run?.id)) })
                     }
                 }
             }
@@ -179,8 +189,26 @@ internal fun NotebookLibrary(
     }
 }
 
+/** Replaces the search bar while recordings are selected. */
 @Composable
-private fun LibraryRow(entry: LibraryEntry, title: String, today: LocalDate, locale: Locale, busy: Boolean, open: () -> Unit) {
+private fun SelectionBar(picked: List<String>, total: Int, enabled: Boolean, clear: () -> Unit, all: () -> Unit, rename: () -> Unit, delete: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).padding(horizontal = 4.dp).heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        NotebookIconButton(Glyph.Clear, R.string.clear_selection, enabled, clear)
+        Text(pluralStringResource(R.plurals.selected_count, picked.size, picked.size), Modifier.weight(1f).padding(horizontal = 8.dp).semantics { heading() },
+            style = MaterialTheme.typography.titleLarge)
+        if (picked.size == 1) NotebookIconButton(Glyph.Rename, R.string.rename, enabled, rename)
+        if (picked.size < total) NotebookIconButton(Glyph.SelectAll, R.string.select_all, enabled, all)
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.error) {
+            NotebookIconButton(Glyph.Trash, R.string.delete, enabled, delete)
+        }
+    }
+}
+
+/** [picked] is null outside selection, where a tap opens the recording. */
+@Composable
+private fun LibraryRow(entry: LibraryEntry, title: String, today: LocalDate, locale: Locale, busy: Boolean,
+                       picked: Boolean?, pick: () -> Unit, open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val run = entry.run
     val excerpt = entry.first?.text ?: when {
@@ -189,17 +217,25 @@ private fun LibraryRow(entry: LibraryEntry, title: String, today: LocalDate, loc
         else -> stringResource(R.string.saved_through, notebookTime(run.completedSeconds))
     }
     val unfinished = run != null && !run.done && entry.first == null
-    Column(Modifier.fillMaxWidth().clickable(enabled = !busy, onClick = open).padding(horizontal = 16.dp, vertical = 13.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Text(title, Modifier.weight(1f).alignByBaseline(), style = MaterialTheme.typography.titleMedium,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(notebookTime(entry.clip.duration), Modifier.alignByBaseline(), fontFamily = plexMono, color = colors.onSurfaceVariant, fontSize = 15.sp)
+    Row(Modifier.fillMaxWidth().background(if (picked == true) colors.primaryContainer else Color.Transparent)
+        .combinedClickable(enabled = !busy, onLongClickLabel = stringResource(R.string.select), onLongClick = pick, onClick = if (picked == null) open else pick)
+        .then(if (picked != null) Modifier.semantics { selected = picked } else Modifier)
+        .padding(horizontal = 16.dp, vertical = 13.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (picked != null) Box(Modifier.size(24.dp).then(if (picked) Modifier.background(cobalt, CircleShape) else Modifier.border(2.dp, colors.outline, CircleShape)),
+            contentAlignment = Alignment.Center) {
+            if (picked) CompositionLocalProvider(LocalContentColor provides Color.White) { NotebookIcon(Glyph.Check, Modifier.size(16.dp)) }
         }
-        Text(excerpt, style = MaterialTheme.typography.bodyMedium, color = if (unfinished) colors.tertiary else colors.onSurfaceVariant,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
-        entryDate(entry.clip, today, locale)?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Text(title, Modifier.weight(1f).alignByBaseline(), style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(notebookTime(entry.clip.duration), Modifier.alignByBaseline(), fontFamily = plexMono, color = colors.onSurfaceVariant, fontSize = 15.sp)
+            }
+            Text(excerpt, style = MaterialTheme.typography.bodyMedium, color = if (unfinished) colors.tertiary else colors.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            entryDate(entry.clip, today, locale)?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
         }
     }
 }
