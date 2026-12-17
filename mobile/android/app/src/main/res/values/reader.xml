@@ -1,0 +1,33 @@
+<resources>
+    <string name="transcript">Transcript</string>
+    <string name="find_in_text">Find in text</string>
+    <string name="find_count">%1$d of %2$d in this recording</string>
+    <string name="previous_result">Previous result</string>
+    <string name="next_result">Next result</string>
+    <string name="close_find">Close search</string>
+    <string name="correct_line">Correct line</string>
+    <string name="correct_current_line">Correct the current line</string>
+    <string name="line_text">Line text</string>
+    <string name="restore_original">Restore original</string>
+    <string name="correct_failed">Could not save the correction. Try again.</string>
+    <string name="expand_transcript">Expand transcript</string>
+    <string name="collapse_transcript">Collapse transcript</string>
+    <string name="export_partial">Partial transcript, saved through %1$s</string>
+    <string name="format_text">Text</string>
+    <string name="format_text_detail">TXT file, to read or paste</string>
+    <string name="format_markdown">Markdown</string>
+    <string name="format_markdown_detail">MD file, for notes and writing apps</string>
+    <string name="format_subtitles">Subtitles</string>
+    <string name="format_subtitles_detail">SRT file, with the time of each line</string>
+    <string name="include_times">Include times</string>
+    <string name="share">Share</string>
+    <string name="save_file">Save to Files</string>
+    <string name="copy_text">Copy text</string>
+    <string name="text_copied">Text copied</string>
+    <string name="export_privacy">Sharing or saving to a cloud folder can send the text off this phone.</string>
+    <string name="share_failed">Could not share the transcript. Try again.</string>
+    <string name="copy_failed">Could not copy the text. Try sharing a file.</string>
+    <string name="export_saving">Saving transcript…</string>
+    <string name="export_saved">Transcript saved to the location you chose.</string>
+    <string name="export_failed">Transcript could not be written. Choose a writable destination.</string>
+</resources>

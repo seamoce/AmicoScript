@@ -292,12 +292,56 @@ class LocalPipelineTest {
         assertThrows(IllegalArgumentException::class.java) { clips.rename(clip.id, "Too late") }
     }
 
+    @Test fun correctionsReachReadingSearchAndReopenWithoutChangingCheckpoints() = work { root ->
+        val file = File(root, "journal")
+        fun decoded(vararg lines: Line) = { _: FloatArray -> Decoded(lines.toList()) }
+        val word = Line(3.0, 3.5, "apointment", listOf(Word("apointment", 3.0, 3.5)))
+        var id = ""
+        var other = ""
+        var saved = emptyList<String>()
+        Journal(file).use { journal ->
+            val run = journal.create("clip", 54.0, "model", "pin")
+            id = run.id
+            Runner(journal).next(run, { FloatArray(1) }, decoded(word, Line(7.0, 8.0, "budget")), {})
+            other = journal.create("clip", 54.0, "other", "pin").id
+            Runner(journal).next(requireNotNull(journal.run(other)), { FloatArray(1) }, decoded(word), {})
+            saved = journal.checkpoints(id).map(JSONObject::toString)
+            journal.correct(id, 0, "  Appointment in Rome ")
+            assertThrows(IllegalArgumentException::class.java) { journal.correct(id, 0, "  ") }
+            assertThrows(NoSuchElementException::class.java) { journal.correct(id, 99, "nothing here") }
+        }
+        Journal(file).use { journal ->
+            val lines = journal.lines(id)
+            assertEquals(listOf("Appointment in Rome", "budget"), lines.map(Line::text))
+            assertEquals(listOf(true, false), lines.map(Line::edited))
+            assertTrue(lines.first().words.isEmpty())
+            assertEquals(word.start, lines.first().start, 0.0)
+            assertEquals(saved, journal.checkpoints(id).map(JSONObject::toString))
+            assertEquals("apointment", journal.lines(other).single().text)
+            assertEquals(0, journal.firstLine(id, { it.contains("rome", ignoreCase = true) })?.id)
+            assertNull(journal.firstLine(id, { it.contains("apointment") }))
+
+            // The unfinished run still resumes, and its new lines do not collide with the correction.
+            Runner(journal).next(requireNotNull(journal.run(id)), { FloatArray(1) }, decoded(Line(9.0, 9.5, "later")), {})
+            assertEquals(listOf("Appointment in Rome", "budget", "later"), journal.lines(id).map(Line::text))
+
+            journal.correct(id, 0, "apointment") // Typing the original back is a restore.
+            assertFalse(journal.lines(id).first().edited)
+            journal.correct(id, 1, "Budget 2027")
+            journal.correct(id, 1, null)
+            assertEquals("budget", journal.lines(id)[1].text)
+            journal.correct(id, 1, "Budget 2027")
+            journal.removeClip("clip")
+            assertTrue(journal.lines(id).isEmpty())
+        }
+    }
+
     @Test fun foldersAndTagsUpgradeAnOldJournalAndGoAwayWithTheirRecording() = work { root ->
         val file = File(root, "journal")
         val run = Journal(file).use { it.create("a", 30.0, "whisper", "pin") }
         // A journal written before folders existed has only the original tables.
         android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { db ->
-            listOf("folders", "clip_folder", "clip_tag").forEach { db.execSQL("DROP TABLE $it") }
+            listOf("folders", "clip_folder", "clip_tag", "edits").forEach { db.execSQL("DROP TABLE $it") }
         }
         Journal(file).use { journal ->
             assertEquals(run, journal.run(run.id))

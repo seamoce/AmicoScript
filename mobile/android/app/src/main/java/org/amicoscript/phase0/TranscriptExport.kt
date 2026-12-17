@@ -3,10 +3,10 @@ package org.amicoscript.phase0
 import java.util.Locale
 import kotlin.math.roundToLong
 
-internal enum class TranscriptFormat(val label: String, val extension: String, val mime: String) {
-    TXT("Plain text", "txt", "text/plain"),
-    MARKDOWN("Markdown", "md", "text/markdown"),
-    SRT("Subtitles (SRT)", "srt", "application/x-subrip");
+internal enum class TranscriptFormat(val extension: String, val mime: String) {
+    TXT("txt", "text/plain"),
+    MARKDOWN("md", "text/markdown"),
+    SRT("srt", "application/x-subrip");
 
     /** Match the portable iOS formats; never export model, trial or device metadata here. */
     fun render(lines: List<Line>, includeTimes: Boolean, title: String): String = when (this) {
@@ -22,6 +22,13 @@ internal enum class TranscriptFormat(val label: String, val extension: String, v
             "${i + 1}\n${timecode(line.start)} --> ${timecode(line.end)}\n${caption(line.text)}\n"
         }.joinToString("\n")
     }
+}
+
+/** The title as a file name that Android, desktop systems and cloud folders accept. */
+internal fun exportName(title: String, done: Boolean, format: TranscriptFormat): String {
+    val safe = title.map { if (it.isISOControl() || it in "/\\:*?\"<>|") '-' else if (it.isWhitespace()) ' ' else it }.joinToString("")
+        .take(80).trimEnd { it.isWhitespace() || it == '.' || it.isHighSurrogate() }.trimStart { it.isWhitespace() || it == '.' }
+    return safe.ifEmpty { "transcript" } + (if (done) "" else "-partial") + "." + format.extension
 }
 
 private fun caption(text: String) = text.lineSequence().filter(String::isNotEmpty).joinToString(" ")

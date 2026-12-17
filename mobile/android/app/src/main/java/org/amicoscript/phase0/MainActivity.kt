@@ -20,7 +20,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -33,7 +32,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -338,23 +336,17 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             pause = { op?.let { app.command(TranscribeService::class.java, it.id, PAUSE) } })
                         reader -> key(clip.id, run?.id) {
                             val lines = state.lines.takeIf { run != null }.orEmpty()
-                            NotebookReader(clip, lines, selected.line, !busy && deleteIDs.isEmpty(), reading, back,
+                            NotebookReader(app, clip, run?.id, lines, selected.line, !busy && deleteIDs.isEmpty(), reading, back,
                                 onExport = if (run != null && lines.isNotEmpty()) ({ transcriptRunID = run.id; transcriptOptions = true }) else null,
-                                reportError = { app.notices.value = "Playback could not open this audio." }, menu = {
-                                    var actions by remember { mutableStateOf(false) }
-                                    Box {
-                                        NotebookIconButton(Glyph.More, R.string.more, !busy) { actions = true }
-                                        DropdownMenu(expanded = actions, onDismissRequest = { actions = false }) {
-                                            if (run != null) {
-                                                DropdownMenuItem(text = { Text("Export benchmark") }, onClick = { actions = false; exportID = run.id; exportDialog = true })
-                                                if (run.done) DropdownMenuItem(text = { Text("New trial") }, enabled = ready && model != null,
-                                                    onClick = { actions = false; model?.let { app.startRun(clip, it, null) } })
-                                            }
-                                            DropdownMenuItem(text = { Text(stringResource(R.string.models)) }, onClick = { actions = false; setup = true })
-                                            DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { actions = false; renameID = clip.id })
-                                            DropdownMenuItem(text = { Text(stringResource(R.string.delete_recording)) }, onClick = { actions = false; deleteIDs = listOf(clip.id) })
-                                        }
+                                reportError = { app.notices.value = "Playback could not open this audio." }, menuItems = { dismiss ->
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { dismiss(); renameID = clip.id })
+                                    if (run != null) {
+                                        DropdownMenuItem(text = { Text("Export benchmark") }, onClick = { dismiss(); exportID = run.id; exportDialog = true })
+                                        if (run.done) DropdownMenuItem(text = { Text("New trial") }, enabled = ready && model != null,
+                                            onClick = { dismiss(); model?.let { app.startRun(clip, it, null) } })
                                     }
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.models)) }, onClick = { dismiss(); setup = true })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.delete_recording)) }, onClick = { dismiss(); deleteIDs = listOf(clip.id) })
                                 }, controls = if (run?.done == true && state.runs.size == 1 && lines.isNotEmpty()) null else ({
                                     ModelMenu(model?.label ?: stringResource(R.string.choose_model), state.models, state.ready, !busy) { chosen ->
                                         modelID = chosen.id
@@ -469,34 +461,14 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 app.deleteRecordings(deleting.map(Clip::id))
             }) { Text(stringResource(R.string.delete), color = theme.error) } },
             dismissButton = { TextButton(onClick = { deleteIDs = emptyList() }) { Text(stringResource(R.string.cancel)) } })
-        if (transcriptOptions && run?.id == transcriptRunID && !busy) {
-            ModalBottomSheet(onDismissRequest = { transcriptOptions = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = theme.surface) {
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(R.string.export_transcript), style = MaterialTheme.typography.headlineSmall)
-                    if (!run.done) Text("Partial transcript · saved through ${timeLabel(run.completedSeconds)}")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TranscriptFormat.entries.forEach { option ->
-                            FilterChip(selected = format == option, onClick = { formatName = option.name }, label = { Text(option.label) })
-                        }
-                    }
-                    if (format != TranscriptFormat.SRT) Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .toggleable(value = includeTimes, role = Role.Switch, onValueChange = { includeTimes = it }),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Include timestamps", Modifier.weight(1f))
-                        Switch(checked = includeTimes, onCheckedChange = null)
-                    } else Text("Subtitles always include timestamps.")
-                    Text("Choose a local folder to keep the export on your phone. Cloud folders can upload it.",
-                        style = MaterialTheme.typography.bodySmall)
-                    Button(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), colors = cobaltButton(), onClick = {
-                        transcriptOptions = false
-                        val suffix = if (run.done) "" else "-partial"
-                        transcriptPicker.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                            .setType(format.mime).putExtra(Intent.EXTRA_TITLE, "amicoscript-transcript$suffix.${format.extension}"))
-                    }) { Text("Save file") }
-                }
-            }
+        if (transcriptOptions && clip != null && run?.id == transcriptRunID && !busy) {
+            val exportTitle = recordingTitle(clip)
+            ExportSheet(app, run, format, includeTimes, onFormat = { formatName = it.name }, onTimes = { includeTimes = it }, close = { transcriptOptions = false },
+                save = {
+                    transcriptOptions = false
+                    transcriptPicker.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType(format.mime).putExtra(Intent.EXTRA_TITLE, exportName(exportTitle, run.done, format)))
+                })
         }
         if (exportDialog) AlertDialog(onDismissRequest = { exportDialog = false }, title = { Text("Save benchmark JSON") },
             text = { Text("Metrics contain no audio or transcript text. For accuracy scoring, include transcript text only if you intend to export it. Choose a local folder; cloud providers can upload your export.") },

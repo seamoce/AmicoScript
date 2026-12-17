@@ -6,12 +6,16 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.os.PersistableBundle
 import android.os.SystemClock
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -72,6 +76,7 @@ internal class PhaseApp : Application() {
             NotificationChannel(ASR_CHANNEL, "Transcription progress", NotificationManager.IMPORTANCE_LOW),
             NotificationChannel(MIC_CHANNEL, "Microphone controls", NotificationManager.IMPORTANCE_LOW)))
         io.launch {
+            clearShared()
             if (!runCatching { removals.recover() }.getOrDefault(false)) {
                 notices.value = "A pending recording deletion could not finish. Restart the app to retry."
             }
@@ -132,22 +137,59 @@ internal class PhaseApp : Application() {
     fun deleteRecordings(clipIds: List<String>) {
         local("delete", getString(R.string.deleting), getString(R.string.delete_failed)) {
             selection.update { if (it.clip in clipIds) Selection() else it }
+            clearShared()
             removals.remove(clipIds)
             notices.value = resources.getQuantityString(R.plurals.deleted, clipIds.size, clipIds.size)
         }
     }
 
     fun exportTranscript(runId: String, uri: Uri, format: TranscriptFormat, includeTimes: Boolean) {
-        local("export", "Saving transcript…", "Transcript could not be written. Choose a writable destination.") {
-            val run = requireNotNull(journal.run(runId))
-            val clip = requireNotNull(clips.get(run.clip))
-            val lines = journal.lines(runId)
-            check(lines.isNotEmpty())
-            requireNotNull(contentResolver.openOutputStream(uri, "wt")).use {
-                it.write(format.render(lines, includeTimes, clip.displayTitle(this@PhaseApp, resources.configuration.locales[0])).encodeToByteArray())
-            }
-            notices.value = "Transcript saved to the location you chose."
+        local("export", getString(R.string.export_saving), getString(R.string.export_failed)) {
+            val text = transcript(runId, format, includeTimes).second
+            requireNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(text.encodeToByteArray()) }
+            notices.value = getString(R.string.export_saved)
         }
+    }
+
+    /** File name and contents, with corrections. */
+    private fun transcript(runId: String, format: TranscriptFormat, includeTimes: Boolean): Pair<String, String> {
+        val run = requireNotNull(journal.run(runId))
+        val title = requireNotNull(clips.get(run.clip)).displayTitle(this, resources.configuration.locales[0])
+        val lines = journal.lines(runId)
+        check(lines.isNotEmpty())
+        return exportName(title, run.done, format) to format.render(lines, includeTimes, title)
+    }
+
+    private val shared get() = File(cacheDir, "shared")
+    /** Receivers read the copy after the share sheet closes, so it stays until the next share, launch or deletion. */
+    private fun clearShared() { shared.deleteRecursively() }
+
+    /** A temporary copy for the share sheet, readable only by the app the user picks. Null on failure. */
+    suspend fun shareTranscript(runId: String, format: TranscriptFormat, includeTimes: Boolean): Intent? = withContext(Dispatchers.IO) {
+        runCatching {
+            val (name, text) = transcript(runId, format, includeTimes)
+            clearShared()
+            check(shared.mkdirs())
+            val file = File(shared, name).apply { writeText(text) }
+            val uri = FileProvider.getUriForFile(this@PhaseApp, "$packageName.share", file)
+            Intent.createChooser(Intent(Intent.ACTION_SEND).setType(format.mime).putExtra(Intent.EXTRA_STREAM, uri)
+                .putExtra(Intent.EXTRA_TITLE, name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                .apply { clipData = ClipData.newRawUri(name, uri) }, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }.getOrNull()
+    }
+
+    /** Marked sensitive so Android hides the text from its clipboard preview. */
+    suspend fun copyTranscript(runId: String, includeTimes: Boolean): Boolean {
+        val text = withContext(Dispatchers.IO) { runCatching { transcript(runId, TranscriptFormat.TXT, includeTimes).second }.getOrNull() } ?: return false
+        return runCatching {
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(getString(R.string.transcript), text).apply {
+                description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+            })
+        }.isSuccess
+    }
+
+    suspend fun correct(runId: String, line: Int, text: String?): Boolean = withContext(Dispatchers.IO) {
+        runCatching { journal.correct(runId, line, text) }.isSuccess.also { changed() }
     }
 
     fun export(runId: String, uri: Uri, includeText: Boolean) {

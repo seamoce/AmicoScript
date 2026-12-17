@@ -30,6 +30,7 @@ internal class Journal(file: File) : AutoCloseable {
         db.execSQL("CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, clip TEXT NOT NULL, model TEXT NOT NULL, revision TEXT NOT NULL, version INTEGER NOT NULL, duration REAL NOT NULL, cursor INTEGER NOT NULL DEFAULT 0, nextID INTEGER NOT NULL DEFAULT 0, seconds REAL NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE IF NOT EXISTS windows(run TEXT NOT NULL, ordinal INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(run,ordinal))")
         db.execSQL("CREATE TABLE IF NOT EXISTS attempts(id TEXT PRIMARY KEY, run TEXT NOT NULL, payload TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS edits(run TEXT NOT NULL, line INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY(run,line))")
     }
     val organization = Organization(db)
 
@@ -54,17 +55,40 @@ internal class Journal(file: File) : AutoCloseable {
     fun checkpoints(run: String): List<JSONObject> = db.rawQuery("SELECT payload FROM windows WHERE run=? ORDER BY ordinal", arrayOf(run)).use { c ->
         buildList { while (c.moveToNext()) add(JSONObject(c.getString(0))) }
     }
-    fun lines(run: String) = checkpoints(run).flatMap { it.getJSONArray("segments").list { row -> row.line() } }
+    private fun originalLines(run: String) = checkpoints(run).flatMap { it.getJSONArray("segments").list { row -> row.line() } }
+    private fun edits(run: String): Map<Int, String> = db.rawQuery("SELECT line,text FROM edits WHERE run=?", arrayOf(run)).use { c ->
+        buildMap { while (c.moveToNext()) put(c.getInt(0), c.getString(1)) }
+    }
+    /** Word times no longer match corrected text, so they are dropped from the result. */
+    private fun Line.with(edits: Map<Int, String>) = edits[id]?.let { copy(text = it, words = emptyList(), edited = true) } ?: this
+
+    /** The transcript as read, searched and exported. Benchmarks use [checkpoints], which corrections never change. */
+    fun lines(run: String): List<Line> = edits(run).let { edits -> originalLines(run).map { it.with(edits) } }
+
+    /** Null, or the original words, restores the line. */
+    fun correct(run: String, line: Int, text: String?) {
+        val clean = text?.trim()
+        require(clean == null || clean.isNotEmpty())
+        db.beginTransaction()
+        try {
+            val original = originalLines(run).first { it.id == line }
+            if (clean == null || clean == original.text.trim()) db.delete("edits", "run=? AND line=?", arrayOf(run, line.toString()))
+            else check(db.insertWithOnConflict("edits", null, ContentValues().apply { put("run", run); put("line", line); put("text", clean) },
+                SQLiteDatabase.CONFLICT_REPLACE) != -1L)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
 
     /** Read incrementally for library previews and search, without loading every transcript into memory. */
     fun firstLine(run: String, accepts: (String) -> Boolean = { it.isNotBlank() }, checkActive: () -> Unit = {}): Line? =
         db.rawQuery("SELECT payload FROM windows WHERE run=? ORDER BY ordinal", arrayOf(run)).use { cursor ->
+            val edits = edits(run)
             while (cursor.moveToNext()) {
                 checkActive()
                 val segments = JSONObject(cursor.getString(0)).getJSONArray("segments")
                 for (i in 0 until segments.length()) {
                     val segment = segments.getJSONObject(i)
-                    if (accepts(segment.getString("text"))) return@use segment.line()
+                    if (accepts(edits[segment.getInt("id")] ?: segment.getString("text"))) return@use segment.line().with(edits)
                 }
             }
             null
@@ -116,6 +140,7 @@ internal class Journal(file: File) : AutoCloseable {
         try {
             val args = arrayOf(clip)
             db.delete("attempts", "run IN (SELECT id FROM runs WHERE clip=?)", args)
+            db.delete("edits", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("windows", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("runs", "clip=?", args)
             organization.forget(clip)

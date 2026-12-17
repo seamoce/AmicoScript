@@ -15,7 +15,8 @@
 | Material 3 UI development APK and checksum (this Mac) | `~/dev/agents/amicoscript-android/ui-dev/` |
 | Previous `0.4-dev` APK and checksum, iPhone look (this Mac) | `~/dev/agents/amicoscript-android/iphone-style/` |
 | Previous `0.5-dev` APK and checksum, titles and selection (this Mac) | `~/dev/agents/amicoscript-android/titles/` |
-| Latest `0.6-dev` APK and checksum, folders, tags and filter (this Mac) | `~/dev/agents/amicoscript-android/folders/` |
+| Previous `0.6-dev` APK and checksum, folders, tags and filter (this Mac) | `~/dev/agents/amicoscript-android/folders/` |
+| Latest `0.7-dev` APK and checksum, find, corrections and sharing (this Mac) | `~/dev/agents/amicoscript-android/reader/` |
 
 The release APKs have the same sideload ID (`org.amicoscript.phase0`) and use this Mac’s local development key. Upgrade with `adb install -r`; do not clear data. Use the same signed APK for all timed comparisons on the two physical tiers. [Pinned model pack definitions](app/src/main/assets/models.json) are unchanged.
 
@@ -34,11 +35,13 @@ The release APKs have the same sideload ID (`org.amicoscript.phase0`) and use th
 - **`0.5-dev` verification:** release build and lint, seven JVM and twelve emulator instrumentation tests. In `.debug` on the Android 16 emulator: titles on import and after recording, blank title refused, rename from library and reader, title search, restart, deleting two of four recordings, a titled Whisper Base run, Markdown export. Checked the library and delete dialog in Italian and dark. Large text and TalkBack were not checked, and the release APK was built but not installed.
 - **Folders, tags and filter, `0.6-dev`:** one folder or none and any number of tags per recording, with the iPhone’s naming rules. `Organization.kt` adds `folders`, `clip_folder` and `clip_tag` to `jobs.sqlite`; deleting a recording drops its links in the same transaction. The selection bar has Move and Tags, with Rename and Select all under More. The library’s More menu has Manage folders and tags. The filter sheet applies one folder or tag at a time, search stays inside it, and adding a recording clears it. Unfinished recordings stay visible under any filter. The save sheet offers a folder once one exists.
 - **`0.6-dev` verification:** release build and lint, seven JVM and thirteen emulator instrumentation tests, including a journal from before these tables. In `.debug` on the Android 16 emulator: created, duplicated and deleted folders, moved and tagged one or several recordings, filtered and searched by folder, deleted the active filter’s folder, set a folder from the save sheet. Checked Italian, dark and 1.5× text together. Deleting a tag from Manage, more than eight tags and TalkBack were not tried by hand. The release APK was built but not installed.
+- **Reading tools, `0.7-dev`:** Find in text ignores case and accents and counts every match. Long press a line, or use More, to correct it while hearing only that line; Restore original undoes it. Corrections live in an `edits` table in `jobs.sqlite` and reach reading, library search and exports. Checkpoints and benchmark exports keep the original words. The transcript handle shrinks the player by tap or drag. Export offers Share, Save to Files and Copy text, and names the file after the title. Share goes through a non-exported `FileProvider`; its temporary copy in `cache/shared` is cleared at the next share, launch or recording deletion. Copied text is marked sensitive to hide Android’s preview, but Android has no local-only clipboard flag.
+- **`0.7-dev` verification:** release build and lint, eleven JVM and fourteen emulator instrumentation tests. In `.debug` on the Android 16 emulator, with a Whisper Base transcript: find and step through matches, correct, search the corrected word, restore, expand and collapse, copy, and open the share sheet with the corrected TXT. Checked the reader, find, editor and export in Italian, dark and 1.5× text together. No file was sent to a receiving app; long transcripts, landscape and TalkBack were not tried.
 - **Still to align:** suggested titles from an on-device model and notification-action polish. There are no fake controls for these features. Physical phone validation and model selection remain separate.
 
 ## Start here next session
 
-Branch `feature/android-app`. Read this file, then [ANDROID.md](../ios/Design/ANDROID.md) and [BEHAVIOR.md](../ios/Design/BEHAVIOR.md). Look and controls are settled: the iPhone’s colours, type and cards on Material navigation. Steps 1 and 2 are done; next up is step 3 below.
+Branch `feature/android-app`. Read this file, then [ANDROID.md](../ios/Design/ANDROID.md) and [BEHAVIOR.md](../ios/Design/BEHAVIOR.md). Look and controls are settled: the iPhone’s colours, type and cards on Material navigation. Steps 1 to 3 are done; next up is step 4 below.
 
 ### Missing compared with the iPhone app
 
@@ -46,7 +49,6 @@ From reading both codebases on 17 December 2026.
 
 | Step | Work | Today on Android |
 |---|---|---|
-| 3 | **Find in text, correct a line** (with restore), copy text, share sheet, expandable transcript sheet | Export only saves through Files. Corrections must reach search and export without rewriting checkpoints |
 | 4 | **Settings**: appearance, Welcome, About, licences, diagnostics. Full Italian | No Settings screen. Text hardcoded in `MainActivity.kt`, services and `PhaseApp.kt` is English only |
 | 4 | **Product wording and identity** | “New trial”, “Saved trials” and “Export benchmark” in the UI; placeholder `ic_wave` icon; `org.amicoscript.phase0` ID. A new ID cannot read this app’s private data, so decide it before real users |
 | 5 | **In-app model download** | ZIP through Files; the manifest removes the network permission. Needs the default model decision |

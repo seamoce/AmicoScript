@@ -1,32 +1,47 @@
 package org.amicoscript.phase0
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -38,6 +53,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.RandomAccessFile
 import kotlin.math.abs
@@ -92,9 +108,9 @@ internal fun TranscribingScreen(clip: Clip, run: Run?, lines: List<Line>, prepar
 }
 
 @Composable
-internal fun NotebookReader(clip: Clip, lines: List<Line>, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
+internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List<Line>, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
                             onBack: () -> Unit, onExport: (() -> Unit)?, reportError: () -> Unit,
-                            menu: @Composable () -> Unit, controls: (@Composable () -> Unit)?) {
+                            menuItems: @Composable (close: () -> Unit) -> Unit, controls: (@Composable () -> Unit)?) {
     val list = rememberLazyListState()
     var following by rememberSaveable { mutableStateOf(true) }
     val userScroll = remember { stopFollowing { following = false } }
@@ -109,6 +125,30 @@ internal fun NotebookReader(clip: Clip, lines: List<Line>, initialLine: Int?, en
         }
     }
     val skip = if (controls != null) 1 else 0
+    var speedIndex by rememberSaveable { mutableIntStateOf(0) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var correcting by rememberSaveable { mutableStateOf<Int?>(null) }
+    var finding by rememberSaveable { mutableStateOf(false) }
+    var term by rememberSaveable { mutableStateOf("") }
+    var current by rememberSaveable { mutableIntStateOf(0) }
+    val matches by produceState(emptyList<TextMatch>(), lines, term, finding) {
+        if (!finding || term.isBlank()) { value = emptyList(); return@produceState }
+        delay(100)
+        value = withContext(Dispatchers.Default) { findText(term, lines) { ensureActive() } }
+    }
+    val inLine = remember(matches) { matches.groupBy(TextMatch::line) }
+    val match = matches.getOrNull(current) ?: matches.firstOrNull()
+    LaunchedEffect(match) {
+        if (match != null) { following = false; list.animateScrollToItem(match.line + skip) }
+    }
+    fun correct(line: Line) { request = null; following = false; correcting = line.id } // An old seek must not replay on return.
+    lines.firstOrNull { it.id == correcting }?.let { line ->
+        if (run != null) {
+            CorrectionPane(app, clip, run, line, palette, reportError) { correcting = null }
+            return
+        }
+    }
+    BackHandler(finding) { finding = false; term = "" }
     LaunchedEffect(initialLine, lines) {
         if (initialLine != null && initialLine != handledSearchLine) {
             val index = lines.indexOfFirst { it.id == initialLine }
@@ -127,24 +167,42 @@ internal fun NotebookReader(clip: Clip, lines: List<Line>, initialLine: Int?, en
     BoxWithConstraints(Modifier.fillMaxSize().background(palette.field)) {
         val compact = maxHeight < 430.dp
         Column(Modifier.fillMaxSize()) {
-            ReaderPlayer(clip, request, position, enabled, compact, palette, onPosition = { position = it }, reportError = reportError,
-                onBack = onBack, onExport = onExport, menu = menu)
-            Surface(Modifier.fillMaxWidth().weight(1f), color = palette.canvas, contentColor = palette.ink,
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
-                Box(Modifier.fillMaxSize()) {
-                    LazyColumn(Modifier.fillMaxSize().nestedScroll(userScroll), state = list,
-                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 60.dp)) {
-                        if (controls != null) item(key = "controls") { Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) { controls() } }
-                        itemsIndexed(lines, key = { _, line -> line.id }) { index, line ->
-                            TranscriptRow(line, palette, index == activeIndex, if (enabled) ({
-                                following = true
-                                request = SeekRequest((line.start * 1000).toLong(), true, ++serial)
-                            }) else null)
+            ReaderPlayer(clip, request, position, enabled, compact, expanded, palette, speedIndex, { speedIndex = it }, onPosition = { position = it },
+                reportError = reportError, onBack = onBack, onExport = onExport, menu = {
+                    var actions by remember { mutableStateOf(false) }
+                    Box {
+                        NotebookIconButton(Glyph.More, R.string.more, enabled) { actions = true }
+                        DropdownMenu(expanded = actions, onDismissRequest = { actions = false }) {
+                            if (lines.isNotEmpty() && run != null) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.find_in_text)) }, onClick = { actions = false; finding = true })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.correct_current_line)) },
+                                    onClick = { actions = false; correct(lines[activeIndex.coerceAtLeast(0)]) })
+                            }
+                            menuItems { actions = false }
                         }
                     }
-                    if (!following && activeIndex >= 0) FilledTonalButton(onClick = { following = true },
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp).heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.back_to_line))
+                })
+            Surface(Modifier.fillMaxWidth().weight(1f), color = palette.canvas, contentColor = palette.ink,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+                Column(Modifier.fillMaxSize()) {
+                    DrawerHandle(expanded, palette) { expanded = it }
+                    if (finding) FindBar(term, { term = it; current = 0 }, if (match == null) 0 else matches.indexOf(match) + 1, matches.size, palette,
+                        move = { step -> if (matches.isNotEmpty()) current = (current + step).mod(matches.size) }) { finding = false; term = "" }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        LazyColumn(Modifier.fillMaxSize().nestedScroll(userScroll), state = list,
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 60.dp)) {
+                            if (controls != null) item(key = "controls") { Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) { controls() } }
+                            itemsIndexed(lines, key = { _, line -> line.id }) { index, line ->
+                                TranscriptRow(line, palette, index == activeIndex, inLine[index].orEmpty(), match, if (enabled) ({
+                                    following = true
+                                    request = SeekRequest((line.start * 1000).toLong(), true, ++serial)
+                                }) else null, if (enabled && run != null) ({ correct(line) }) else null)
+                            }
+                        }
+                        if (!following && activeIndex >= 0) FilledTonalButton(onClick = { following = true },
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp).heightIn(min = 48.dp)) {
+                            Text(stringResource(R.string.back_to_line))
+                        }
                     }
                 }
             }
@@ -160,24 +218,72 @@ private fun stopFollowing(stop: () -> Unit) = object : NestedScrollConnection {
 }
 
 @Composable
-private fun TranscriptRow(line: Line, palette: ReadingPalette, highlight: Boolean, play: (() -> Unit)?) {
+private fun TranscriptRow(line: Line, palette: ReadingPalette, highlight: Boolean, matches: List<TextMatch>, match: TextMatch?,
+                          play: (() -> Unit)?, correct: (() -> Unit)?) {
     val time = notebookTime(line.start)
     val label = stringResource(R.string.play_from, time)
     val current = stringResource(R.string.current_line)
     Row(Modifier.fillMaxWidth().background(if (highlight) palette.highlight else Color.Transparent, RoundedCornerShape(14.dp))
         .then(if (highlight) Modifier.semantics { stateDescription = current } else Modifier)
-        .then(if (play != null) Modifier.clickable(onClickLabel = label, onClick = play) else Modifier)
+        .then(if (play != null) Modifier.combinedClickable(onClickLabel = label, onLongClickLabel = stringResource(R.string.correct_line), onLongClick = correct, onClick = play) else Modifier)
         .heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(time, Modifier.widthIn(min = 40.dp).padding(top = 3.dp), color = if (highlight) palette.accent else palette.muted,
             fontFamily = plexMono, fontSize = 14.sp, fontWeight = if (highlight) FontWeight.Bold else FontWeight.Normal)
-        Text(line.text, fontSize = 18.sp, lineHeight = 27.sp, color = palette.ink)
+        val text = remember(line.text, matches, match) {
+            buildAnnotatedString {
+                append(line.text)
+                matches.filter { it.range.last < line.text.length }.forEach {
+                    addStyle(SpanStyle(color = onSearchMatch, background = searchMatch, fontWeight = if (it == match) FontWeight.Bold else null,
+                        textDecoration = if (it == match) TextDecoration.Underline else null), it.range.first, it.range.last + 1)
+                }
+            }
+        }
+        Text(text, fontSize = 18.sp, lineHeight = 27.sp, color = palette.ink)
+    }
+}
+
+/** Tap or drag to give the transcript the player's space. */
+@Composable
+private fun DrawerHandle(expanded: Boolean, palette: ReadingPalette, change: (Boolean) -> Unit) {
+    val label = stringResource(if (expanded) R.string.collapse_transcript else R.string.expand_transcript)
+    val onChange by rememberUpdatedState(change)
+    Box(Modifier.fillMaxWidth().height(48.dp).pointerInput(Unit) {
+        var dragged = 0f
+        detectVerticalDragGestures(onDragStart = { dragged = 0f }, onDragEnd = { if (abs(dragged) >= 20.dp.toPx()) onChange(dragged < 0) }) { _, amount -> dragged += amount }
+    }.clickable(role = Role.Button) { change(!expanded) }.semantics { contentDescription = label }, contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.padding(top = 12.dp).size(32.dp, 4.dp).background(palette.muted, CircleShape))
+    }
+}
+
+@Composable
+private fun FindBar(term: String, change: (String) -> Unit, number: Int, total: Int, palette: ReadingPalette, move: (Int) -> Unit, close: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val hint = stringResource(R.string.find_in_text)
+            BasicTextField(term, change, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = hint }, singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.ink), cursorBrush = SolidColor(palette.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); move(1) }),
+                decorationBox = { input -> Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).background(palette.surfaceAlt, CircleShape)
+                    .padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) { if (term.isEmpty()) Text(hint, color = palette.muted); input() } })
+            NotebookIconButton(Glyph.Clear, R.string.close_find) { keyboard?.hide(); close() }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.find_count, number, total), Modifier.weight(1f).padding(start = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                color = palette.muted, style = MaterialTheme.typography.bodySmall)
+            NotebookIconButton(Glyph.Up, R.string.previous_result, total > 0) { move(-1) }
+            NotebookIconButton(Glyph.Down, R.string.next_result, total > 0) { move(1) }
+        }
     }
 }
 
 private data class SeekRequest(val position: Long, val play: Boolean, val serial: Int)
 
 @Composable
-private fun ReaderPlayer(clip: Clip, request: SeekRequest?, initialPosition: Long, enabled: Boolean, compact: Boolean, palette: ReadingPalette,
+private fun ReaderPlayer(clip: Clip, request: SeekRequest?, initialPosition: Long, enabled: Boolean, compact: Boolean, collapsed: Boolean,
+                         palette: ReadingPalette, speedIndex: Int, onSpeed: (Int) -> Unit,
                          onPosition: (Long) -> Unit, reportError: () -> Unit, onBack: () -> Unit,
                          onExport: (() -> Unit)?, menu: @Composable () -> Unit) {
     val context = LocalContext.current
@@ -188,12 +294,11 @@ private fun ReaderPlayer(clip: Clip, request: SeekRequest?, initialPosition: Lon
     var playing by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var offset by remember { mutableLongStateOf(initialPosition.coerceAtLeast(0L)) }
-    var speedIndex by rememberSaveable { mutableIntStateOf(0) }
     val speeds = listOf(1f, 1.25f, 1.5f, 2f)
     val speedLabel = listOf("1×", "1.25×", "1.5×", "2×")[speedIndex]
     val duration = (clip.duration * 1000).toLong().coerceAtLeast(1L)
     val bars by produceState(emptyList<Float>(), clip.id) {
-        value = withContext(Dispatchers.IO) { runCatching { audioPeaks(clip) }.getOrDefault(emptyList()) }
+        value = withContext(Dispatchers.IO) { runCatching { audioPeaks(clip, 0, clip.frames) }.getOrDefault(emptyList()) }
     }
     DisposableEffect(player, lifecycle) {
         val listener = object : Player.Listener {
@@ -238,25 +343,45 @@ private fun ReaderPlayer(clip: Clip, request: SeekRequest?, initialPosition: Lon
                 progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
                 if (canPlay) setProgress { seek((it * duration).toLong()); true } else disabled()
             }
-            NotebookWave(bars, Color.White, progress, Modifier.padding(horizontal = 14.dp, vertical = if (compact) 0.dp else 10.dp)
-                .fillMaxWidth().height(if (compact) 48.dp else 64.dp).then(waveAccessibility)
+            val small = compact || collapsed
+            val wave: @Composable (Modifier) -> Unit = { modifier -> NotebookWave(bars, Color.White, progress, modifier
+                .height(if (small) 48.dp else 64.dp).then(waveAccessibility)
                 .pointerInput(player, canPlay, duration) {
                     if (canPlay) detectTapGestures { seek((it.x / size.width * duration).toLong()) }
-                }, 3.dp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                val speedAction = stringResource(R.string.playback_speed, speedLabel)
-                PlayerTextButton(speedLabel, speedAction, canPlay) { speedIndex = (speedIndex + 1) % speeds.size }
-                PlayerTextButton("−15", stringResource(R.string.skip_back), canPlay) { seek(offset - 15_000) }
-                val playLabel = stringResource(if (playing) R.string.pause else R.string.play)
-                Button(onClick = { if (playing) player.pause() else { if (player.playbackState == Player.STATE_ENDED) seek(0); player.play() } },
-                    enabled = canPlay, modifier = Modifier.size(if (compact) 48.dp else 64.dp).semantics { contentDescription = playLabel },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = cobalt), contentPadding = PaddingValues(0.dp)) {
-                    NotebookIcon(if (playing) Glyph.Pause else Glyph.Play, Modifier.size(28.dp))
+                }, 3.dp) }
+            val playButton: @Composable () -> Unit = {
+                PlayButton(playing, canPlay, if (small) 48.dp else 64.dp) {
+                    if (playing) player.pause() else { if (player.playbackState == Player.STATE_ENDED) seek(0); player.play() }
                 }
-                PlayerTextButton("+15", stringResource(R.string.skip_ahead), canPlay) { seek(offset + 15_000) }
+            }
+            val exportButton: @Composable () -> Unit = {
                 NotebookIconButton(Glyph.Export, R.string.export_transcript, onExport != null && enabled) { onExport?.invoke() }
             }
+            if (collapsed) Row(Modifier.fillMaxWidth().padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                playButton()
+                wave(Modifier.weight(1f))
+                exportButton()
+            } else {
+                wave(Modifier.padding(horizontal = 14.dp, vertical = if (compact) 0.dp else 10.dp).fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                    val speedAction = stringResource(R.string.playback_speed, speedLabel)
+                    PlayerTextButton(speedLabel, speedAction, canPlay) { onSpeed((speedIndex + 1) % speeds.size) }
+                    PlayerTextButton("−15", stringResource(R.string.skip_back), canPlay) { seek(offset - 15_000) }
+                    playButton()
+                    PlayerTextButton("+15", stringResource(R.string.skip_ahead), canPlay) { seek(offset + 15_000) }
+                    exportButton()
+                }
+            }
         }
+    }
+}
+
+@Composable
+internal fun PlayButton(playing: Boolean, enabled: Boolean, size: Dp, click: () -> Unit) {
+    val label = stringResource(if (playing) R.string.pause else R.string.play)
+    Button(onClick = click, enabled = enabled, modifier = Modifier.size(size).semantics { contentDescription = label },
+        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = cobalt), contentPadding = PaddingValues(0.dp)) {
+        NotebookIcon(if (playing) Glyph.Pause else Glyph.Play, Modifier.size(28.dp))
     }
 }
 
@@ -270,12 +395,12 @@ private fun PlayerTextButton(text: String, description: String, enabled: Boolean
 }
 
 /** Sample several positions per bin rather than reading or allocating a clip-sized waveform. */
-private fun audioPeaks(clip: Clip): List<Float> = RandomAccessFile(clip.pcm, "r").use { pcm ->
+internal fun audioPeaks(clip: Clip, from: Long, to: Long): List<Float> = RandomAccessFile(clip.pcm, "r").use { pcm ->
     val bins = 64
     val sample = ByteArray(160 * 2)
     List(bins) { bin ->
-        val first = bin * clip.frames / bins
-        val end = (bin + 1) * clip.frames / bins
+        val first = from + bin * (to - from) / bins
+        val end = from + (bin + 1) * (to - from) / bins
         var peak = 0
         repeat(6) { chunk ->
             val start = first + chunk * (end - first) / 6
