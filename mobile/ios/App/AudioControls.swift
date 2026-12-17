@@ -1,3 +1,4 @@
+import AmicoCore
 import AVFoundation
 import Foundation
 import Observation
@@ -183,24 +184,65 @@ final class RecordingPlayback {
     private(set) var rate: Float = 1
     @ObservationIgnored private var url: URL?
     @ObservationIgnored private var player: AVAudioPlayer?
+    @ObservationIgnored private var source: PlaybackSource?
+    @ObservationIgnored private var preparation: Task<Void, Never>?
     @ObservationIgnored private var ticker: Task<Void, Never>?
 
     func select(_ url: URL?) {
         guard self.url != url else { return }
-        pause()
+        close()
         self.url = url
-        player = nil
         position = 0
+        SessionDiagnostics.shared.record(.selectionChanged)
     }
 
-    func play(from timestamp: Double? = nil, through end: Double? = nil) throws {
-        guard let url else { return }
-        let player = try self.player ?? AVAudioPlayer(contentsOf: url)
-        self.player = player
+    func close() {
+        pause()
+        player = nil
+        source = nil
+    }
+
+    func play(from timestamp: Double? = nil, through end: Double? = nil, onError: @escaping (any Error) -> Void) {
+        let log = SessionDiagnostics.shared
+        guard let url else { log.record(.playFailed); return }
+        let requested = timestamp ?? position
+        log.record(.playRequested(format: .init(rawValue: url.pathExtension.lowercased()) ?? .other,
+                                  target: requested, resume: timestamp == nil, reusedPlayer: player != nil))
+        if let player {
+            do { try start(player, at: requested, through: end) }
+            catch { log.record(.playFailed); onError(error) }
+            return
+        }
+        // While decoding, the pause button cancels the pending start. Waveform seeks
+        // and subsequent row taps update the target without decoding a second time.
+        position = requested
+        guard preparation == nil else { return }
+        isPlaying = true
+        preparation = Task { [weak self] in
+            do {
+                let source = try await PlaybackSource.prepare(url)
+                guard !Task.isCancelled, let self else { return }
+                self.preparation = nil
+                let player = try AVAudioPlayer(contentsOf: source.url)
+                self.source = source
+                self.player = player
+                try self.start(player, at: self.position, through: end)
+            } catch {
+                guard !Task.isCancelled, let self else { return }
+                self.preparation = nil
+                self.isPlaying = false
+                log.record(.playFailed)
+                onError(error)
+            }
+        }
+    }
+
+    private func start(_ player: AVAudioPlayer, at requested: Double, through end: Double?) throws {
+        let log = SessionDiagnostics.shared
         player.enableRate = true
         player.rate = rate
-        let requested = timestamp ?? position
-        seek(to: requested < player.duration ? requested : 0)
+        let duration = player.duration
+        seek(to: requested < duration ? requested : 0)
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playback, mode: .spokenAudio)
         try session.setActive(true)
@@ -208,18 +250,27 @@ final class RecordingPlayback {
             try? session.setActive(false, options: .notifyOthersOnDeactivation)
             throw PlaybackError.cannotPlay
         }
+        log.record(.playStarted(duration: duration, applied: position, playerTime: player.currentTime))
         isPlaying = true
         ticker?.cancel()
         ticker = Task { [weak self] in
+            var firstSample = true
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(end == nil ? 160 : 60))
                 guard !Task.isCancelled, let self, let player = self.player else { return }
-                if !player.isPlaying || (end.map { player.currentTime >= $0 } ?? false) {
+                let time = player.currentTime
+                let playing = player.isPlaying
+                // Capture a seek that bounced back to zero, not every timer tick.
+                if firstSample || !playing || time < self.position - 0.1 {
+                    log.record(.playbackSample(playerTime: time, playing: playing))
+                    firstSample = false
+                }
+                if !playing || (end.map { time >= $0 } ?? false) {
                     self.pause()
                     self.seek(to: end ?? player.duration)
                     return
                 }
-                self.position = player.currentTime
+                self.position = time
             }
         }
     }
@@ -233,13 +284,21 @@ final class RecordingPlayback {
         guard seconds.isFinite else { return }
         position = max(0, min(seconds, player?.duration ?? seconds))
         player?.currentTime = position
+        SessionDiagnostics.shared.record(.seek(target: seconds, applied: position))
     }
 
     func pause() {
         ticker?.cancel()
         ticker = nil
+        if let preparation {
+            preparation.cancel()
+            self.preparation = nil
+            isPlaying = false
+            return
+        }
         guard isPlaying else { return }
         position = player?.currentTime ?? position
+        SessionDiagnostics.shared.record(.paused(position: position))
         player?.pause()
         isPlaying = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)

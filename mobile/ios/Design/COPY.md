@@ -149,6 +149,8 @@ In C the saved text is above the notice, so say "The text so far is saved." / "I
 | Diagnostics | Peak memory / Highest thermal state / Battery | Picco di memoria / Temperatura massima / Batteria |
 | Diagnostics | Word timings. In new transcriptions | Tempi delle parole. Nelle nuove trascrizioni |
 | Diagnostics | Export measurements. JSON file, without audio or text | Esporta misure. File JSON, senza audio né testo |
+| Diagnostics | Share session report | Condividi rapporto della sessione |
+| Diagnostics | Recent playback, app switches and summary events, plus app and iOS versions. No audio, text or filenames. Cleared when the app quits. | Eventi recenti di riproduzione, passaggi tra app e riepiloghi, più le versioni di AmicoScript e iOS. Nessun audio, testo o nome di file. I dati si cancellano alla chiusura dell’app. |
 | Diagnostics | Unavailable | Non disponibile |
 
 ## Summary and Lock Screen
@@ -158,7 +160,11 @@ In C the saved text is above the notice, so say "The text so far is saved." / "I
 | Reader, before | Generate summary / On this iPhone | Crea riepilogo / Su questo iPhone |
 | Reader, working | Generating summary… / Cancel | Preparo il riepilogo… / Annulla |
 | Reader, failed | Couldn’t generate a summary. / Try again | Impossibile generare il riepilogo. / Riprova |
+| Reader, declined | Apple Intelligence declined to summarize this transcript. | Apple Intelligence ha rifiutato di riassumere questa trascrizione. |
 | Reader, ready | Summary / AI-generated | Riepilogo / Generato dall’IA |
+| Reader, ready | Regenerate summary | Rigenera riepilogo |
+| Reader, cited quotation | Transcript excerpt | Estratto della trascrizione |
+| Reader, partial | Some passages couldn’t be summarized on this iPhone. | Non è stato possibile riassumere alcuni passaggi su questo iPhone. |
 | More actions | Read summary | Leggi il riepilogo |
 | Lock Screen | Recording / Paused | Sto registrando / In pausa |
 | Lock Screen | Pause / Resume / Done | Pausa / Riprendi / Fine |

@@ -12,8 +12,14 @@ Open **Settings** to choose **System**, **Light**, or **Dark** appearance. **Wel
 
 ## Shared audio, suggested titles and summaries
 
-- In WhatsApp, Telegram, Files, or another app that shares the actual audio, choose **Share → AmicoScript**. If it is not shown, check **More** in the system share sheet. Tap **Done** and open AmicoScript; the new audio comes into the local library without saving to Files first. The **Import** icon in the library still imports from Files. An unreadable shared copy stays visible for removal instead of appearing as an empty recording. Ogg Opus import is verified with synthetic audio on Simulator iOS 26.5; iOS 18 playback and the exact WhatsApp/Telegram sharing screens still need a device check.
+- In WhatsApp, Telegram, Files, or another app that shares the actual audio, choose **Share → AmicoScript**. If it is not shown, check **More** in the system share sheet. Tap **Done** and open AmicoScript; the new audio comes into the local library without saving to Files first. The **Import** icon in the library still imports from Files. An unreadable shared copy stays visible for removal instead of appearing as an empty recording. For Ogg/Opus files, the first play prepares a temporary, local PCM copy for accurate seeking. Closing the reader releases the copy; the original is unchanged. Ogg Opus resume and timestamp playback are verified with synthetic audio on Simulator iOS 26.5; iOS 18 playback and the exact WhatsApp/Telegram sharing screens still need a device check.
 - When a transcript is complete, the reader can suggest a title using Apple’s on-device model on iOS 26+ with Apple Intelligence available. **Use title** applies it; dismiss the suggestion to keep the current title. Separately, **Generate summary** sits above the first line of every finished transcript, and in **More actions**. Summarization starts only when tapped. The full AI-generated summary then replaces that row at the top of the text and scrolls away with it; **More actions → Read summary** returns to it. It stays on this iPhone with that transcript version. Correcting a line clears the old summary so it can be generated again. If the model is unavailable (including on iOS 18), no new title or summary is generated. The app does not send any transcript text.
+
+### Reporting a playback or summary problem
+
+After it happens, **before quitting AmicoScript**, open **Settings → Diagnostics → Share session report**. This is separate from **Export measurements** and works without a benchmark. Save `amicoscript-session.json` locally to inspect it, or choose where to share it. Nothing is sent automatically.
+
+The app keeps the last 128 events in memory. The report includes app/build and OS versions, elapsed times, app state changes, playback format and positions, and summary counts, failure categories and numeric error codes. It excludes audio, filenames, transcript and summary text, identifiers and raw errors. For playback, mention the timestamp you tapped and whether the clock also went back to zero. If the app quits, reproduce the issue again before exporting.
 
 ## Build and run
 

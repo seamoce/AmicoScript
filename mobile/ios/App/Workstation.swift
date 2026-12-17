@@ -250,9 +250,26 @@ final class Workstation {
     }
 
     func generateSummary(for jobID: UUID, revision: Int) async throws {
-        let text = try await RecordingSummaries.generate(for: segments)
-        guard job?.id == jobID else { throw CancellationError() }
-        job = try requireStore().saveSummary(jobID: jobID, revision: revision, text: text)
+        let log = SessionDiagnostics.shared
+        log.record(.summaryRequested(segments: segments.count))
+        var saving = false
+        do {
+            let notes = try await RecordingSummaries.generate(for: segments)
+            try Task.checkCancellation()
+            guard job?.id == jobID else { throw CancellationError() }
+            saving = true
+            job = try requireStore().saveSummary(jobID: jobID, revision: revision, notes: notes)
+            log.record(.summarySaved(partial: notes.isPartial))
+        } catch {
+            if Task.isCancelled || error is CancellationError {
+                log.record(.summaryCancelled)
+            } else if case JobError.staleSummary = error {
+                log.record(.summaryFailed(reason: .staleRevision))
+            } else {
+                log.record(.summaryFailed(reason: saving ? .save : RecordingSummaries.failureCategory(error)))
+            }
+            throw error
+        }
     }
 
     func searchLibrary(_ query: String) async throws -> [LibraryHit] {

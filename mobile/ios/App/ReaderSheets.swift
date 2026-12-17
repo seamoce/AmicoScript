@@ -126,8 +126,7 @@ struct CorrectionSheet: View {
         if playback.isPlaying { playback.pause(); return }
         let position = playback.position
         let start = position >= seconds.lowerBound && position < seconds.upperBound ? position : seconds.lowerBound
-        do { try playback.play(from: start, through: seconds.upperBound) }
-        catch { self.error = error.localizedDescription }
+        playback.play(from: start, through: seconds.upperBound) { self.error = $0.localizedDescription }
     }
 
     private func apply(_ value: String?) {

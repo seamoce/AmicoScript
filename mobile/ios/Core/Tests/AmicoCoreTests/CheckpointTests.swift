@@ -354,10 +354,21 @@ private func writeAAC(to url: URL, amplitude: Float = 0.1) throws {
     #expect(try reopened.job(otherVersion.id).summary == nil)
     try reopened.correctSegment(jobID: job.id, segmentID: 0, text: "Riunione")
     #expect(try reopened.job(job.id).summary?.text == "Una riunione.")
+
+    let notes = try await TranscriptSummarizer.summarize(reopened.segments(jobID: job.id)) { _ in
+        .drafts([.init(text: "Riunione", firstLine: 1, lastLine: 1, quoteSource: true)])
+    }
+    _ = try reopened.saveSummary(jobID: job.id, revision: revision, notes: notes)
+    let persisted = try #require(JobStore(directory: directory).job(job.id).summary)
+    #expect(persisted.notes == notes)
+    #expect(persisted.text == nil)
+    #expect(persisted.hasContent)
+
     try reopened.correctSegment(jobID: job.id, segmentID: 0, text: "Appuntamento")
     let edited = try #require(reopened.job(job.id).summary)
-    #expect(edited.text == nil)
-    #expect(throws: JobError.staleSummary) { try reopened.saveSummary(jobID: job.id, revision: revision, text: "Old text") }
+    #expect(!edited.hasContent)
+    #expect(edited.notes == nil)
+    #expect(throws: JobError.staleSummary) { try reopened.saveSummary(jobID: job.id, revision: revision, notes: notes) }
     #expect(try reopened.saveSummary(jobID: job.id, revision: edited.revision, text: "Un appuntamento.").summary?.text == "Un appuntamento.")
 }
 

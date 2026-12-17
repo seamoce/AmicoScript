@@ -55,7 +55,7 @@ While `busy`, `selectClip`, `selectEngine`, recording, importing and playback ar
 - `silenzio`: run complete with no segments.
 
 ### Reading
-- `leggi`: a fixed cobalt player shows a seekable waveform derived from the local file. Tapping a line plays from its start. The transcript drawer highlights the last segment whose start is not after the playhead. Follow it until the user scrolls, then show a "Back to the current line" button. The drawer can expand without hiding the waveform.
+- `leggi`: a fixed cobalt player shows a seekable waveform derived from the local file. Tapping a line plays from its start. The transcript drawer highlights the last segment whose start is not after the playhead. Follow it until the user scrolls, then show a "Back to the current line" button. The drawer can expand without hiding the waveform. The on-device summary appears above the transcript. A note’s timestamp plays its source; figures are shown as transcript excerpts rather than rewritten. Show when the model omitted passages. If it declined a pass and no usable notes remain, explain that Apple Intelligence declined instead of offering a retry. Regenerating keeps the previous summary until replacement succeeds.
 - `trova`: searches the open run, ignoring case and accents. Arrows wrap around. "1 of 2" counts matches, not lines.
 - `modifica`: edits the active line; with none active, use the first line. Preview and seek inside that line’s audio without leaving the editor. Restore original appears only on an edited line. An empty text disables Save.
 - `esporta`: a bottom drawer chooses TXT, Markdown or SRT before opening the system share sheet. Transcript JSON is available only in an internal build with the export flag. "Include times" affects TXT and Markdown only. Copy places plain text on a pasteboard marked `.localOnly`. Delete temporary export files afterwards.
@@ -66,7 +66,7 @@ While `busy`, `selectClip`, `selectEngine`, recording, importing and playback ar
 - Appearance offers System (default), Light, and Dark. The choice is saved on the device and applies throughout the app.
 - Welcome reopens the introduction. About shows the version and build, project and support links, model sources, and open-source acknowledgments. Bundled license texts are readable offline; external references open only when tapped.
 - `modelli`: status of both engines. Remove applies to the engine in use and is confirmed in `rimuovi`.
-- `diagnostica`: everything the current workbench measures: download, first load, warm load, processing time, real-time factor, wall time, peak memory, thermal state and battery. "Unavailable" when nil. Includes the word-timings toggle and benchmark export.
+- `diagnostica`: everything the current workbench measures: download, first load, warm load, processing time, real-time factor, wall time, peak memory, thermal state and battery. "Unavailable" when nil. Includes the word-timings toggle and benchmark export. A separate Share session report action opens the system share sheet for recent playback, app state and summary events. It works without a benchmark, keeps only 128 events in memory and never includes audio, text, file names or raw errors.
 - Show `model.error` as a dismissible message on the screen where the action happened, never only in Settings.
 
 ## Missing from the core

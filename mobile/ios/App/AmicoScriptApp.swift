@@ -112,12 +112,18 @@ private struct NotebookRoot: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background {
+            switch phase {
+            case .background:
+                SessionDiagnostics.shared.record(.background)
                 playback.pause()
                 model.stop(reason: .background)
-            } else if phase == .active {
+            case .active:
+                SessionDiagnostics.shared.record(.active)
                 model.resumeRequestedCaptureIfNeeded()
                 importSharedAudioIfReady()
+            case .inactive:
+                SessionDiagnostics.shared.record(.inactive)
+            @unknown default: break
             }
         }
         .onChange(of: scenePhase == .active && model.keepsDisplayAwake, initial: true) { _, awake in

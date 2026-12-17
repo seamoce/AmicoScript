@@ -266,6 +266,12 @@ struct NotebookDiagnostics: View {
                     catch { self.error = error.localizedDescription }
                 }.disabled(model.busy || model.job?.attempts.isEmpty != false)
                 Text(ui("JSON file, without audio or text")).font(PlexType.sans(14)).foregroundStyle(Palette.inkMuted)
+                NotebookButton(ui("Share session report"), icon: "square.and.arrow.up", tone: .secondary) {
+                    do { share = try .make(SessionDiagnostics.shared.export(), extension: "json", label: "amicoscript-session") }
+                    catch { self.error = error.localizedDescription }
+                }
+                Text(ui("Recent playback, app switches and summary events, plus app and iOS versions. No audio, text or filenames. Cleared when the app quits."))
+                    .font(PlexType.sans(14)).foregroundStyle(Palette.inkMuted)
                 if let error { Text(error).foregroundStyle(Palette.danger) }
             }.padding(.vertical, 16).notebookColumn()
         }

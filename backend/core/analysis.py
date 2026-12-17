@@ -7,9 +7,9 @@ silently drops the oldest part of the input, which produced confident
 summaries covering only the *end* of the recording.
 
 So anything that does not fit the configured budget is processed map-reduce
-style: summarise each chunk, then summarise the summaries. Translation is the
-exception — its chunks are concatenated rather than reduced, because merging
-translated passages would rewrite them.
+style: collect notes on each chunk, then write a summary from those notes.
+Translation is the exception — its chunks are concatenated rather than
+reduced, because merging translated passages would rewrite them.
 """
 import json as _json
 import re
@@ -157,6 +157,29 @@ def chunk_text(text: str, max_tokens: int) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
+_SUMMARY_FIDELITY = (
+    "Use only what is stated in the source. Keep topics separate even when they share "
+    "people, dates, or similar names. Do not turn proposals into decisions, questions "
+    "into facts, or a lack of commitment into a rejection. Keep dates and blockers "
+    "attached to the right item. State who agreed to do what; approving work does not make "
+    "someone its owner. Do not invent causal links or guess missing details. "
+)
+_SUMMARY_NOTES = (
+    "Write compact bullet notes for a later summary, not a narrative. "
+    "Label each point by topic and status (e.g. proposal, decision, commitment, or open question). "
+    "Preserve changes and disagreements. For decisions and reversals, keep the specific "
+    "wording (e.g. 'hold the launch') rather than broadening its meaning. "
+    "Skip repetition and asides that do not affect the main topics."
+)
+_SUMMARY_FINAL = (
+    "Write concise Markdown bullets on the main points and outcomes. Omit unrelated asides. "
+    "If a later explicit decision replaces an earlier proposal or decision on the same item, "
+    "give the latest stated status. A decision to wait is still a decision; distinguish it "
+    "from the issue that is pending. Put stated follow-ups with their topic. "
+    "Do not mention the summarization process."
+)
+
+
 def build_analysis_prompt(
     analysis_type: str,
     full_text: str,
@@ -170,9 +193,8 @@ def build_analysis_prompt(
 
     if analysis_type == "summary":
         return (
-            "You are a helpful assistant. Provide a clear, concise summary of the "
-            "following audio transcript. Focus on the main topics, decisions, and key points.\n\n"
-            + text_block
+            "Summarize the audio transcript. " + _SUMMARY_FIDELITY + _SUMMARY_FINAL
+            + "\n\n" + text_block
             + lang_suffix
         )
     if analysis_type == "action_items":
@@ -215,9 +237,8 @@ def _build_map_prompt(
 
     if analysis_type == "summary":
         return (
-            "You are a helpful assistant. " + position + " Summarise this part on its own, "
-            "keeping the main topics, decisions and key points. Do not add an introduction "
-            "or note that it is partial.\n\n" + text_block + lang_suffix
+            position + " " + _SUMMARY_FIDELITY + _SUMMARY_NOTES
+            + "\n\n" + text_block + lang_suffix
         )
     if analysis_type == "action_items":
         return (
@@ -243,19 +264,22 @@ def _build_reduce_prompt(
     partials: list[str],
     custom_prompt: str = "",
     output_language: str = "",
+    *,
+    intermediate: bool = False,
 ) -> str:
-    """Prompt that merges per-chunk outputs into one answer."""
+    """Prompt that merges per-chunk outputs, producing notes for intermediate summaries."""
     joined = "\n\n".join(
         f"<part index=\"{i}\">\n{p}\n</part>" for i, p in enumerate(partials, 1)
     )
     lang_suffix = f"\n\nPlease respond in {output_language}." if output_language.strip() else ""
 
     if analysis_type == "summary":
+        task = _SUMMARY_NOTES if intermediate else (
+            "Merge them into a single coherent summary of the whole recording. " + _SUMMARY_FINAL
+        )
         return (
-            "You are a helpful assistant. Below are summaries of consecutive parts of one "
-            "recording. Merge them into a single coherent summary of the whole recording. "
-            "Remove repetition, keep the chronology, and do not mention that it was "
-            "processed in parts.\n\n" + joined + lang_suffix
+            "Below are notes from consecutive parts of one recording, in chronological order. "
+            + _SUMMARY_FIDELITY + task + "\n\n" + joined + lang_suffix
         )
     if analysis_type == "action_items":
         return (
@@ -691,6 +715,7 @@ def _map_reduce(job_id, analysis_id, opts, target, input_budget, cancelled) -> N
                     analysis_type, group,
                     custom_prompt=opts.get("custom_prompt", ""),
                     output_language=opts.get("output_language", ""),
+                    intermediate=True,
                 ),
                 should_cancel=cancelled,
             )

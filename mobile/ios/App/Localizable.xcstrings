@@ -2,11 +2,15 @@
   "sourceLanguage": "en",
   "strings": {
     "AI-generated": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Generato dall’IA"}}}},
+    "Apple Intelligence declined to summarize this transcript.": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Apple Intelligence ha rifiutato di riassumere questa trascrizione."}}}},
     "Couldn’t generate a summary.": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Impossibile generare il riepilogo."}}}},
     "Generate summary": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Crea riepilogo"}}}},
     "Generating summary…": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Preparo il riepilogo…"}}}},
     "On this iPhone": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Su questo iPhone"}}}},
     "Read summary": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Leggi il riepilogo"}}}},
+    "Regenerate summary": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Rigenera riepilogo"}}}},
+    "Transcript excerpt": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Estratto della trascrizione"}}}},
+    "Some passages couldn’t be summarized on this iPhone.": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Non è stato possibile riassumere alcuni passaggi su questo iPhone."}}}},
     "Summary": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Riepilogo"}}}},
     "Dismiss suggested title": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Ignora il titolo suggerito"}}}},
     "Record something now, share audio from another app, or import a file.": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Registra qualcosa, condividi un audio da un’altra app o importa un file."}}}},
@@ -1422,6 +1426,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Impostazioni"
+          }
+        }
+      }
+    },
+    "Recent playback, app switches and summary events, plus app and iOS versions. No audio, text or filenames. Cleared when the app quits.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eventi recenti di riproduzione, passaggi tra app e riepiloghi, più le versioni di AmicoScript e iOS. Nessun audio, testo o nome di file. I dati si cancellano alla chiusura dell’app."
+          }
+        }
+      }
+    },
+    "Share session report": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Condividi rapporto della sessione"
           }
         }
       }

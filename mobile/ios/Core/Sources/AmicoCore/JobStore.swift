@@ -119,7 +119,11 @@ public enum RunStopReason: String, Codable, Sendable {
 /// Local summary state for a run. Edits advance the revision so an in-flight result cannot overwrite newer text.
 public struct TranscriptSummary: Codable, Sendable {
     public fileprivate(set) var revision = 0
+    /// Legacy paragraph summaries remain readable until the user regenerates them.
     public fileprivate(set) var text: String? = nil
+    public fileprivate(set) var notes: SummaryNotes? = nil
+
+    public var hasContent: Bool { text != nil || notes != nil }
 }
 
 public struct Job: Codable, Identifiable, Sendable {
@@ -348,12 +352,22 @@ public struct JobStore: Sendable {
     }
 
     public func saveSummary(jobID: UUID, revision: Int, text: String) throws -> Job {
+        try saveSummary(jobID: jobID, revision: revision, text: text, notes: nil)
+    }
+
+    public func saveSummary(jobID: UUID, revision: Int, notes: SummaryNotes) throws -> Job {
+        guard !notes.points.isEmpty else { throw TranscriptSummarizer.Issue.invalidResponse }
+        return try saveSummary(jobID: jobID, revision: revision, text: nil, notes: notes)
+    }
+
+    private func saveSummary(jobID: UUID, revision: Int, text: String?, notes: SummaryNotes?) throws -> Job {
         try queue.write { db in
             var job = try Self.readJob(jobID, db: db)
             // An edit may have landed while generation awaited the local model.
             guard job.summaryRevision == revision else { throw JobError.staleSummary }
             var summary = job.summary ?? TranscriptSummary()
             summary.text = text
+            summary.notes = notes
             job.summary = summary
             try Self.save(job, db: db)
             return job
@@ -366,6 +380,7 @@ public struct JobStore: Sendable {
         var summary = job.summary ?? TranscriptSummary()
         summary.revision = revision + 1
         summary.text = nil
+        summary.notes = nil
         job.summary = summary
         try Self.save(job, db: db)
     }
