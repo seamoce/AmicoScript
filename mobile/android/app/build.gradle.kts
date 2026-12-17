@@ -13,8 +13,8 @@ android {
         applicationId = "org.amicoscript.phase0"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.5-dev"
+        versionCode = 6
+        versionName = "0.6-dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters.add("arm64-v8a") }
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static" } }

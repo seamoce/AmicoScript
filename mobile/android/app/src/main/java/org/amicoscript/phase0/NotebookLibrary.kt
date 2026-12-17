@@ -110,6 +110,7 @@ internal fun NotebookLibrary(
     search: Boolean, query: String, onSearch: (Boolean) -> Unit, onQuery: (String) -> Unit,
     onOpen: (Selection) -> Unit, onImport: () -> Unit, onModels: () -> Unit, onNotifications: () -> Unit,
     resumeDraft: (String) -> Unit, saveDraft: (String) -> Unit, discardDraft: (String) -> Unit,
+    organization: LibraryOrganization, filter: LibraryFilter?, onFilter: () -> Unit, clearFilter: () -> Unit, onOrganize: (Organize) -> Unit,
     picked: List<String>, onPick: (List<String>) -> Unit, onRename: (String) -> Unit, onDelete: (List<String>) -> Unit,
 ) {
     val context = LocalContext.current
@@ -126,21 +127,25 @@ internal fun NotebookLibrary(
         }
     }
     if (search) {
-        FullSearch(app, entries, query, onQuery, onBack = { onSearch(false) }, onOpen = onOpen, enabled = !busy)
+        FullSearch(app, entries, filter?.let { filterName(it, organization) }, query, onQuery, onBack = { onSearch(false) }, onOpen = onOpen, enabled = !busy)
         return
     }
     val selecting = picked.isNotEmpty()
     BackHandler(selecting && !busy) { onPick(emptyList()) }
     var menu by rememberSaveable { mutableStateOf(false) }
     if (selecting) SelectionBar(picked, clips.size, !busy, clear = { onPick(emptyList()) }, all = { onPick(clips.map(Clip::id)) },
-        rename = { onRename(picked.single()) }, delete = { onDelete(picked) })
+        rename = { onRename(picked.single()) }, organize = { onOrganize(Organize(it, ArrayList(picked))) }, delete = { onDelete(picked) })
     else Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(CircleShape)
         .background(colors.secondaryContainer).padding(horizontal = 4.dp).heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).clickable(enabled = !busy) { onSearch(true) }.heightIn(min = 48.dp)
-            .padding(start = 12.dp, end = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) { NotebookIcon(Glyph.Search) }
+        Box(Modifier.background(if (filter != null) colors.primaryContainer else Color.Transparent, CircleShape)) {
+            NotebookIconButton(Glyph.Filter, R.string.filter, !busy, onFilter)
+        }
+        if (filter != null) {
+            Box(Modifier.weight(1f).padding(start = 8.dp)) { ActiveFilterChip(filter, organization, !busy, clear = clearFilter) }
+            NotebookIconButton(Glyph.Search, R.string.search_recordings, !busy) { onSearch(true) }
+        } else Row(Modifier.weight(1f).clickable(enabled = !busy) { onSearch(true) }.heightIn(min = 48.dp)
+            .padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.search_recordings), color = colors.onSurfaceVariant,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
         }
@@ -148,6 +153,7 @@ internal fun NotebookLibrary(
         Box {
             NotebookIconButton(Glyph.More, R.string.more, !busy) { menu = true }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.manage)) }, onClick = { menu = false; onOrganize(Organize(OrganizeKind.Manage)) })
                 DropdownMenuItem(text = { Text(stringResource(R.string.models)) }, onClick = { menu = false; onModels() })
                 if (!notificationControls) DropdownMenuItem(text = { Text(stringResource(R.string.notification_controls)) },
                     onClick = { menu = false; onNotifications() })
@@ -156,7 +162,8 @@ internal fun NotebookLibrary(
     }
     if (clips.isEmpty() && drafts.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, bottom = 88.dp), contentAlignment = Alignment.Center) {
-            EmptyLibraryMessage(stringResource(R.string.empty_library), stringResource(R.string.empty_library_hint), onImport, !busy)
+            if (filter != null) EmptyLibraryMessage(stringResource(R.string.empty_filter))
+            else EmptyLibraryMessage(stringResource(R.string.empty_library), stringResource(R.string.empty_library_hint), onImport, !busy)
         }
     } else {
         val grouped = remember(entries, today) { entries.groupBy { groupDate(it.clip, today) } }
@@ -178,7 +185,7 @@ internal fun NotebookLibrary(
                     val bottom = if (index == rows.lastIndex) 16.dp else 0.dp
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom)).background(colors.surfaceContainerLow)) {
                         if (index != 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
-                        LibraryRow(entry, entry.clip.displayTitle(context, locale), today, locale, busy,
+                        LibraryRow(entry, entry.clip.displayTitle(context, locale), organization.folder(entry.clip.id)?.name, organization.tags(entry.clip.id), today, locale, busy,
                             picked = if (selecting) entry.clip.id in picked else null,
                             pick = { onPick(if (entry.clip.id in picked) picked - entry.clip.id else picked + entry.clip.id) },
                             open = { onOpen(Selection(entry.clip.id, entry.run?.id)) })
@@ -191,23 +198,32 @@ internal fun NotebookLibrary(
 
 /** Replaces the search bar while recordings are selected. */
 @Composable
-private fun SelectionBar(picked: List<String>, total: Int, enabled: Boolean, clear: () -> Unit, all: () -> Unit, rename: () -> Unit, delete: () -> Unit) {
+private fun SelectionBar(picked: List<String>, total: Int, enabled: Boolean, clear: () -> Unit, all: () -> Unit, rename: () -> Unit,
+                         organize: (OrganizeKind) -> Unit, delete: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).padding(horizontal = 4.dp).heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically) {
         NotebookIconButton(Glyph.Clear, R.string.clear_selection, enabled, clear)
-        Text(pluralStringResource(R.plurals.selected_count, picked.size, picked.size), Modifier.weight(1f).padding(horizontal = 8.dp).semantics { heading() },
-            style = MaterialTheme.typography.titleLarge)
-        if (picked.size == 1) NotebookIconButton(Glyph.Rename, R.string.rename, enabled, rename)
-        if (picked.size < total) NotebookIconButton(Glyph.SelectAll, R.string.select_all, enabled, all)
+        Text(pluralStringResource(R.plurals.selected_count, picked.size, picked.size), Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() },
+            style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        NotebookIconButton(Glyph.Folder, R.string.move_to_folder, enabled) { organize(OrganizeKind.Move) }
+        NotebookIconButton(Glyph.Tag, R.string.tags, enabled) { organize(OrganizeKind.Tags) }
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.error) {
             NotebookIconButton(Glyph.Trash, R.string.delete, enabled, delete)
+        }
+        if (picked.size == 1 || picked.size < total) Box {
+            NotebookIconButton(Glyph.More, R.string.more, enabled) { menu = true }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                if (picked.size == 1) DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { menu = false; rename() })
+                if (picked.size < total) DropdownMenuItem(text = { Text(stringResource(R.string.select_all)) }, onClick = { menu = false; all() })
+            }
         }
     }
 }
 
 /** [picked] is null outside selection, where a tap opens the recording. */
 @Composable
-private fun LibraryRow(entry: LibraryEntry, title: String, today: LocalDate, locale: Locale, busy: Boolean,
+private fun LibraryRow(entry: LibraryEntry, title: String, folder: String?, tags: List<String>, today: LocalDate, locale: Locale, busy: Boolean,
                        picked: Boolean?, pick: () -> Unit, open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val run = entry.run
@@ -233,8 +249,17 @@ private fun LibraryRow(entry: LibraryEntry, title: String, today: LocalDate, loc
             }
             Text(excerpt, style = MaterialTheme.typography.bodyMedium, color = if (unfinished) colors.tertiary else colors.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            entryDate(entry.clip, today, locale)?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                entryDate(entry.clip, today, locale)?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1)
+                }
+                if (folder != null) Row(Modifier.weight(1f, fill = false).background(colors.secondaryContainer, RoundedCornerShape(8.dp)).heightIn(min = 24.dp)
+                    .padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    NotebookIcon(Glyph.Folder, Modifier.size(14.dp))
+                    Text(folder, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (tags.isNotEmpty()) Text(tags.joinToString(" ") { "#$it" }, Modifier.weight(1f, fill = false), color = colors.primary,
+                    style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -251,7 +276,7 @@ private fun EmptyLibraryMessage(title: String, hint: String? = null, onImport: (
 }
 
 @Composable
-private fun FullSearch(app: PhaseApp, entries: List<LibraryEntry>, query: String, onQuery: (String) -> Unit,
+private fun FullSearch(app: PhaseApp, entries: List<LibraryEntry>, scope: String?, query: String, onQuery: (String) -> Unit,
                        onBack: () -> Unit, onOpen: (Selection) -> Unit, enabled: Boolean) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
@@ -283,7 +308,7 @@ private fun FullSearch(app: PhaseApp, entries: List<LibraryEntry>, query: String
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(CircleShape)
         .background(colors.secondaryContainer).padding(horizontal = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         NotebookIconButton(Glyph.Back, R.string.back) { keyboard?.hide(); onBack() }
-        val hint = stringResource(R.string.search_hint)
+        val hint = scope?.let { stringResource(R.string.search_in, it) } ?: stringResource(R.string.search_hint)
         BasicTextField(query, onQuery, Modifier.weight(1f).focusRequester(focus), singleLine = true,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface), cursorBrush = SolidColor(colors.primary),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),

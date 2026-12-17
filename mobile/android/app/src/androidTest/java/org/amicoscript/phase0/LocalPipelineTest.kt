@@ -292,6 +292,56 @@ class LocalPipelineTest {
         assertThrows(IllegalArgumentException::class.java) { clips.rename(clip.id, "Too late") }
     }
 
+    @Test fun foldersAndTagsUpgradeAnOldJournalAndGoAwayWithTheirRecording() = work { root ->
+        val file = File(root, "journal")
+        val run = Journal(file).use { it.create("a", 30.0, "whisper", "pin") }
+        // A journal written before folders existed has only the original tables.
+        android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { db ->
+            listOf("folders", "clip_folder", "clip_tag").forEach { db.execSQL("DROP TABLE $it") }
+        }
+        Journal(file).use { journal ->
+            assertEquals(run, journal.run(run.id))
+            val store = journal.organization
+            val work = store.createFolder("  Work ")
+            val ideas = store.createFolder("Àncora")
+            assertEquals("Work", work.name)
+            assertThrows(FolderExists::class.java) { store.createFolder("WORK") }
+            assertThrows(FolderExists::class.java) { store.createFolder("àncora") }
+            assertThrows(IllegalArgumentException::class.java) { store.createFolder("  ") }
+            store.move(listOf("a", "b"), work.id)
+            store.move(listOf("b"), ideas.id)
+            assertThrows(IllegalArgumentException::class.java) { store.move(listOf("a"), "missing") }
+            store.addTag(" #Budget  Review ", listOf("a", "b"))
+            store.addTag("budget review", listOf("a"))
+            store.addTag("radio", listOf("a"))
+            assertThrows(IllegalArgumentException::class.java) { store.addTag(" # ", listOf("a")) }
+        }
+        Journal(file).use { journal ->
+            val store = journal.organization
+            val saved = store.snapshot()
+            assertEquals(listOf("budget-review", "radio"), saved.tags("a"))
+            assertEquals(listOf("budget-review" to 2, "radio" to 1), saved.tagCounts)
+            val work = saved.folders.single { it.name == "Work" }
+            val filter = LibraryFilter(folder = work.id)
+            assertTrue(saved.includes(filter, "a"))
+            assertFalse(saved.includes(filter, "b"))
+            assertTrue(saved.includes(LibraryFilter(), "c"))
+            assertFalse(saved.includes(LibraryFilter(), "a"))
+
+            store.deleteFolder(work.id)
+            assertNull(store.snapshot().folder("a"))
+            assertFalse(store.snapshot().offers(filter))
+            store.move(listOf("a"), store.snapshot().folders.single().id)
+            journal.removeClip("a")
+            val left = store.snapshot()
+            assertEquals(setOf("b"), left.folderOf.keys)
+            assertEquals(setOf("b"), left.tagsOf.keys)
+            assertFalse(left.offers(LibraryFilter(tag = "radio")))
+            store.removeTag("budget-review", listOf("b"))
+            assertTrue(store.snapshot().tagsOf.isEmpty())
+        }
+    }
+
     @Test fun deletingSeveralRecordingsLeavesTheOthers() = work { root ->
         val clips = Clips(File(root, "clips"))
         val made = (1..3).map { n -> clips.import("$n.wav") { (wavHeader(8000L * n) + ByteArray(16000 * n)).inputStream() } }

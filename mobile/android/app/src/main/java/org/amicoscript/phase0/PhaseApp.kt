@@ -121,6 +121,14 @@ internal class PhaseApp : Application() {
         runCatching { clips.rename(clipId, title) }.isSuccess.also { changed() }
     }
 
+    /** Like titles, folders and tags need no operation slot. Returns the message to show when the change failed. */
+    suspend fun organize(change: Organization.() -> Unit): Int? = withContext(Dispatchers.IO) {
+        try { journal.organization.change(); null }
+        catch (_: FolderExists) { R.string.folder_exists }
+        catch (_: Exception) { R.string.organize_failed }
+        finally { changed() }
+    }
+
     fun deleteRecordings(clipIds: List<String>) {
         local("delete", getString(R.string.deleting), getString(R.string.delete_failed)) {
             selection.update { if (it.clip in clipIds) Selection() else it }

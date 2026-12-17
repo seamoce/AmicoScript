@@ -31,6 +31,7 @@ internal class Journal(file: File) : AutoCloseable {
         db.execSQL("CREATE TABLE IF NOT EXISTS windows(run TEXT NOT NULL, ordinal INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(run,ordinal))")
         db.execSQL("CREATE TABLE IF NOT EXISTS attempts(id TEXT PRIMARY KEY, run TEXT NOT NULL, payload TEXT NOT NULL)")
     }
+    val organization = Organization(db)
 
     fun create(clip: String, duration: Double, model: String, revision: String): Run {
         require(duration.isFinite() && duration > 0)
@@ -117,6 +118,7 @@ internal class Journal(file: File) : AutoCloseable {
             db.delete("attempts", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("windows", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("runs", "clip=?", args)
+            organization.forget(clip)
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
     }

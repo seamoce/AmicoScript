@@ -97,6 +97,7 @@ private fun PhaseApp.startRun(clip: Clip, model: Model, run: Run?) {
 private data class Snapshot(val models: List<Model> = emptyList(), val ready: Set<String> = emptySet(),
                             val packs: Map<String, PackStorage> = emptyMap(), val freeModelSpace: Long? = null,
                             val clips: List<Clip> = emptyList(), val drafts: List<PendingDraft> = emptyList(),
+                            val organization: LibraryOrganization = LibraryOrganization(),
                             val clip: Clip? = null, val runs: List<Run> = emptyList(), val run: Run? = null, val lines: List<Line> = emptyList(),
                             val loaded: Boolean = false)
 
@@ -132,6 +133,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var deleteIDs by rememberSaveable { mutableStateOf(listOf<String>()) }
     var renameID by rememberSaveable { mutableStateOf<String?>(null) }
     var picked by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var filter by rememberSaveable { mutableStateOf<LibraryFilter?>(null) }
+    var filtering by rememberSaveable { mutableStateOf(false) }
+    var organizing by rememberSaveable { mutableStateOf<Organize?>(null) }
     val format = TranscriptFormat.valueOf(formatName)
     var notificationRefresh by remember { mutableIntStateOf(0) }
     val asrControls = remember(rev, notificationRefresh) { app.controls(ASR_CHANNEL) }
@@ -196,7 +200,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 val packs = if (setup) models.items.associate { it.id to models.storage(it) } else emptyMap()
                 Snapshot(models = models.items, ready = models.items.filter(models::ready).map(Model::id).toSet(),
                     packs = packs, freeModelSpace = if (setup) models.freeBytes() else null,
-                    clips = clips, drafts = app.drafts.pending(), clip = clip, runs = runs, run = run,
+                    clips = clips, drafts = app.drafts.pending(), organization = app.journal.organization.snapshot(), clip = clip, runs = runs, run = run,
                     lines = run?.let { app.journal.lines(it.id) }.orEmpty(), loaded = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -209,6 +213,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val busy = op != null
     val clip = state.clip?.takeIf { it.id == selected.clip }
     val review = selected.review
+    // A filter or selection must not hide the recording that was just added.
+    LaunchedEffect(review) { if (review != null) { filter = null; picked = emptyList() } }
+    LaunchedEffect(state) { if (state.loaded && filter?.let(state.organization::offers) == false) filter = null }
     val activeASR = op?.kind == "asr"
     val activeMic = op?.kind == "mic"
     val recorder = activeMic || (pausedDraft != null && selected.clip == null && !setup)
@@ -369,9 +376,11 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                         }
                         state.loaded && (selected.clip == null || review != null) -> Box(Modifier.fillMaxSize()) {
                             val inSearch = searching && review == null
-                            val marked = picked.filter { id -> state.clips.any { it.id == id } }
+                            val shown = filter?.takeIf(state.organization::offers)
+                            val visible = remember(state, shown) { state.clips.filter { state.organization.includes(shown, it.id) } }
+                            val marked = picked.filter { id -> visible.any { it.id == id } }
                             Column(Modifier.fillMaxSize()) {
-                                NotebookLibrary(app, state.clips, state.drafts, rev, busy || review != null, asrControls && micControls,
+                                NotebookLibrary(app, visible, state.drafts, rev, busy || review != null, asrControls && micControls,
                                     inSearch, query, onSearch = { searching = it; if (!it) query = "" }, onQuery = { query = it },
                                     onOpen = { app.selection.value = it },
                                     onImport = { importPicker.launch(arrayOf("audio/*", "application/ogg")) }, onModels = { setup = true },
@@ -380,7 +389,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                                         else startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
                                     }, resumeDraft = ::capture, saveDraft = ::saveDraft, discardDraft = { discardDraftID = it },
-                                    picked = marked, onPick = { picked = it }, onRename = { renameID = it }, onDelete = { deleteIDs = it })
+                                    organization = state.organization, filter = shown, onFilter = { filtering = true }, clearFilter = { filter = null },
+                                    onOrganize = { organizing = it }, picked = marked, onPick = { picked = it }, onRename = { renameID = it }, onDelete = { deleteIDs = it })
                             }
                             if (!searching && !busy && review == null && marked.isEmpty()) {
                                 ExtendedFloatingActionButton(onClick = { capture(null) }, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
@@ -398,7 +408,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         }
         if (clip != null && review != null && !busy && !setup) {
             val close = { app.selection.value = Selection(); searching = false; query = "" }
-            SaveReviewSheet(app, clip, review, close, ready, modelChoice = {
+            SaveReviewSheet(app, clip, state.organization, review, close, ready, modelChoice = {
                 ModelMenu(model?.label ?: stringResource(R.string.choose_model), state.models, state.ready, true) { item ->
                     modelID = item.id
                     app.selection.value = selected.copy(run = null)
@@ -443,6 +453,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     }
                 }) { Text(stringResource(R.string.model_remove), color = theme.error) }
             }, dismissButton = { TextButton(onClick = { removeModelID = null }) { Text(stringResource(R.string.model_keep)) } })
+        if (filtering) FilterSheet(state.clips, state.organization, filter, close = { filtering = false }) { filter = it; picked = emptyList(); filtering = false }
+        organizing?.let { request ->
+            OrganizationSheet(app, request, state.clips, state.organization) { changed -> organizing = null; if (changed) picked = emptyList() }
+        }
         state.clips.firstOrNull { it.id == renameID }?.let { RenameDialog(app, it) { renameID = null; picked = emptyList() } }
         val deleting = state.clips.filter { it.id in deleteIDs }
         if (deleting.isNotEmpty()) AlertDialog(onDismissRequest = { deleteIDs = emptyList() },
@@ -493,7 +507,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun SaveReviewSheet(app: PhaseApp, clip: Clip, review: Review, close: () -> Unit, ready: Boolean,
+private fun SaveReviewSheet(app: PhaseApp, clip: Clip, organization: LibraryOrganization, review: Review, close: () -> Unit, ready: Boolean,
                             modelChoice: @Composable () -> Unit, transcribe: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val current = recordingTitle(clip)
@@ -536,6 +550,7 @@ private fun SaveReviewSheet(app: PhaseApp, clip: Clip, review: Review, close: ()
             val keyboard = LocalSoftwareKeyboardController.current
             TitleField(title, done = { keyboard?.hide() }) { title = it }
             if (failed) Text(stringResource(R.string.rename_failed), color = colors.error)
+            FolderMenu(app, clip, organization)
             Text(stringResource(R.string.saved_on_phone), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             modelChoice()
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
