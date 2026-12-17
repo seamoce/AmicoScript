@@ -12,6 +12,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.IBinder
 import android.os.PersistableBundle
 import android.os.SystemClock
@@ -29,7 +30,8 @@ import java.io.File
 import java.util.UUID
 
 internal const val ASR_CHANNEL = "transcription"
-internal const val MIC_CHANNEL = "microphone"
+internal const val MIC_CHANNEL = "recording"
+private const val OLD_MIC_CHANNEL = "microphone"
 internal const val EXTRA_TOKEN = "operationToken"
 internal const val PAUSE = "org.amicoscript.phase0.PAUSE"
 internal const val SAVE = "org.amicoscript.phase0.SAVE"
@@ -93,9 +95,15 @@ internal class PhaseApp : Application() {
     }
 
     private fun updateNotificationChannels() {
+        // Android hides silent (low importance) channels from the lock screen by default, and an app can't raise an
+        // existing channel. The replacement has default importance but makes no sound or vibration.
+        notifications.deleteNotificationChannel(OLD_MIC_CHANNEL)
         notifications.createNotificationChannels(listOf(
             NotificationChannel(ASR_CHANNEL, getString(R.string.asr_channel), NotificationManager.IMPORTANCE_LOW),
-            NotificationChannel(MIC_CHANNEL, getString(R.string.mic_channel), NotificationManager.IMPORTANCE_LOW)))
+            NotificationChannel(MIC_CHANNEL, getString(R.string.mic_channel), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                setSound(null, null)
+                enableVibration(false)
+            }))
     }
 
     fun changed() { revision.update { it + 1 } }
@@ -275,13 +283,19 @@ internal abstract class LocalService(private val channel: String, private val no
         return id?.takeIf { it == app.operation.value?.id }
     }
     protected fun note(title: String, body: String, fraction: Float? = null, active: Boolean = true,
-                       actions: List<Pair<String, String>> = emptyList()): Notification {
+                       runningSince: Long? = null, actions: List<Pair<String, String>> = emptyList()): Notification {
         val home = PendingIntent.getActivity(this, notificationID, Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, channel).setSmallIcon(R.drawable.ic_amico_mark).setContentTitle(title).setContentText(body)
             .setContentIntent(home).setOngoing(active).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
             .apply {
                 if (fraction != null) setProgress(100, (100 * fraction).toInt().coerceIn(0, 100), false)
+                if (runningSince != null) {
+                    // Android draws the timer. The extra asks for a Live Update on 16 and later; elsewhere it is ignored.
+                    // Never add custom RemoteViews here: they make the notification ineligible.
+                    setWhen(runningSince).setShowWhen(true).setUsesChronometer(true)
+                    addExtras(Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
+                }
                 actions.forEachIndexed { index, (label, action) ->
                     val request = Intent(this@LocalService, javaClassForService()).setAction(action).putExtra(EXTRA_TOKEN, token)
                         .setData(android.net.Uri.parse("amicoscript://operation/${token}/$action"))

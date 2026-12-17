@@ -127,7 +127,7 @@
     <string name="mic_paused_open">Open the app to resume or save</string>
     <string name="mic_off">Microphone off</string>
     <string name="mic_notification_title">Recording · microphone active</string>
-    <string name="mic_notification_time">%1$s · Tap to return to the app</string>
+    <string name="mic_notification_detail">Tap to return to the app</string>
     <string name="asr_start_failed">Android blocked transcription from continuing. Saved work is unchanged.</string>
     <string name="asr_processing">Transcribing audio…</string>
     <string name="asr_notification_progress">%1$s of %2$s saved</string>

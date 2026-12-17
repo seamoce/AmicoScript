@@ -44,7 +44,11 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
             return Service.START_NOT_STICKY
         }
         app.pausedCapture.value = null
-        app.onHidden = { if (!app.controls(MIC_CHANNEL)) end("notification_unavailable") }
+        app.onHidden = {
+            if (!app.controls(MIC_CHANNEL)) end("notification_unavailable")
+            // Restores controls that were enabled or dismissed while the app was open.
+            else if (app.micLive.value && request.get() == null) show(captureNote())
+        }
         app.io.launch {
             var draft: String? = recovered
             try {
@@ -118,7 +122,7 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
                     val vib = if (Build.VERSION.SDK_INT >= 31) getSystemService(VibratorManager::class.java).defaultVibrator
                         else @Suppress("DEPRECATION") getSystemService(Vibrator::class.java)
                     runCatching { vib.vibrate(VibrationEffect.createOneShot(25, VibrationEffect.DEFAULT_AMPLITUDE)) }
-                    show(captureNote(timeLabel(savedFrames.toDouble() / SAMPLE_RATE)))
+                    show(captureNote())
                 }
                 var peak = 0
                 for (i in 0 until count) {
@@ -130,7 +134,6 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
                         app.drafts.append(draft, ordinal++, part, buffered)
                         savedFrames += buffered / 2
                         buffered = 0
-                        show(captureNote(timeLabel(savedFrames.toDouble() / SAMPLE_RATE)))
                     }
                 }
                 app.level.value = peak / 32768f
@@ -146,7 +149,8 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
         app.update(id, getString(R.string.mic_off))
     }
 
-    private fun captureNote(body: String) = note(getString(R.string.mic_notification_title), getString(R.string.mic_notification_time, body),
+    private fun captureNote() = note(getString(R.string.mic_notification_title), getString(R.string.mic_notification_detail),
+        runningSince = System.currentTimeMillis() - app.recordedFrames.value * 1000 / SAMPLE_RATE,
         actions = listOf(getString(R.string.pause) to PAUSE, getString(R.string.stop_and_save) to SAVE))
     private fun end(action: String) {
         if (request.compareAndSet(null, action)) token?.let { app.update(it, getString(R.string.closing_mic), pausing = true) }

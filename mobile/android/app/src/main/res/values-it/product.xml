@@ -125,7 +125,7 @@
     <string name="mic_paused_open">Apri l’app per riprendere o salvare</string>
     <string name="mic_off">Microfono spento</string>
     <string name="mic_notification_title">Registrazione · microfono attivo</string>
-    <string name="mic_notification_time">%1$s · Tocca per tornare all’app</string>
+    <string name="mic_notification_detail">Tocca per tornare all’app</string>
     <string name="asr_start_failed">Android ha impedito alla trascrizione di proseguire. Il lavoro salvato è intatto.</string>
     <string name="asr_processing">Trascrizione dell’audio…</string>
     <string name="asr_notification_progress">Salvati %1$s di %2$s</string>
