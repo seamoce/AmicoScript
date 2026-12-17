@@ -2,7 +2,9 @@ package org.amicoscript.phase0
 
 import android.app.ActivityManager
 import android.content.ContentResolver
+import android.net.ConnectivityManager
 import android.net.Uri
+import android.text.format.Formatter
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
@@ -25,11 +27,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
 import java.security.MessageDigest
 
-/** Optional, pinned Files-only pack. This path has no network client or tools. */
-internal class ReaderModel(private val app: PhaseApp) {
-    private val dir = File(app.noBackupFilesDir, "reader-model")
+/** Optional, pinned pack. Only the user's explicit download uses the network; inference has no network client or tools. */
+internal class ReaderModel(private val app: PhaseApp, private val dir: File = File(app.noBackupFilesDir, "reader-model"),
+                           private val source: ModelSource = PinnedHttps) {
     private val weights = File(dir, "qwen3-1.7b-2a72330b.litertlm")
     private val staging = File(dir, ".staging.litertlm")
     private val memory get() = ActivityManager.MemoryInfo().also { app.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
@@ -38,32 +42,41 @@ internal class ReaderModel(private val app: PhaseApp) {
 
     init { staging.delete() }
 
-    suspend fun install(uri: Uri, progress: (Long) -> Unit, testing: () -> Unit) {
-        require(uri.scheme == ContentResolver.SCHEME_CONTENT)
+    /** Downloads the pinned file, or copies the user's own when [uri] is given. Both get the same checks. */
+    suspend fun install(uri: Uri?, progress: (Long) -> Unit, testing: () -> Unit) {
+        require(uri == null || uri.scheme == ContentResolver.SCHEME_CONTENT)
         check(supported && !ready)
+        val context = currentCoroutineContext()
         check(dir.isDirectory || dir.mkdirs())
         if (dir.usableSpace < BYTES + 64L * 1024 * 1024) throw ReaderGenerationError(R.string.reader_model_space)
-        val digest = MessageDigest.getInstance("SHA-256")
+        val invalid = if (uri == null) R.string.download_integrity else R.string.reader_model_wrong_file
         try {
-            requireNotNull(app.contentResolver.openInputStream(uri)).buffered().use { input ->
+            val copy: (InputStream) -> Unit = { input ->
+                val digest = MessageDigest.getInstance("SHA-256")
                 FileOutputStream(staging).use { output ->
                     val buffer = ByteArray(256 * 1024)
                     var total = 0L
                     var reported = 0L
                     while (true) {
-                        currentCoroutineContext().ensureActive()
+                        context.ensureActive()
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
-                        if (total > BYTES) throw ReaderGenerationError(R.string.reader_model_wrong_file)
+                        if (total > BYTES) throw ReaderGenerationError(invalid)
                         digest.update(buffer, 0, count)
                         output.write(buffer, 0, count)
                         if (total - reported >= 8 * 1024 * 1024 || total == BYTES) { progress(total); reported = total }
                     }
                     val sha = digest.digest().joinToString("") { "%02x".format(it) }
-                    if (total != BYTES || sha != SHA256) throw ReaderGenerationError(R.string.reader_model_wrong_file)
+                    if (total != BYTES || sha != SHA256) throw ReaderGenerationError(invalid)
                     output.fd.sync()
                 }
+            }
+            if (uri != null) requireNotNull(app.contentResolver.openInputStream(uri)).buffered().use(copy)
+            else try { source.read(URL, context::ensureActive, copy) } catch (_: IOException) {
+                context.ensureActive()
+                val offline = app.getSystemService(ConnectivityManager::class.java).activeNetwork == null
+                throw ReaderGenerationError(if (offline) R.string.reader_model_offline else R.string.reader_model_download_failed)
             }
             testing()
             useModel(staging) { generate ->
@@ -122,11 +135,12 @@ internal class ReaderModel(private val app: PhaseApp) {
     companion object {
         const val BYTES = 977_184_032L
         const val SOURCE = "https://huggingface.co/litert-community/Qwen3-1.7B/tree/3e71fdc616e563401dead2e0992fbf39c79390f6"
+        const val URL = "https://huggingface.co/litert-community/Qwen3-1.7B/resolve/3e71fdc616e563401dead2e0992fbf39c79390f6/Qwen3-1.7B_dynamic_wi4b32_afp32.litertlm"
         const val SHA256 = "2a72330b504a6596d53a2c00923c57173b10f1b83e6a541213ffec08d1fc5de8"
     }
 }
 
-private class ReaderGenerationError(val messageId: Int) : Exception()
+internal class ReaderGenerationError(val messageId: Int) : Exception()
 
 /** Owns the app's operation slot until native resources have been released. Nothing runs in a service. */
 internal class ReaderGeneration(private val app: PhaseApp) {
@@ -138,8 +152,15 @@ internal class ReaderGeneration(private val app: PhaseApp) {
         job.cancel()
     }
 
-    fun install(uri: Uri) = start("reader-install", R.string.reader_model_copying, R.string.reader_model_failed) { id ->
-        app.readerModel.install(uri, { bytes -> app.update(id, app.getString(R.string.reader_model_copying), bytes.toFloat() / ReaderModel.BYTES) },
+    fun download() = prepare(null, R.string.model_connecting)
+    fun install(uri: Uri) = prepare(uri, R.string.reader_model_copying)
+
+    private fun prepare(uri: Uri?, label: Int) = start("reader-install", label, R.string.reader_model_failed) { id ->
+        app.readerModel.install(uri, { bytes ->
+            val fraction = bytes.toFloat() / ReaderModel.BYTES
+            app.update(id, if (uri != null) app.getString(label) else app.getString(R.string.model_downloading, (fraction * 100).toInt(),
+                Formatter.formatFileSize(app, bytes), Formatter.formatFileSize(app, ReaderModel.BYTES)), fraction)
+        },
             { app.update(id, app.getString(R.string.reader_model_testing)) })
     }
 

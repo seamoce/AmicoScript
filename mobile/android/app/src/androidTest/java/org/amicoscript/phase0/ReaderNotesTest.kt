@@ -2,13 +2,52 @@ package org.amicoscript.phase0
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 
 @RunWith(AndroidJUnit4::class)
 class ReaderNotesTest {
+    @Test fun readerDownloadUsesThePinnedFileAndDiscardsBadOrCanceledBytes() = runBlocking {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as PhaseApp
+        val dir = File.createTempFile("reader-model-", ".test", app.cacheDir).apply { check(delete()) }
+        try {
+            val model = ReaderModel(app, dir) { url, _, read ->
+                assertEquals("https://huggingface.co/litert-community/Qwen3-1.7B/resolve/3e71fdc616e563401dead2e0992fbf39c79390f6/Qwen3-1.7B_dynamic_wi4b32_afp32.litertlm", url)
+                read(byteArrayOf(42).inputStream())
+            }
+            assumeTrue(model.supported)
+            suspend fun attempt() = runCatching { model.install(null, {}, { fail("Invalid weights must never reach the runtime") }) }.exceptionOrNull()
+            assertEquals(R.string.download_integrity, (attempt() as ReaderGenerationError).messageId)
+            assertFalse(model.ready)
+            assertTrue(dir.listFiles().orEmpty().isEmpty())
+
+            val dropped = ReaderModel(app, dir) { _, _, _ -> throw IOException("connection lost") }
+            val error = runCatching { dropped.install(null, {}, {}) }.exceptionOrNull() as ReaderGenerationError
+            assertTrue(error.messageId in listOf(R.string.reader_model_download_failed, R.string.reader_model_offline))
+
+            val endless = ReaderModel(app, dir) { _, _, read ->
+                read(object : InputStream() {
+                    override fun read() = 0
+                    override fun read(b: ByteArray, off: Int, len: Int) = len
+                })
+            }
+            val job = launch(Dispatchers.IO) { endless.install(null, {}, { fail("Canceled files must never reach the runtime") }) }
+            while (dir.listFiles().orEmpty().none { it.length() > 0 }) delay(5)
+            job.cancelAndJoin()
+            assertTrue(dir.listFiles().orEmpty().isEmpty())
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun notesSurviveReopenAreVersionSpecificAndRejectStalePublication() {
         val file = File.createTempFile("reader-notes-", ".sqlite", InstrumentationRegistry.getInstrumentation().targetContext.cacheDir)
         val summary = SummaryNotes(listOf(SummaryPoint("Corrected figures stay verbatim.", 0, 0.4, true)), partial = true)

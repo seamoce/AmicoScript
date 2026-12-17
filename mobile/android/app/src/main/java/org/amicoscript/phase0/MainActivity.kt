@@ -30,8 +30,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -236,6 +236,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     }
     val busy = op != null
     val readerWork = op?.kind == "reader-generate" || op?.kind == "reader-install"
+    // No service owns model setup, so a sleeping screen could stall a long download.
+    val view = LocalView.current
+    val settingUpModel = op?.kind == "reader-install" || op?.kind == "model"
     val clip = state.clip?.takeIf { it.id == selected.clip }
     val review = selected.review
     // A filter or selection must not hide the recording that was just added.
@@ -347,9 +350,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         app.notices.compareAndSet(current, null)
     }
     val controlsSpace = if (recorder || activeASR) with(LocalDensity.current) { snackbarHeight.toDp() } else 0.dp
-    val view = LocalView.current
-    DisposableEffect(view, activeASR) {
-        view.keepScreenOn = activeASR
+    DisposableEffect(view, activeASR || settingUpModel) {
+        view.keepScreenOn = activeASR || settingUpModel
         onDispose { view.keepScreenOn = false }
     }
     SideEffect {
@@ -444,7 +446,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 download = { app.preparation.start(it.id) }, install = { pickPack(it.id) }, select = { selectPrepared(it.id) },
                                 remove = { removeModelID = it.id }, later = if (onboardingModels && !busy) ::leaveModels else null,
                                 readerModel = if (setup && !onboardingModels && state.readerModelSupported) ({
-                                    ReaderModelCard(state.readerModelReady, !busy, install = { readerModelPicker.launch(arrayOf("*/*")) },
+                                    ReaderModelCard(state.readerModelReady, !busy, download = app.readerGeneration::download, install = { readerModelPicker.launch(arrayOf("*/*")) },
                                         remove = { removeReaderModel = true }, linkFailed = { app.notices.value = getString(R.string.external_link_failed) })
                                 }) else null)
                         }

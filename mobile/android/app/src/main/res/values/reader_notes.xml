@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="reader_model_group">Experimental reader model</string>
-    <string name="reader_model_detail">Optional. Generates summaries and suggests titles on this phone. Get the pinned 4-bit .litertlm file, then install it from Files. Your transcripts are not sent anywhere.</string>
+    <string name="reader_model_detail">Optional. Generates summaries and suggests titles on this phone. It is a large download, so use Wi-Fi and keep the app open. Your transcripts are not sent anywhere.</string>
     <string name="reader_model_source">Open model source</string>
     <string name="reader_model_install">Install from Files</string>
+    <string name="reader_model_offline">No internet connection. Connect and try again.</string>
+    <string name="reader_model_download_failed">Could not download the reader model. Check your connection and free space, then try again.</string>
     <string name="reader_model_copying">Copying and verifying the reader model…</string>
     <string name="reader_model_testing">Testing the reader model on this phone…</string>
     <string name="reader_model_ready">Ready offline · %1$s</string>

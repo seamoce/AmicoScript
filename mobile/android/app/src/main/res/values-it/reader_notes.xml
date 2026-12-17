@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="reader_model_group">Modello di lettura sperimentale</string>
-    <string name="reader_model_detail">Facoltativo. Genera riassunti e suggerisce titoli su questo telefono. Scarica il file .litertlm a 4 bit indicato e installalo da File. Le trascrizioni non vengono inviate.</string>
+    <string name="reader_model_detail">Facoltativo. Genera riassunti e suggerisce titoli su questo telefono. È un download pesante: usa il Wi-Fi e tieni aperta l’app. Le trascrizioni non vengono inviate.</string>
     <string name="reader_model_source">Apri la fonte del modello</string>
     <string name="reader_model_install">Installa da File</string>
+    <string name="reader_model_offline">Nessuna connessione a internet. Collegati e riprova.</string>
+    <string name="reader_model_download_failed">Non è stato possibile scaricare il modello di lettura. Verifica la connessione e lo spazio libero, poi riprova.</string>
     <string name="reader_model_copying">Copio e verifico il modello di lettura…</string>
     <string name="reader_model_testing">Verifico il funzionamento del modello su questo telefono…</string>
     <string name="reader_model_ready">Pronto offline · %1$s</string>

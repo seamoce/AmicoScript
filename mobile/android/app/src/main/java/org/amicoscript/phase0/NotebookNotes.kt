@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ReaderModelCard(ready: Boolean, enabled: Boolean, install: () -> Unit, remove: () -> Unit, linkFailed: () -> Unit) {
+internal fun ReaderModelCard(ready: Boolean, enabled: Boolean, download: () -> Unit, install: () -> Unit, remove: () -> Unit, linkFailed: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     SettingsGroup(stringResource(R.string.reader_model_group)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -27,8 +27,13 @@ internal fun ReaderModelCard(ready: Boolean, enabled: Boolean, install: () -> Un
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (ready) TextButton(onClick = remove, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp),
                     colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) { Text(stringResource(R.string.model_remove)) }
-                else Button(onClick = install, enabled = enabled, colors = cobaltButton(), modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.reader_model_install))
+                else {
+                    Button(onClick = download, enabled = enabled, colors = cobaltButton(), modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.model_download))
+                    }
+                    TextButton(onClick = install, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.reader_model_install))
+                    }
                 }
             }
         }
