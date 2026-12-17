@@ -13,7 +13,6 @@
     <string name="keep_draft">Keep draft</string>
     <string name="draft_cleanup_failed">Some draft storage could not be freed. Restart the app to retry cleanup.</string>
     <string name="models_offline">Offline models</string>
-    <string name="models_picker_hint">Install a verified model ZIP from Files. Your recordings and transcripts stay on this phone. No model is selected for you.</string>
     <string name="models_free">%1$s available on this phone</string>
     <string name="model_ready">Ready offline</string>
     <string name="model_missing">Not installed</string>
@@ -25,11 +24,11 @@
     <string name="model_select">Select model</string>
     <string name="model_remove">Remove pack</string>
     <string name="model_remove_title">Remove %1$s?</string>
-    <string name="model_remove_detail">This frees model storage only. Recordings, transcripts and checkpoints stay on this phone, and your ZIP in Files is not removed. To resume an unfinished trial, reinstall its original model pack.</string>
+    <string name="model_remove_detail">This frees model storage only. Recordings, transcripts, saved progress and any ZIP in Files are kept. To resume an unfinished transcription, reinstall its original model.</string>
     <string name="model_keep">Keep pack</string>
     <string name="model_removing">Removing model pack…</string>
     <string name="model_remove_failed">Model removal did not finish. Retry in Models or restart the app.</string>
     <string name="model_removed">Model pack removed. Your recordings and transcripts are unchanged.</string>
     <string name="model_cleanup_failed">Some model storage could not be freed. Check Models to retry removal.</string>
-    <string name="model_reinstall_to_resume">Reinstall %1$s to resume this trial. You can still read, play and export the saved transcript.</string>
+    <string name="model_reinstall_to_resume">Reinstall %1$s to resume this transcription. You can still read, play and export what was saved.</string>
 </resources>

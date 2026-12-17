@@ -103,11 +103,11 @@ internal class Clips(private val root: File) {
     }
     fun list(): List<Clip> = root.listFiles().orEmpty().sortedByDescending(File::lastModified).mapNotNull { get(it.name) }
 
-    fun importUri(resolver: ContentResolver, uri: Uri): Clip {
+    fun importUri(resolver: ContentResolver, uri: Uri, fallbackName: String): Clip {
         require(uri.scheme == ContentResolver.SCHEME_CONTENT)
         val name = runCatching { resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else null
-        } }.getOrNull().orEmpty().filterNot(Char::isISOControl).take(100).ifBlank { "Imported audio" }
+        } }.getOrNull().orEmpty().filterNot(Char::isISOControl).take(100).ifBlank { fallbackName }
         return import(name) { requireNotNull(resolver.openInputStream(uri)) }
     }
 

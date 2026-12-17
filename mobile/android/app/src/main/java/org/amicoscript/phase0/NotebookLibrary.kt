@@ -57,7 +57,7 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-internal fun WelcomeScreen(start: () -> Unit) {
+internal fun WelcomeScreen(revisit: Boolean, start: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.surface).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         val minimumHeight = maxHeight
@@ -79,7 +79,7 @@ internal fun WelcomeScreen(start: () -> Unit) {
             }
             Spacer(Modifier.height(18.dp))
             Button(onClick = start, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), colors = cobaltButton()) {
-                Text(stringResource(R.string.start))
+                Text(stringResource(if (revisit) R.string.done else R.string.start))
             }
         }
     }
@@ -108,7 +108,7 @@ internal fun Clip.displayTitle(context: Context, locale: Locale): String = title
 internal fun NotebookLibrary(
     app: PhaseApp, clips: List<Clip>, drafts: List<PendingDraft>, revision: Int, busy: Boolean, notificationControls: Boolean,
     search: Boolean, query: String, onSearch: (Boolean) -> Unit, onQuery: (String) -> Unit,
-    onOpen: (Selection) -> Unit, onImport: () -> Unit, onModels: () -> Unit, onNotifications: () -> Unit,
+    onOpen: (Selection) -> Unit, onImport: () -> Unit, onModels: () -> Unit, onSettings: () -> Unit, onNotifications: () -> Unit,
     resumeDraft: (String) -> Unit, saveDraft: (String) -> Unit, discardDraft: (String) -> Unit,
     organization: LibraryOrganization, filter: LibraryFilter?, onFilter: () -> Unit, clearFilter: () -> Unit, onOrganize: (Organize) -> Unit,
     picked: List<String>, onPick: (List<String>) -> Unit, onRename: (String) -> Unit, onDelete: (List<String>) -> Unit,
@@ -155,6 +155,7 @@ internal fun NotebookLibrary(
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.manage)) }, onClick = { menu = false; onOrganize(Organize(OrganizeKind.Manage)) })
                 DropdownMenuItem(text = { Text(stringResource(R.string.models)) }, onClick = { menu = false; onModels() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { menu = false; onSettings() })
                 if (!notificationControls) DropdownMenuItem(text = { Text(stringResource(R.string.notification_controls)) },
                     onClick = { menu = false; onNotifications() })
             }

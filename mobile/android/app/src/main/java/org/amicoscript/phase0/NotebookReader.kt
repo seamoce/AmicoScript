@@ -54,6 +54,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.RandomAccessFile
 import kotlin.math.abs
@@ -107,11 +108,16 @@ internal fun TranscribingScreen(clip: Clip, run: Run?, lines: List<Line>, prepar
     }
 }
 
+internal data class ReaderNoteActions(val notes: ReaderNotes, val summarize: (() -> Unit)?, val suggestTitle: (() -> Unit)?,
+                                      val acceptTitle: (String) -> Unit, val editTitle: (String) -> Unit, val dismissTitle: () -> Unit)
+
 @Composable
 internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List<Line>, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
                             onBack: () -> Unit, onExport: (() -> Unit)?, reportError: () -> Unit,
-                            menuItems: @Composable (close: () -> Unit) -> Unit, controls: (@Composable () -> Unit)?) {
+                            menuItems: @Composable (close: () -> Unit) -> Unit, controls: (@Composable () -> Unit)?,
+                            noteActions: ReaderNoteActions?) {
     val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     var following by rememberSaveable { mutableStateOf(true) }
     val userScroll = remember { stopFollowing { following = false } }
     var request by remember { mutableStateOf<SeekRequest?>(null) }
@@ -124,7 +130,22 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
             if (result >= 0) result else -result - 2
         }
     }
-    val skip = if (controls != null) 1 else 0
+    val title = noteActions?.notes?.title
+    val summary = noteActions?.notes?.summary
+    val summaryDeclined = noteActions?.notes?.summaryDeclined == true
+    val showNotes = summary != null || summaryDeclined || noteActions?.summarize != null
+    val summaryIndex = if (title != null) 1 else 0
+    val skip = summaryIndex + (if (showNotes) 1 else 0) + (if (controls != null) 1 else 0)
+    fun showHeader(index: Int) { following = false; scope.launch { list.scrollToItem(index) } }
+    var revealSuggestion by remember { mutableStateOf(false) }
+    LaunchedEffect(title) {
+        // The operation slot can clear before the updated journal snapshot arrives.
+        if (title != null && revealSuggestion) {
+            revealSuggestion = false
+            following = false
+            list.requestScrollToItem(0)
+        }
+    }
     var speedIndex by rememberSaveable { mutableIntStateOf(0) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var correcting by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -138,7 +159,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
     }
     val inLine = remember(matches) { matches.groupBy(TextMatch::line) }
     val match = matches.getOrNull(current) ?: matches.firstOrNull()
-    LaunchedEffect(match) {
+    LaunchedEffect(match, skip) {
         if (match != null) { following = false; list.animateScrollToItem(match.line + skip) }
     }
     fun correct(line: Line) { request = null; following = false; correcting = line.id } // An old seek must not replay on return.
@@ -159,7 +180,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
             }
         }
     }
-    LaunchedEffect(activeIndex, following) {
+    LaunchedEffect(activeIndex, following, skip) {
         if (activeIndex >= 0 && following && list.layoutInfo.visibleItemsInfo.none { it.index == activeIndex + skip }) {
             list.scrollToItem(activeIndex + skip)
         }
@@ -167,7 +188,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
     BoxWithConstraints(Modifier.fillMaxSize().background(palette.field)) {
         val compact = maxHeight < 430.dp
         Column(Modifier.fillMaxSize()) {
-            ReaderPlayer(clip, request, position, enabled, compact, expanded, palette, speedIndex, { speedIndex = it }, onPosition = { position = it },
+            ReaderPlayer(app.session, clip, request, position, enabled, compact, expanded, palette, speedIndex, { speedIndex = it }, onPosition = { position = it },
                 reportError = reportError, onBack = onBack, onExport = onExport, menu = {
                     var actions by remember { mutableStateOf(false) }
                     Box {
@@ -178,6 +199,18 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
                                 DropdownMenuItem(text = { Text(stringResource(R.string.correct_current_line)) },
                                     onClick = { actions = false; correct(lines[activeIndex.coerceAtLeast(0)]) })
                             }
+                            noteActions?.suggestTitle?.let { suggest ->
+                                DropdownMenuItem(text = { Text(stringResource(if (title == null) R.string.title_suggest else R.string.title_suggested)) }, onClick = {
+                                    actions = false
+                                    if (title == null) { revealSuggestion = true; suggest() } else showHeader(0)
+                                })
+                            }
+                            if (showNotes) DropdownMenuItem(text = { Text(stringResource(if (summary != null || summaryDeclined) R.string.summary_read else R.string.summary_generate)) },
+                                onClick = {
+                                    actions = false
+                                    showHeader(summaryIndex)
+                                    if (summary == null && !summaryDeclined) noteActions.summarize?.invoke()
+                                })
                             menuItems { actions = false }
                         }
                     }
@@ -191,6 +224,19 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         LazyColumn(Modifier.fillMaxSize().nestedScroll(userScroll), state = list,
                             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 60.dp)) {
+                            if (title != null) item(key = "suggested-title") {
+                                Box(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
+                                    SuggestedTitleCard(title, enabled, { noteActions.acceptTitle(title) }, { noteActions.editTitle(title) }, noteActions.dismissTitle)
+                                }
+                            }
+                            if (showNotes) item(key = "summary") {
+                                Box(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
+                                    ReaderSummaryCard(summary, summaryDeclined, noteActions.summarize, enabled) { point ->
+                                        following = true
+                                        request = SeekRequest((point.start * 1000).toLong(), true, ++serial)
+                                    }
+                                }
+                            }
                             if (controls != null) item(key = "controls") { Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) { controls() } }
                             itemsIndexed(lines, key = { _, line -> line.id }) { index, line ->
                                 TranscriptRow(line, palette, index == activeIndex, inLine[index].orEmpty(), match, if (enabled) ({
@@ -282,7 +328,7 @@ private fun FindBar(term: String, change: (String) -> Unit, number: Int, total: 
 private data class SeekRequest(val position: Long, val play: Boolean, val serial: Int)
 
 @Composable
-private fun ReaderPlayer(clip: Clip, request: SeekRequest?, initialPosition: Long, enabled: Boolean, compact: Boolean, collapsed: Boolean,
+private fun ReaderPlayer(session: SessionDiagnostics, clip: Clip, request: SeekRequest?, initialPosition: Long, enabled: Boolean, compact: Boolean, collapsed: Boolean,
                          palette: ReadingPalette, speedIndex: Int, onSpeed: (Int) -> Unit,
                          onPosition: (Long) -> Unit, reportError: () -> Unit, onBack: () -> Unit,
                          onExport: (() -> Unit)?, menu: @Composable () -> Unit) {
@@ -295,15 +341,19 @@ private fun ReaderPlayer(clip: Clip, request: SeekRequest?, initialPosition: Lon
     var failed by remember { mutableStateOf(false) }
     var offset by remember { mutableLongStateOf(initialPosition.coerceAtLeast(0L)) }
     val speeds = listOf(1f, 1.25f, 1.5f, 2f)
-    val speedLabel = listOf("1×", "1.25×", "1.5×", "2×")[speedIndex]
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val speedLabel = remember(speedIndex, locale) { java.text.NumberFormat.getNumberInstance(locale).format(speeds[speedIndex]) + "×" }
     val duration = (clip.duration * 1000).toLong().coerceAtLeast(1L)
     val bars by produceState(emptyList<Float>(), clip.id) {
         value = withContext(Dispatchers.IO) { runCatching { audioPeaks(clip, 0, clip.frames) }.getOrDefault(emptyList()) }
     }
     DisposableEffect(player, lifecycle) {
         val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
-            override fun onPlayerError(error: PlaybackException) { failed = true; onError() }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                playing = isPlaying
+                session.note(if (isPlaying) SessionEvent.PlaybackStarted else SessionEvent.PlaybackPaused)
+            }
+            override fun onPlayerError(error: PlaybackException) { failed = true; session.note(SessionEvent.PlaybackFailed); onError() }
         }
         val watcher = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) player.pause() }
         lifecycle.addObserver(watcher)

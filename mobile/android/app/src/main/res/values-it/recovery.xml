@@ -13,7 +13,6 @@
     <string name="keep_draft">Conserva la bozza</string>
     <string name="draft_cleanup_failed">Non è stato possibile liberare tutto lo spazio delle bozze. Riavvia l’app per riprovare.</string>
     <string name="models_offline">Modelli offline</string>
-    <string name="models_picker_hint">Installa da File un pacchetto ZIP verificato. Registrazioni e trascrizioni restano su questo telefono. Nessun modello è selezionato in automatico.</string>
     <string name="models_free">%1$s disponibili su questo telefono</string>
     <string name="model_ready">Pronto offline</string>
     <string name="model_missing">Non installato</string>
@@ -25,7 +24,7 @@
     <string name="model_select">Seleziona il modello</string>
     <string name="model_remove">Rimuovi il pacchetto</string>
     <string name="model_remove_title">Rimuovere %1$s?</string>
-    <string name="model_remove_detail">Verrà liberato solo lo spazio del modello. Registrazioni, trascrizioni e avanzamento restano su questo telefono. Il file ZIP in File non verrà rimosso. Per riprendere una trascrizione, reinstalla il suo pacchetto originale.</string>
+    <string name="model_remove_detail">Verrà liberato solo lo spazio del modello. Registrazioni, trascrizioni, avanzamento ed eventuali ZIP in File restano sul telefono. Per riprendere una trascrizione, reinstalla il modello originale.</string>
     <string name="model_keep">Conserva il pacchetto</string>
     <string name="model_removing">Rimuovo il pacchetto…</string>
     <string name="model_remove_failed">La rimozione non è stata completata. Riprova in Modelli o riavvia l’app.</string>

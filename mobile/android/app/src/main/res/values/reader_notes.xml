@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_model_group">Experimental reader model</string>
+    <string name="reader_model_detail">Optional. Generates summaries and suggests titles on this phone. Get the pinned 4-bit .litertlm file, then install it from Files. Your transcripts are not sent anywhere.</string>
+    <string name="reader_model_source">Open model source</string>
+    <string name="reader_model_install">Install from Files</string>
+    <string name="reader_model_copying">Copying and verifying the reader model…</string>
+    <string name="reader_model_testing">Testing the reader model on this phone…</string>
+    <string name="reader_model_ready">Ready offline · %1$s</string>
+    <string name="reader_model_failed">Could not prepare the reader model on this phone.</string>
+    <string name="reader_model_wrong_file">This file does not match the pinned reader model.</string>
+    <string name="reader_model_space">Not enough free space to install the reader model.</string>
+    <string name="reader_model_memory">Not enough memory available for the reader model. Try closing other apps.</string>
+    <string name="reader_model_remove_title">Remove the reader model?</string>
+    <string name="reader_model_remove_detail">Recordings, transcripts and saved summaries stay on this phone.</string>
+    <string name="litert_lm_notices">LiteRT-LM third-party notices</string>
+    <string name="litert_notices">LiteRT third-party notices</string>
+    <string name="summary_heading">Summary</string>
+    <string name="summary_generate">Generate summary</string>
+    <string name="summary_regenerate">Regenerate summary</string>
+    <string name="summary_read">Read summary</string>
+    <string name="reader_canceling">Canceling and releasing the model…</string>
+    <string name="summary_preparing">Preparing the summary model…</string>
+    <string name="summary_pass">Reading section %1$d of %2$d…</string>
+    <string name="summary_partial">Some passages are not covered by this summary.</string>
+    <string name="summary_declined">The on-device model declined to summarize this transcript.</string>
+    <string name="summary_excerpt">Transcript excerpt · %1$s</string>
+    <string name="summary_play_source">Play source at %1$s</string>
+    <string name="summary_local_hint">Generated on this phone. Tap a note to hear its source.</string>
+    <string name="reader_generation_failed">Could not generate a grounded summary on this phone.</string>
+    <string name="reader_generation_timeout">The on-device model took too long to finish.</string>
+    <string name="title_suggest">Suggest a title</string>
+    <string name="title_suggested">Suggested title</string>
+    <string name="title_generating">Looking for a title on this phone…</string>
+    <string name="title_generation_failed">No usable title was suggested. The current title was kept.</string>
+    <string name="title_suggestion_use">Use this title</string>
+    <string name="title_suggestion_edit">Change</string>
+    <string name="title_suggestion_dismiss">Dismiss suggested title</string>
+    <string name="title_suggestion_dismiss_failed">Could not dismiss the suggested title.</string>
+    <string name="saving_title">Saving title…</string>
+</resources>

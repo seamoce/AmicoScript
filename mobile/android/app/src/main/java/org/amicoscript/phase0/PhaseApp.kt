@@ -44,6 +44,11 @@ internal data class Selection(val clip: String? = null, val run: String? = null,
 internal class PhaseApp : Application() {
     val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val preferences by lazy { getSharedPreferences("notebook", Context.MODE_PRIVATE) }
+    val preparation = ModelPreparation(this)
+    val readerModel by lazy { ReaderModel(this) }
+    val readerGeneration = ReaderGeneration(this)
+    val session = SessionDiagnostics()
     val operation = MutableStateFlow<Operation?>(null)
     val notices = MutableStateFlow<String?>(null)
     val revision = MutableStateFlow(0)
@@ -72,16 +77,25 @@ internal class PhaseApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        notifications.createNotificationChannels(listOf(
-            NotificationChannel(ASR_CHANNEL, "Transcription progress", NotificationManager.IMPORTANCE_LOW),
-            NotificationChannel(MIC_CHANNEL, "Microphone controls", NotificationManager.IMPORTANCE_LOW)))
+        updateNotificationChannels()
         io.launch {
             clearShared()
             if (!runCatching { removals.recover() }.getOrDefault(false)) {
-                notices.value = "A pending recording deletion could not finish. Restart the app to retry."
+                notices.value = getString(R.string.deletion_recovery_failed)
             }
             changed()
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        updateNotificationChannels()
+    }
+
+    private fun updateNotificationChannels() {
+        notifications.createNotificationChannels(listOf(
+            NotificationChannel(ASR_CHANNEL, getString(R.string.asr_channel), NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(MIC_CHANNEL, getString(R.string.mic_channel), NotificationManager.IMPORTANCE_LOW)))
     }
 
     fun changed() { revision.update { it + 1 } }
@@ -106,7 +120,7 @@ internal class PhaseApp : Application() {
             check(visible)
             startForegroundService(Intent(this, type).putExtra(EXTRA_TOKEN, id).apply(extras))
         } catch (_: Exception) {
-            notices.value = "Android did not start background work. Open the app and try again. Saved work is unchanged."
+            notices.value = getString(R.string.service_start_failed)
             release(id)
         }
     }
@@ -116,7 +130,7 @@ internal class PhaseApp : Application() {
         io.launch {
             try { action(id) }
             catch (_: Exception) { notices.value = error }
-            catch (_: LinkageError) { notices.value = "This device could not load the native engine." }
+            catch (_: LinkageError) { notices.value = getString(R.string.native_unavailable) }
             finally { release(id) }
         }
     }
@@ -157,25 +171,43 @@ internal class PhaseApp : Application() {
         val title = requireNotNull(clips.get(run.clip)).displayTitle(this, resources.configuration.locales[0])
         val lines = journal.lines(runId)
         check(lines.isNotEmpty())
-        return exportName(title, run.done, format) to format.render(lines, includeTimes, title)
+        return transcriptName(title, run.done, format) to format.render(lines, includeTimes, title)
     }
 
     private val shared get() = File(cacheDir, "shared")
     /** Receivers read the copy after the share sheet closes, so it stays until the next share, launch or deletion. */
     private fun clearShared() { shared.deleteRecursively() }
 
+    fun transcriptName(title: String, done: Boolean, format: TranscriptFormat) =
+        exportName(title, done, format, getString(R.string.transcript_filename), getString(R.string.partial_filename))
+
     /** A temporary copy for the share sheet, readable only by the app the user picks. Null on failure. */
     suspend fun shareTranscript(runId: String, format: TranscriptFormat, includeTimes: Boolean): Intent? = withContext(Dispatchers.IO) {
         runCatching {
             val (name, text) = transcript(runId, format, includeTimes)
-            clearShared()
-            check(shared.mkdirs())
-            val file = File(shared, name).apply { writeText(text) }
-            val uri = FileProvider.getUriForFile(this@PhaseApp, "$packageName.share", file)
-            Intent.createChooser(Intent(Intent.ACTION_SEND).setType(format.mime).putExtra(Intent.EXTRA_STREAM, uri)
-                .putExtra(Intent.EXTRA_TITLE, name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                .apply { clipData = ClipData.newRawUri(name, uri) }, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            shareFile(name, format.mime, text)
         }.getOrNull()
+    }
+
+    suspend fun shareSession(): Intent? = withContext(Dispatchers.IO) {
+        runCatching {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            val report = JSONObject().put("schema", "amicoscript.android.session.v1").put("version", info.versionName)
+                .put("build", info.longVersionCode).put("android", Build.VERSION.RELEASE).put("api", Build.VERSION.SDK_INT)
+                .put("events", session.snapshot())
+            // JSON is plain text; the broader share MIME also reaches recipients without an application/json filter.
+            shareFile("amicoscript-session.json", "text/plain", report.toString(2))
+        }.getOrNull()
+    }
+
+    private fun shareFile(name: String, mime: String, text: String): Intent {
+        clearShared()
+        check(shared.mkdirs())
+        val file = File(shared, name).apply { writeText(text) }
+        val uri = FileProvider.getUriForFile(this, "$packageName.share", file)
+        return Intent.createChooser(Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
+            .putExtra(Intent.EXTRA_TITLE, name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .apply { clipData = ClipData.newRawUri(name, uri) }, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
     /** Marked sensitive so Android hides the text from its clipboard preview. */
@@ -193,7 +225,7 @@ internal class PhaseApp : Application() {
     }
 
     fun export(runId: String, uri: Uri, includeText: Boolean) {
-        local("export", "Writing local export…", "Export could not be written. Choose a writable destination.") {
+        local("export", getString(R.string.measurements_saving), getString(R.string.measurements_failed)) {
             val run = requireNotNull(journal.run(runId))
             val clip = requireNotNull(clips.get(run.clip))
             val model = models.get(run.model)
@@ -217,9 +249,10 @@ internal class PhaseApp : Application() {
                     w.put("segmentIds", JSONArray(w.getJSONArray("segments").list { row -> row.getInt("id") }))
                     w.remove("segments"); w.remove("deferred"); w
                 }))
-            if (includeText) report.put("segments", JSONArray(lines.map(Line::json)))
+            val includeWords = first?.optBoolean("includeWordTimingsInExport", true) != false
+            if (includeText) report.put("segments", JSONArray(lines.map { if (includeWords) it.json() else it.copy(words = emptyList()).json() }))
             requireNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(report.toString(2).encodeToByteArray()) }
-            notices.value = "Export saved to the location you chose."
+            notices.value = getString(R.string.measurements_saved)
         }
     }
 
@@ -245,7 +278,7 @@ internal abstract class LocalService(private val channel: String, private val no
                        actions: List<Pair<String, String>> = emptyList()): Notification {
         val home = PendingIntent.getActivity(this, notificationID, Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Builder(this, channel).setSmallIcon(R.drawable.ic_wave).setContentTitle(title).setContentText(body)
+        return Notification.Builder(this, channel).setSmallIcon(R.drawable.ic_amico_mark).setContentTitle(title).setContentText(body)
             .setContentIntent(home).setOngoing(active).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
             .apply {
                 if (fraction != null) setProgress(100, (100 * fraction).toInt().coerceIn(0, 100), false)

@@ -22,6 +22,10 @@ internal data class Artifact(val name: String, val size: Long, val sha: String)
 internal class Model(val pin: JSONObject) {
     val id = pin.getString("id")
     val label = pin.getString("label")
+    val source = "https://huggingface.co/${pin.getString("repo")}"
+    val commit = pin.getString("revision")
+    val sourcePage get() = "$source/tree/$commit"
+    fun artifactUrl(file: Artifact) = "$source/resolve/$commit/${file.name}"
     val files = pin.getJSONArray("files").list { Artifact(it.getString("name"), it.getLong("bytes"), it.getString("sha256")) }
     val bytes = files.sumOf { it.size }
     // Bump for changes to adapter interpretation, silence policy, PCM pipeline, or native decode settings.
@@ -75,52 +79,76 @@ internal class Models(private val context: Context, private val root: File) {
         syncDir(root)
     }
 
-    fun prepare(model: Model, uri: Uri, progress: (Long) -> Unit, loading: () -> Unit) {
+    fun prepare(model: Model, uri: Uri, progress: (Long) -> Unit, loading: () -> Unit, active: () -> Unit = {}) {
         require(uri.scheme == "content")
-        if (ready(model)) return
-        copies(model).filter { it.name.startsWith(".remove-") }.forEach(::erase)
-        check(root.usableSpace > model.bytes + DISK_RESERVE)
-        val stage = File(root, ".stage-${model.id}")
-        stage.deleteRecursively()
-        check(stage.mkdir())
-        try {
-            val start = SystemClock.elapsedRealtime()
+        install(model, false, progress, loading, active) { write ->
             val remaining = model.files.associateBy { it.name }.toMutableMap()
-            var bytes = 0L
-            val buffer = ByteArray(256 * 1024)
             ZipInputStream(requireNotNull(context.contentResolver.openInputStream(uri)).buffered()).use { zip ->
                 while (true) {
+                    active()
                     val entry = zip.nextEntry ?: break
-                    val expected = requireNotNull(remaining.remove(entry.name)) { "Unexpected model file" }
-                    check(!entry.isDirectory)
-                    val hash = MessageDigest.getInstance("SHA-256")
-                    var size = 0L
-                    FileOutputStream(File(stage, expected.name)).use { file ->
-                        while (true) {
-                            val count = zip.read(buffer)
-                            if (count < 0) break
-                            size += count
-                            check(size <= expected.size && stage.usableSpace > DISK_RESERVE)
-                            hash.update(buffer, 0, count)
-                            file.write(buffer, 0, count)
-                            bytes += count
-                            progress(bytes)
-                        }
-                        file.fd.sync()
-                    }
-                    check(size == expected.size && hash.digest().hex() == expected.sha)
+                    val expected = remaining.remove(entry.name) ?: throw InvalidWeights()
+                    if (entry.isDirectory) throw InvalidWeights()
+                    write(expected, zip)
                 }
             }
-            check(remaining.isEmpty())
-            val copy = SystemClock.elapsedRealtime()
+            if (remaining.isNotEmpty()) throw InvalidWeights()
+        }
+    }
+
+    fun download(model: Model, progress: (Long) -> Unit, loading: () -> Unit, active: () -> Unit,
+                 source: ModelSource = PinnedHttps) {
+        install(model, true, progress, loading, active) { write ->
+            for (file in model.files) source.read(model.artifactUrl(file), active) { write(file, it) }
+        }
+    }
+
+    private fun install(model: Model, online: Boolean, progress: (Long) -> Unit, loading: () -> Unit, active: () -> Unit,
+                        transfer: ((Artifact, java.io.InputStream) -> Unit) -> Unit) {
+        active()
+        if (ready(model)) return
+        copies(model).filter { it.name.startsWith(".remove-") }.forEach(::erase)
+        if (root.usableSpace <= model.bytes + DISK_RESERVE) throw ModelSpace()
+        val stage = File(root, ".stage-${model.id}")
+        check(stage.deleteRecursively() && stage.mkdir())
+        try {
+            val start = SystemClock.elapsedRealtime()
+            val buffer = ByteArray(256 * 1024)
+            var bytes = 0L
+            transfer { expected, input ->
+                val hash = MessageDigest.getInstance("SHA-256")
+                var size = 0L
+                FileOutputStream(File(stage, expected.name)).use { file ->
+                    while (true) {
+                        active()
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        active()
+                        size += count
+                        if (size > expected.size) throw InvalidWeights()
+                        if (stage.usableSpace <= DISK_RESERVE) throw ModelSpace()
+                        hash.update(buffer, 0, count)
+                        file.write(buffer, 0, count)
+                        bytes += count
+                        progress(bytes)
+                    }
+                    file.fd.sync()
+                }
+                if (size != expected.size || hash.digest().hex() != expected.sha) throw InvalidWeights()
+            }
+            active()
+            val copied = SystemClock.elapsedRealtime()
             loading()
             // Run native decode, not just init. Do not mark the pack ready on JNI/decode failure.
             openDecoder(model, stage).use { it.decode(FloatArray(SAMPLE_RATE)) }
+            active()
             val receipt = JSONObject().put("revision", model.revision).put("installedAtEpochMs", System.currentTimeMillis())
-                .put("verifiedCopySeconds", (copy - start) / 1000.0).put("firstLoadAndProbeSeconds", (SystemClock.elapsedRealtime() - copy) / 1000.0)
+                .put(if (online) "downloadAndVerifySeconds" else "verifiedCopySeconds", (copied - start) / 1000.0)
+                .put("firstLoadAndProbeSeconds", (SystemClock.elapsedRealtime() - copied) / 1000.0)
             FileOutputStream(File(stage, "receipt.json")).use { it.write(receipt.toString().encodeToByteArray()); it.fd.sync() }
             syncDir(stage)
-            directory(model).deleteRecursively()
+            active()
+            check(directory(model).deleteRecursively())
             stage.publish(directory(model))
         } finally { stage.deleteRecursively() }
     }

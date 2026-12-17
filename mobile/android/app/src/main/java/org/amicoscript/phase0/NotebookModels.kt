@@ -15,15 +15,17 @@ import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun NotebookModels(models: List<Model>, packs: Map<String, PackStorage>, free: Long?, enabled: Boolean,
-                            install: (Model) -> Unit, select: (Model) -> Unit, remove: (Model) -> Unit) {
+internal fun NotebookModels(models: List<Model>, packs: Map<String, PackStorage>, free: Long?, enabled: Boolean, chosen: String,
+                            download: (Model) -> Unit, install: (Model) -> Unit, select: (Model) -> Unit, remove: (Model) -> Unit,
+                            later: (() -> Unit)?, readerModel: (@Composable () -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.models_offline), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                Text(stringResource(R.string.models_picker_hint), color = colors.onSurfaceVariant)
+                Text(stringResource(R.string.models_download_hint), color = colors.onSurfaceVariant)
+                later?.let { TextButton(onClick = it) { Text(stringResource(R.string.later)) } }
                 free?.let {
                     Text(stringResource(R.string.models_free, Formatter.formatFileSize(context, it)),
                         style = MaterialTheme.typography.titleSmall, color = colors.primary)
@@ -38,6 +40,7 @@ internal fun NotebookModels(models: List<Model>, packs: Map<String, PackStorage>
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(model.label, style = MaterialTheme.typography.titleMedium)
                     val status = when {
+                        ready && model.id == chosen -> R.string.model_selected_ready
                         ready -> R.string.model_ready
                         pack?.removalPending == true -> R.string.model_removal_pending
                         stored -> R.string.model_needs_install
@@ -47,8 +50,17 @@ internal fun NotebookModels(models: List<Model>, packs: Map<String, PackStorage>
                     if (pack != null && stored) Text(stringResource(R.string.model_storage_size, Formatter.formatFileSize(context, pack.bytes)), style = MaterialTheme.typography.bodyMedium)
                     if (!ready) Text(stringResource(R.string.model_pack_size, Formatter.formatFileSize(context, model.bytes)), style = MaterialTheme.typography.bodyMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { if (ready) select(model) else install(model) }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(stringResource(if (ready) R.string.model_select else R.string.model_install))
+                        if (ready) {
+                            TextButton(onClick = { select(model) }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                                Text(stringResource(R.string.model_select))
+                            }
+                        } else {
+                            Button(onClick = { download(model) }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp), colors = cobaltButton()) {
+                                Text(stringResource(R.string.model_download))
+                            }
+                            TextButton(onClick = { install(model) }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                                Text(stringResource(R.string.model_install))
+                            }
                         }
                         if (stored) TextButton(onClick = { remove(model) }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp),
                             colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) { Text(stringResource(R.string.model_remove)) }
@@ -56,6 +68,55 @@ internal fun NotebookModels(models: List<Model>, packs: Map<String, PackStorage>
                 }
             }
         }
-        item { Text("Parakeet: NVIDIA / csukuangfj, INT8 conversion, CC BY 4.0. Whisper: OpenAI / whisper.cpp, MIT.", style = MaterialTheme.typography.bodySmall) }
+        item { Text(stringResource(R.string.models_attribution), style = MaterialTheme.typography.bodySmall) }
+        if (readerModel != null) item(key = "reader-model") { readerModel() }
+    }
+}
+
+@Composable
+internal fun ModelPreparationScreen(model: Model, state: Preparation, cancel: () -> Unit, retry: () -> Unit, later: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    SettingsColumn {
+        Card(Modifier.fillMaxWidth(), shape = cardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(model.label, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                when (state) {
+                    is Preparation.Working -> {
+                        val fraction = (state.bytes.toDouble() / model.bytes).toFloat().coerceIn(0f, 1f)
+                        val title = when {
+                            state.canceling -> stringResource(R.string.download_canceling)
+                            state.loading -> stringResource(R.string.model_testing)
+                            state.bytes == 0L && state.online -> stringResource(R.string.model_connecting)
+                            else -> stringResource(if (state.online) R.string.model_downloading else R.string.model_verifying,
+                                (fraction * 100).toInt(), Formatter.formatFileSize(context, state.bytes), Formatter.formatFileSize(context, model.bytes))
+                        }
+                        Text(title, style = MaterialTheme.typography.titleMedium, color = colors.primary)
+                        if (state.loading || state.canceling) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        else LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                        Text(stringResource(when {
+                            state.loading -> R.string.model_testing_detail
+                            state.online -> R.string.download_privacy
+                            else -> R.string.pack_privacy
+                        }), color = colors.onSurfaceVariant)
+                    }
+                    is Preparation.Failed -> {
+                        Text(stringResource(R.string.model_preparation_failed), style = MaterialTheme.typography.titleMedium, color = colors.error)
+                        Text(stringResource(state.reason), color = colors.onSurfaceVariant)
+                    }
+                    is Preparation.Ready -> Text(stringResource(R.string.model_ready), color = colors.primary)
+                }
+            }
+        }
+        when (state) {
+            is Preparation.Working -> FilledTonalButton(onClick = cancel, enabled = !state.canceling, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.cancel))
+            }
+            is Preparation.Failed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = retry, modifier = Modifier.heightIn(min = 48.dp), colors = cobaltButton()) { Text(stringResource(R.string.retry)) }
+                FilledTonalButton(onClick = later, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.later)) }
+            }
+            is Preparation.Ready -> Unit
+        }
     }
 }

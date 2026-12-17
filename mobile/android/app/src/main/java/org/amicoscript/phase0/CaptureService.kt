@@ -37,9 +37,9 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
             check(checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED)
             // Android 10 predates the microphone FGS type; its foreground recorder still uses RECORD_AUDIO.
             val type = if (Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
-            promote(note("Opening microphone…", "Preparing local capture", actions = listOf("Pause" to PAUSE)), type)
+            promote(note(getString(R.string.opening_mic), getString(R.string.preparing_capture), actions = listOf(getString(R.string.pause) to PAUSE)), type)
         } catch (_: Exception) {
-            app.notices.value = "Microphone could not start. Open AmicoScript and check microphone permission."
+            app.notices.value = getString(R.string.microphone_start_failed)
             finish(id)
             return Service.START_NOT_STICKY
         }
@@ -54,18 +54,18 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
                 record(id, current, previous?.frames ?: 0L)
                 when (request.get()) {
                     SAVE -> {
-                        app.update(id, "Saving recording…", pausing = true)
-                        show(note("Saving recording", "Microphone off · saving privately"))
+                        app.update(id, getString(R.string.saving_draft), pausing = true)
+                        show(note(getString(R.string.saving_draft), getString(R.string.mic_off_saving)))
                         app.select(app.drafts.save(current), Review.Recorded)
                     }
-                    DISCARD -> { app.drafts.discard(current); app.notices.value = "Draft discarded." }
-                    else -> app.notices.value = when (request.get()) {
-                        PAUSE -> "Recording paused. The microphone is off."
-                        "notification_unavailable" -> "Recording paused: notification controls were unavailable. Resume in the app."
-                        else -> "Recording interrupted. The microphone is off; resume manually."
-                    }
+                    DISCARD -> { app.drafts.discard(current); app.notices.value = getString(R.string.draft_discarded) }
+                    else -> app.notices.value = getString(when (request.get()) {
+                        PAUSE -> R.string.mic_paused
+                        "notification_unavailable" -> R.string.mic_paused_notification
+                        else -> R.string.mic_interrupted
+                    })
                 }
-            } catch (_: Exception) { app.notices.value = "Recording stopped. Saved draft audio can be recovered in the app." }
+            } catch (_: Exception) { app.notices.value = getString(R.string.mic_recover) }
             finally {
                 val paused = runCatching { draft?.let(app.drafts::getPending)?.takeIf { it.frames != null } }.getOrNull()
                 withContext(Dispatchers.Main.immediate) {
@@ -73,7 +73,7 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
                     app.level.value = 0f
                     app.pausedCapture.value = paused
                     finish(id)
-                    if (paused != null) show(note("Recording paused", "Microphone off · open the app to resume or save", active = false))
+                    if (paused != null) show(note(getString(R.string.recording_paused), getString(R.string.mic_paused_open), active = false))
                 }
             }
         }
@@ -143,12 +143,13 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
             app.micLive.value = false
             if (buffered > 0 && request.get() != DISCARD) app.drafts.append(draft, ordinal, part, buffered)
         }
-        app.update(id, "Microphone off")
+        app.update(id, getString(R.string.mic_off))
     }
 
-    private fun captureNote(body: String) = note("Recording · microphone active", body, actions = listOf("Pause" to PAUSE, "Stop and save" to SAVE))
+    private fun captureNote(body: String) = note(getString(R.string.mic_notification_title), getString(R.string.mic_notification_time, body),
+        actions = listOf(getString(R.string.pause) to PAUSE, getString(R.string.stop_and_save) to SAVE))
     private fun end(action: String) {
-        if (request.compareAndSet(null, action)) token?.let { app.update(it, "Closing microphone…", pausing = true) }
+        if (request.compareAndSet(null, action)) token?.let { app.update(it, getString(R.string.closing_mic), pausing = true) }
     }
     override fun onDestroy() { end("service_destroyed"); super.onDestroy() }
 }

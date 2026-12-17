@@ -34,9 +34,9 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
         val modelID = intent?.getStringExtra("model").orEmpty()
         val runID = intent?.getStringExtra("run")
         val started = SystemClock.elapsedRealtime()
-        try { promote(progressNote("Loading model…", null), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) }
+        try { promote(progressNote(getString(R.string.loading_model), null), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) }
         catch (_: Exception) {
-            app.notices.value = "Android blocked transcription from continuing. Saved work is unchanged."
+            app.notices.value = getString(R.string.asr_start_failed)
             finish(id)
             return Service.START_NOT_STICKY
         }
@@ -52,8 +52,11 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                 check(run.version == CHECKPOINT_VERSION && !run.done)
                 app.selection.value = Selection(clip.id, run.id)
                 app.changed()
+                val includeWords = if (runID == null) app.preferences.getBoolean("benchmarkWordTimings", true)
+                    else app.journal.attempts(run.id).firstOrNull()?.optBoolean("includeWordTimingsInExport", true) ?: true
                 AttemptMonitor(this@TranscribeService, started).use { monitor ->
                     val payload = JSONObject().put("attemptId", id).put("status", "running_or_system_interrupted")
+                        .put("includeWordTimingsInExport", includeWords)
                         .put("fromWindow", run.cursor).put("startedAtEpochMs", System.currentTimeMillis())
                         .put("platform", app.platform()).put("notificationControlsAtStart", app.controls(ASR_CHANNEL))
                         .put("modelPin", model.pin).put("modelPreparation", app.models.receipt(model) ?: JSONObject.NULL)
@@ -67,7 +70,7 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                             try {
                                 payload.put("loadSeconds", elapsed(load))
                                 app.journal.attempt(run.id, id, payload)
-                                app.update(id, "Transcribing audio…", (run.completedSeconds / run.duration).toFloat())
+                                app.update(id, getString(R.string.asr_processing), (run.completedSeconds / run.duration).toFloat())
                                 PcmSource(clip).use { pcm ->
                                     val runner = Runner(app.journal)
                                     while (!run.done) {
@@ -81,7 +84,7 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                                         run = updated
                                         app.changed()
                                         val progress = (run.completedSeconds / run.duration).toFloat()
-                                        val message = "${timeLabel(run.completedSeconds)} of ${timeLabel(run.duration)} saved"
+                                        val message = getString(R.string.asr_notification_progress, timeLabel(run.completedSeconds), timeLabel(run.duration))
                                         app.update(id, message, progress)
                                         withContext(Dispatchers.Main.immediate) {
                                             if (stop.get() == null) show(progressNote(message, progress))
@@ -91,14 +94,14 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                             } finally { decoder = null }
                         }
                         outcome = "complete"
-                        app.notices.value = "Transcription complete."
+                        app.notices.value = getString(R.string.asr_done)
                     } catch (e: CancellationException) {
                         outcome = stop.get() ?: "interrupted"
-                        app.notices.value = when (outcome) {
-                            "notification_unavailable" -> "Paused because notification controls were unavailable. Resume in the app."
-                            "foreground_service_timeout" -> "Android ended background processing. Resume in the app."
-                            else -> "Paused. Committed text is saved."
-                        }
+                        app.notices.value = getString(when (outcome) {
+                            "notification_unavailable" -> R.string.asr_paused_notification
+                            "foreground_service_timeout" -> R.string.asr_paused_timeout
+                            else -> R.string.asr_paused
+                        })
                     } finally {
                         payload.put("status", outcome).put("throughWindow", run.cursor)
                             .put("wallSeconds", elapsed(started)).put("health", monitor.finish())
@@ -106,16 +109,16 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                     }
                 }
             } catch (_: Exception) {
-                app.notices.value = "Transcription stopped. Check storage and the model pack. Previously saved text is unchanged."
+                app.notices.value = getString(R.string.asr_stopped)
             } catch (_: LinkageError) {
-                app.notices.value = "The native transcription engine did not load. Saved text is unchanged."
+                app.notices.value = getString(R.string.asr_native_failed)
             } finally { withContext(Dispatchers.Main.immediate) { finish(id) } }
         }
         return Service.START_NOT_STICKY
     }
 
-    private fun progressNote(body: String, fraction: Float?) = note("Transcribing on this phone", body, fraction,
-        actions = listOf("Pause" to PAUSE))
+    private fun progressNote(body: String, fraction: Float?) = note(getString(R.string.asr_notification_title), body, fraction,
+        actions = listOf(getString(R.string.pause) to PAUSE))
 
     private fun checkActive() {
         if (!app.visible && !app.controls(ASR_CHANNEL)) stop.compareAndSet(null, "notification_unavailable")
@@ -123,9 +126,9 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
     }
     private fun pause(reason: String) {
         if (!stop.compareAndSet(null, reason)) return
-        token?.let { app.update(it, "Pausing after the current native call…", pausing = true) }
+        token?.let { app.update(it, getString(R.string.asr_pausing), pausing = true) }
         decoder?.cancel()
-        if (!timedOut) show(note("Pausing transcription", "Committed text is saved"))
+        if (!timedOut) show(note(getString(R.string.asr_pausing), getString(R.string.asr_saved)))
     }
     override fun onTimeout(startId: Int, fgsType: Int) {
         pause("foreground_service_timeout")

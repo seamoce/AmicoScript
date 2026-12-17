@@ -25,10 +25,10 @@ internal enum class TranscriptFormat(val extension: String, val mime: String) {
 }
 
 /** The title as a file name that Android, desktop systems and cloud folders accept. */
-internal fun exportName(title: String, done: Boolean, format: TranscriptFormat): String {
+internal fun exportName(title: String, done: Boolean, format: TranscriptFormat, fallback: String = "transcript", partial: String = "partial"): String {
     val safe = title.map { if (it.isISOControl() || it in "/\\:*?\"<>|") '-' else if (it.isWhitespace()) ' ' else it }.joinToString("")
         .take(80).trimEnd { it.isWhitespace() || it == '.' || it.isHighSurrogate() }.trimStart { it.isWhitespace() || it == '.' }
-    return safe.ifEmpty { "transcript" } + (if (done) "" else "-partial") + "." + format.extension
+    return safe.ifEmpty { fallback } + (if (done) "" else "-$partial") + "." + format.extension
 }
 
 private fun caption(text: String) = text.lineSequence().filter(String::isNotEmpty).joinToString(" ")

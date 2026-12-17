@@ -21,6 +21,9 @@ internal data class Run(val id: String, val clip: String, val model: String, val
     val done get() = completedSeconds >= duration
 }
 
+internal data class ReaderNotes(val edit: Long = 0, val summary: SummaryNotes? = null, val title: String? = null,
+                                val summaryDeclined: Boolean = false)
+
 /** A checkpoint row and its cursor advance in one SQLite transaction. No service callback is needed for recovery. */
 internal class Journal(file: File) : AutoCloseable {
     private val db = SQLiteDatabase.openDatabase(file, SQLiteDatabase.OpenParams.Builder()
@@ -31,6 +34,7 @@ internal class Journal(file: File) : AutoCloseable {
         db.execSQL("CREATE TABLE IF NOT EXISTS windows(run TEXT NOT NULL, ordinal INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(run,ordinal))")
         db.execSQL("CREATE TABLE IF NOT EXISTS attempts(id TEXT PRIMARY KEY, run TEXT NOT NULL, payload TEXT NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS edits(run TEXT NOT NULL, line INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY(run,line))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS reader_notes(run TEXT PRIMARY KEY, edit INTEGER NOT NULL DEFAULT 0, summary TEXT, title TEXT, declined INTEGER NOT NULL DEFAULT 0)")
     }
     val organization = Organization(db)
 
@@ -46,8 +50,9 @@ internal class Journal(file: File) : AutoCloseable {
 
     fun run(id: String): Run? = runs("id = ?", id).firstOrNull()
     fun runsFor(clip: String): List<Run> = runs("clip = ?", clip)
-    private fun runs(where: String, arg: String) = db.rawQuery(
-        "SELECT id,clip,model,revision,version,duration,cursor,nextID,seconds FROM runs WHERE $where ORDER BY rowid DESC", arrayOf(arg)
+    fun latestRun(): Run? = runs("1=1", null, " LIMIT 1").firstOrNull()
+    private fun runs(where: String, arg: String?, limit: String = "") = db.rawQuery(
+        "SELECT id,clip,model,revision,version,duration,cursor,nextID,seconds FROM runs WHERE $where ORDER BY rowid DESC$limit", arg?.let { arrayOf(it) }
     ).use { c -> buildList {
         while (c.moveToNext()) add(Run(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4), c.getDouble(5), c.getInt(6), c.getInt(7), c.getDouble(8)))
     } }
@@ -72,10 +77,53 @@ internal class Journal(file: File) : AutoCloseable {
         db.beginTransaction()
         try {
             val original = originalLines(run).first { it.id == line }
-            if (clean == null || clean == original.text.trim()) db.delete("edits", "run=? AND line=?", arrayOf(run, line.toString()))
-            else check(db.insertWithOnConflict("edits", null, ContentValues().apply { put("run", run); put("line", line); put("text", clean) },
-                SQLiteDatabase.CONFLICT_REPLACE) != -1L)
+            val replacement = clean?.takeUnless { it == original.text.trim() }
+            if (replacement != edits(run)[line]) {
+                if (replacement == null) db.delete("edits", "run=? AND line=?", arrayOf(run, line.toString()))
+                else check(db.insertWithOnConflict("edits", null, ContentValues().apply { put("run", run); put("line", line); put("text", replacement) },
+                    SQLiteDatabase.CONFLICT_REPLACE) != -1L)
+                ensureNotesRow(run)
+                db.execSQL("UPDATE reader_notes SET edit=edit+1, summary=NULL, title=NULL, declined=0 WHERE run=?", arrayOf(run))
+            }
             db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    fun readerNotes(run: String): ReaderNotes = db.rawQuery("SELECT edit,summary,title,declined FROM reader_notes WHERE run=?", arrayOf(run)).use { c ->
+        if (!c.moveToFirst()) return ReaderNotes()
+        val summary = c.getString(1)?.let { JSONObject(it) }?.let { json ->
+            SummaryNotes(json.getJSONArray("points").list { point ->
+                SummaryPoint(point.getString("text"), point.getInt("line"), point.getDouble("start"), point.getBoolean("excerpt"))
+            }, json.getBoolean("partial"))
+        }
+        ReaderNotes(c.getLong(0), summary, c.getString(2), c.getInt(3) != 0)
+    }
+
+    fun saveSummary(run: String, edit: Long, notes: SummaryNotes): Boolean {
+        require(notes.points.isNotEmpty())
+        return writeNotes(run, edit, ContentValues().apply {
+            put("declined", 0)
+            put("summary", JSONObject().put("partial", notes.partial).put("points", JSONArray(notes.points.map { point ->
+                JSONObject().put("text", point.text).put("line", point.line).put("start", point.start).put("excerpt", point.excerpt)
+            })).toString())
+        })
+    }
+
+    fun declineSummary(run: String, edit: Long) = writeNotes(run, edit, ContentValues().apply { put("declined", 1) })
+    fun saveSuggestedTitle(run: String, edit: Long, title: String?) = writeNotes(run, edit, ContentValues().apply {
+        if (title == null) putNull("title") else put("title", title)
+    })
+
+    private fun ensureNotesRow(run: String) = db.execSQL("INSERT OR IGNORE INTO reader_notes(run) VALUES(?)", arrayOf(run))
+
+    private fun writeNotes(run: String, edit: Long, values: ContentValues): Boolean {
+        db.beginTransaction()
+        try {
+            if (run(run)?.done != true) return false
+            ensureNotesRow(run)
+            val saved = db.update("reader_notes", values, "run=? AND edit=?", arrayOf(run, edit.toString())) == 1
+            db.setTransactionSuccessful()
+            return saved
         } finally { db.endTransaction() }
     }
 
@@ -141,6 +189,7 @@ internal class Journal(file: File) : AutoCloseable {
             val args = arrayOf(clip)
             db.delete("attempts", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("edits", "run IN (SELECT id FROM runs WHERE clip=?)", args)
+            db.delete("reader_notes", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("windows", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("runs", "clip=?", args)
             organization.forget(clip)

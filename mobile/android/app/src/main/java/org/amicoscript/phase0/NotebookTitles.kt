@@ -27,10 +27,11 @@ internal fun TitleField(value: TextFieldValue, modifier: Modifier = Modifier, do
 }
 
 @Composable
-internal fun RenameDialog(app: PhaseApp, clip: Clip, close: () -> Unit) {
+internal fun RenameDialog(app: PhaseApp, clip: Clip, suggested: String? = null, close: () -> Unit) {
     val current = recordingTitle(clip)
-    var title by rememberSaveable(clip.id, stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(current, TextRange(0, current.length)))
+    val initial = suggested ?: current
+    var title by rememberSaveable(clip.id, initial, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length)))
     }
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
