@@ -1,0 +1,230 @@
+package org.amicoscript.phase0
+
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.IBinder
+import android.os.SystemClock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+
+internal const val ASR_CHANNEL = "transcription"
+internal const val MIC_CHANNEL = "microphone"
+internal const val EXTRA_TOKEN = "operationToken"
+internal const val PAUSE = "org.amicoscript.phase0.PAUSE"
+internal const val SAVE = "org.amicoscript.phase0.SAVE"
+internal const val DISCARD = "org.amicoscript.phase0.DISCARD"
+internal const val ASR_NOTIFICATION = 30
+internal const val MIC_NOTIFICATION = 31
+
+internal data class Operation(val id: String, val kind: String, val message: String, val fraction: Float? = null, val pausing: Boolean = false)
+internal enum class Review { Imported, Shared, Recorded }
+internal data class Selection(val clip: String? = null, val run: String? = null, val review: Review? = null, val line: Int? = null)
+
+internal class PhaseApp : Application() {
+    val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val operation = MutableStateFlow<Operation?>(null)
+    val notices = MutableStateFlow<String?>(null)
+    val revision = MutableStateFlow(0)
+    val selection = MutableStateFlow(Selection())
+    val pausedCapture = MutableStateFlow<PendingDraft?>(null)
+    val micLive = MutableStateFlow(false)
+    val level = MutableStateFlow(0f)
+    val recordedFrames = MutableStateFlow(0L)
+    @Volatile var visible = false
+    var onHidden: (() -> Unit)? = null // main thread only; bound to current service instance
+    val clips by lazy { Clips(File(noBackupFilesDir, "clips")).also { it.cleanStaging() } }
+    val models by lazy {
+        Models(this, File(noBackupFilesDir, "models")).also { store ->
+            if (!store.cleanStaging()) notices.value = getString(R.string.model_cleanup_failed)
+        }
+    }
+    val journal by lazy { Journal(File(noBackupFilesDir, "jobs.sqlite")) }
+    val drafts by lazy {
+        Drafts(File(noBackupFilesDir, "drafts"), clips).also { store ->
+            // Run before exposing the store to capture or the library. Hidden drafts stay hidden if cleanup fails.
+            if (runCatching { store.recoverCleanup() }.isFailure) notices.value = getString(R.string.draft_cleanup_failed)
+        }
+    }
+    private val removals by lazy { ClipRemoval(clips, drafts, journal) }
+    val notifications get() = getSystemService(NotificationManager::class.java)
+
+    override fun onCreate() {
+        super.onCreate()
+        notifications.createNotificationChannels(listOf(
+            NotificationChannel(ASR_CHANNEL, "Transcription progress", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(MIC_CHANNEL, "Microphone controls", NotificationManager.IMPORTANCE_LOW)))
+        io.launch {
+            if (!runCatching { removals.recover() }.getOrDefault(false)) {
+                notices.value = "A pending recording deletion could not finish. Restart the app to retry."
+            }
+            changed()
+        }
+    }
+
+    fun changed() { revision.update { it + 1 } }
+    fun select(clip: Clip, review: Review) { selection.value = Selection(clip.id, review = review); changed() }
+    fun claim(kind: String, label: String): String? {
+        val id = UUID.randomUUID().toString()
+        if (!operation.compareAndSet(null, Operation(id, kind, label))) return null
+        notices.value = null
+        return id
+    }
+    fun update(id: String, label: String, fraction: Float? = null, pausing: Boolean = false) {
+        operation.update { if (it?.id == id && (!it.pausing || pausing)) it.copy(message = label, fraction = fraction, pausing = pausing) else it }
+    }
+    fun release(id: String) { operation.update { if (it?.id == id) null else it }; changed() }
+
+    fun controls(channel: String) = notifications.areNotificationsEnabled() &&
+        notifications.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
+
+    fun serviceStart(type: Class<out Service>, kind: String, label: String, extras: Intent.() -> Unit = {}) {
+        val id = claim(kind, label) ?: return
+        try {
+            check(visible)
+            startForegroundService(Intent(this, type).putExtra(EXTRA_TOKEN, id).apply(extras))
+        } catch (_: Exception) {
+            notices.value = "Android did not start background work. Open the app and try again. Saved work is unchanged."
+            release(id)
+        }
+    }
+
+    fun local(kind: String, loading: String, error: String, action: suspend (String) -> Unit) {
+        val id = claim(kind, loading) ?: return
+        io.launch {
+            try { action(id) }
+            catch (_: Exception) { notices.value = error }
+            catch (_: LinkageError) { notices.value = "This device could not load the native engine." }
+            finally { release(id) }
+        }
+    }
+
+    fun deleteRecording(clipId: String) {
+        local("delete", "Deleting recording…", "Deletion could not finish. Restart the app to retry cleanup.") {
+            selection.update { if (it.clip == clipId) Selection() else it }
+            removals.remove(clipId)
+            notices.value = "Recording and all of its transcripts deleted from this phone."
+        }
+    }
+
+    fun exportTranscript(runId: String, uri: Uri, format: TranscriptFormat, includeTimes: Boolean) {
+        local("export", "Saving transcript…", "Transcript could not be written. Choose a writable destination.") {
+            val run = requireNotNull(journal.run(runId))
+            val clip = requireNotNull(clips.get(run.clip))
+            val lines = journal.lines(runId)
+            check(lines.isNotEmpty())
+            requireNotNull(contentResolver.openOutputStream(uri, "wt")).use {
+                it.write(format.render(lines, includeTimes, clip.name).encodeToByteArray())
+            }
+            notices.value = "Transcript saved to the location you chose."
+        }
+    }
+
+    fun export(runId: String, uri: Uri, includeText: Boolean) {
+        local("export", "Writing local export…", "Export could not be written. Choose a writable destination.") {
+            val run = requireNotNull(journal.run(runId))
+            val clip = requireNotNull(clips.get(run.clip))
+            val model = models.get(run.model)
+            val attempts = journal.attempts(run.id)
+            val first = attempts.firstOrNull()
+            val compatible = model.revision == run.revision
+            val pin = first?.optJSONObject("modelPin") ?: model.pin.takeIf { compatible }
+            val preparation = first?.optJSONObject("modelPreparation") ?: if (compatible) models.receipt(model) else null
+            val windows = journal.checkpoints(run.id)
+            val languages = windows.mapNotNull { it.optString("language").takeUnless { s -> s.isBlank() || s == "null" } }.distinct()
+            val lines = windows.flatMap { it.getJSONArray("segments").list { row -> row.line() } }
+            val report = JSONObject().put("schema", "amicoscript.android.phase0.v1").put("runId", run.id)
+                .put("model", pin ?: JSONObject().put("id", run.model)).put("runRevision", run.revision).put("checkpointVersion", run.version)
+                .put("compatibleWithCurrentModel", compatible)
+                .put("modelPreparation", preparation ?: JSONObject.NULL)
+                .put("platform", platform()).put("audioSha256", clip.sha).put("audioBytes", clip.bytes).put("importSeconds", clip.importSeconds)
+                .put("duration", clip.duration).put("completedSeconds", run.completedSeconds).put("complete", run.done)
+                .put("processingSeconds", run.processingSeconds).put("attempts", JSONArray(attempts))
+                .put("language", languages.singleOrNull().orEmpty()).put("num_segments", lines.size).put("speakers", JSONArray())
+                .put("windows", JSONArray(windows.map { w ->
+                    w.put("segmentIds", JSONArray(w.getJSONArray("segments").list { row -> row.getInt("id") }))
+                    w.remove("segments"); w.remove("deferred"); w
+                }))
+            if (includeText) report.put("segments", JSONArray(lines.map(Line::json)))
+            requireNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(report.toString(2).encodeToByteArray()) }
+            notices.value = "Export saved to the location you chose."
+        }
+    }
+
+    fun platform() = JSONObject().put("manufacturer", Build.MANUFACTURER).put("model", Build.MODEL)
+        .put("device", Build.DEVICE).put("api", Build.VERSION.SDK_INT).put("os", Build.VERSION.RELEASE)
+        .put("abi", Build.SUPPORTED_ABIS.first()).put("emulator", Build.FINGERPRINT.contains("generic") || Build.HARDWARE.contains("ranchu"))
+        .put("version", packageManager.getPackageInfo(packageName, 0).versionName)
+        .put("debuggable", (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0)
+}
+
+internal abstract class LocalService(private val channel: String, private val notificationID: Int) : Service() {
+    protected val app get() = application as PhaseApp
+    protected var token: String? = null
+    protected var timedOut = false
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    protected fun validStart(intent: Intent?): String? {
+        if (token != null) return null
+        val id = intent?.getStringExtra(EXTRA_TOKEN)
+        return id?.takeIf { it == app.operation.value?.id }
+    }
+    protected fun note(title: String, body: String, fraction: Float? = null, active: Boolean = true,
+                       actions: List<Pair<String, String>> = emptyList()): Notification {
+        val home = PendingIntent.getActivity(this, notificationID, Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
+        return Notification.Builder(this, channel).setSmallIcon(R.drawable.ic_wave).setContentTitle(title).setContentText(body)
+            .setContentIntent(home).setOngoing(active).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
+            .apply {
+                if (fraction != null) setProgress(100, (100 * fraction).toInt().coerceIn(0, 100), false)
+                actions.forEachIndexed { index, (label, action) ->
+                    val request = Intent(this@LocalService, javaClassForService()).setAction(action).putExtra(EXTRA_TOKEN, token)
+                        .setData(android.net.Uri.parse("amicoscript://operation/${token}/$action"))
+                    val pending = PendingIntent.getService(this@LocalService, notificationID * 10 + index, request, PendingIntent.FLAG_IMMUTABLE)
+                    addAction(Notification.Action.Builder(null, label, pending).build())
+                }
+            }.build()
+    }
+    private fun javaClassForService() = javaClass
+    protected fun promote(note: Notification, type: Int) = startForeground(notificationID, note, type)
+    protected fun show(note: Notification) {
+        if (!timedOut && app.controls(channel)) runCatching { app.notifications.notify(notificationID, note) }
+    }
+    protected fun matches(intent: Intent?) = token != null && token == intent?.getStringExtra(EXTRA_TOKEN)
+    protected fun finish(id: String) {
+        if (!timedOut) {
+            app.onHidden = null
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
+        app.release(id)
+    }
+    protected fun detachOnTimeout() {
+        timedOut = true
+        app.onHidden = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+}
+
+internal fun timeLabel(seconds: Double): String {
+    val s = seconds.toLong().coerceAtLeast(0)
+    return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%02d:%02d".format(s / 60, s % 60)
+}
+internal fun elapsed(start: Long) = (SystemClock.elapsedRealtime() - start) / 1000.0

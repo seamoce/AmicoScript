@@ -1,0 +1,24 @@
+[
+  {
+    "id": "parakeet-v3-int8", "label": "Parakeet TDT 0.6B v3 · INT8", "runtime": "sherpa-onnx 2.0.4 CPU", "settings": "threads=4;provider=cpu;modelType=nemo_transducer;decoding=greedy_search;16k/80mel;language=multilingual;TDT token start/duration grouped into words",
+    "repo": "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8", "revision": "47ae16ffe8296c615b38407145d645adf5f9e8c0",
+    "files": [
+      {"name":"encoder.int8.onnx","bytes":653312901,"sha256":"269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8"},
+      {"name":"decoder.int8.onnx","bytes":11845274,"sha256":"0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5"},
+      {"name":"joiner.int8.onnx","bytes":6355277,"sha256":"cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98"},
+      {"name":"tokens.txt","bytes":93939,"sha256":"d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"}
+    ]
+  },
+  {
+    "id": "whisper-base-q5_1", "label": "Whisper Base · Q5_1", "runtime": "whisper.cpp 1.9.6 (96ec4d9823e9d0211944172da35f9f29134af990) CPU",
+    "settings": "threads=4;armv8-a;gpu=false;flash_attn=false;greedy best_of=1;temperature=0;no fallback;auto language per window;transcribe;no prompt history;experimental token times, segment fallback",
+    "repo": "ggerganov/whisper.cpp", "revision": "5359861c739e955e79d9a303bcbc70fb988958b1",
+    "files": [{"name":"ggml-base-q5_1.bin","bytes":59707625,"sha256":"422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898"}]
+  },
+  {
+    "id": "whisper-small-q5_1", "label": "Whisper Small · Q5_1", "runtime": "whisper.cpp 1.9.6 (96ec4d9823e9d0211944172da35f9f29134af990) CPU",
+    "settings": "threads=4;armv8-a;gpu=false;flash_attn=false;greedy best_of=1;temperature=0;no fallback;auto language per window;transcribe;no prompt history;experimental token times, segment fallback",
+    "repo": "ggerganov/whisper.cpp", "revision": "5359861c739e955e79d9a303bcbc70fb988958b1",
+    "files": [{"name":"ggml-small-q5_1.bin","bytes":190085487,"sha256":"ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"}]
+  }
+]

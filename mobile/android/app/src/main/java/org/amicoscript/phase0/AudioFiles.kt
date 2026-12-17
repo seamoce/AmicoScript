@@ -1,0 +1,298 @@
+package org.amicoscript.phase0
+
+import android.content.ContentResolver
+import android.media.AudioFormat
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.net.Uri
+import android.os.SystemClock
+import android.provider.OpenableColumns
+import android.system.Os
+import android.system.OsConstants
+import org.json.JSONObject
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+import java.util.UUID
+import kotlin.math.roundToLong
+
+internal const val DISK_RESERVE = 32L * 1024 * 1024
+private const val MAX_INPUT = 2L * 1024 * 1024 * 1024
+internal const val MAX_FRAMES = SAMPLE_RATE * 60L * 60 * 4
+internal fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
+
+internal fun syncDir(dir: File) {
+    val fd = Os.open(dir.path, OsConstants.O_RDONLY, 0)
+    try { Os.fsync(fd) } finally { Os.close(fd) }
+}
+internal fun File.publish(to: File) {
+    Os.rename(path, to.path)
+    syncDir(requireNotNull(to.parentFile))
+}
+
+internal data class Clip(val id: String, val name: String, val sha: String, val frames: Long, val importSeconds: Double,
+                         val bytes: Long, val source: File, val pcm: File, val createdAt: Long? = null) {
+    val duration get() = frames.toDouble() / SAMPLE_RATE
+}
+
+/** A published directory is the import receipt. No URI grants or content provider are needed after publication. */
+internal class Clips(private val root: File) {
+    init { check(root.mkdirs() || root.isDirectory) }
+    private fun valid(id: String) = runCatching { UUID.fromString(id).toString() }.getOrNull() == id
+    private fun removalPath(id: String): File {
+        require(valid(id))
+        return File(root, ".remove-$id")
+    }
+    fun cleanStaging() { root.listFiles()?.filter { it.name.startsWith(".import-") }?.forEach { it.deleteRecursively() } }
+    fun pendingRemovals(): List<String> = root.listFiles().orEmpty().filter { it.name.startsWith(".remove-") }
+        .map { it.name.removePrefix(".remove-") }.filter(::valid)
+    fun isRemovalPending(id: String) = removalPath(id).exists()
+
+    /** The rename is the durable deletion receipt. Until cleanup, the original is no longer visible. */
+    @Synchronized fun hideForRemoval(id: String) {
+        val pending = removalPath(id)
+        val source = File(root, id)
+        if (source.exists()) {
+            check(!pending.exists())
+            source.publish(pending)
+        }
+    }
+
+    fun eraseRemovedFiles(id: String) {
+        check(removalPath(id).deleteRecursively())
+        syncDir(root)
+    }
+
+    @Synchronized fun get(id: String): Clip? {
+        if (!valid(id)) return null
+        val dir = File(root, id)
+        if (!dir.isDirectory) return null
+        val manifest = JSONObject(File(dir, "receipt.json").readText())
+        val source = File(dir, "original")
+        val pcm = File(dir, "mono16.pcm")
+        val frames = manifest.getLong("frames")
+        check(source.length() == manifest.getLong("bytes") && pcm.length() == frames * 2)
+        return Clip(id, manifest.getString("name"), manifest.getString("sha256"), frames,
+            manifest.getDouble("importSeconds"), source.length(), source, pcm,
+            manifest.optLong("createdAt").takeIf { it > 0L })
+    }
+    fun list(): List<Clip> = root.listFiles().orEmpty().sortedByDescending(File::lastModified).mapNotNull { get(it.name) }
+
+    fun importUri(resolver: ContentResolver, uri: Uri): Clip {
+        require(uri.scheme == ContentResolver.SCHEME_CONTENT)
+        val name = runCatching { resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        } }.getOrNull().orEmpty().filterNot(Char::isISOControl).take(100).ifBlank { "Imported audio" }
+        return import(name) { requireNotNull(resolver.openInputStream(uri)) }
+    }
+
+    @Synchronized fun import(name: String, id: String? = null, createdAt: Long = System.currentTimeMillis(), input: () -> InputStream): Clip {
+        id?.let {
+            check(!isRemovalPending(it))
+            get(it)?.let { existing -> return existing }
+        }
+        val start = SystemClock.elapsedRealtime()
+        val clipID = id ?: UUID.randomUUID().toString()
+        val stage = File(root, ".import-${UUID.randomUUID()}")
+        check(stage.mkdir())
+        try {
+            val source = File(stage, "original")
+            val hash = MessageDigest.getInstance("SHA-256")
+            val buffer = ByteArray(256 * 1024)
+            var bytes = 0L
+            input().use { src -> FileOutputStream(source).use { dst ->
+                while (true) {
+                    val count = src.read(buffer)
+                    if (count < 0) break
+                    bytes += count
+                    check(bytes <= MAX_INPUT && stage.usableSpace > DISK_RESERVE + count)
+                    hash.update(buffer, 0, count)
+                    dst.write(buffer, 0, count)
+                }
+                dst.fd.sync()
+            } }
+            val digest = hash.digest().hex()
+            if (id == null) list().firstOrNull { it.sha == digest }?.let { return it }
+            val frames = normalize(source, File(stage, "mono16.pcm"))
+            val manifest = JSONObject().put("name", name).put("sha256", digest).put("bytes", bytes).put("frames", frames)
+                .put("importSeconds", (SystemClock.elapsedRealtime() - start) / 1000.0).put("pipeline", "pts-pcm16-box-v1")
+                .put("createdAt", createdAt)
+            FileOutputStream(File(stage, "receipt.json")).use { it.write(manifest.toString().encodeToByteArray()); it.fd.sync() }
+            syncDir(stage)
+            stage.publish(File(root, clipID))
+            return requireNotNull(get(clipID))
+        } finally { stage.deleteRecursively() }
+    }
+}
+
+internal class PcmSource(clip: Clip) : AutoCloseable {
+    private val reader = RandomAccessFile(clip.pcm, "r")
+    fun read(window: Window): FloatArray {
+        val first = (window.readStart * SAMPLE_RATE).roundToLong()
+        val last = (window.readEnd * SAMPLE_RATE).roundToLong()
+        val count = (last - first).toInt()
+        require(count in 1..30 * SAMPLE_RATE)
+        reader.seek(first * 2)
+        val buf = ByteArray(count * 2).also(reader::readFully)
+        val shorts = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        return FloatArray(count) { shorts.get() / 32768f }
+    }
+    override fun close() = reader.close()
+}
+
+/** Stream one track to a seekable 16 kHz sidecar. Memory is independent of input length. */
+private fun normalize(input: File, output: File): Long {
+    val extractor = MediaExtractor()
+    try {
+        extractor.setDataSource(input.path)
+        val track = (0 until extractor.trackCount).first { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
+        val format = extractor.getTrackFormat(track)
+        val mime = requireNotNull(format.getString(MediaFormat.KEY_MIME))
+        extractor.selectTrack(track)
+        val declared = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
+        require(declared <= MAX_FRAMES * 1_000_000 / SAMPLE_RATE)
+        FileOutputStream(output).use { stream ->
+            val pcm = PcmWriter(output, BufferedOutputStream(stream, 64 * 1024))
+            if (mime == MediaFormat.MIMETYPE_AUDIO_RAW) {
+                val capacity = maxOf(256 * 1024, format.integer(MediaFormat.KEY_MAX_INPUT_SIZE, 0))
+                require(capacity <= 4 * 1024 * 1024)
+                val buffer = ByteBuffer.allocateDirect(capacity)
+                while (true) {
+                    buffer.clear()
+                    val size = extractor.readSampleData(buffer, 0)
+                    if (size < 0) break
+                    buffer.position(0); buffer.limit(size)
+                    pcm.consume(buffer, format, extractor.sampleTime)
+                    extractor.advance()
+                }
+            } else decodeCompressed(extractor, mime, format, pcm)
+            pcm.finish()
+            stream.fd.sync()
+            check(pcm.frames > 0)
+            return pcm.frames
+        }
+    } finally { extractor.release() }
+}
+
+private fun MediaFormat.integer(key: String, fallback: Int) = if (containsKey(key)) getInteger(key) else fallback
+
+private fun decodeCompressed(extractor: MediaExtractor, mime: String, format: MediaFormat, pcm: PcmWriter) {
+    val codec = MediaCodec.createDecoderByType(mime)
+    try {
+        codec.configure(format, null, null, 0)
+        codec.start()
+        var inputDone = false
+        var outputFormat = format
+        val info = MediaCodec.BufferInfo()
+        var lastProgress = SystemClock.elapsedRealtime()
+        while (true) {
+            if (!inputDone) {
+                val index = codec.dequeueInputBuffer(5_000)
+                if (index >= 0) {
+                    val buffer = requireNotNull(codec.getInputBuffer(index)).apply { clear() }
+                    val size = extractor.readSampleData(buffer, 0)
+                    if (size < 0) {
+                        codec.queueInputBuffer(index, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        inputDone = true
+                    } else {
+                        codec.queueInputBuffer(index, 0, size, extractor.sampleTime, 0)
+                        extractor.advance()
+                    }
+                    lastProgress = SystemClock.elapsedRealtime()
+                }
+            }
+            when (val idx = codec.dequeueOutputBuffer(info, 5_000)) {
+                MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> outputFormat = codec.outputFormat
+                in 0..Int.MAX_VALUE -> {
+                    if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                        val buffer = requireNotNull(codec.getOutputBuffer(idx))
+                        buffer.position(info.offset); buffer.limit(info.offset + info.size)
+                        pcm.consume(buffer, outputFormat, info.presentationTimeUs)
+                    }
+                    codec.releaseOutputBuffer(idx, false)
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+                    lastProgress = SystemClock.elapsedRealtime()
+                }
+            }
+            check(SystemClock.elapsedRealtime() - lastProgress < 10_000) { "Audio decoder stalled" }
+        }
+    } finally { codec.release() }
+}
+
+private class PcmWriter(private val file: File, private val out: BufferedOutputStream) {
+    private var rate = 0
+    private var sourceFrames = 0L
+    private var baseUs = 0L
+    private var accumulator = 0L
+    private var count = 0
+    private var phase = 0
+    var frames = 0L; private set
+    fun consume(buffer: ByteBuffer, format: MediaFormat, ptsUs: Long) {
+        val newRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+        val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+        val encoding = format.integer(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+        require(newRate in 8_000..192_000 && channels in 1..8)
+        val width = when (encoding) {
+            AudioFormat.ENCODING_PCM_16BIT -> 2
+            AudioFormat.ENCODING_PCM_FLOAT, AudioFormat.ENCODING_PCM_32BIT -> 4
+            AudioFormat.ENCODING_PCM_24BIT_PACKED -> 3
+            AudioFormat.ENCODING_PCM_8BIT -> 1
+            else -> error("Unsupported PCM encoding")
+        }
+        buffer.order(ByteOrder.LITTLE_ENDIAN)
+        val numberOfFrames = buffer.remaining() / (channels * width)
+        val expected = if (rate == 0) 0 else baseUs + sourceFrames * 1_000_000 / rate
+        // Follow presentation time for real gaps; ignore rounding noise in packet clocks.
+        if (newRate != rate || kotlin.math.abs(ptsUs - expected) > 2_000) {
+            rate = newRate; sourceFrames = 0; baseUs = ptsUs; accumulator = 0; count = 0; phase = 0
+        }
+        val target = (baseUs * (SAMPLE_RATE / 1e6)).roundToLong() + sourceFrames * SAMPLE_RATE / rate
+        require(target in -MAX_FRAMES..MAX_FRAMES)
+        if (frames < target) while (frames < target) sample(0)
+        var position = target
+        repeat(numberOfFrames) {
+            var sum = 0
+            repeat(channels) {
+                sum += when (encoding) {
+                    AudioFormat.ENCODING_PCM_16BIT -> buffer.short.toInt()
+                    AudioFormat.ENCODING_PCM_FLOAT -> (buffer.float.coerceIn(-1f, 1f) * 32767).toInt()
+                    AudioFormat.ENCODING_PCM_32BIT -> buffer.int shr 16
+                    AudioFormat.ENCODING_PCM_24BIT_PACKED -> { buffer.get(); (buffer.get().toInt() and 255) or (buffer.get().toInt() shl 8) }
+                    else -> ((buffer.get().toInt() and 255) - 128) shl 8
+                }
+            }
+            accumulator += sum / channels
+            count++
+            phase += SAMPLE_RATE
+            if (phase >= rate) {
+                val mono = (accumulator / count).toInt()
+                while (phase >= rate) {
+                    if (position >= frames) sample(mono)
+                    position++
+                    phase -= rate
+                }
+                accumulator = 0; count = 0
+            }
+        }
+        sourceFrames += numberOfFrames
+    }
+    private fun sample(value: Int) {
+        check(frames < MAX_FRAMES)
+        if (frames % 65536 == 0L) check(file.usableSpace > DISK_RESERVE)
+        out.write(value and 255); out.write(value ushr 8 and 255); frames++
+    }
+    fun finish() = out.flush()
+}
+
+internal fun wavHeader(frames: Long): ByteArray = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
+    val bytes = (frames * 2).toInt()
+    put("RIFF".encodeToByteArray()); putInt(bytes + 36); put("WAVEfmt ".encodeToByteArray()); putInt(16)
+    putShort(1); putShort(1); putInt(SAMPLE_RATE); putInt(SAMPLE_RATE * 2); putShort(2); putShort(16)
+    put("data".encodeToByteArray()); putInt(bytes)
+}.array()

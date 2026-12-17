@@ -1,0 +1,35 @@
+<resources>
+    <string name="recording_drafts">Recording drafts</string>
+    <string name="recover_draft">Unfinished recording</string>
+    <string name="draft_details">%1$s saved · microphone off</string>
+    <string name="draft_incomplete">No playable audio could be recovered. This draft can only be discarded.</string>
+    <string name="save_draft">Save recording</string>
+    <string name="saving_draft">Saving recording…</string>
+    <string name="save_draft_failed">Could not save. The draft is still available.</string>
+    <string name="discard_draft">Discard this draft?</string>
+    <string name="discard_draft_detail">Its audio will be removed from this phone.</string>
+    <string name="discarding_draft">Discarding draft…</string>
+    <string name="discard_draft_failed">Draft removal did not finish. Check the library or restart the app to retry cleanup.</string>
+    <string name="keep_draft">Keep draft</string>
+    <string name="draft_cleanup_failed">Some draft storage could not be freed. Restart the app to retry cleanup.</string>
+    <string name="models_offline">Offline models</string>
+    <string name="models_picker_hint">Install a verified model ZIP from Files. Your recordings and transcripts stay on this phone. No model is selected for you.</string>
+    <string name="models_free">%1$s available on this phone</string>
+    <string name="model_ready">Ready offline</string>
+    <string name="model_missing">Not installed</string>
+    <string name="model_needs_install">This pack needs reinstalling</string>
+    <string name="model_removal_pending">Storage cleanup pending</string>
+    <string name="model_storage_size">%1$s stored</string>
+    <string name="model_pack_size">%1$s required</string>
+    <string name="model_install">Install model pack</string>
+    <string name="model_select">Select model</string>
+    <string name="model_remove">Remove pack</string>
+    <string name="model_remove_title">Remove %1$s?</string>
+    <string name="model_remove_detail">This frees model storage only. Recordings, transcripts and checkpoints stay on this phone, and your ZIP in Files is not removed. To resume an unfinished trial, reinstall its original model pack.</string>
+    <string name="model_keep">Keep pack</string>
+    <string name="model_removing">Removing model pack…</string>
+    <string name="model_remove_failed">Model removal did not finish. Retry in Models or restart the app.</string>
+    <string name="model_removed">Model pack removed. Your recordings and transcripts are unchanged.</string>
+    <string name="model_cleanup_failed">Some model storage could not be freed. Check Models to retry removal.</string>
+    <string name="model_reinstall_to_resume">Reinstall %1$s to resume this trial. You can still read, play and export the saved transcript.</string>
+</resources>

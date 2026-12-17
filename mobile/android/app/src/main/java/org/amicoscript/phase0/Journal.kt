@@ -1,0 +1,138 @@
+package org.amicoscript.phase0
+
+import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+
+internal fun Word.json() = JSONObject().put("word", word).put("start", start).put("end", end)
+internal fun Line.json() = JSONObject().put("id", id).put("text", text).put("start", start).put("end", end).apply {
+    if (words.isNotEmpty()) put("words", JSONArray(words.map(Word::json)))
+}
+internal fun <T> JSONArray.list(f: (JSONObject) -> T): List<T> = List(length()) { f(getJSONObject(it)) }
+internal fun JSONObject.word() = Word(getString("word"), getDouble("start"), getDouble("end"))
+internal fun JSONObject.line() = Line(getDouble("start"), getDouble("end"), getString("text"), optJSONArray("words")?.list { it.word() }.orEmpty(), getInt("id"))
+
+internal data class Run(val id: String, val clip: String, val model: String, val revision: String, val version: Int,
+                        val duration: Double, val cursor: Int, val nextID: Int, val processingSeconds: Double) {
+    val completedSeconds get() = minOf(duration, cursor * OWNED.toDouble())
+    val done get() = completedSeconds >= duration
+}
+
+/** A checkpoint row and its cursor advance in one SQLite transaction. No service callback is needed for recovery. */
+internal class Journal(file: File) : AutoCloseable {
+    private val db = SQLiteDatabase.openDatabase(file, SQLiteDatabase.OpenParams.Builder()
+        .addOpenFlags(SQLiteDatabase.CREATE_IF_NECESSARY or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)
+        .setSynchronousMode("FULL").build())
+    init {
+        db.execSQL("CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, clip TEXT NOT NULL, model TEXT NOT NULL, revision TEXT NOT NULL, version INTEGER NOT NULL, duration REAL NOT NULL, cursor INTEGER NOT NULL DEFAULT 0, nextID INTEGER NOT NULL DEFAULT 0, seconds REAL NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS windows(run TEXT NOT NULL, ordinal INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(run,ordinal))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS attempts(id TEXT PRIMARY KEY, run TEXT NOT NULL, payload TEXT NOT NULL)")
+    }
+
+    fun create(clip: String, duration: Double, model: String, revision: String): Run {
+        require(duration.isFinite() && duration > 0)
+        val id = UUID.randomUUID().toString()
+        db.insertOrThrow("runs", null, ContentValues().apply {
+            put("id", id); put("clip", clip); put("model", model); put("revision", revision)
+            put("version", CHECKPOINT_VERSION); put("duration", duration)
+        })
+        return requireNotNull(run(id))
+    }
+
+    fun run(id: String): Run? = runs("id = ?", id).firstOrNull()
+    fun runsFor(clip: String): List<Run> = runs("clip = ?", clip)
+    private fun runs(where: String, arg: String) = db.rawQuery(
+        "SELECT id,clip,model,revision,version,duration,cursor,nextID,seconds FROM runs WHERE $where ORDER BY rowid DESC", arrayOf(arg)
+    ).use { c -> buildList {
+        while (c.moveToNext()) add(Run(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4), c.getDouble(5), c.getInt(6), c.getInt(7), c.getDouble(8)))
+    } }
+
+    fun checkpoints(run: String): List<JSONObject> = db.rawQuery("SELECT payload FROM windows WHERE run=? ORDER BY ordinal", arrayOf(run)).use { c ->
+        buildList { while (c.moveToNext()) add(JSONObject(c.getString(0))) }
+    }
+    fun lines(run: String) = checkpoints(run).flatMap { it.getJSONArray("segments").list { row -> row.line() } }
+
+    /** Read incrementally for library previews and search, without loading every transcript into memory. */
+    fun firstLine(run: String, accepts: (String) -> Boolean = { it.isNotBlank() }, checkActive: () -> Unit = {}): Line? =
+        db.rawQuery("SELECT payload FROM windows WHERE run=? ORDER BY ordinal", arrayOf(run)).use { cursor ->
+            while (cursor.moveToNext()) {
+                checkActive()
+                val segments = JSONObject(cursor.getString(0)).getJSONArray("segments")
+                for (i in 0 until segments.length()) {
+                    val segment = segments.getJSONObject(i)
+                    if (accepts(segment.getString("text"))) return@use segment.line()
+                }
+            }
+            null
+        }
+
+    fun seam(run: Run, after: Double): Seam {
+        // A rescued word can start just left of its checkpoint; keep the two most recent commits.
+        val previous = db.rawQuery("SELECT payload FROM windows WHERE run=? AND ordinal>=? AND ordinal<? ORDER BY ordinal",
+            arrayOf(run.id, (run.cursor - 2).toString(), run.cursor.toString())).use { c ->
+            buildList { while (c.moveToNext()) add(JSONObject(c.getString(0))) }
+        }
+        return Seam(previous.flatMap { it.getJSONArray("segments").list { line -> line.line() }.flatMap(Line::words) }.filter { it.end >= after },
+            previous.lastOrNull()?.getJSONArray("deferred")?.list { it.word() }.orEmpty())
+    }
+
+    fun commit(expected: Run, stitched: Stitched, decoded: Decoded, window: Window, seconds: Double): Run {
+        check(expected.version == CHECKPOINT_VERSION && !expected.done)
+        check(window == Window.at(expected.cursor, expected.duration))
+        val payload = JSONObject().put("ordinal", expected.cursor).put("ownedStart", window.start).put("ownedEnd", window.end)
+            .put("readStart", window.readStart).put("readEnd", window.readEnd).put("processingSeconds", seconds)
+            .put("language", decoded.language ?: JSONObject.NULL).put("segments", JSONArray(stitched.lines.map(Line::json)))
+            .put("deferred", JSONArray(stitched.deferred.map(Word::json)))
+        db.beginTransaction()
+        try {
+            val advanced = db.update("runs", ContentValues().apply {
+                put("cursor", expected.cursor + 1); put("nextID", expected.nextID + stitched.lines.size)
+                put("seconds", expected.processingSeconds + seconds)
+            }, "id=? AND cursor=? AND version=? AND revision=?", arrayOf(expected.id, expected.cursor.toString(), expected.version.toString(), expected.revision))
+            check(advanced == 1) { "stale checkpoint" }
+            db.insertOrThrow("windows", null, ContentValues().apply {
+                put("run", expected.id); put("ordinal", expected.cursor); put("payload", payload.toString())
+            })
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        return requireNotNull(run(expected.id))
+    }
+
+    fun attempt(run: String, id: String, payload: JSONObject) {
+        check(db.insertWithOnConflict("attempts", null, ContentValues().apply {
+            put("id", id); put("run", run); put("payload", payload.toString())
+        }, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
+    }
+
+    fun attempts(run: String): List<JSONObject> = db.rawQuery("SELECT payload FROM attempts WHERE run=? ORDER BY rowid", arrayOf(run)).use { c ->
+        buildList { while (c.moveToNext()) add(JSONObject(c.getString(0))) }
+    }
+    fun removeClip(clip: String) {
+        db.beginTransaction()
+        try {
+            val args = arrayOf(clip)
+            db.delete("attempts", "run IN (SELECT id FROM runs WHERE clip=?)", args)
+            db.delete("windows", "run IN (SELECT id FROM runs WHERE clip=?)", args)
+            db.delete("runs", "clip=?", args)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    override fun close() = db.close()
+}
+
+internal class Runner(private val journal: Journal) {
+    fun next(run: Run, audio: (Window) -> FloatArray, decoder: (FloatArray) -> Decoded, checkActive: () -> Unit): Run {
+        checkActive()
+        val start = System.nanoTime()
+        val window = Window.at(run.cursor, run.duration)
+        val decoded = decoder(audio(window))
+        checkActive()
+        val stitched = stitch(decoded.lines, window, journal.seam(run, window.start - CONTEXT), run.nextID)
+        checkActive()
+        return journal.commit(run, stitched, decoded, window, (System.nanoTime() - start) / 1e9)
+    }
+}

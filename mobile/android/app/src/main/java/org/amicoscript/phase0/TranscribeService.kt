@@ -1,0 +1,176 @@
+package org.amicoscript.phase0
+
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.os.BatteryManager
+import android.os.PowerManager
+import android.os.SystemClock
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.CancellationException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+
+internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
+    private val stop = AtomicReference<String?>(null)
+    @Volatile private var decoder: Decoder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == PAUSE) {
+            if (matches(intent)) pause("user_pause") else if (token == null) stopSelf(startId)
+            return Service.START_NOT_STICKY
+        }
+        val id = validStart(intent) ?: run { if (token == null) stopSelf(startId); return Service.START_NOT_STICKY }
+        token = id
+        val clipID = intent?.getStringExtra("clip").orEmpty()
+        val modelID = intent?.getStringExtra("model").orEmpty()
+        val runID = intent?.getStringExtra("run")
+        val started = SystemClock.elapsedRealtime()
+        try { promote(progressNote("Loading model…", null), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) }
+        catch (_: Exception) {
+            app.notices.value = "Android blocked transcription from continuing. Saved work is unchanged."
+            finish(id)
+            return Service.START_NOT_STICKY
+        }
+        app.onHidden = { if (!app.controls(ASR_CHANNEL)) pause("notification_unavailable") }
+        app.io.launch {
+            try {
+                val model = app.models.get(modelID)
+                val clip = requireNotNull(app.clips.get(clipID))
+                val original = if (runID == null) app.journal.create(clipID, clip.duration, modelID, model.revision)
+                    else requireNotNull(app.journal.run(runID))
+                var run = original
+                check(run.clip == clip.id && run.duration == clip.duration && run.model == model.id && run.revision == model.revision)
+                check(run.version == CHECKPOINT_VERSION && !run.done)
+                app.selection.value = Selection(clip.id, run.id)
+                app.changed()
+                AttemptMonitor(this@TranscribeService, started).use { monitor ->
+                    val payload = JSONObject().put("attemptId", id).put("status", "running_or_system_interrupted")
+                        .put("fromWindow", run.cursor).put("startedAtEpochMs", System.currentTimeMillis())
+                        .put("platform", app.platform()).put("notificationControlsAtStart", app.controls(ASR_CHANNEL))
+                        .put("modelPin", model.pin).put("modelPreparation", app.models.receipt(model) ?: JSONObject.NULL)
+                    var outcome = "failed"
+                    app.journal.attempt(run.id, id, payload)
+                    try {
+                        checkActive()
+                        val load = SystemClock.elapsedRealtime()
+                        app.models.load(model).use { loaded ->
+                            decoder = loaded
+                            try {
+                                payload.put("loadSeconds", elapsed(load))
+                                app.journal.attempt(run.id, id, payload)
+                                app.update(id, "Transcribing audio…", (run.completedSeconds / run.duration).toFloat())
+                                PcmSource(clip).use { pcm ->
+                                    val runner = Runner(app.journal)
+                                    while (!run.done) {
+                                        val updated = runner.next(run, pcm::read, { samples ->
+                                            // Exactly digital silence is intentionally skipped; no speech/noise gate.
+                                            if (samples.all { it == 0f }) Decoded(emptyList()) else loaded.decode(samples)
+                                        }, ::checkActive)
+                                        if (!payload.has("firstCommitSeconds")) payload.put("firstCommitSeconds", elapsed(started))
+                                        if (!payload.has("firstTextSeconds") && updated.nextID > run.nextID)
+                                            payload.put("firstTextSeconds", elapsed(started))
+                                        run = updated
+                                        app.changed()
+                                        val progress = (run.completedSeconds / run.duration).toFloat()
+                                        val message = "${timeLabel(run.completedSeconds)} of ${timeLabel(run.duration)} saved"
+                                        app.update(id, message, progress)
+                                        withContext(Dispatchers.Main.immediate) {
+                                            if (stop.get() == null) show(progressNote(message, progress))
+                                        }
+                                    }
+                                }
+                            } finally { decoder = null }
+                        }
+                        outcome = "complete"
+                        app.notices.value = "Transcription complete."
+                    } catch (e: CancellationException) {
+                        outcome = stop.get() ?: "interrupted"
+                        app.notices.value = when (outcome) {
+                            "notification_unavailable" -> "Paused because notification controls were unavailable. Resume in the app."
+                            "foreground_service_timeout" -> "Android ended background processing. Resume in the app."
+                            else -> "Paused. Committed text is saved."
+                        }
+                    } finally {
+                        payload.put("status", outcome).put("throughWindow", run.cursor)
+                            .put("wallSeconds", elapsed(started)).put("health", monitor.finish())
+                        app.journal.attempt(run.id, id, payload)
+                    }
+                }
+            } catch (_: Exception) {
+                app.notices.value = "Transcription stopped. Check storage and the model pack. Previously saved text is unchanged."
+            } catch (_: LinkageError) {
+                app.notices.value = "The native transcription engine did not load. Saved text is unchanged."
+            } finally { withContext(Dispatchers.Main.immediate) { finish(id) } }
+        }
+        return Service.START_NOT_STICKY
+    }
+
+    private fun progressNote(body: String, fraction: Float?) = note("Transcribing on this phone", body, fraction,
+        actions = listOf("Pause" to PAUSE))
+
+    private fun checkActive() {
+        if (!app.visible && !app.controls(ASR_CHANNEL)) stop.compareAndSet(null, "notification_unavailable")
+        if (stop.get() != null) throw CancellationException()
+    }
+    private fun pause(reason: String) {
+        if (!stop.compareAndSet(null, reason)) return
+        token?.let { app.update(it, "Pausing after the current native call…", pausing = true) }
+        decoder?.cancel()
+        if (!timedOut) show(note("Pausing transcription", "Committed text is saved"))
+    }
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        pause("foreground_service_timeout")
+        detachOnTimeout() // sherpa may still be unwinding; never hold the FGS past the deadline
+    }
+    override fun onDestroy() { if (app.operation.value?.id == token) pause("service_destroyed"); super.onDestroy() }
+}
+
+/** 1 Hz process RSS (Java + native + mappings, resident shared pages counted in full). Not PSS. */
+private class AttemptMonitor(private val context: Context, private val started: Long) : AutoCloseable {
+    private val battery = context.getSystemService(BatteryManager::class.java)
+    private val power = context.getSystemService(PowerManager::class.java)
+    private val scheduler = Executors.newSingleThreadScheduledExecutor()
+    private val samples = mutableListOf<Sample>()
+    private val initialBattery = battery()
+    private var done = false
+    private data class Sample(val t: Double, val rss: Long?, val thermal: Int)
+
+    init {
+        sample()
+        scheduler.scheduleWithFixedDelay({ sample() }, 1, 1, TimeUnit.SECONDS)
+    }
+    private fun battery(): JSONObject {
+        fun property(key: Int) = battery.getIntProperty(key).takeIf { it != Int.MIN_VALUE }
+        val plug = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)
+        return JSONObject().put("percent", property(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: JSONObject.NULL)
+            .put("chargeMicroAh", property(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER) ?: JSONObject.NULL)
+            .put("plugged", plug ?: JSONObject.NULL).put("powerSave", power.isPowerSaveMode)
+    }
+    @Synchronized private fun sample() {
+        if (done) return
+        val rss = runCatching { File("/proc/self/status").useLines { lines ->
+            lines.firstOrNull { it.startsWith("VmRSS:") }?.trim()?.split(Regex("\\s+"))?.getOrNull(1)?.toLongOrNull()?.times(1024)
+        } }.getOrNull()
+        samples.add(Sample(elapsed(started), rss, power.currentThermalStatus))
+    }
+    @Synchronized fun finish(): JSONObject {
+        sample()
+        done = true
+        scheduler.shutdownNow()
+        return JSONObject().put("memoryMetric", "sampled process VmRSS bytes (/proc/self/status)")
+            .put("sampleIntervalSeconds", 1).put("peakRssBytes", samples.mapNotNull { it.rss }.maxOrNull() ?: JSONObject.NULL)
+            .put("thermalInitial", samples.first().thermal).put("thermalHighest", samples.maxOf { it.thermal })
+            .put("thermalFinal", samples.last().thermal).put("initialBattery", initialBattery).put("finalBattery", battery())
+            .put("samples", JSONArray(samples.map { s -> JSONObject().put("t", s.t).put("rssBytes", s.rss ?: JSONObject.NULL).put("thermal", s.thermal) }))
+    }
+    override fun close() { scheduler.shutdownNow() }
+}

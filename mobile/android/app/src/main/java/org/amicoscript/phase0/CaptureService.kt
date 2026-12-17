@@ -1,0 +1,154 @@
+package org.amicoscript.phase0
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.AudioRecordingConfiguration
+import android.media.MediaRecorder
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
+
+internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
+    private val request = AtomicReference<String?>(null)
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action in listOf(PAUSE, SAVE, DISCARD)) {
+            if (matches(intent)) end(requireNotNull(intent?.action)) else if (token == null) stopSelf(startId)
+            return Service.START_NOT_STICKY
+        }
+        val id = validStart(intent) ?: run { if (token == null) stopSelf(startId); return Service.START_NOT_STICKY }
+        token = id
+        val recovered = intent?.getStringExtra("draft")
+        app.recordedFrames.value = 0L
+        app.level.value = 0f
+        try {
+            check(checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+            // Android 10 predates the microphone FGS type; its foreground recorder still uses RECORD_AUDIO.
+            val type = if (Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
+            promote(note("Opening microphone…", "Preparing local capture", actions = listOf("Pause" to PAUSE)), type)
+        } catch (_: Exception) {
+            app.notices.value = "Microphone could not start. Open AmicoScript and check microphone permission."
+            finish(id)
+            return Service.START_NOT_STICKY
+        }
+        app.pausedCapture.value = null
+        app.onHidden = { if (!app.controls(MIC_CHANNEL)) end("notification_unavailable") }
+        app.io.launch {
+            var draft: String? = recovered
+            try {
+                val previous = recovered?.let { app.drafts.getPending(it).also { pending -> check(pending?.canResume == true) } }
+                val current = previous?.id ?: app.drafts.begin()
+                draft = current
+                record(id, current, previous?.frames ?: 0L)
+                when (request.get()) {
+                    SAVE -> {
+                        app.update(id, "Saving recording…", pausing = true)
+                        show(note("Saving recording", "Microphone off · saving privately"))
+                        app.select(app.drafts.save(current), Review.Recorded)
+                    }
+                    DISCARD -> { app.drafts.discard(current); app.notices.value = "Draft discarded." }
+                    else -> app.notices.value = when (request.get()) {
+                        PAUSE -> "Recording paused. The microphone is off."
+                        "notification_unavailable" -> "Recording paused: notification controls were unavailable. Resume in the app."
+                        else -> "Recording interrupted. The microphone is off; resume manually."
+                    }
+                }
+            } catch (_: Exception) { app.notices.value = "Recording stopped. Saved draft audio can be recovered in the app." }
+            finally {
+                val paused = runCatching { draft?.let(app.drafts::getPending)?.takeIf { it.frames != null } }.getOrNull()
+                withContext(Dispatchers.Main.immediate) {
+                    app.micLive.value = false
+                    app.level.value = 0f
+                    app.pausedCapture.value = paused
+                    finish(id)
+                    if (paused != null) show(note("Recording paused", "Microphone off · open the app to resume or save", active = false))
+                }
+            }
+        }
+        return Service.START_NOT_STICKY
+    }
+
+    @SuppressLint("MissingPermission") // checked before promoting the user-started service; platform checks again
+    private fun record(id: String, draft: String, previousFrames: Long) {
+        val min = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        check(min > 0)
+        val recorder = AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT, maxOf(min * 2, SAMPLE_RATE))
+        val callback = object : AudioManager.AudioRecordingCallback() {
+            override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>) {
+                if (configs.any { it.clientAudioSessionId == recorder.audioSessionId && it.isClientSilenced }) end("system_silenced")
+            }
+        }
+        var ordinal = app.drafts.next(draft)
+        var savedFrames = previousFrames
+        app.recordedFrames.value = savedFrames
+        val input = ShortArray(SAMPLE_RATE / 10)
+        val part = ByteArray(SAMPLE_RATE * 2)
+        var buffered = 0
+        var firstInput = true
+        var route: Int? = null
+        try {
+            check(recorder.state == AudioRecord.STATE_INITIALIZED)
+            recorder.registerAudioRecordingCallback(mainExecutor, callback)
+            if (request.get() != null) return
+            recorder.startRecording()
+            check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+            while (request.get() == null) {
+                if (!app.visible && !app.controls(MIC_CHANNEL)) { end("notification_unavailable"); break }
+                val count = recorder.read(input, 0, input.size, AudioRecord.READ_BLOCKING)
+                if (count <= 0 || recorder.activeRecordingConfiguration?.isClientSilenced == true) { end("system_interrupted"); break }
+                val device = recorder.routedDevice?.id
+                if (route != null && route != device) { end("input_route_changed"); break }
+                if (device != null) route = device
+                if (firstInput && request.get() == null) {
+                    firstInput = false
+                    app.micLive.value = true
+                    val vib = if (Build.VERSION.SDK_INT >= 31) getSystemService(VibratorManager::class.java).defaultVibrator
+                        else @Suppress("DEPRECATION") getSystemService(Vibrator::class.java)
+                    runCatching { vib.vibrate(VibrationEffect.createOneShot(25, VibrationEffect.DEFAULT_AMPLITUDE)) }
+                    show(captureNote(timeLabel(savedFrames.toDouble() / SAMPLE_RATE)))
+                }
+                var peak = 0
+                for (i in 0 until count) {
+                    if (savedFrames + buffered / 2 >= MAX_FRAMES) { end(SAVE); break }
+                    val x = input[i].toInt()
+                    peak = maxOf(peak, abs(x))
+                    part[buffered++] = x.toByte(); part[buffered++] = (x shr 8).toByte()
+                    if (buffered == part.size) {
+                        app.drafts.append(draft, ordinal++, part, buffered)
+                        savedFrames += buffered / 2
+                        buffered = 0
+                        show(captureNote(timeLabel(savedFrames.toDouble() / SAMPLE_RATE)))
+                    }
+                }
+                app.level.value = peak / 32768f
+                app.recordedFrames.value = savedFrames + buffered / 2
+            }
+        } finally {
+            runCatching { recorder.unregisterAudioRecordingCallback(callback) }
+            runCatching { recorder.stop() }
+            recorder.release() // before draining the last part or assembling the saved file
+            app.micLive.value = false
+            if (buffered > 0 && request.get() != DISCARD) app.drafts.append(draft, ordinal, part, buffered)
+        }
+        app.update(id, "Microphone off")
+    }
+
+    private fun captureNote(body: String) = note("Recording · microphone active", body, actions = listOf("Pause" to PAUSE, "Stop and save" to SAVE))
+    private fun end(action: String) {
+        if (request.compareAndSet(null, action)) token?.let { app.update(it, "Closing microphone…", pausing = true) }
+    }
+    override fun onDestroy() { end("service_destroyed"); super.onDestroy() }
+}

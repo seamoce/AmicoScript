@@ -1,0 +1,213 @@
+package org.amicoscript.phase0
+
+import android.content.Context
+import android.net.Uri
+import android.os.SystemClock
+import com.k2fsa.sherpa.onnx.FeatureConfig
+import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineRecognizer
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.DataInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
+import java.util.concurrent.CancellationException
+import java.util.zip.ZipInputStream
+
+private const val THREADS = 4
+internal data class Artifact(val name: String, val size: Long, val sha: String)
+internal class Model(val pin: JSONObject) {
+    val id = pin.getString("id")
+    val label = pin.getString("label")
+    val files = pin.getJSONArray("files").list { Artifact(it.getString("name"), it.getLong("bytes"), it.getString("sha256")) }
+    val bytes = files.sumOf { it.size }
+    // Bump for changes to adapter interpretation, silence policy, PCM pipeline, or native decode settings.
+    val revision = "adapter-v1:" + MessageDigest.getInstance("SHA-256").digest(pin.toString().encodeToByteArray()).hex()
+    val sherpa = id.startsWith("parakeet")
+}
+
+internal data class PackStorage(val ready: Boolean, val bytes: Long, val hasFiles: Boolean, val removalPending: Boolean)
+
+internal class Models(private val context: Context, private val root: File) {
+    val items = JSONArray(context.assets.open("models.json").bufferedReader().use { it.readText() }).list(::Model)
+    init { check(root.mkdirs() || root.isDirectory) }
+    fun get(id: String) = items.first { it.id == id }
+    private fun directory(model: Model) = File(root, "${model.id}-${model.revision.substringAfter(':')}")
+    fun receipt(model: Model): JSONObject? = runCatching { JSONObject(File(directory(model), "receipt.json").readText()) }.getOrNull()
+    fun ready(model: Model): Boolean = receipt(model)?.optString("revision") == model.revision &&
+        model.files.all { File(directory(model), it.name).length() == it.size }
+    private fun packPattern(model: Model) = Regex("${Regex.escape(model.id)}-[0-9a-f]{64}")
+    private fun copies(model: Model): List<File> {
+        val pattern = packPattern(model)
+        return root.listFiles().orEmpty().filter { pattern.matches(it.name.removePrefix(".remove-")) }
+    }
+
+    fun storage(model: Model): PackStorage {
+        val copies = copies(model)
+        val bytes = copies.sumOf { copy -> copy.walkTopDown().filter(File::isFile).sumOf(File::length) }
+        return PackStorage(ready(model), bytes, copies.isNotEmpty(), copies.any { it.name.startsWith(".remove-") })
+    }
+    fun freeBytes(): Long = root.usableSpace
+
+    fun cleanStaging(): Boolean {
+        val stagingClean = root.listFiles().orEmpty().filter { it.name.startsWith(".stage-") }.map(File::deleteRecursively).all { it }
+        val removalClean = items.flatMap(::copies).filter { it.name.startsWith(".remove-") }.map { runCatching { erase(it) }.isSuccess }.all { it }
+        return stagingClean && removalClean
+    }
+
+    /** Called under the app's single operation claim; a native decoder cannot be using these directories. */
+    fun remove(model: Model) {
+        val copies = copies(model)
+        copies.filter { it.name.startsWith(".remove-") }.forEach(::erase)
+        for (copy in copies.filterNot { it.name.startsWith(".remove-") }) {
+            val hidden = File(root, ".remove-${copy.name}")
+            check(!hidden.exists())
+            copy.publish(hidden) // Hide the receipt before unlinking weights. Finish hidden removals at next launch.
+            erase(hidden)
+        }
+    }
+
+    private fun erase(hidden: File) {
+        check(hidden.deleteRecursively())
+        syncDir(root)
+    }
+
+    fun prepare(model: Model, uri: Uri, progress: (Long) -> Unit, loading: () -> Unit) {
+        require(uri.scheme == "content")
+        if (ready(model)) return
+        copies(model).filter { it.name.startsWith(".remove-") }.forEach(::erase)
+        check(root.usableSpace > model.bytes + DISK_RESERVE)
+        val stage = File(root, ".stage-${model.id}")
+        stage.deleteRecursively()
+        check(stage.mkdir())
+        try {
+            val start = SystemClock.elapsedRealtime()
+            val remaining = model.files.associateBy { it.name }.toMutableMap()
+            var bytes = 0L
+            val buffer = ByteArray(256 * 1024)
+            ZipInputStream(requireNotNull(context.contentResolver.openInputStream(uri)).buffered()).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    val expected = requireNotNull(remaining.remove(entry.name)) { "Unexpected model file" }
+                    check(!entry.isDirectory)
+                    val hash = MessageDigest.getInstance("SHA-256")
+                    var size = 0L
+                    FileOutputStream(File(stage, expected.name)).use { file ->
+                        while (true) {
+                            val count = zip.read(buffer)
+                            if (count < 0) break
+                            size += count
+                            check(size <= expected.size && stage.usableSpace > DISK_RESERVE)
+                            hash.update(buffer, 0, count)
+                            file.write(buffer, 0, count)
+                            bytes += count
+                            progress(bytes)
+                        }
+                        file.fd.sync()
+                    }
+                    check(size == expected.size && hash.digest().hex() == expected.sha)
+                }
+            }
+            check(remaining.isEmpty())
+            val copy = SystemClock.elapsedRealtime()
+            loading()
+            // Run native decode, not just init. Do not mark the pack ready on JNI/decode failure.
+            openDecoder(model, stage).use { it.decode(FloatArray(SAMPLE_RATE)) }
+            val receipt = JSONObject().put("revision", model.revision).put("installedAtEpochMs", System.currentTimeMillis())
+                .put("verifiedCopySeconds", (copy - start) / 1000.0).put("firstLoadAndProbeSeconds", (SystemClock.elapsedRealtime() - copy) / 1000.0)
+            FileOutputStream(File(stage, "receipt.json")).use { it.write(receipt.toString().encodeToByteArray()); it.fd.sync() }
+            syncDir(stage)
+            directory(model).deleteRecursively()
+            stage.publish(directory(model))
+        } finally { stage.deleteRecursively() }
+    }
+
+    fun load(model: Model): Decoder {
+        check(ready(model))
+        return openDecoder(model, directory(model))
+    }
+}
+
+internal interface Decoder : AutoCloseable {
+    fun decode(samples: FloatArray): Decoded
+    fun cancel() {} // Sherpa's blocking offline decode has no abort API; discard its uncommitted output.
+}
+
+private fun openDecoder(model: Model, dir: File): Decoder = if (model.sherpa) SherpaDecoder(dir) else WhisperDecoder(File(dir, model.files.single().name))
+
+private class SherpaDecoder(dir: File) : Decoder {
+    private val recognizer = OfflineRecognizer(config = OfflineRecognizerConfig(
+        featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
+        modelConfig = OfflineModelConfig(
+            transducer = OfflineTransducerModelConfig(
+                encoder = File(dir, "encoder.int8.onnx").path,
+                decoder = File(dir, "decoder.int8.onnx").path,
+                joiner = File(dir, "joiner.int8.onnx").path),
+            tokens = File(dir, "tokens.txt").path, numThreads = THREADS, provider = "cpu", modelType = "nemo_transducer"),
+        decodingMethod = "greedy_search"))
+
+    override fun decode(samples: FloatArray): Decoded {
+        val stream = recognizer.createStream()
+        try {
+            stream.acceptWaveform(samples, SAMPLE_RATE)
+            recognizer.decode(stream)
+            val r = recognizer.getResult(stream)
+            val text = r.text.replace('▁', ' ').trim()
+            if (text.isEmpty()) return Decoded(emptyList())
+            check(r.tokens.size == r.timestamps.size && r.timestamps.size == r.durations.size) { "Missing TDT timings" }
+            val tokens = r.tokens.indices.map { i ->
+                Word(r.tokens[i], r.timestamps[i].toDouble(), r.timestamps[i].toDouble() + r.durations[i])
+            }
+            val words = timedWords(tokens, sentencePiece = true, allowPoints = true)
+            val language = r.lang.ifBlank { null }
+            if (words.isEmpty() || words.any { it.word.contains("<0x") }) {
+                // Keep actual token extent if the tokenizer sequence cannot be safely reconciled.
+                check(tokens.isNotEmpty())
+                return Decoded(listOf(Line(tokens.first().start, tokens.maxOf(Word::end), text)), language)
+            }
+            val grouped = words.chunked(9)
+            return if (grouped.size == 1 || words.joinToString(" ") { it.word } != text) {
+                Decoded(listOf(Line(words.first().start, words.maxOf(Word::end), text, words)), language)
+            } else Decoded(grouped.map { Line(it.first().start, it.maxOf(Word::end), it.joinToString(" ") { w -> w.word }, it) }, language)
+        } finally { stream.release() }
+    }
+    override fun close() = recognizer.release()
+}
+
+internal object WhisperNative {
+    init { System.loadLibrary("amico_whisper") }
+    external fun open(path: String): Long
+    external fun decode(handle: Long, input: FloatArray, threads: Int): ByteArray?
+    external fun cancel(handle: Long)
+    external fun close(handle: Long)
+}
+
+private class WhisperDecoder(file: File) : Decoder {
+    private var handle = WhisperNative.open(file.path).also { check(it != 0L) }
+    private var cancelled = false
+    override fun decode(samples: FloatArray): Decoded {
+        val bytes = WhisperNative.decode(handle, samples, THREADS) ?: synchronized(this) {
+            if (cancelled) throw CancellationException() else error("Whisper decode failed")
+        }
+        return DataInputStream(bytes.inputStream()).use { reader ->
+            fun string() = ByteArray(reader.readInt().also { check(it in 0..1_000_000) }).also(reader::readFully).decodeToString()
+            fun time() = reader.readInt() / 100.0
+            val lang = string().ifEmpty { null }
+            val lines = List(reader.readInt().also { check(it in 0..4096) }) {
+                val start = time(); val end = time(); val text = string()
+                val tokens = List(reader.readInt().also { check(it in 0..4096) }) {
+                    val s = time(); val e = time(); Word(string(), s, e)
+                }
+                val words = timedWords(tokens, sentencePiece = false)
+                    .takeIf { w -> w.none { '\uFFFD' in it.word } }.orEmpty()
+                Line(start, end, text, words)
+            }
+            Decoded(lines, lang)
+        }
+    }
+    @Synchronized override fun cancel() { cancelled = true; if (handle != 0L) WhisperNative.cancel(handle) }
+    @Synchronized override fun close() { WhisperNative.close(handle); handle = 0L }
+}
