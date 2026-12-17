@@ -28,7 +28,7 @@
     <string name="summary_declined">Il modello sul dispositivo si è rifiutato di riassumere questa trascrizione.</string>
     <string name="summary_excerpt">Estratto dalla trascrizione · %1$s</string>
     <string name="summary_play_source">Riproduci il passaggio a %1$s</string>
-    <string name="summary_local_hint">Generato su questo telefono. Tocca un punto per ascoltare il passaggio originale.</string>
+    <string name="summary_local_hint">Passaggi principali scelti su questo telefono, con le parole originali. Toccane uno per ascoltarlo.</string>
     <string name="reader_generation_failed">Non è stato possibile generare un riassunto con riferimenti alla trascrizione.</string>
     <string name="reader_generation_timeout">Il modello sul dispositivo ha impiegato troppo tempo.</string>
     <string name="title_suggest">Suggerisci un titolo</string>

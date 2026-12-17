@@ -28,7 +28,7 @@
     <string name="summary_declined">The on-device model declined to summarize this transcript.</string>
     <string name="summary_excerpt">Transcript excerpt · %1$s</string>
     <string name="summary_play_source">Play source at %1$s</string>
-    <string name="summary_local_hint">Generated on this phone. Tap a note to hear its source.</string>
+    <string name="summary_local_hint">Key passages chosen on this phone, in the original words. Tap one to hear it.</string>
     <string name="reader_generation_failed">Could not generate a grounded summary on this phone.</string>
     <string name="reader_generation_timeout">The on-device model took too long to finish.</string>
     <string name="title_suggest">Suggest a title</string>
