@@ -1,6 +1,9 @@
 <resources>
-    <string name="welcome_title">AmicoScript\nfor Android</string>
-    <string name="welcome_subtitle">Record and transcribe, without your voice leaving the phone.</string>
+    <string name="welcome_title">Record, transcribe, read back.</string>
+    <string name="welcome_subtitle">Everything happens on this phone. Your voice is never sent to a server.</string>
+    <string name="welcome_private">Audio and text stay here</string>
+    <string name="welcome_offline">Works offline too</string>
+    <string name="welcome_no_account">No account</string>
     <string name="start">Start</string>
     <string name="back">Back</string>
     <string name="search_recordings">Search recordings</string>

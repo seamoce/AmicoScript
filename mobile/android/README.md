@@ -1,6 +1,6 @@
 # AmicoScript Android · development build
 
-An ARM64 sideload app for recording, reading and comparing offline transcripts. The first Material 3 UI pass follows the [Android design handoff](../ios/Design/ANDROID.md); the library is not feature-complete. See [HANDOFF.md](HANDOFF.md) for what’s built and what still gates beta. It has no account, analytics, backend or network permission. Audio and checkpoints are stored privately and excluded from backup/transfer. The app does not fetch models itself. Files opened from or exported to third-party providers follow that provider’s rules; use internal storage for an offline test.
+An ARM64 sideload app for recording, reading and comparing offline transcripts. The UI has the iPhone app’s look on Material 3 navigation and follows the [Android design handoff](../ios/Design/ANDROID.md); the library is not feature-complete. See [HANDOFF.md](HANDOFF.md) for what’s built and what still gates beta. It has no account, analytics, backend or network permission. Audio and checkpoints are stored privately and excluded from backup/transfer. The app does not fetch models itself. Files opened from or exported to third-party providers follow that provider’s rules; use internal storage for an offline test.
 
 ## Build and install
 

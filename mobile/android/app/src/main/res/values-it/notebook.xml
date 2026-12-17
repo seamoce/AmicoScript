@@ -1,6 +1,9 @@
 <resources>
-    <string name="welcome_title">AmicoScript\nper Android</string>
-    <string name="welcome_subtitle">Registra e trascrivi, senza che la tua voce lasci il telefono.</string>
+    <string name="welcome_title">Registra, trascrivi, rileggi.</string>
+    <string name="welcome_subtitle">Tutto succede su questo telefono. La voce non viene mai inviata a un server.</string>
+    <string name="welcome_private">Audio e testi restano qui</string>
+    <string name="welcome_offline">Funziona anche senza rete</string>
+    <string name="welcome_no_account">Nessun account</string>
     <string name="start">Inizia</string>
     <string name="back">Indietro</string>
     <string name="search_recordings">Cerca nelle registrazioni</string>

@@ -1,8 +1,10 @@
 # AmicoScript for Android: decisions and style guide
 
-The same product as the iPhone app, translated into Material 3. This records page **D. Android (Material 3)** of the [design canvas](https://claude.ai/artifact/4c722uovjgcMwchH4EvXke) (private to Simone), as of 17 December 2026, and the choices made in its comments. There is no Android code yet. iOS comes first.
+The same product as the iPhone app, translated into Material 3. This records page **D. Android (Material 3)** of the [design canvas](https://claude.ai/artifact/4c722uovjgcMwchH4EvXke) (private to Simone), as of 17 December 2026, and the choices made in its comments. The app is in [`mobile/android`](../../android).
 
-[BEHAVIOR.md](BEHAVIOR.md) still defines what the product does, except where this file differs. [STYLE.md](STYLE.md) covers iOS only; use the tokens below for Android.
+> **Updated later on 17 December 2026:** Simone asked for the same look as the iPhone app. Colour, type, cards, the recorder and Welcome now follow [STYLE.md](STYLE.md) and the shipped iOS app; navigation and controls stay Material 3. The drawings in `screens/android` still show the earlier lavender, Roboto and Literata look: use them for structure only.
+
+[BEHAVIOR.md](BEHAVIOR.md) still defines what the product does, except where this file differs. [STYLE.md](STYLE.md) is the source for colour and type on both platforms.
 
 ## Platform
 
@@ -20,13 +22,13 @@ From the original mobile handoff, not the canvas: Kotlin and Jetpack Compose, wi
 | Day groups | Today, Yesterday, then months | Same, each group in a rounded container |
 | Recording with the screen locked | Live Activity | Foreground service notification |
 | Transcription outside the app | Stops and can resume | Continues, with a notification |
-| Interface type | IBM Plex Sans and Mono | Roboto and Roboto Mono, with Literata for reading |
+| Interface type | IBM Plex Sans and Mono | Same, bundled |
 
 ## Screens
 
 Copied from the canvas to [screens/android](screens/android): an `.html` with exact values and a `.png` at twice the 412 × 892 dp size. They show what was drawn; where [Deduced from the notes](#deduced-from-the-notes) differs, follow that section.
 
-- **[`01-benvenuto`](screens/android/01-benvenuto.png)**: full cobalt ground, white logo, large serif title on the left, sans subtitle, white Start button at the bottom.
+- **[`01-benvenuto`](screens/android/01-benvenuto.png)**: superseded by the iPhone layout.
 - **[`02-libreria`](screens/android/02-libreria.png)**: search bar with filter, Import and "…". Recordings are grouped by day. Each row has a tonal icon, title, duration, first words, time or date, folder chip and tags in cobalt. Record floats above the list.
 - **[`03-filtro`](screens/android/03-filtro.png)**: the Filter sheet. Folders show their counts, including All recordings and No folder. Tags are outlined chips with counts. Actions are Clear and "Show 24 recordings".
 - **[`04-filtrata`](screens/android/04-filtrata.png)**: the filter button gains a tonal ground and the folder or tag becomes a chip in the bar; its × removes it. Day groups stay.
@@ -49,56 +51,25 @@ Copied from the canvas to [screens/android](screens/android): an `.html` with ex
 
 ### Colour
 
-Cobalt stays the only accent. Two palettes are in use. **Material** covers the library, search, sheets, recording and notifications. **Reading** covers the reader and transcription, and keeps the stone tokens of [STYLE.md](STYLE.md).
+Cobalt stays the only accent and colours never follow the wallpaper. Use the light and dark tokens of [STYLE.md](STYLE.md) on every screen. `NotebookTheme.kt` maps them to Material roles:
 
-The canvas gives the values; the Material role names are our mapping.
-
-| Material role | Light | Use |
+| Material role | iPhone token | Use |
 |---|---|---|
-| `primary` / `onPrimary` | `#2961C5` / `#FFFFFF` | Record, Stop, filled buttons, tags, waveform |
-| `primaryContainer` / `onPrimaryContainer` | `#D9E2FF` / `#001945` | Row icon, active filter button, search match |
-| `secondaryContainer` / `onSecondaryContainer` | `#DCE2F9` / `#151B2C` | Folder chip, selected row, Pause |
-| `surface` / `onSurface` | `#FAF8FF` / `#1A1B20` | Screen ground and text |
-| `onSurfaceVariant` | `#44474F` | Secondary text and icons |
-| `surfaceContainerLow` | `#F1F0F7` | Day group |
-| `surfaceContainer` | `#EEEDF4` | Bottom sheet, notification |
-| `surfaceContainerHigh` | `#E8E7EF` | Search bar, Discard, file card |
-| `surfaceContainerHighest` | `#E2E2E9` | Secondary button in a notification |
-| `outline` / `outlineVariant` | `#757780` / `#C5C6D0` | Fields, tag chips and grabber / dividers, progress track |
-| `error` | `#BA1A1A` | Recording dot |
-| `errorContainer` / `onErrorContainer` | `#FFDAD6` / `#410002` | Recording chip |
-| `scrim` | `#1A1B20` at 32% | Behind sheets |
+| `surface` / `onSurface` / `onSurfaceVariant` | `canvas` / `ink` / `inkMuted` | Screen and sheet ground, text, secondary text |
+| `surfaceContainerLow` to `High` | `surface` | Cards, menus, dialogs, file card |
+| `secondaryContainer`, `surfaceContainerHighest` | `surfaceAlt` | Search bar, secondary buttons, tracks |
+| `primary` | `brand` | Accent text, icons, waveform |
+| Fixed cobalt with white text | `brandFill` | Filled buttons and Record, in both appearances |
+| `primaryContainer` | `brandMuted` | Line being played |
+| `outline` / `outlineVariant` | `mark` / `border` | Non-text marks / dividers |
+| `tertiary` | `warning` | Paused and unfinished |
+| `error` | `danger` | Recording, errors, delete |
 
-| Reading token | Light | Use |
-|---|---|---|
-| `field` / `onFieldMuted` | `#2961C5` / `#DBE6FA` | Player and Welcome ground / player time |
-| `canvas` | `#F2F3EF` | Transcript sheet |
-| `paper` | `#FBFBF9` | Transcription in progress |
-| `surface` / `border` | `#FFFFFF` / `#D8DCD5` | Suggested title card |
-| `surfaceAlt` | `#E9ECE6` | Secondary button, placeholder lines |
-| `ink` / `inkMuted` | `#1C2629` / `#55625F` | Text / line times |
-| `brandMuted` | `#E3EBF8` | Line being played |
-
-Text on the Welcome button is `#1D4A9A`. The text pairs checked measure at least 4.6:1; the tightest is `onFieldMuted` on `field`.
+Search matches use `highlight`. The player uses `field` and `onFieldMuted`.
 
 ### Type
 
-Roboto for the interface, Roboto Mono for durations, counts and timers, Literata for transcripts and reading titles. Bundle Literata, and Roboto Mono if it is used; never fetch fonts at run time. Sizes are in sp, as size/line height.
-
-| Role | Style |
-|---|---|
-| Welcome title / subtitle | Literata 500, 50/54, −1 tracking / Roboto 21/30 |
-| Recording timer | Roboto Mono 57/64 |
-| Transcription title / text | Literata 500, 34/41 / Literata 20/31 |
-| Transcript line | Literata 18/27 |
-| Suggested title | Literata 500, 20/26 |
-| Reader bar title | Literata 500, 17/24 |
-| Sheet title | Roboto 22/28 for Filter, 24/32 for shared audio |
-| Notification time | Roboto Mono 22/28 |
-| Row title / body | Roboto 500 / 400, 16/24 |
-| Excerpt, group heading, button, chip | Roboto 14/20; 500 except the excerpt |
-| Duration and counts | Roboto Mono 14/20 |
-| Time, folder, tag, field label | Roboto 12/16 |
+IBM Plex Sans for the interface and transcripts, IBM Plex Mono for times, durations and the timer, at the iPhone sizes in sp. The files are the ones in `ios/App/Fonts`; never fetch fonts at run time. Row and bar titles are 17 bold, transcript lines 18/27, the recording timer 68 medium, Welcome 40 bold.
 
 ### Space and shape
 
@@ -106,21 +77,20 @@ Roboto for the interface, Roboto Mono for durations, counts and timers, Literata
 |---|---|
 | Screen gutter | 16; sheets 24; transcription 24; Welcome 28 |
 | Search bar | 56 high, radius 28; icon buttons 48 |
-| Day group | Radius 24; heading inset 28; rows padded 12 × 16; divider inset 72 |
-| Row icon | 40 circle, 22 glyph |
+| Day group | White card, radius 16; heading inset 28; rows padded 13 × 16; divider inset 16 |
 | Folder chip in a row | 24 high, radius 8 |
 | Filter chip | 32 high, radius 8 |
-| Record button | 56 high, radius 16, 16 from the right and 24 from the bottom |
-| Recording controls | Stop 96, radius 28; Discard and Pause 56 circles |
-| Recording waveform | 4 wide bars, 4 apart, up to 80 high |
+| Record button | 56 high, fully rounded, 16 from the right and 24 from the bottom |
+| Recording controls | Stop 88 circle on `danger`; Discard and Pause 56 circles |
+| Recording waveform | 45 slots, 3 wide bars, up to 170 high; above the timer |
 | Bottom sheet | Top radius 28; grabber 32 × 4 |
 | Filter row | 48 high, radius 12 |
-| Sheet and notification buttons | 40 high, radius 20 |
+| Sheet buttons | 52 high, full width, stacked, fully rounded |
 | Text field | Outlined, 56 high, radius 4 |
 | Player | Play/Pause 64 circle; waveform 64 high, 3 wide bars every 6 |
 | Transcript sheet / line | Top radius 28 / radius 14 |
 | Suggested title card | Radius 16; buttons 44 high |
-| Main button | Transcription 52 high; Welcome 56; both fully rounded |
+| Main button | 52 high, fully rounded |
 
 Touch targets are at least 48 × 48 dp. The 44 dp player and suggested-title buttons need a larger hit area.
 
@@ -161,7 +131,7 @@ The drawings and notes disagree in places, and some screens are missing. These a
 | When is a filter applied? | Choosing a folder or tag updates the count on "Mostra"; that button applies it. Clear returns to all recordings | The note for `03` names both buttons. One choice at a time comes from [variant A](variant-a.md) |
 | What does Import open? | The system file picker, then New transcription | The comments keep Import for saved files; shared audio has its own route |
 | What follows Start? | Model choice, download and setup, then the library | The `01` note says "here" Start opens the library, which we read as a prototype shortcut. Transcription needs a model |
-| What is on Welcome? | The white logo instead of the arrow, with all text in the phone’s language | The `01` note asks for a white logo |
+| What is on Welcome? | The iPhone layout: cobalt logo on stone, bold title, three facts, Start | Simone asked for the iPhone look on 17 December 2026 |
 | Where do suggested titles come from? | An on-device model when available. Otherwise keep the date and show no card | The comments recommend this for iOS and reject using the first sentence. No Android model is chosen |
 | Do colours follow the wallpaper? | No, cobalt is fixed | Every screen uses the brand cobalt |
 
@@ -181,7 +151,7 @@ Take behaviour from [BEHAVIOR.md](BEHAVIOR.md) and translate the control:
 | Settings, models, diagnostics | Full screens with a top app bar and grouped rows in `surfaceContainerLow` |
 | Stopped transcription | `08` with the reason and "Riprendi da 32:04" |
 | Summary | Above the transcript, below any suggested title |
-| Dark theme | Reading tokens from the dark column of [STYLE.md](STYLE.md). Generate the Material roles from `#2961C5`, then check contrast |
+| Dark theme | The dark column of [STYLE.md](STYLE.md), mapped as above |
 | Tablet and landscape | Content at most 680 wide, as on iOS |
 
 ## To check on a real phone

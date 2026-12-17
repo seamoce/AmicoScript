@@ -53,12 +53,12 @@ internal fun TranscribingScreen(clip: Clip, run: Run?, lines: List<Line>, prepar
             list.scrollToItem(lines.size)
         }
     }
-    Column(Modifier.fillMaxSize().background(palette.paper).padding(horizontal = 24.dp)) {
+    Column(Modifier.fillMaxSize().background(palette.canvas).padding(horizontal = 24.dp)) {
         LazyColumn(Modifier.weight(1f).nestedScroll(userScroll), state = list,
             contentPadding = PaddingValues(top = 24.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
-                Text(recordingTitle(clip), Modifier.semantics { heading() }, fontFamily = literata, fontWeight = FontWeight.Medium,
-                    fontSize = 34.sp, lineHeight = 41.sp, color = palette.ink)
+                Text(recordingTitle(clip), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium,
+                    color = palette.ink)
                 Spacer(Modifier.height(16.dp))
                 val committed = run?.completedSeconds ?: 0.0
                 val fraction = (committed / clip.duration).toFloat().coerceIn(0f, 1f)
@@ -73,7 +73,7 @@ internal fun TranscribingScreen(clip: Clip, run: Run?, lines: List<Line>, prepar
                 else LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(), color = palette.accent, trackColor = palette.surfaceAlt)
             }
             itemsIndexed(lines, key = { _, line -> line.id }) { _, line ->
-                Text(line.text, fontFamily = literata, fontSize = 20.sp, lineHeight = 31.sp, color = palette.ink)
+                Text(line.text, fontSize = 18.sp, lineHeight = 27.sp, color = palette.ink)
             }
             item {
                 Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -169,8 +169,8 @@ private fun TranscriptRow(line: Line, palette: ReadingPalette, highlight: Boolea
         .then(if (play != null) Modifier.clickable(onClickLabel = label, onClick = play) else Modifier)
         .heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(time, Modifier.widthIn(min = 40.dp).padding(top = 3.dp), color = if (highlight) palette.accent else palette.muted,
-            fontSize = 14.sp, fontWeight = if (highlight) FontWeight.Medium else FontWeight.Normal)
-        Text(line.text, fontFamily = literata, fontSize = 18.sp, lineHeight = 27.sp, color = palette.ink)
+            fontFamily = plexMono, fontSize = 14.sp, fontWeight = if (highlight) FontWeight.Bold else FontWeight.Normal)
+        Text(line.text, fontSize = 18.sp, lineHeight = 27.sp, color = palette.ink)
     }
 }
 
@@ -225,9 +225,9 @@ private fun ReaderPlayer(clip: Clip, request: SeekRequest?, initialPosition: Lon
             Row(verticalAlignment = Alignment.CenterVertically) {
                 NotebookIconButton(Glyph.Back, R.string.back, enabled, onBack)
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(recordingTitle(clip), Modifier.semantics { heading() }, fontFamily = literata, fontWeight = FontWeight.Medium,
-                        fontSize = 17.sp, lineHeight = 24.sp, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                    Text(positionText, color = palette.onFieldMuted, style = MaterialTheme.typography.bodyMedium)
+                    Text(recordingTitle(clip), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+                        maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                    Text(positionText, color = palette.onFieldMuted, fontFamily = plexMono, fontSize = 14.sp)
                 }
                 menu()
             }
@@ -265,7 +265,7 @@ private fun PlayerTextButton(text: String, description: String, enabled: Boolean
     TextButton(onClick = click, enabled = enabled, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
         .clearAndSetSemantics { contentDescription = description; role = Role.Button; if (enabled) onClick { click(); true } else disabled() },
         colors = ButtonDefaults.textButtonColors(contentColor = Color.White), contentPadding = PaddingValues(horizontal = 4.dp)) {
-        Text(text, fontWeight = FontWeight.Medium)
+        Text(text)
     }
 }
 

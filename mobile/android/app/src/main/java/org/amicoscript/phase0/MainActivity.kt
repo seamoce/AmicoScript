@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -252,12 +253,12 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     }
     SideEffect {
         WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = !dark && !welcome && !reader
-            isAppearanceLightNavigationBars = !dark && !welcome
+            isAppearanceLightStatusBars = !dark && !reader
+            isAppearanceLightNavigationBars = !dark
         }
     }
 
-    MaterialTheme(theme) {
+    MaterialTheme(theme, typography = notebookType) {
         if (welcome) {
             WelcomeScreen {
                 welcomed = true
@@ -266,8 +267,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             }
             return@MaterialTheme
         }
-        val ground = when { reader -> reading.canvas; activeASR -> reading.paper; else -> theme.surface }
-        Scaffold(containerColor = ground, contentColor = theme.onSurface,
+        Scaffold(containerColor = theme.surface, contentColor = theme.onSurface,
             topBar = {
                 if (setup) TopAppBar(title = { Text(stringResource(R.string.models)) }, navigationIcon = {
                     NotebookIconButton(Glyph.Back, R.string.back, !busy, back)
@@ -352,7 +352,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     if (run != null && !run.done) Text(stringResource(R.string.saved_through, notebookTime(run.completedSeconds)))
                                     if (run?.done == false && !resumable) Text("This run needs its original model and checkpoint revision. Start a new trial to compare.")
                                     if (run?.done == true && lines.isEmpty()) Text(stringResource(R.string.no_speech))
-                                    if (ready && model != null) Button(enabled = !busy, onClick = { app.startRun(clip, model, run.takeIf { resumable }) }) {
+                                    if (ready && model != null) Button(enabled = !busy, colors = cobaltButton(), onClick = { app.startRun(clip, model, run.takeIf { resumable }) }) {
                                         Text(if (resumable) stringResource(R.string.resume_from, notebookTime(run!!.completedSeconds))
                                             else if (run == null) stringResource(R.string.transcribe) else "New trial")
                                     }
@@ -374,7 +374,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             }
                             if (!searching && !busy && review == null) {
                                 ExtendedFloatingActionButton(onClick = { capture(null) }, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
-                                    shape = RoundedCornerShape(16.dp), containerColor = cobalt, contentColor = Color.White,
+                                    shape = CircleShape, containerColor = cobalt, contentColor = Color.White,
                                     text = { Text(stringResource(R.string.record)) }, icon = { NotebookIcon(Glyph.Mic) })
                             }
                         }
@@ -441,7 +441,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             dismissButton = { TextButton(onClick = { deleteID = null }) { Text("Keep recording") } }
         )
         if (transcriptOptions && run?.id == transcriptRunID && !busy) {
-            ModalBottomSheet(onDismissRequest = { transcriptOptions = false }, containerColor = theme.surfaceContainer) {
+            ModalBottomSheet(onDismissRequest = { transcriptOptions = false }, containerColor = theme.surface) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.export_transcript), style = MaterialTheme.typography.headlineSmall)
                     if (!run.done) Text("Partial transcript · saved through ${timeLabel(run.completedSeconds)}")
@@ -460,7 +460,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     } else Text("Subtitles always include timestamps.")
                     Text("Choose a local folder to keep the export on your phone. Cloud folders can upload it.",
                         style = MaterialTheme.typography.bodySmall)
-                    Button(onClick = {
+                    Button(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), colors = cobaltButton(), onClick = {
                         transcriptOptions = false
                         val suffix = if (run.done) "" else "-partial"
                         transcriptPicker.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -481,7 +481,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
 private fun SaveReviewSheet(clip: Clip, review: Review, close: () -> Unit, ready: Boolean,
                             modelChoice: @Composable () -> Unit, transcribe: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    ModalBottomSheet(onDismissRequest = close, containerColor = colors.surfaceContainer, scrimColor = colors.scrim.copy(alpha = .32f),
+    ModalBottomSheet(onDismissRequest = close, containerColor = colors.surface, scrimColor = colors.scrim.copy(alpha = .32f),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -495,17 +495,17 @@ private fun SaveReviewSheet(clip: Clip, review: Review, close: () -> Unit, ready
                 Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     CompositionLocalProvider(LocalContentColor provides colors.primary) { NotebookIcon(Glyph.Audio) }
                     Text(clip.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    Text(notebookTime(clip.duration), fontFamily = robotoMono, color = colors.onSurfaceVariant)
+                    Text(notebookTime(clip.duration), fontFamily = plexMono, color = colors.onSurfaceVariant)
                 }
             }
             Text(recordingTitle(clip), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.saved_on_phone), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             modelChoice()
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.not_now)) }
-                Button(onClick = transcribe, modifier = Modifier.heightIn(min = 48.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = transcribe, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), colors = cobaltButton()) {
                     Text(stringResource(if (ready) R.string.transcribe else R.string.prepare_model))
                 }
+                FilledTonalButton(onClick = close, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(stringResource(R.string.not_now)) }
             }
         }
     }
