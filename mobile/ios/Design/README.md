@@ -15,6 +15,8 @@
 3. The file for the chosen variant: structure, navigation and measurements.
 4. [COPY.md](COPY.md): every string, in English and Italian.
 
+For Android, read [ANDROID.md](ANDROID.md): what changes from iOS, its 12 screens, Material 3 style guide and what still needs checking.
+
 Each screen is in `screens/<variant>/` twice: a 390 × 844 pt `.png` to look at, and an `.html` with the exact sizes, colours and spacing as inline styles. Read the HTML when you need a number. It is a drawing, not code to port, and it loads web fonts only for preview.
 
 ## When sources disagree

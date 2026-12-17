@@ -2,6 +2,8 @@
 
 The look is that of AmicoScript 2.0 on the desktop (`web/src/app.css`): pale stone ground, one cobalt accent, quiet surfaces. [Theme.swift](Theme.swift) holds these values ready to use, and type-checks against the iOS 18 SDK. The dark palette was designed for iOS; the desktop has none.
 
+This page is for iOS. Android has its own tokens, type and measurements in [ANDROID.md](ANDROID.md#style-guide).
+
 ## Colour
 
 | Token | Light | Dark | Use |
