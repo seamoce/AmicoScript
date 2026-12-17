@@ -374,8 +374,11 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             }
                             if (!searching && !busy && review == null) {
                                 ExtendedFloatingActionButton(onClick = { capture(null) }, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
-                                    shape = CircleShape, containerColor = cobalt, contentColor = Color.White,
-                                    text = { Text(stringResource(R.string.record)) }, icon = { NotebookIcon(Glyph.Mic) })
+                                    shape = CircleShape, containerColor = cobalt, contentColor = Color.White) {
+                                    NotebookIcon(Glyph.Mic)
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(stringResource(R.string.record))
+                                }
                             }
                         }
                         message == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -441,7 +444,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             dismissButton = { TextButton(onClick = { deleteID = null }) { Text("Keep recording") } }
         )
         if (transcriptOptions && run?.id == transcriptRunID && !busy) {
-            ModalBottomSheet(onDismissRequest = { transcriptOptions = false }, containerColor = theme.surface) {
+            ModalBottomSheet(onDismissRequest = { transcriptOptions = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = theme.surface) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.export_transcript), style = MaterialTheme.typography.headlineSmall)
                     if (!run.done) Text("Partial transcript · saved through ${timeLabel(run.completedSeconds)}")
@@ -481,7 +484,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
 private fun SaveReviewSheet(clip: Clip, review: Review, close: () -> Unit, ready: Boolean,
                             modelChoice: @Composable () -> Unit, transcribe: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    ModalBottomSheet(onDismissRequest = close, containerColor = colors.surface, scrimColor = colors.scrim.copy(alpha = .32f),
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface, scrimColor = colors.scrim.copy(alpha = .32f),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
