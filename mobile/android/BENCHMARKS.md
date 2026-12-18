@@ -37,6 +37,71 @@ Inputs are the existing [iOS generator/probes](../ios/README.md#accuracy-follow-
 
 The local handoff under `~/dev/agents/amicoscript-android/phase0/` includes the APK, checksum, release/test logs and emulator JSON/score outputs. It includes no private recordings or private reference text.
 
+## Speaker diarization spike (emulator plus the same library on a Mac)
+
+**Recommendation: ship sherpa-onnx `OfflineSpeakerDiarization` with pyannote segmentation 3.0 and WeSpeaker CAM++ (LM) as an optional 35.3 MB download. Ask "How many people?" in the "Chi parla?" sheet.** With the count given, it found both speakers on every public two-speaker input and labeled 91.9–100% of transcript sentences correctly. Without a count, use a clustering threshold of 0.9, not sherpa's default 0.5. At 0.5, `crixb` came out as 10 speakers and `ppgjx` as 14. No physical Android phone was attached. Timings come from the emulator below. Accuracy comes from the emulator and from the same sherpa-onnx 2.0.4 native library on the Mac host, which gave identical scores where both were run.
+
+**Models**, from pinned Hugging Face revisions, with SHA-256:
+
+| Role | File | Revision | Bytes | SHA-256 | Licence |
+|---|---|---|---:|---|---|
+| Segmentation | [`model.onnx`](https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/blob/9403a6902bb58e3d5ae8c7e77c3422de279db2e0/model.onnx) (pyannote/segmentation-3.0) | `9403a690` | 5,992,913 | `220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079` | MIT |
+| Embedding (recommended) | [`wespeaker_en_voxceleb_CAM++_LM.onnx`](https://huggingface.co/csukuangfj/speaker-embedding-models/blob/7829dca2f727a909e19d85983779c16db91a8f98/wespeaker_en_voxceleb_CAM++_LM.onnx) | `7829dca2` | 29,281,678 | `0be5daa2973ccf935ff75016ac908e78a2b8bba6b0d92a4d51474a6f4e767704` | Apache-2.0 ([WeSpeaker card](https://huggingface.co/Wespeaker/wespeaker-voxceleb-campplus-LM)); trained on VoxCeleb |
+| Embedding (tested) | `wespeaker_en_voxceleb_resnet34_LM.onnx` | `7829dca2` | 26,530,589 | `ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b` | CC-BY-4.0 |
+| Embedding (tested) | `3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx` | `7829dca2` | 28,281,165 | `53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b` | Apache-2.0 |
+
+The int8 segmentation model (1,540,506 bytes, `d582f4b4c6b48205de7e0643c57df0df5615a3c176189be3fc461e9d18827b5d`) scored the same as fp32 on the 10-minute input (DER 7.1% vs 8.6%). It was timed only while the CPU was shared, so it needs a clean timing before it replaces fp32.
+
+**Harness.** [`SpeakerDiarizationSpikeTest`](app/src/androidTest/java/org/amicoscript/phase0/SpeakerDiarizationSpikeTest.kt) is an instrumentation test, not app code. It reads a 16 kHz mono WAV and optional `NAME.transcript.json` from the debug app's private `files/diarization`. It runs the diarizer, then gives each transcript segment the speaker with the most overlap in time, using the same rule as iOS. It writes `NAME.TAG.diarization.json` with load and diarize time, peak `VmRSS` and Java heap sampled every 100 ms, turns and labeled segments. A unit test covers the assignment rule. Scoring uses the shared [iOS scripts](../ios/Tools/DiarizationSpike/scripts).
+
+```sh
+adb push model.onnx wespeaker_en_voxceleb_CAM++_LM.onnx a.wav a.transcript.json /data/local/tmp/
+adb shell run-as org.amicoscript.debug sh -c "'mkdir -p files/diarization && cp /data/local/tmp/*.onnx /data/local/tmp/a.* files/diarization/'"
+adb shell am instrument -w -e class org.amicoscript.phase0.SpeakerDiarizationSpikeTest#diarizeRequestedFiles \
+  -e diarizationInputs a.wav -e diarizationSegmentation model.onnx -e diarizationEmbedding wespeaker_en_voxceleb_CAM++_LM.onnx \
+  -e diarizationClusters 2 org.amicoscript.debug.test/androidx.test.runner.AndroidJUnitRunner
+adb shell run-as org.amicoscript.debug cat files/diarization/a.wespeaker_en_voxceleb_CAM++_LM-k2.diarization.json
+```
+
+Inputs, references and transcript segments are the same as the [iOS spike](../ios/BENCHMARKS.md#speaker-diarization-spike-mac-only-not-yet-on-the-iphone): VoxConverse dev, with the 10 min, looped 60 min and phone-band versions of `evtyi`.
+
+**Emulator timing.** New AVD `amico-diarization`: ARM64 Android 16 AOSP, 4 vCPUs, 6 GiB, Apple M4 host. The `amico-dev` emulator was left alone. Debug APK, 4 ONNX Runtime CPU threads. Single runs with the host otherwise idle. RSS counts shared pages in full and is not PSS.
+
+| Input | Embedding / clustering | Speakers | DER | DER, 0.25 s collar | Segments right | Diarize wall | RTF | Peak RSS |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| evtyi 10 min | CAM++ LM, 2 speakers | 2/2 | 8.6% | 1.3% | 100% (35) | 52.2 s | 0.087 | 530 MB |
+| evtyi 60 min (looped) | CAM++ LM, 2 speakers | 2/2 | 8.9% | 1.4% | 100% (207) | 340.6 s | 0.095 | **1,193 MB** (Java heap 241 MB) |
+| evtyi 10 min | ResNet34 LM, threshold 0.5 | 2/2 | 8.6% | 1.3% | 100% (35) | 99.6 s | 0.166 | 501 MB |
+
+The hour does **not** fit the app's normal heap. sherpa's Kotlin `process(FloatArray)` needs the whole recording as one Java array: 230 MB for an hour. The first attempt failed with `OutOfMemoryError` at the 192 MiB heap growth limit. The hour above ran with a local, uncommitted `app/src/debug/AndroidManifest.xml` that set `android:largeHeap="true"`. Before shipping, either use `largeHeap` or pass audio to the C API without a Java copy (sherpa's JNI could read samples from a file or direct buffer). Even then the hour peaked near 1.2 GB RSS on the emulator. Recordings up to about 30–40 minutes fit the default heap.
+
+**Accuracy (sherpa-onnx 2.0.4, same native library on the Mac host)**, with fp32 segmentation:
+
+| Input | ResNet34, 0.5 (default) | ResNet34, 0.8 | CAM++ LM, 0.9 | CAM++ LM, 2 speakers | Segments right, CAM++ 2 speakers |
+|---|---|---|---|---|---:|
+| crixb (11% overlap) | 10/2, 41.1% | 3/2, 9.0% | 2/2, 7.4% | 2/2, 7.4% | 96.0% (75) |
+| ntchr | 5/2, 4.8% | 2/2, 1.2% | 2/2, 1.2% | 2/2, 1.2% | 98.6% (69) |
+| ppgjx | 14/2, 51.0% | 5/2, 45.0% | 3/2, 9.6% | 2/2, 7.9% | 91.9% (124) |
+| hycgx | 3/2, 5.3% | 2/2, 3.1% | 2/2, 3.3% | 2/2, 3.3% | 94.9% (99) |
+| nxgad (20% overlap) | 4/2, 9.9% | 2/2, 5.6% | 2/2, 5.6% | 2/2, 5.6% | 96.7% (30) |
+| evtyi 10 min | 2/2, 8.6% | 2/2, 8.6% | 2/2, 8.6% | 2/2, 8.6% | 100% (35) |
+| evtyi 10 min, phone band | 4/2, 40.9% | 2/2, 8.1% | 2/2, 8.1% | 2/2, 8.1% | 100% (34) |
+| bspxd (3 speakers) | 9/3, 26.2% | 3/3, 6.0% | 3/3, 5.8% | — | — |
+| rcxzg (4) | 9/4, 22.2% | 4/4, 11.2% | 3/4, 23.8% | — | — |
+| dbugl (8) | 19/8, 16.2% | 9/8, 4.0% | 8/8, 4.2% | — | — |
+| vmaiq (17) | 32/17, 22.4% (emulator) | — | 10/17, 11.8% | — | — |
+
+Cells show speakers found/reference and DER (no collar, overlap scored). The emulator gave the same numbers wherever both ran: ResNet34 at 0.5 on all ten clips, and CAM++ with 2 speakers on the 10-minute input. The 3D-Speaker CAM++ zh/en model was 2/2 with 2 speakers but worse on `ppgjx` (50.9%). ResNet34 with 2 speakers also failed `ppgjx` (43.1%), so CAM++ LM is the only embedding tested that handled it.
+
+**Limits.**
+- **Overlapping speech:** pyannote 3.0 gives one speaker per frame, so crosstalk is mostly missed speech. Label whole sentences.
+- **More than 4 speakers:** counts drift (`rcxzg` 3/4, `vmaiq` 10/17 at threshold 0.9). Offer up to 4 names and allow merging and splitting.
+- **Phone-call audio:** band-limited speech worked here with CAM++ (8.1% DER, every sentence right). Real codecs and line noise are untested.
+- **Speed and memory:** about 5.7 minutes for an hour on the emulator. Run it as a foreground-service job after transcription, not live. The Java array and 1.2 GB RSS are the main risks on 4–6 GB phones.
+- **Italian:** no Italian two-person interview was supplied, so no Italian check was done.
+
+**Still to measure on a phone:** wall time, RSS/PSS, heap, thermal and battery for 10 and 60 minutes on a mid-range and a flagship phone.
+
 ## Physical-phone collection (required before any model choice)
 
 1. Use the same signed **release** APK on a recent 6–8 GB mid-ranger and a recent flagship, ideally different chipsets/OEMs (also try a 4 GB older phone later). Note model/SoC/RAM, Android/security patch, battery profile, ambient conditions, build SHA and page size (`adb shell getconf PAGE_SIZE`). Follow the [README](README.md) to prepare all three packs. Record pack preparation failures and storage needed. USB adds power; disconnect it for timing and battery trials. Disable Wi‑Fi as well as enabling airplane mode, force-stop once, then reopen. Do not attach Studio or leave another benchmark running.
