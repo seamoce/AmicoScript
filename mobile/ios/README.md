@@ -16,6 +16,8 @@ In **Settings → Models**, download the optional **Speaker labels** pack (21.8 
 
 Tap **Review** above the transcript to hear samples, swap names, enter a different name or merge two voices. **Use these names** saves your choices. Long-press a line to change its voice without changing the words. TXT, Markdown and SRT include the labels; removing the model preserves them. Overlapping speech and larger groups can be misidentified. See [measurements and hardware follow-up](BENCHMARKS.md#speaker-labels-app-validation).
 
+On an in-place upgrade of an older library, AmicoScript takes a verified SQLite snapshot before adding the speaker tables. `Jobs-before-speakers.sqlite` stays in the app’s private, backup-excluded storage alongside the live database; it is not exported or uploaded.
+
 ## Shared audio, suggested titles and summaries
 
 - In WhatsApp, Telegram, Files, or another app that shares the actual audio, choose **Share → AmicoScript**. If it is not shown, check **More** in the system share sheet. Tap **Done** and open AmicoScript; the new audio comes into the local library without saving to Files first. The **Import** icon in the library still imports from Files. An unreadable shared copy stays visible for removal instead of appearing as an empty recording. For Ogg/Opus files, the first play prepares a temporary, local PCM copy for accurate seeking. Closing the reader releases the copy; the original is unchanged. Ogg Opus resume and timestamp playback are verified with synthetic audio on Simulator iOS 26.5; iOS 18 playback and the exact WhatsApp/Telegram sharing screens still need a device check.

@@ -197,8 +197,29 @@ public struct JobStore: Sendable {
         }
         migrator.registerMigration("library-organization-v1", migrate: LibraryOrganization.install)
         migrator.registerMigration("speaker-labels-v1", migrate: SpeakerLabels.install)
+        try Self.snapshotBeforeSpeakerMigration(queue, directory: directory)
         try migrator.migrate(queue)
         try? removeDeletedAudio()
+    }
+
+    /// This local upgrade keeps a consistent snapshot in the same excluded-from-backup container.
+    /// No copying of individual SQLite or WAL files, and no migration unless the snapshot succeeds.
+    private static func snapshotBeforeSpeakerMigration(_ source: DatabaseQueue, directory: URL) throws {
+        guard try source.read({ try $0.tableExists("job") && !$0.tableExists("job_speakers") }) else { return }
+        let fs = FileManager.default
+        let snapshot = directory.appending(path: "Jobs-before-speakers.sqlite")
+        if fs.fileExists(atPath: snapshot.path) { return }
+        let staging = directory.appending(path: ".Jobs-before-speakers-\(UUID()).sqlite")
+        defer { try? fs.removeItem(at: staging) }
+        do {
+            let destination = try DatabaseQueue(path: staging.path)
+            try source.backup(to: destination)
+            guard try destination.read({ try String.fetchOne($0, sql: "PRAGMA quick_check") == "ok" }) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            try destination.close()
+        }
+        try fs.moveItem(at: staging, to: snapshot)
     }
 
     /// The caller holds security-scoped access to source until this returns.

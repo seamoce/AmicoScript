@@ -1,6 +1,7 @@
-import AmicoCore
+@testable import AmicoCore
 import AVFoundation
 import Foundation
+import GRDB
 import Testing
 
 @Test func interruptionAndReopenKeepCompletedWindowsWithoutDuplicatingBoundarySpeech() async throws {
@@ -356,7 +357,7 @@ private func writeAAC(to url: URL, amplitude: Float = 0.1) throws {
     #expect(try reopened.job(job.id).summary?.text == "Una riunione.")
 
     let notes = try await TranscriptSummarizer.summarize(reopened.segments(jobID: job.id)) { _ in
-        .drafts([.init(text: "Riunione", firstLine: 1, lastLine: 1, quoteSource: true)])
+        "- Riunione di lavoro"
     }
     _ = try reopened.saveSummary(jobID: job.id, revision: revision, notes: notes)
     let persisted = try #require(JobStore(directory: directory).job(job.id).summary)
@@ -501,6 +502,40 @@ private func writeAAC(to url: URL, amplitude: Float = 0.1) throws {
     try reopened.deleteClips([clip.id])
     #expect(try reopened.speakerLabels(jobID: job.id) == nil)
     #expect(try reopened.people(clipID: clip.id) == nil)
+}
+
+@Test func migratingExistingLibraryKeepsATransactionalOnDeviceSnapshot() async throws {
+    let scratch = try makeScratch()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let directory = scratch.appending(path: "app-support")
+    let old = try JobStore(directory: directory)
+    let clip = try old.importClip(from: makeWAV(in: scratch, duration: 12))
+    let job = try old.newJob(clip: clip, options: .init(engine: .whisper, includeWords: false))
+    _ = try await TranscriptionRunner(store: old).run(audioURL: old.audioURL(for: clip), jobID: job.id,
+        decoder: ScriptedDecoder(windows: [speech(("Old text.", 0.1, 0.6))]))
+    try old.correctSegment(jobID: job.id, segmentID: 0, text: "Old correction.")
+    try await old.queue.write { db in
+        try db.execute(sql: """
+            DROP TABLE job_speakers;
+            DROP TABLE clip_people;
+            DELETE FROM grdb_migrations WHERE identifier = 'speaker-labels-v1';
+            """)
+    }
+    let current = try JobStore(directory: directory)
+    #expect(try current.segments(jobID: job.id).first?.text == "Old correction.")
+    #expect(FileManager.default.fileExists(atPath: current.audioURL(for: clip).path))
+    let snapshot = try DatabaseQueue(path: directory.appending(path: "Jobs-before-speakers.sqlite").path,
+        configuration: { var config = Configuration(); config.readonly = true; return config }())
+    let state = try await snapshot.read { db in
+        (try String.fetchOne(db, sql: "PRAGMA quick_check"),
+         try String.fetchOne(db, sql: "SELECT text FROM segment_edit"),
+         try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM clip"),
+         try db.tableExists("job_speakers"))
+    }
+    #expect(state.0 == "ok")
+    #expect(state.1 == "Old correction.")
+    #expect(state.2 == 1)
+    #expect(!state.3)
 }
 
 private func makeScratch() throws -> URL {
