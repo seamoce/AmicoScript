@@ -12,11 +12,11 @@
        system, so there is almost nothing here for utility classes to attach to
        — only the top bar, which is small enough to write by hand. */
     :root {
-      --bg: #030712;         /* gray-950 */
-      --panel: #111827;      /* gray-900 */
-      --border: #1f2937;     /* gray-800 */
-      --text: #e5e7eb;
-      --muted: #9ca3af;
+      --bg: #F2F3EF;         /* canvas */
+      --panel: #FFFFFF;      /* surface */
+      --border: #D8DCD5;     /* line */
+      --text: #1C2629;
+      --muted: #55625F;
       --brand: #2961c5;
       --nav-h: 3.5rem;
     }
@@ -29,16 +29,16 @@
       height: var(--nav-h);
       display: flex; align-items: center; justify-content: space-between;
       gap: 1rem; padding: 0 1rem;
-      background: rgba(3, 7, 18, 0.85);
+      background: rgba(242,243,239,0.85);
       backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border);
     }
     .site-nav a { color: var(--muted); text-decoration: none; font-size: 0.875rem; transition: color 0.15s; }
-    .site-nav a:hover { color: #fff; }
-    .site-nav .brand { display: flex; align-items: center; gap: 0.5rem; color: #fff; font-weight: 600; font-size: 1rem; }
+    .site-nav a:hover { color: #1C2629; }
+    .site-nav .brand { display: flex; align-items: center; gap: 0.5rem; color: #1C2629; font-weight: 600; font-size: 1rem; }
     .site-nav .brand img { width: 1.75rem; height: 1.75rem; }
     .site-nav .links { display: flex; align-items: center; gap: 1.25rem; }
-    .site-nav .links a.current { color: #fff; font-weight: 500; }
+    .site-nav .links a.current { color: #1C2629; font-weight: 500; }
     .site-nav .download {
       padding: 0.375rem 0.75rem; background: var(--brand); color: #fff !important;
       border-radius: 0.5rem; font-weight: 500;
@@ -56,7 +56,7 @@
       display: none; max-width: 42rem; margin: 6rem auto; padding: 0 1.5rem;
       line-height: 1.7; color: var(--muted);
     }
-    #fallback h1 { color: #fff; font-size: 1.5rem; margin-bottom: 0.75rem; }
+    #fallback h1 { color: #1C2629; font-size: 1.5rem; margin-bottom: 0.75rem; }
     #fallback code, #fallback pre {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.875rem; color: #a9c0e8;
     }
@@ -110,69 +110,69 @@
        scripts/update_redoc.py. Bundled third-party licences: assets/redoc.standalone.js.LICENSE.txt -->
   <script src="assets/redoc.standalone.js"></script>
   <script>
-    // Redoc has no dark preset — every colour it uses in dark mode is set here.
+    // Light theme aligned with the app design tokens (stone + cobalt).
     var theme = {
       spacing: { unit: 5, sectionHorizontal: 40, sectionVertical: 40 },
       breakpoints: { small: '50rem', medium: '85rem', large: '105rem' },
       colors: {
-        primary: { main: '#6f9ae6' },
-        success: { main: '#34d399' },
-        warning: { main: '#fbbf24' },
-        error: { main: '#f87171' },
-        text: { primary: '#e5e7eb', secondary: '#9ca3af' },
-        border: { dark: '#1f2937', light: '#1f2937' },
+        primary: { main: '#2961c5' },
+        success: { main: '#1F7A4E' },
+        warning: { main: '#8A5A0E' },
+        error: { main: '#A8322A' },
+        text: { primary: '#1C2629', secondary: '#55625F' },
+        border: { dark: '#D8DCD5', light: '#D8DCD5' },
         http: {
-          get: '#38bdf8', post: '#34d399', put: '#fbbf24',
-          patch: '#f59e0b', delete: '#f87171', options: '#a78bfa',
-          basic: '#9ca3af', link: '#6f9ae6', head: '#c084fc'
+          get: '#1D4A9A', post: '#1F7A4E', put: '#8A5A0E',
+          patch: '#8A5A0E', delete: '#A8322A', options: '#55625F',
+          basic: '#55625F', link: '#2961c5', head: '#55625F'
         },
         responses: {
-          success: { color: '#34d399', backgroundColor: 'rgba(52,211,153,0.08)' },
-          error: { color: '#f87171', backgroundColor: 'rgba(248,113,113,0.08)' },
-          redirect: { color: '#fbbf24', backgroundColor: 'rgba(251,191,36,0.08)' },
-          info: { color: '#38bdf8', backgroundColor: 'rgba(56,189,248,0.08)' }
+          success: { color: '#1F7A4E', backgroundColor: 'rgba(31,122,78,0.08)' },
+          error: { color: '#A8322A', backgroundColor: 'rgba(168,50,42,0.08)' },
+          redirect: { color: '#8A5A0E', backgroundColor: 'rgba(138,90,14,0.08)' },
+          info: { color: '#1D4A9A', backgroundColor: 'rgba(29,74,154,0.08)' }
         }
       },
       typography: {
         fontSize: '15px',
         lineHeight: '1.6em',
-        fontFamily: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-        headings: { fontFamily: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', fontWeight: '700' },
+        fontFamily: '"IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, sans-serif',
+        headings: { fontFamily: '"IBM Plex Sans", ui-sans-serif, system-ui, sans-serif', fontWeight: '700' },
         code: {
           fontSize: '13px',
-          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-          color: '#a9c0e8',
-          backgroundColor: 'rgba(41,97,197,0.1)',
+          fontFamily: '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+          color: '#1D4A9A',
+          backgroundColor: 'rgba(41,97,197,0.08)',
           wrap: true
         },
-        links: { color: '#6f9ae6', visited: '#6f9ae6', hover: '#a9c0e8' }
+        links: { color: '#2961c5', visited: '#2961c5', hover: '#1d4a9a' }
       },
       sidebar: {
         width: '270px',
-        backgroundColor: '#0b1120',
-        textColor: '#cbd5e1',
-        activeTextColor: '#a9c0e8',
+        backgroundColor: '#E9ECE6',
+        textColor: '#3A4643',
+        activeTextColor: '#2961c5',
         groupItems: { textTransform: 'uppercase' },
-        arrow: { color: '#64748b' }
+        arrow: { color: '#B4BCB4' }
       },
       rightPanel: {
-        backgroundColor: '#0b1120',
-        textColor: '#e5e7eb',
+        backgroundColor: '#12181A',
+        textColor: '#ECEEE9',
         width: '40%',
         servers: {
-          overlay: { backgroundColor: '#111827', textColor: '#e5e7eb' },
-          url: { backgroundColor: '#0f172a' }
+          overlay: { backgroundColor: '#1C2427', textColor: '#ECEEE9' },
+          url: { backgroundColor: '#1C2427' }
         }
       },
-      codeBlock: { backgroundColor: '#0f172a' },
+      codeBlock: { backgroundColor: '#12181A' },
       schema: {
-        nestedBackground: '#0f172a',
-        typeNameColor: '#94a3b8',
-        typeTitleColor: '#cbd5e1',
-        requireLabelColor: '#f87171',
-        linesColor: '#334155'
+        nestedBackground: '#F7F8F6',
+        typeNameColor: '#55625F',
+        typeTitleColor: '#1C2629',
+        requireLabelColor: '#A8322A',
+        linesColor: '#D8DCD5'
       },
-      fab: { backgroundColor: '#111827', color: '#e5e7eb' }
+      fab: { backgroundColor: '#FFFFFF', color: '#1C2629' }
     };
 
     Redoc.init(

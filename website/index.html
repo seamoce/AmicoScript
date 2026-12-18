@@ -4,40 +4,47 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AmicoScript — Local-First Audio Transcription</title>
-  <meta name="description" content="Privacy-focused, local-first audio transcription powered by Whisper, and Parakeet on Apple Silicon. Your audio never leaves your machine." />
+  <meta name="description" content="Privacy-focused, local-first audio transcription powered by Whisper, and Parakeet on Apple Silicon. Your audio never leaves your machine — on desktop, iPhone and Android." />
   <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/site.css" />
   <script>
     tailwind.config = {
       theme: {
         extend: {
           colors: {
-            brand: { DEFAULT: '#2961c5', dark: '#1d4a9a', light: '#a9c0e8' }
+            canvas: '#F2F3EF', surface: '#FFFFFF', surfacealt: '#E9ECE6',
+            line: '#D8DCD5', ink: '#1C2629', muted: '#55625F',
+            brand: { DEFAULT: '#2961c5', dark: '#1d4a9a', soft: '#E3EBF8' },
+            field: '#2961C5', highlight: '#F6E3A6', good: '#1F7A4E'
+          },
+          fontFamily: {
+            sans: ['"IBM Plex Sans"', 'sans-serif'],
+            mono: ['"IBM Plex Mono"', 'monospace']
           }
         }
       }
     }
   </script>
-  <style>
-    html { scroll-behavior: smooth; }
-    .gradient-text { background: linear-gradient(135deg, #2961c5, #5b8def); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
-    .hero-bg { background: radial-gradient(ellipse 80% 60% at 50% -10%, rgba(41,97,197,0.15), transparent); }
-  </style>
+  <script src="assets/site.js" defer></script>
   <script data-goatcounter="https://seamoce.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </head>
-<body class="bg-gray-950 text-gray-100 font-sans antialiased">
+<body class="text-ink antialiased">
 
   <!-- Nav -->
-  <nav class="fixed top-0 left-0 right-0 z-50 bg-gray-950/80 backdrop-blur-md border-b border-gray-800">
+  <nav class="site-nav fixed top-0 left-0 right-0 z-50">
     <div class="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
-      <a href="index.html" class="flex items-center gap-2 font-semibold text-white">
+      <a href="index.html" class="flex items-center gap-2 font-semibold text-ink">
         <img src="assets/logo.svg" alt="AmicoScript" class="w-7 h-7" />
         <span>AmicoScript</span>
       </a>
-      <div class="flex items-center gap-3 sm:gap-6 text-sm text-gray-400">
-        <a href="docs.html" class="hidden sm:block hover:text-white transition-colors">Docs</a>
-        <a href="api.html" class="hidden sm:block hover:text-white transition-colors">API</a>
-        <a href="changelog.html" class="hidden sm:block hover:text-white transition-colors">Changelog</a>
-        <a href="https://github.com/seamoce/AmicoScript" target="_blank" rel="noopener" class="hidden sm:block hover:text-white transition-colors">GitHub</a>
+      <div class="flex items-center gap-3 sm:gap-6 text-sm">
+        <a href="docs.html" class="hidden sm:inline hover:text-ink">Docs</a>
+        <a href="api.html" class="hidden sm:inline hover:text-ink">API</a>
+        <a href="changelog.html" class="hidden sm:inline hover:text-ink">Changelog</a>
+        <a href="https://github.com/seamoce/AmicoScript" target="_blank" rel="noopener" class="hidden sm:inline hover:text-ink">GitHub</a>
         <a href="https://github.com/seamoce/AmicoScript/releases/latest" target="_blank" rel="noopener"
           class="px-3 py-1.5 bg-brand text-white rounded-lg hover:bg-brand-dark transition-colors font-medium">
           Download
@@ -47,38 +54,68 @@
   </nav>
 
   <!-- Hero -->
-  <section class="hero-bg pt-32 pb-20 px-4 text-center">
+  <section class="pt-32 pb-16 px-4 text-center">
     <div class="max-w-3xl mx-auto">
       <img src="assets/logo.svg" alt="AmicoScript" class="w-16 h-16 mx-auto mb-6" />
-      <a href="changelog.html" class="inline-flex items-center gap-2 mb-6 px-3 py-1 rounded-full border border-blue-800 bg-blue-950/60 text-sm text-blue-300 hover:text-white hover:border-blue-600 transition-colors">
+      <a href="changelog.html" class="inline-flex items-center gap-2 mb-6 px-3 py-1 rounded-full border border-line bg-brand-soft text-sm text-brand">
         <span class="font-semibold">New</span> AmicoScript 2.0 — a new interface <span aria-hidden="true">→</span>
       </a>
       <h1 class="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight mb-5">
-        <span class="gradient-text">Privacy-first</span><br />audio transcription
+        <span class="text-brand">Privacy-first</span><br />audio transcription
       </h1>
-      <p class="text-lg sm:text-xl text-gray-400 mb-4 leading-relaxed">
+      <p class="text-lg sm:text-xl text-muted mb-4 leading-relaxed">
         Powered by OpenAI's Whisper, and NVIDIA's Parakeet on Apple Silicon Macs. Runs entirely on your machine. Your audio never leaves your device.
       </p>
-      <p class="text-sm text-gray-500 mb-10">
+      <p class="text-sm text-muted mb-10">
         Open Source &nbsp;·&nbsp; MIT License &nbsp;·&nbsp; No cloud &nbsp;·&nbsp; No subscriptions
       </p>
       <div class="flex flex-col sm:flex-row gap-3 justify-center">
-        <a href="https://github.com/seamoce/AmicoScript/releases/latest" target="_blank" rel="noopener"
-          class="inline-flex items-center justify-center gap-2 px-6 py-3 bg-brand text-white font-semibold rounded-xl hover:bg-brand-dark transition-colors text-base shadow-lg shadow-blue-500/20">
+        <a href="https://github.com/seamoce/AmicoScript/releases/latest" target="_blank" rel="noopener" class="btn-primary">
           Download for Mac / Windows
         </a>
-        <a href="docs.html" class="inline-flex items-center justify-center gap-2 px-6 py-3 border border-gray-700 text-gray-300 font-medium rounded-xl hover:border-gray-500 hover:text-white transition-colors text-base">
-          Read the docs
-        </a>
+        <a href="docs.html" class="btn-secondary">Read the docs</a>
       </div>
     </div>
   </section>
 
-  <!-- Demo -->
-  <section class="py-12 px-4">
-    <div class="max-w-5xl mx-auto">
-      <div class="rounded-2xl overflow-hidden border border-gray-800 shadow-2xl shadow-black/50">
-        <img src="assets/amicoscript-demo.gif" alt="AmicoScript demo" class="w-full" />
+  <!-- Demo switcher: desktop · iPhone · Android -->
+  <section class="py-12 px-4" data-demo-switcher>
+    <div class="max-w-4xl mx-auto">
+      <div class="flex justify-center mb-8">
+        <div class="demo-tabs" role="tablist" aria-label="Which platform to preview">
+          <button class="demo-tab" role="tab" data-demo="desktop">🖥 Desktop</button>
+          <button class="demo-tab" role="tab" data-demo="ios">📱 iPhone</button>
+          <button class="demo-tab" role="tab" data-demo="android">🤖 Android</button>
+        </div>
+      </div>
+
+      <div class="demo-pane" data-demo="desktop">
+        <div class="frame-browser">
+          <div class="bar">
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+            <span class="url mono">http://localhost:8002</span>
+          </div>
+          <img src="assets/amicoscript-demo.gif" alt="AmicoScript web UI: transcribe, play a line, search and export" class="w-full" />
+        </div>
+        <p class="demo-caption">The full library: transcribe, diarise, summarise, export.</p>
+      </div>
+
+      <div class="demo-pane" data-demo="ios">
+        <div class="frame-phone">
+          <div class="screen">
+            <video src="assets/ios-demo.mp4" muted loop playsinline preload="metadata"></video>
+          </div>
+        </div>
+        <p class="demo-caption">AmicoScript for iPhone (beta): record a note, tap a line to hear it, summarise on device.</p>
+      </div>
+
+      <div class="demo-pane" data-demo="android">
+        <div class="frame-phone android">
+          <div class="screen">
+            <video src="assets/android-demo.mp4" muted loop playsinline preload="metadata"></video>
+          </div>
+        </div>
+        <p class="demo-caption">AmicoScript for Android (development build): the same notes, on-device Whisper, Material&nbsp;3.</p>
       </div>
     </div>
   </section>
@@ -87,149 +124,151 @@
   <section class="py-20 px-4">
     <div class="max-w-6xl mx-auto">
       <h2 class="text-3xl font-bold text-center mb-3">Everything you need</h2>
-      <p class="text-gray-400 text-center mb-12">No compromises. Full control.</p>
+      <p class="text-muted text-center mb-12">No compromises. Full control.</p>
       <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
 
-        <div class="p-5 rounded-xl bg-gray-900 border border-gray-800">
+        <div class="card p-5">
           <div class="text-2xl mb-3">🎧</div>
           <h3 class="font-semibold mb-1">All audio & video formats</h3>
-          <p class="text-sm text-gray-400">MP3, WAV, M4A, OGG, FLAC, OPUS, MP4, MOV and MKV.</p>
+          <p class="text-sm text-muted">MP3, WAV, M4A, OGG, FLAC, OPUS, MP4, MOV and MKV.</p>
         </div>
 
-        <div class="p-5 rounded-xl bg-gray-900 border border-gray-800">
+        <div class="card p-5">
           <div class="text-2xl mb-3">🗣️</div>
           <h3 class="font-semibold mb-1">Speaker diarization</h3>
-          <p class="text-sm text-gray-400">Know who said what. Powered by pyannote with local HF models.</p>
+          <p class="text-sm text-muted">Know who said what. Powered by pyannote with local HF models.</p>
         </div>
 
-        <div class="p-5 rounded-xl bg-gray-900 border border-gray-800">
+        <div class="card p-5">
           <div class="text-2xl mb-3">🤖</div>
           <h3 class="font-semibold mb-1">AI analysis with Ollama</h3>
-          <p class="text-sm text-gray-400">Summaries, action items, translation into any language, questions across your whole library — all via a local LLM.</p>
+          <p class="text-sm text-muted">Summaries, action items, translation into any language, questions across your whole library — all via a local LLM.</p>
         </div>
 
-        <div class="p-5 rounded-xl bg-gray-900 border border-gray-800">
+        <div class="card p-5">
           <div class="text-2xl mb-3">🔗</div>
           <h3 class="font-semibold mb-1">URL import</h3>
-          <p class="text-sm text-gray-400">Paste a YouTube, TikTok, Instagram, Facebook, X, Vimeo, or Twitch link — done.</p>
+          <p class="text-sm text-muted">Paste a YouTube, TikTok, Instagram, Facebook, X, Vimeo, or Twitch link — done.</p>
         </div>
 
-        <div class="p-5 rounded-xl bg-gray-900 border border-gray-800">
+        <div class="card p-5">
           <div class="text-2xl mb-3">📚</div>
           <h3 class="font-semibold mb-1">Batch processing</h3>
-          <p class="text-sm text-gray-400">Drop a folder of files and let it run. Multi-select, bulk export, bulk actions.</p>
+          <p class="text-sm text-muted">Drop a folder of files and let it run. Multi-select, bulk export, bulk actions.</p>
         </div>
 
-        <div class="p-5 rounded-xl bg-gray-900 border border-gray-800">
+        <div class="card p-5">
           <div class="text-2xl mb-3">📤</div>
           <h3 class="font-semibold mb-1">Rich export formats</h3>
-          <p class="text-sm text-gray-400">JSON, SRT, TXT, and Markdown with speaker runs, metadata, and table of contents.</p>
+          <p class="text-sm text-muted">JSON, SRT, TXT, and Markdown with speaker runs, metadata, and table of contents.</p>
         </div>
 
-        <div class="p-5 rounded-xl bg-gray-900 border border-gray-800">
+        <div class="card p-5">
           <div class="text-2xl mb-3">🎙️</div>
-          <h3 class="font-semibold mb-1">Mic recording</h3>
-          <p class="text-sm text-gray-400">Record directly from your microphone with pause/resume and auto-transcription.</p>
+          <h3 class="font-semibold mb-1">Record on any device</h3>
+          <p class="text-sm text-muted">From the desktop mic, the iPhone app, or Android — transcription keeps running and stays on the device.</p>
         </div>
 
-        <div class="p-5 rounded-xl bg-gray-900 border border-gray-800">
+        <div class="card p-5">
           <div class="text-2xl mb-3">🔍</div>
           <h3 class="font-semibold mb-1">Full-text search</h3>
-          <p class="text-sm text-gray-400">Search across all transcripts instantly with SQLite FTS5.</p>
+          <p class="text-sm text-muted">Search across all transcripts instantly with SQLite FTS5.</p>
         </div>
 
-        <div class="p-5 rounded-xl bg-gray-900 border border-gray-800">
+        <div class="card p-5">
           <div class="text-2xl mb-3">🖥️</div>
           <h3 class="font-semibold mb-1">Mac, Windows & Docker</h3>
-          <p class="text-sm text-gray-400">Standalone desktop app or self-hosted via Docker — no Python required for the app.</p>
+          <p class="text-sm text-muted">Standalone desktop app or self-hosted via Docker — no Python required for the app.</p>
         </div>
 
       </div>
     </div>
   </section>
 
+  <!-- Mobile -->
+  <section class="py-20 px-4 bg-surfacealt">
+    <div class="max-w-5xl mx-auto grid md:grid-cols-2 gap-6">
+      <div class="card p-6">
+        <h3 class="text-xl font-bold mb-1">AmicoScript for iPhone</h3>
+        <p class="text-xs font-medium text-good mb-4">Public beta · iOS 18+</p>
+        <ul class="text-sm text-muted space-y-2">
+          <li>• Record a note and transcribe it on the phone — Whisper and Parakeet run locally.</li>
+          <li>• Tap a line to hear exactly that moment.</li>
+          <li>• Summaries written on device with Apple Intelligence; bookmarks and notes stay with the audio.</li>
+          <li>• Lock-screen Live Activity keeps capture going after you put the phone away.</li>
+        </ul>
+        <p class="text-sm text-muted mt-4">Not on the App Store yet — build it with Xcode 26+ from
+          <a href="https://github.com/seamoce/AmicoScript" target="_blank" rel="noopener" class="text-brand hover:text-brand-dark underline underline-offset-2">the source</a>.</p>
+      </div>
+      <div class="card p-6">
+        <h3 class="text-xl font-bold mb-1">AmicoScript for Android</h3>
+        <p class="text-xs font-medium text-good mb-4">Development build · Android 10+, ARM64</p>
+        <ul class="text-sm text-muted space-y-2">
+          <li>• The same local-first reader: transcribe, play a line, correct, export.</li>
+          <li>• Whisper Small and Parakeet run fully on-device — works in airplane mode.</li>
+          <li>• Optional speaker labels: review the voices, name them, keep them private.</li>
+          <li>• Material 3 interface matched to the same stone & cobalt design.</li>
+        </ul>
+        <p class="text-sm text-muted mt-4">Sideload the APK from
+          <a href="https://github.com/seamoce/AmicoScript/releases/latest" target="_blank" rel="noopener" class="text-brand hover:text-brand-dark underline underline-offset-2">GitHub releases</a>; no Play listing yet.</p>
+      </div>
+    </div>
+  </section>
+
   <!-- Comparison table -->
-  <section class="py-20 px-4 bg-gray-900/40">
+  <section class="py-20 px-4">
     <div class="max-w-5xl mx-auto">
       <h2 class="text-3xl font-bold text-center mb-3">How it compares</h2>
-      <p class="text-gray-400 text-center mb-10 text-sm">Based on official READMEs as of April 2026.</p>
-      <p class="sm:hidden text-xs text-gray-500 text-center mb-3">← scroll to compare →</p>
-      <div class="overflow-x-auto rounded-xl border border-gray-800">
-        <table class="w-full text-sm">
+      <p class="text-muted text-center mb-10 text-sm">Based on official READMEs as of April 2026.</p>
+      <p class="sm:hidden text-xs text-muted text-center mb-3">← scroll to compare →</p>
+      <div class="overflow-x-auto card">
+        <table class="cmp w-full text-sm">
           <thead>
-            <tr class="bg-gray-800/80 text-left">
-              <th class="px-4 py-3 font-semibold text-gray-200">Feature</th>
-              <th class="px-4 py-3 font-semibold text-blue-400 text-center">AmicoScript</th>
-              <th class="px-4 py-3 font-medium text-gray-400 text-center">Buzz</th>
-              <th class="px-4 py-3 font-medium text-gray-400 text-center">WhisperX</th>
-              <th class="px-4 py-3 font-medium text-gray-400 text-center">Whisper WebUI</th>
-              <th class="px-4 py-3 font-medium text-gray-400 text-center">IFW</th>
+            <tr class="bg-surface-alt text-left">
+              <th class="px-4 py-3 font-semibold">Feature</th>
+              <th class="px-4 py-3 font-semibold text-brand text-center">AmicoScript</th>
+              <th class="px-4 py-3 font-medium text-muted text-center">Buzz</th>
+              <th class="px-4 py-3 font-medium text-muted text-center">WhisperX</th>
+              <th class="px-4 py-3 font-medium text-muted text-center">Whisper WebUI</th>
+              <th class="px-4 py-3 font-medium text-muted text-center">IFW</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-gray-800">
-            <tr class="hover:bg-gray-800/30 transition-colors">
-              <td class="px-4 py-3 text-gray-300">Local-only (no cloud)</td>
-              <td class="px-4 py-3 text-center">✅</td>
-              <td class="px-4 py-3 text-center">✅</td>
-              <td class="px-4 py-3 text-center">✅</td>
-              <td class="px-4 py-3 text-center">✅</td>
-              <td class="px-4 py-3 text-center">✅</td>
+          <tbody>
+            <tr>
+              <td class="px-4 py-3 text-muted">Local-only (no cloud)</td>
+              <td class="px-4 py-3 text-center">✅</td><td class="px-4 py-3 text-center">✅</td><td class="px-4 py-3 text-center">✅</td><td class="px-4 py-3 text-center">✅</td><td class="px-4 py-3 text-center">✅</td>
             </tr>
-            <tr class="hover:bg-gray-800/30 transition-colors">
-              <td class="px-4 py-3 text-gray-300">Speaker diarization</td>
-              <td class="px-4 py-3 text-center">✅</td>
-              <td class="px-4 py-3 text-center">✅</td>
-              <td class="px-4 py-3 text-center">✅</td>
-              <td class="px-4 py-3 text-center">✅</td>
-              <td class="px-4 py-3 text-center">✅</td>
+            <tr>
+              <td class="px-4 py-3 text-muted">Speaker diarization</td>
+              <td class="px-4 py-3 text-center">✅</td><td class="px-4 py-3 text-center">✅</td><td class="px-4 py-3 text-center">✅</td><td class="px-4 py-3 text-center">✅</td><td class="px-4 py-3 text-center">✅</td>
             </tr>
-            <tr class="bg-blue-950/20 hover:bg-blue-950/30 transition-colors">
-              <td class="px-4 py-3 text-gray-200 font-medium">Ollama / LLM integration</td>
-              <td class="px-4 py-3 text-center">✅</td>
-              <td class="px-4 py-3 text-center text-gray-500">❌</td>
-              <td class="px-4 py-3 text-center text-gray-500">❌</td>
-              <td class="px-4 py-3 text-center text-gray-500">❌</td>
-              <td class="px-4 py-3 text-center text-gray-500">❌</td>
+            <tr class="bg-brand-soft/50">
+              <td class="px-4 py-3 font-medium">Ollama / LLM integration</td>
+              <td class="px-4 py-3 text-center">✅</td><td class="px-4 py-3 text-center text-muted">❌</td><td class="px-4 py-3 text-center text-muted">❌</td><td class="px-4 py-3 text-center text-muted">❌</td><td class="px-4 py-3 text-center text-muted">❌</td>
             </tr>
-            <tr class="hover:bg-gray-800/30 transition-colors">
-              <td class="px-4 py-3 text-gray-300">URL import (7 platforms)</td>
-              <td class="px-4 py-3 text-center">✅</td>
-              <td class="px-4 py-3 text-center text-gray-500 text-xs">YouTube only</td>
-              <td class="px-4 py-3 text-center text-gray-500">❌</td>
-              <td class="px-4 py-3 text-center text-gray-500 text-xs">YouTube only</td>
-              <td class="px-4 py-3 text-center text-gray-500">❌</td>
+            <tr>
+              <td class="px-4 py-3 text-muted">URL import (7 platforms)</td>
+              <td class="px-4 py-3 text-center">✅</td><td class="px-4 py-3 text-center text-muted text-xs">YouTube only</td><td class="px-4 py-3 text-center text-muted">❌</td><td class="px-4 py-3 text-center text-muted text-xs">YouTube only</td><td class="px-4 py-3 text-center text-muted">❌</td>
             </tr>
-            <tr class="hover:bg-gray-800/30 transition-colors">
-              <td class="px-4 py-3 text-gray-300">Batch processing</td>
-              <td class="px-4 py-3 text-center">✅</td>
-              <td class="px-4 py-3 text-center">✅</td>
-              <td class="px-4 py-3 text-center text-gray-500">❌</td>
-              <td class="px-4 py-3 text-center">✅</td>
-              <td class="px-4 py-3 text-center">✅</td>
+            <tr>
+              <td class="px-4 py-3 text-muted">Batch processing</td>
+              <td class="px-4 py-3 text-center">✅</td><td class="px-4 py-3 text-center">✅</td><td class="px-4 py-3 text-center text-muted">❌</td><td class="px-4 py-3 text-center">✅</td><td class="px-4 py-3 text-center">✅</td>
             </tr>
-            <tr class="hover:bg-gray-800/30 transition-colors">
-              <td class="px-4 py-3 text-gray-300">Desktop app (no Python needed)</td>
-              <td class="px-4 py-3 text-center">✅</td>
-              <td class="px-4 py-3 text-center">✅</td>
-              <td class="px-4 py-3 text-center text-gray-500">❌</td>
-              <td class="px-4 py-3 text-center text-gray-500">❌</td>
-              <td class="px-4 py-3 text-center text-gray-500">❌</td>
+            <tr>
+              <td class="px-4 py-3 text-muted">Desktop app (no Python needed)</td>
+              <td class="px-4 py-3 text-center">✅</td><td class="px-4 py-3 text-center">✅</td><td class="px-4 py-3 text-center text-muted">❌</td><td class="px-4 py-3 text-center text-muted">❌</td><td class="px-4 py-3 text-center text-muted">❌</td>
             </tr>
-            <tr class="hover:bg-gray-800/30 transition-colors">
-              <td class="px-4 py-3 text-gray-300">Docker support</td>
-              <td class="px-4 py-3 text-center">✅</td>
-              <td class="px-4 py-3 text-center text-gray-500">❌</td>
-              <td class="px-4 py-3 text-center text-gray-500">❌</td>
-              <td class="px-4 py-3 text-center">✅</td>
-              <td class="px-4 py-3 text-center text-gray-500">❌</td>
+            <tr>
+              <td class="px-4 py-3 text-muted">Mobile apps (iPhone & Android)</td>
+              <td class="px-4 py-3 text-center">✅</td><td class="px-4 py-3 text-center text-muted">❌</td><td class="px-4 py-3 text-center text-muted">❌</td><td class="px-4 py-3 text-center text-muted">❌</td><td class="px-4 py-3 text-center text-muted">❌</td>
             </tr>
-            <tr class="hover:bg-gray-800/30 transition-colors">
-              <td class="px-4 py-3 text-gray-300">Web UI</td>
-              <td class="px-4 py-3 text-center">✅</td>
-              <td class="px-4 py-3 text-center text-gray-500">❌</td>
-              <td class="px-4 py-3 text-center text-gray-500">❌</td>
-              <td class="px-4 py-3 text-center">✅</td>
-              <td class="px-4 py-3 text-center text-gray-500">❌</td>
+            <tr>
+              <td class="px-4 py-3 text-muted">Docker support</td>
+              <td class="px-4 py-3 text-center">✅</td><td class="px-4 py-3 text-center text-muted">❌</td><td class="px-4 py-3 text-center text-muted">❌</td><td class="px-4 py-3 text-center">✅</td><td class="px-4 py-3 text-center text-muted">❌</td>
+            </tr>
+            <tr>
+              <td class="px-4 py-3 text-muted">Web UI</td>
+              <td class="px-4 py-3 text-center">✅</td><td class="px-4 py-3 text-center text-muted">❌</td><td class="px-4 py-3 text-center text-muted">❌</td><td class="px-4 py-3 text-center">✅</td><td class="px-4 py-3 text-center text-muted">❌</td>
             </tr>
           </tbody>
         </table>
@@ -241,60 +280,57 @@
   <section class="py-20 px-4">
     <div class="max-w-3xl mx-auto">
       <h2 class="text-3xl font-bold text-center mb-3">Get started in seconds</h2>
-      <p class="text-gray-400 text-center mb-10">Docker is the easiest path. Or download the desktop app.</p>
+      <p class="text-muted text-center mb-10">Docker is the easiest path. Or download the desktop app.</p>
       <div class="grid sm:grid-cols-2 gap-6">
-        <div class="p-6 rounded-xl bg-gray-900 border border-gray-800">
+        <div class="card p-6">
           <h3 class="font-semibold mb-3 flex items-center gap-2">
             <span class="text-lg">🐳</span> Docker
-            <span class="ml-auto text-xs text-blue-400 font-medium">Recommended</span>
+            <span class="ml-auto text-xs text-brand font-medium">Recommended</span>
           </h3>
-          <pre class="text-sm text-gray-300 bg-gray-950 rounded-lg p-3 overflow-x-auto"><code>docker compose up --build</code></pre>
-          <p class="text-xs text-gray-500 mt-3">Open <span class="text-gray-300">http://localhost:8002</span></p>
+          <pre class="codeblock"><code>docker compose up --build</code></pre>
+          <p class="text-xs text-muted mt-3">Open <span class="mono">http://localhost:8002</span></p>
         </div>
-        <div class="p-6 rounded-xl bg-gray-900 border border-gray-800">
+        <div class="card p-6">
           <h3 class="font-semibold mb-3 flex items-center gap-2"><span class="text-lg">🐍</span> Local Python</h3>
-          <pre class="text-sm text-gray-300 bg-gray-950 rounded-lg p-3 overflow-x-auto"><code>pip install -r backend/requirements.txt
+          <pre class="codeblock"><code>pip install -r backend/requirements.txt
 python run.py</code></pre>
-          <p class="text-xs text-gray-500 mt-3">Requires Python 3.10+</p>
+          <p class="text-xs text-muted mt-3">Requires Python 3.10+</p>
         </div>
       </div>
-      <p class="text-center mt-8 text-sm text-gray-400">
+      <p class="text-center mt-8 text-sm text-muted">
         Or skip Python entirely —
         <a href="https://github.com/seamoce/AmicoScript/releases/latest" target="_blank" rel="noopener"
-          class="text-blue-400 hover:text-blue-300 underline underline-offset-2">download the desktop app</a>
+          class="text-brand hover:text-brand-dark underline underline-offset-2">download the desktop app</a>
         for Mac or Windows.
       </p>
     </div>
   </section>
 
   <!-- API -->
-  <section class="py-20 px-4 bg-gray-900/40">
+  <section class="py-20 px-4 bg-surfacealt">
     <div class="max-w-5xl mx-auto">
       <h2 class="text-3xl font-bold text-center mb-3">Scriptable from the first minute</h2>
-      <p class="text-gray-400 text-center mb-10">
+      <p class="text-muted text-center mb-10">
         Every button in the UI is an HTTP endpoint. Drive transcription from a cron job, a Shortcut, or your own app.
       </p>
       <div class="grid md:grid-cols-2 gap-6 items-center">
         <div>
-          <pre class="text-sm text-gray-300 bg-gray-950 border border-gray-800 rounded-xl p-4 overflow-x-auto"><code># start a job
+          <pre class="codeblock"><code><span class="c"># start a job</span>
 curl -F file=@meeting.m4a -F model=small \
   http://localhost:8002/api/transcribe
 
-# follow it, then grab the Markdown
+<span class="c"># follow it, then grab the Markdown</span>
 curl http://localhost:8002/api/jobs/$ID/stream
 curl -O http://localhost:8002/api/jobs/$ID/export/md</code></pre>
         </div>
         <div>
-          <p class="text-gray-400 mb-4 leading-relaxed">
+          <p class="text-muted mb-4 leading-relaxed">
             73 endpoints covering uploads and URL imports, live job progress over SSE, the transcript library,
             full-text search, speaker edits, and LLM analyses — documented straight from the source, so the
             reference never drifts from the build you are running.
           </p>
-          <a href="api.html"
-            class="inline-flex items-center gap-2 px-5 py-2.5 bg-brand text-white font-semibold rounded-xl hover:bg-brand-dark transition-colors">
-            Browse the API reference →
-          </a>
-          <p class="text-xs text-gray-500 mt-3">
+          <a href="api.html" class="btn-primary px-5 py-2.5">Browse the API reference →</a>
+          <p class="text-xs text-muted mt-3">
             Loopback requests need no credentials. Exposed installs authenticate with a bearer token.
           </p>
         </div>
@@ -306,38 +342,34 @@ curl -O http://localhost:8002/api/jobs/$ID/export/md</code></pre>
   <section class="py-20 px-4 text-center">
     <div class="max-w-xl mx-auto">
       <h2 class="text-3xl font-bold mb-4">Ready to try it?</h2>
-      <p class="text-gray-400 mb-8">Free, open source, and runs entirely on your machine.</p>
+      <p class="text-muted mb-8">Free, open source, and runs entirely on your machine.</p>
       <div class="flex flex-col sm:flex-row gap-3 justify-center">
-        <a href="https://github.com/seamoce/AmicoScript/releases/latest" target="_blank" rel="noopener"
-          class="inline-flex items-center justify-center px-6 py-3 bg-brand text-white font-semibold rounded-xl hover:bg-brand-dark transition-colors shadow-lg shadow-blue-500/20">
+        <a href="https://github.com/seamoce/AmicoScript/releases/latest" target="_blank" rel="noopener" class="btn-primary">
           Download latest release
         </a>
-        <a href="https://github.com/seamoce/AmicoScript" target="_blank" rel="noopener"
-          class="inline-flex items-center justify-center px-6 py-3 border border-gray-700 text-gray-300 font-medium rounded-xl hover:border-gray-500 hover:text-white transition-colors">
-          View on GitHub
-        </a>
+        <a href="https://github.com/seamoce/AmicoScript" target="_blank" rel="noopener" class="btn-secondary">View on GitHub</a>
       </div>
-      <p class="mt-6 text-sm text-gray-500">
+      <p class="mt-6 text-sm text-muted">
         Questions? Join the community on
-        <a href="https://t.me/amicoscript" target="_blank" rel="noopener" class="text-blue-400 hover:text-blue-300">Telegram @amicoscript</a>
+        <a href="https://t.me/amicoscript" target="_blank" rel="noopener" class="text-brand hover:text-brand-dark">Telegram @amicoscript</a>
       </p>
     </div>
   </section>
 
   <!-- Footer -->
-  <footer class="border-t border-gray-800 py-8 px-4 text-center text-sm text-gray-500">
+  <footer class="border-t border-line py-8 px-4 text-center text-sm text-muted">
     <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
       <div class="flex items-center gap-2">
         <img src="assets/logo.svg" alt="" class="w-5 h-5 opacity-60" />
         <span>AmicoScript — MIT License</span>
       </div>
       <div class="flex items-center gap-5">
-        <a href="docs.html" class="hover:text-gray-300 transition-colors">Docs</a>
-        <a href="api.html" class="hover:text-gray-300 transition-colors">API</a>
-        <a href="changelog.html" class="hover:text-gray-300 transition-colors">Changelog</a>
-        <a href="privacy.html" class="hover:text-gray-300 transition-colors">Privacy</a>
-        <a href="https://github.com/seamoce/AmicoScript" target="_blank" rel="noopener" class="hover:text-gray-300 transition-colors">GitHub</a>
-        <a href="https://t.me/amicoscript" target="_blank" rel="noopener" class="hover:text-gray-300 transition-colors">Telegram</a>
+        <a href="docs.html" class="hover:text-ink transition-colors">Docs</a>
+        <a href="api.html" class="hover:text-ink transition-colors">API</a>
+        <a href="changelog.html" class="hover:text-ink transition-colors">Changelog</a>
+        <a href="privacy.html" class="hover:text-ink transition-colors">Privacy</a>
+        <a href="https://github.com/seamoce/AmicoScript" target="_blank" rel="noopener" class="hover:text-ink transition-colors">GitHub</a>
+        <a href="https://t.me/amicoscript" target="_blank" rel="noopener" class="hover:text-ink transition-colors">Telegram</a>
       </div>
     </div>
   </footer>

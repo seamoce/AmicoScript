@@ -13,33 +13,36 @@
   </script>
   <style>
     html { scroll-behavior: smooth; }
-    .prose h1 { font-size: 2rem; font-weight: 700; margin-bottom: 1rem; color: #f8fafc; }
-    .prose h2 { font-size: 1.5rem; font-weight: 700; margin-top: 2.5rem; margin-bottom: 0.75rem; color: #f1f5f9; border-bottom: 1px solid #1e293b; padding-bottom: 0.5rem; }
-    .prose h3 { font-size: 1.15rem; font-weight: 600; margin-top: 1.75rem; margin-bottom: 0.5rem; color: #e2e8f0; }
-    .prose p { color: #94a3b8; line-height: 1.75; margin-bottom: 0.75rem; }
-    .prose ul { list-style: disc; padding-left: 1.5rem; color: #94a3b8; margin-bottom: 0.75rem; }
+    .prose h1 { font-size: 2rem; font-weight: 700; margin-bottom: 1rem; color: #1C2629; }
+    .prose h2 { font-size: 1.5rem; font-weight: 700; margin-top: 2.5rem; margin-bottom: 0.75rem; color: #1C2629; border-bottom: 1px solid #D8DCD5; padding-bottom: 0.5rem; }
+    .prose h3 { font-size: 1.15rem; font-weight: 600; margin-top: 1.75rem; margin-bottom: 0.5rem; color: #1C2629; }
+    .prose p { color: #55625F; line-height: 1.75; margin-bottom: 0.75rem; }
+    .prose ul { list-style: disc; padding-left: 1.5rem; color: #55625F; margin-bottom: 0.75rem; }
     .prose li { margin-bottom: 0.3rem; line-height: 1.7; }
-    .prose code { font-family: ui-monospace, monospace; font-size: 0.875rem; color: #a9c0e8; }
-    .prose a { color: #6f9ae6; text-decoration: underline; text-underline-offset: 2px; }
-    .prose strong { color: #e2e8f0; font-weight: 600; }
-    .note { border: 1px solid #1e293b; background: #0f172a; border-radius: 0.75rem; padding: 0.75rem 1rem; }
+    .prose code { font-family: ui-monospace, monospace; font-size: 0.875rem; color: #1D4A9A; }
+    .prose a { color: #2961C5; text-decoration: underline; text-underline-offset: 2px; }
+    .prose strong { color: #1C2629; font-weight: 600; }
+    .note { border: 1px solid #D8DCD5; background: #FFFFFF; border-radius: 0.75rem; padding: 0.75rem 1rem; }
   </style>
   <script data-goatcounter="https://seamoce.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/site.css" />
 </head>
-<body class="bg-gray-950 text-gray-100 font-sans antialiased">
+<body class="font-sans antialiased">
 
   <!-- Nav -->
-  <nav class="fixed top-0 left-0 right-0 z-50 bg-gray-950/80 backdrop-blur-md border-b border-gray-800">
+  <nav class="fixed top-0 left-0 right-0 z-50 bg-[rgba(242,243,239,0.85)] backdrop-blur-md border-b border-[#D8DCD5]">
     <div class="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
-      <a href="index.html" class="flex items-center gap-2 font-semibold text-white">
+      <a href="index.html" class="flex items-center gap-2 font-semibold text-[#1C2629]">
         <img src="assets/logo.svg" alt="AmicoScript" class="w-7 h-7" />
         <span>AmicoScript</span>
       </a>
-      <div class="flex items-center gap-3 sm:gap-5 text-sm text-gray-400">
-        <a href="docs.html" class="hover:text-white transition-colors">Docs</a>
-        <a href="api.html" class="hover:text-white transition-colors">API</a>
-        <a href="changelog.html" class="hidden sm:block hover:text-white transition-colors">Changelog</a>
-        <a href="https://github.com/seamoce/AmicoScript" target="_blank" rel="noopener" class="hover:text-white transition-colors">GitHub</a>
+      <div class="flex items-center gap-3 sm:gap-5 text-sm text-[#55625F]">
+        <a href="docs.html" class="hover:text-[#1C2629] transition-colors">Docs</a>
+        <a href="api.html" class="hover:text-[#1C2629] transition-colors">API</a>
+        <a href="changelog.html" class="hidden sm:block hover:text-[#1C2629] transition-colors">Changelog</a>
+        <a href="https://github.com/seamoce/AmicoScript" target="_blank" rel="noopener" class="hover:text-[#1C2629] transition-colors">GitHub</a>
       </div>
     </div>
   </nav>
@@ -67,17 +70,17 @@
   </main>
 
   <!-- Footer -->
-  <footer class="border-t border-gray-800 py-8 px-4 text-center text-sm text-gray-500">
+  <footer class="border-t border-[#D8DCD5] py-8 px-4 text-center text-sm text-[#55625F]">
     <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
       <div class="flex items-center gap-2">
         <img src="assets/logo.svg" alt="" class="w-5 h-5 opacity-60" />
         <span>AmicoScript — MIT License</span>
       </div>
       <div class="flex items-center gap-5">
-        <a href="index.html" class="hover:text-gray-300 transition-colors">Home</a>
-        <a href="docs.html" class="hover:text-gray-300 transition-colors">Docs</a>
-        <a href="changelog.html" class="hover:text-gray-300 transition-colors">Changelog</a>
-        <a href="https://github.com/seamoce/AmicoScript" target="_blank" rel="noopener" class="hover:text-gray-300 transition-colors">GitHub</a>
+        <a href="index.html" class="hover:text-[#3A4643] transition-colors">Home</a>
+        <a href="docs.html" class="hover:text-[#3A4643] transition-colors">Docs</a>
+        <a href="changelog.html" class="hover:text-[#3A4643] transition-colors">Changelog</a>
+        <a href="https://github.com/seamoce/AmicoScript" target="_blank" rel="noopener" class="hover:text-[#3A4643] transition-colors">GitHub</a>
       </div>
     </div>
   </footer>
