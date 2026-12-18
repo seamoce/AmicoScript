@@ -5,6 +5,7 @@ import UIKit
 struct TranscriptReader: View {
     enum Sheet: Identifiable {
         case more, versions, prepare, export, rename(Clip), correction(TranscriptSegment), speakers, speakerModel
+        case note(ClipMoment), bookmarkName(ClipMoment)
         var id: String {
             switch self {
             case .more: "more"
@@ -15,6 +16,8 @@ struct TranscriptReader: View {
             case .speakers: "speakers"
             case .speakerModel: "speakerModel"
             case let .correction(segment): "correction-\(segment.id)"
+            case let .note(moment): "note-\(moment.id)"
+            case let .bookmarkName(moment): "bookmark-\(moment.id)"
             }
         }
     }
@@ -42,6 +45,8 @@ struct TranscriptReader: View {
     @State private var summaryRequest: SummaryRequest?
     @State private var summaryFailure: (request: SummaryRequest, declined: Bool)?
     @State private var revealingSummary = false
+    @State private var filter: ReaderFilter = .all
+    @State private var summaryExpanded = false
     @FocusState private var searchFocus: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -62,6 +67,14 @@ struct TranscriptReader: View {
     private var activeSummaryRequest: SummaryRequest? { summaryRequest == summaryTarget ? summaryRequest : nil }
     private var duration: Double { model.clip?.duration ?? 0 }
     private var currentLine: Int? { model.segments.last(where: { $0.start <= playback.position })?.id }
+    /// Bookmarks and notes by the line they map to at this moment, for this run's boundaries.
+    private var momentsByLine: [Int: [ClipMoment]] { MomentLines.byLine(model.moments, in: model.segments) }
+    private var showsFilter: Bool { !running && !model.segments.isEmpty }
+    private var voicesToConfirm: Int? {
+        guard !running, model.job?.isComplete == true, let labels = model.speakers, labels.voices.count > 1, !labels.confirmed
+        else { return nil }
+        return labels.voices.count
+    }
     /// The segment of each match, once per occurrence.
     private var matches: [Int] {
         guard !term.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
@@ -132,6 +145,10 @@ struct TranscriptReader: View {
                 OrganizationEditor(content: .rename(clip), model: model)
             case let .correction(segment):
                 CorrectionSheet(model: model, segment: segment, playback: playback)
+            case let .note(moment):
+                MomentNoteEditor(model: model, moment: moment, caption: caption(for: moment))
+            case let .bookmarkName(moment):
+                BookmarkNameEditor(model: model, moment: moment, caption: caption(for: moment))
             case .speakers:
                 if let labels = model.speakers { SpeakerReview(model: model, playback: playback, draft: labels) }
             case .speakerModel:
@@ -171,17 +188,26 @@ struct TranscriptReader: View {
         ScrollViewReader { reader in
             VStack(spacing: 0) {
                 if duration > 0, !running, !beside { drawerHandle }
+                if showsFilter {
+                    ReaderFilterRow(filter: $filter, count: model.moments.count, voices: voicesToConfirm) { sheet = .speakers }
+                        .frame(maxWidth: Metrics.maximumContentWidth).padding(.horizontal, 16)
+                        .frame(maxWidth: .infinity).padding(.top, beside ? 12 : 0).padding(.bottom, 4)
+                }
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 4) {
-                        if finding { findBar(reader) }
                         if let error = error ?? model.error { notice(error) }
+                        if filter == .marked && showsFilter {
+                            markedList(reader)
+                        } else {
+                        if finding { findBar(reader) }
                         if running || model.job?.isComplete == false { runCard.padding(.bottom, 6) }
                         if model.segments.isEmpty { emptyText }
                         else if !running, model.job?.isComplete == true {
                             speakerBanner
-                            summarySection(reader).id(Self.summaryID)
+                            summarySection(reader).id(Self.summaryID).padding(.bottom, 8)
                         }
-                        ForEach(model.segments) { segment in line(segment).id(segment.id) }
+                        let marks = momentsByLine
+                        ForEach(model.segments) { segment in line(segment, moments: marks[segment.id] ?? []).id(segment.id) }
                         if model.phase == .transcribing {
                             VStack(alignment: .leading, spacing: 10) {
                                 ForEach([0, 1, 2], id: \.self) { i in
@@ -190,10 +216,11 @@ struct TranscriptReader: View {
                                 }
                             }.padding(.top, 14).accessibilityHidden(true)
                         }
+                        }
                     }
-                    .frame(maxWidth: Metrics.maximumContentWidth).padding(.horizontal, 12)
+                    .frame(maxWidth: Metrics.maximumContentWidth).padding(.horizontal, 16)
                     .frame(maxWidth: .infinity).padding(.bottom, 12)
-                    .padding(.top, beside || running ? 16 : 0)
+                    .padding(.top, (beside && !showsFilter) || running ? 16 : 8)
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .onScrollPhaseChange { _, phase in
@@ -201,8 +228,6 @@ struct TranscriptReader: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Palette.canvas, in: UnevenRoundedRectangle(topLeadingRadius: 28,
-                bottomLeadingRadius: beside ? 28 : 0, topTrailingRadius: beside ? 0 : 28))
             .foregroundStyle(Palette.ink)
             .tint(Palette.brand)
             .task {
@@ -224,6 +249,8 @@ struct TranscriptReader: View {
             .onChange(of: revealingSummary) { _, value in
                 guard value else { return }
                 follow = false
+                filter = .all
+                summaryExpanded = true
                 scroll(reader, to: Self.summaryID, anchor: .top)
                 revealingSummary = false
             }
@@ -236,8 +263,12 @@ struct TranscriptReader: View {
                     UIAccessibility.post(notification: .announcement, argument: ui(model.job?.isComplete == true ? "Transcription complete" : "Transcription stopped"))
                 }
             }
+            .onChange(of: finding) { _, value in if value { filter = .all } }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if running { pauseDock }
+                else if filter == .marked, showsFilter {
+                    if !model.moments.isEmpty { MomentExportButton(action: exportMoments) }
+                }
                 else if let jobID = titleRequest, !playback.isPlaying, let title = model.titleSuggestions[jobID],
                         let clip = model.clip, title.caseInsensitiveCompare(clip.displayTitle) != .orderedSame {
                     titleSuggestion(title, jobID: jobID)
@@ -250,6 +281,9 @@ struct TranscriptReader: View {
                         .notebookColumn().padding(.vertical, 8).background(Palette.canvas)
                 }
             }
+            // Behind the bottom dock too, so the export fade blends into the panel.
+            .background(Palette.canvas, in: UnevenRoundedRectangle(topLeadingRadius: 28,
+                bottomLeadingRadius: beside ? 28 : 0, topTrailingRadius: beside ? 0 : 28))
         }
     }
 
@@ -268,39 +302,52 @@ struct TranscriptReader: View {
         }
     }
 
-    /// The summary opens the page, above the first line, and scrolls away with the text.
+    /// The summary opens the page as a card above the first line: two lines until "Show all".
     @ViewBuilder private func summarySection(_ reader: ScrollViewProxy) -> some View {
         if let summary = model.job?.summary, summary.hasContent {
             let heading = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) :
                 AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
             VStack(alignment: .leading, spacing: 6) {
                 heading {
-                    Text(ui("Summary")).font(PlexType.sans(17, .bold, relativeTo: .headline))
+                    Text(ui("Summary").localizedUppercase).font(PlexType.sans(13, .bold, relativeTo: .footnote)).tracking(0.26)
+                        .foregroundStyle(Palette.inkMuted)
                         .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
-                    Text(ui("AI-generated")).font(PlexType.sans(14, relativeTo: .subheadline)).foregroundStyle(Palette.inkMuted)
+                    Text(ui("Made on this iPhone")).font(PlexType.sans(12, relativeTo: .caption)).foregroundStyle(Palette.inkMuted)
                 }
-                if let notes = summary.notes {
-                    if notes.isPartial {
-                        Text(ui("Some passages couldn’t be summarized on this iPhone."))
-                            .font(PlexType.sans(14)).foregroundStyle(Palette.inkMuted)
+                if summaryExpanded {
+                    if let notes = summary.notes {
+                        if notes.isPartial {
+                            Text(ui("Some passages couldn’t be summarized on this iPhone."))
+                                .font(PlexType.sans(14)).foregroundStyle(Palette.inkMuted)
+                        }
+                        ForEach(Array(notes.points.enumerated()), id: \.offset) { _, point in
+                            summaryPoint(point, reader: reader)
+                        }
+                    } else if let text = summary.text {
+                        Text(verbatim: text).font(PlexType.sans(15)).lineSpacing(6).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    ForEach(Array(notes.points.enumerated()), id: \.offset) { _, point in
-                        summaryPoint(point, reader: reader)
-                    }
-                } else if let text = summary.text {
-                    Text(verbatim: text).font(PlexType.sans(18)).lineSpacing(5).textSelection(.enabled)
+                } else {
+                    Text(verbatim: summary.notes.map { $0.points.map(\.text).joined(separator: " ") } ?? summary.text ?? "")
+                        .font(PlexType.sans(15)).lineSpacing(6).lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if activeSummaryRequest != nil || summaryFailure != nil {
                     summaryRow
-                } else if RecordingSummaries.isAvailable, let target = summaryTarget {
+                } else if summaryExpanded, RecordingSummaries.isAvailable, let target = summaryTarget {
                     NotebookButton(ui("Regenerate summary"), tone: .secondary, fillsWidth: false) {
                         startSummary(target)
                     }.disabled(model.busy)
                 }
-                NotebookRule().padding(.top, 12)
+                Button { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { summaryExpanded.toggle() } } label: {
+                    Text(ui(summaryExpanded ? "Show less" : "Show all")).font(PlexType.sans(15, .bold))
+                        .foregroundStyle(Palette.brand).frame(minHeight: Metrics.minimumTarget, alignment: .leading)
+                        .contentShape(Rectangle())
+                }.buttonStyle(NotebookPress()).padding(.vertical, -10)
             }
-            .foregroundStyle(Palette.ink).padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 6)
+            .foregroundStyle(Palette.ink).padding(.horizontal, 16).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: Metrics.cardRadius))
         } else if activeSummaryRequest != nil || summaryFailure != nil || RecordingSummaries.isAvailable {
             VStack(spacing: 0) {
                 summaryRow.frame(minHeight: Metrics.buttonHeight)
@@ -330,7 +377,7 @@ struct TranscriptReader: View {
                 if point.isExcerpt {
                     Text(ui("Transcript excerpt")).font(PlexType.sans(13, .medium)).foregroundStyle(Palette.inkMuted)
                 }
-                Text(verbatim: point.text).font(PlexType.sans(18)).lineSpacing(5).textSelection(.enabled)
+                Text(verbatim: point.text).font(PlexType.sans(15)).lineSpacing(6).textSelection(.enabled)
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
         }
@@ -419,42 +466,60 @@ struct TranscriptReader: View {
         else { withAnimation(.easeInOut(duration: 0.2)) { expanded = value } }
     }
 
-    private func line(_ segment: TranscriptSegment) -> some View {
+    private func line(_ segment: TranscriptSegment, moments: [ClipMoment]) -> some View {
         let active = currentLine == segment.id
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) :
             AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
         let labels = model.speakers
         let voice = labels?.assignments[segment.id]
         let speaker = voice.flatMap { labels?.displayName($0) }
+        let bookmark = moments.first(where: \.bookmarked)
+        let hasNote = moments.contains(where: \.hasNote)
+        let markers = textSize.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 6)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+        let nameColor = voice.flatMap { labels?.names[$0] } == "" ? Palette.inkMuted : Palette.brand
         return Button {
             follow = true
             play(at: segment.start)
         } label: {
             layout {
-                Text(clockText(segment.start)).font(PlexType.mono(14, active ? .bold : .regular, relativeTo: .subheadline))
-                    .fixedSize(horizontal: true, vertical: false)
-                    .frame(minWidth: duration >= 3_600 ? 58 : 40, alignment: .leading)
-                    .foregroundStyle(active ? Palette.brand : Palette.inkMuted)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(clockText(segment.start)).font(PlexType.mono(14, active ? .bold : .regular, relativeTo: .subheadline))
+                        .fixedSize(horizontal: true, vertical: false)
+                        .foregroundStyle(active ? Palette.brand : Palette.inkMuted)
+                    if bookmark != nil || hasNote {
+                        markers {
+                            if bookmark != nil {
+                                Image(systemName: "bookmark.fill").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.brand)
+                            }
+                            if hasNote {
+                                Image(systemName: "pencil").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.inkMuted)
+                            }
+                        }.accessibilityHidden(true)
+                    }
+                }
+                .frame(minWidth: duration >= 3_600 ? 58 : 40, alignment: .leading)
                 VStack(alignment: .leading, spacing: 2) {
-                    if let speaker, let voice {
-                        Text(speaker).font(PlexType.sans(13, .bold, relativeTo: .footnote))
-                            .foregroundStyle(labels?.names[voice] == "" ? Palette.inkMuted : Palette.brand)
+                    if speaker != nil || bookmark?.name != nil {
+                        (Text(speaker ?? "").font(PlexType.sans(13, .bold, relativeTo: .footnote)).foregroundStyle(speaker == nil ? Palette.brand : nameColor)
+                         + Text(verbatim: bookmark?.name.map { speaker == nil ? $0 : " · \($0)" } ?? "")
+                            .font(PlexType.sans(13, .medium, relativeTo: .footnote)).foregroundStyle(Palette.brand))
                     }
                     Text(highlighted(segment)).font(PlexType.sans(18)).lineSpacing(5).foregroundStyle(Palette.ink)
                 }
             }
             .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 10)
             .background(active ? Palette.brandMuted : .clear, in: RoundedRectangle(cornerRadius: 14))
             .contentShape(RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(NotebookPress()).disabled(model.busy)
-        .accessibilityLabel(speaker.map { "\($0): \(segment.text)" } ?? segment.text)
+        .accessibilityLabel(lineLabel(segment, speaker: speaker, bookmark: bookmark, hasNote: hasNote))
         .accessibilityHint(ui("Play from %@", spokenTime(segment.start)))
         .accessibilityAddTraits(active ? .isSelected : [])
         .contextMenu {
             if !model.busy {
-                Button(ui("Correct line"), systemImage: "pencil") { sheet = .correction(segment) }
+                lineMomentActions(segment, moments: moments)
+                Button(ui("Correct line"), systemImage: "character.cursor.ibeam") { sheet = .correction(segment) }
                 if let labels, !labels.voices.isEmpty {
                     Menu(ui("Choose another voice"), systemImage: "person.2") {
                         ForEach(labels.voices, id: \.self) { choice in
@@ -470,6 +535,116 @@ struct TranscriptReader: View {
         }
     }
 
+    private func lineLabel(_ segment: TranscriptSegment, speaker: String?, bookmark: ClipMoment?, hasNote: Bool) -> String {
+        var parts = [speaker.map { "\($0): \(segment.text)" } ?? segment.text]
+        if let bookmark {
+            if let name = bookmark.name { parts.append(name) }
+            parts.append(ui(hasNote ? "Bookmarked, has note" : "Bookmarked"))
+        } else if hasNote {
+            parts.append(ui("Has note"))
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    /// Bookmark and note actions for a line. A line can hold more than one moment after a new transcription.
+    @ViewBuilder private func lineMomentActions(_ segment: TranscriptSegment, moments: [ClipMoment]) -> some View {
+        let bookmarks = moments.filter(\.bookmarked)
+        let noted = moments.first(where: \.hasNote)
+        if bookmarks.isEmpty {
+            Button(ui("Add bookmark"), systemImage: "bookmark") {
+                guard let clip = model.clip else { return }
+                var moment = noted ?? ClipMoment(clipID: clip.id, at: segment.start, bookmarked: true)
+                moment.bookmarked = true
+                save(moment)
+            }
+        } else {
+            Button(ui("Remove bookmark"), systemImage: "bookmark.slash") {
+                for var moment in bookmarks { moment.bookmarked = false; save(moment) }
+            }
+        }
+        Button(ui(noted == nil ? "Write a note" : "Edit note"), systemImage: "pencil") {
+            guard let clip = model.clip else { return }
+            sheet = .note(noted ?? bookmarks.first ?? ClipMoment(clipID: clip.id, at: segment.start, bookmarked: false))
+        }
+        if let bookmark = bookmarks.first {
+            Button(ui("Rename bookmark"), systemImage: "textformat") { sheet = .bookmarkName(bookmark) }
+        }
+    }
+
+    /// The same actions from a card, for that one moment.
+    @ViewBuilder private func cardActions(_ moment: ClipMoment) -> some View {
+        if !model.busy {
+            Button(ui(moment.hasNote ? "Edit note" : "Write a note"), systemImage: "pencil") { sheet = .note(moment) }
+            if moment.bookmarked {
+                Button(ui("Rename bookmark"), systemImage: "textformat") { sheet = .bookmarkName(moment) }
+                Button(ui("Remove bookmark"), systemImage: "bookmark.slash") {
+                    var updated = moment
+                    updated.bookmarked = false
+                    save(updated)
+                }
+            }
+            if moment.hasNote {
+                Button(ui("Delete note"), systemImage: "trash", role: .destructive) {
+                    var updated = moment
+                    updated.note = nil
+                    save(updated)
+                }
+            }
+        }
+    }
+
+    private func save(_ moment: ClipMoment) {
+        do { try model.saveMoment(moment) } catch { self.error = error.localizedDescription }
+    }
+
+    /// Bookmarks and notes in time order. Tapping one returns to the transcript and plays from its line.
+    @ViewBuilder private func markedList(_ reader: ScrollViewProxy) -> some View {
+        if model.moments.isEmpty {
+            NotebookEmpty(symbol: "bookmark", title: ui("No bookmarks or notes yet"),
+                          subtitle: ui("Press and hold a line to add a bookmark or write a note."))
+        } else {
+            VStack(spacing: 8) {
+                ForEach(model.moments) { moment in
+                    let segment = MomentLines.segment(for: moment.at, in: model.segments)
+                    let time = segment?.start ?? moment.at
+                    Button { jump(to: moment, line: segment, reader: reader) } label: {
+                        MomentCard(moment: moment, line: segment, speaker: segment.flatMap(model.speakerName(for:)))
+                    }
+                    .buttonStyle(NotebookPress()).disabled(model.busy)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityHint(ui("Play from %@", spokenTime(time)))
+                    .contextMenu { cardActions(moment) }
+                }
+            }
+            // Room to scroll the last card above the floating export button.
+            .padding(.bottom, 24)
+        }
+    }
+
+    private func jump(to moment: ClipMoment, line: TranscriptSegment?, reader: ScrollViewProxy) {
+        filter = .all
+        follow = true
+        play(at: line?.start ?? moment.at)
+        guard let id = line?.id else { return }
+        Task { @MainActor in
+            await Task.yield()
+            reader.scrollTo(id, anchor: .center)
+        }
+    }
+
+    private func caption(for moment: ClipMoment) -> String {
+        let segment = MomentLines.segment(for: moment.at, in: model.segments)
+        return [clockText(segment?.start ?? moment.at), segment.flatMap(model.speakerName(for:))]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func exportMoments() {
+        do {
+            let label = "\(model.clip?.id.uuidString.prefix(8) ?? "recording")-bookmarks-and-notes"
+            sharing = try .make(model.exportMoments(), extension: "md", label: label)
+        } catch { self.error = error.localizedDescription }
+    }
+
     @ViewBuilder private var speakerBanner: some View {
         if model.phase == .separatingVoices {
             HStack {
@@ -477,8 +652,6 @@ struct TranscriptReader: View {
                 Spacer()
                 Button(ui("Cancel")) { model.stop() }
             }.padding(12)
-        } else if let labels = model.speakers, labels.voices.count > 1, !labels.confirmed {
-            speakerOffer(ui("%lld voices, names to confirm", labels.voices.count), ui("Separated on this iPhone"), ui("Review")) { sheet = .speakers }
         } else if model.speakers == nil && !model.busy {
             speakerOffer(ui("Speaker labels"), nil, ui(model.speakerReady ? "Separate voices" : "Download speaker model")) {
                 if model.speakerReady { separateVoices() } else { sheet = .speakerModel }

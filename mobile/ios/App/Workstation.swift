@@ -27,6 +27,8 @@ final class Workstation {
     private(set) var job: Job?
     private(set) var segments: [TranscriptSegment] = []
     private(set) var speakers: SpeakerLabels?
+    /// Bookmarks and notes of the open recording, in time order. They belong to the clip, not to a run.
+    private(set) var moments: [ClipMoment] = []
     private(set) var speakerReady = false
     @ObservationIgnored private var speakerModel: SpeakerModel?
     #if DIARIZATION_VALIDATION
@@ -164,6 +166,19 @@ final class Workstation {
         try requireStore().savePeople(clipID: id, names: names)
     }
 
+    /// Save a bookmark or note. One with neither left is deleted.
+    func saveMoment(_ moment: ClipMoment) throws {
+        guard clip?.id == moment.clipID else { throw JobError.missing }
+        try requireStore().saveMoment(moment)
+        loadMoments()
+    }
+
+    private func loadMoments() {
+        guard let clip, let store else { moments = []; return }
+        do { moments = try store.moments(clipID: clip.id) }
+        catch { moments = []; self.error = error.localizedDescription }
+    }
+
     func saveSpeakers(_ labels: SpeakerLabels) throws {
         guard let job else { throw JobError.missing }
         try requireStore().saveSpeakerLabels(jobID: job.id, labels: labels)
@@ -250,6 +265,7 @@ final class Workstation {
 
     private func restoreSelection() {
         setup = models?.setup(engine)
+        loadMoments()
         do {
             runs = try clip.flatMap { try store?.jobs(clipID: $0.id).filter { $0.options.engine == engine } } ?? []
             selectRun(runs.first)
@@ -648,6 +664,24 @@ final class Workstation {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
         return try encoder.encode(BenchmarkReport(clip: clip, job: job))
+    }
+
+    /// The speaker shown on a line of the open run, if voices were separated.
+    func speakerName(for segment: TranscriptSegment) -> String? {
+        guard let speakers, let voice = speakers.assignments[segment.id] else { return nil }
+        return speakers.displayName(voice)
+    }
+
+    /// Bookmarks and notes as Markdown, made on the device. Lines come from the open run, with its corrections.
+    func exportMoments() throws -> Data {
+        guard let clip else { throw JobError.missing }
+        let entries = moments.map { moment in
+            let line = MomentLines.segment(for: moment.at, in: segments)
+            return MomentExportEntry(at: line?.start ?? moment.at, speaker: line.flatMap(speakerName(for:)),
+                                     title: moment.bookmarked ? moment.name ?? ui("Bookmark") : ui("Note"),
+                                     quote: line?.text, note: moment.note)
+        }
+        return MomentExport.markdown(title: clip.displayTitle, entries: entries)
     }
 
     func exportTranscript(as format: TranscriptFormat = .json, includeTimes: Bool = true) throws -> Data {
