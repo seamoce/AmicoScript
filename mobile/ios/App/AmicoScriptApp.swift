@@ -4,6 +4,10 @@ import UIKit
 
 @main
 struct AmicoScriptApp: App {
+    #if DEBUG || DIARIZATION_SPIKE
+    init() { DiarizationSpike.startIfRequested() }
+    #endif
+
     var body: some Scene {
         WindowGroup { NotebookRoot() }
     }

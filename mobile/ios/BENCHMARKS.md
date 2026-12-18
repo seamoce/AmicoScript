@@ -57,10 +57,58 @@ The input is an alternation of ten excerpts from different speakers in [VoxPopul
 
 The short omission is reproducible with the same Parakeet adapter and weights in Simulator: the original 16-second M4A and its identical-length PCM WAV both omitted the English sentence; an English-only excerpt retained it. Keeping both sentences but changing only trailing silence (12 s total or 28 s total) restored both sentences. This implicates duration-sensitive processing rather than the container format or an inability to hear English. The exact upstream cause is not established; no trimming, padding, or automatic engine switch has been added. [Regenerate the probes](Tools/benchmark_note_probes.py) for verification on the phone.
 
+## Speaker diarization spike (Mac only, not yet on the iPhone)
+
+**Recommendation: ship FluidAudio's offline diarizer as an optional 21.8 MB download, run once after transcription, and ask "How many people?" in the "Chi parla?" sheet.** On every public two-speaker clip it found both speakers and labeled 90–100% of transcript sentences correctly. The 60-minute input took 10.6 s. Nothing here ran on an iPhone. The iPhone 17 Pro runs AmicoScript build 9 from uncommitted work, and this build is 8. Installing it would downgrade that app, so the side-by-side build below waits for the owner's go-ahead. The Mac numbers show the models work and are fast. They do not predict iPhone speed or memory.
+
+**Models.** FluidAudio 0.18.7 `OfflineDiarizerManager`: pyannote Community-1 segmentation, WeSpeaker ResNet34 embeddings, PLDA and VBx clustering, from [`FluidInference/speaker-diarization-coreml@df2625ac`](https://huggingface.co/FluidInference/speaker-diarization-coreml/tree/df2625ac79a7ac6b65ad868fee6d80f320da4232). FluidAudio pins this revision itself (`Repo.diarizer.revision`). The download is `Segmentation`, `FBank`, `Embedding`, `PldaRho` `.mlmodelc` plus the PLDA JSON: 21,787,007 bytes. The repo's `provenance.json` lists SHA-256 for each file. Licence: CC-BY-4.0 ([NOTICE](https://huggingface.co/FluidInference/speaker-diarization-coreml/blob/df2625ac79a7ac6b65ad868fee6d80f320da4232/NOTICE.md)), which requires attribution in About. Upstream is [`pyannote/speaker-diarization-community-1`](https://huggingface.co/pyannote/speaker-diarization-community-1), CC-BY-4.0. Default config; Core ML `.all`.
+
+**Harness.** [`App/DiarizationSpike.swift`](App/DiarizationSpike.swift) is compiled only in Debug or with `AMICOSCRIPT_TRANSCRIPT_EXPORT_FLAGS=DIARIZATION_SPIKE`. It runs the diarizer on a 16 kHz mono WAV. Each transcript segment gets the speaker with the most overlap in time (ties go to the speaker heard first). It writes `NAME.diarization.json` with timings, peak `phys_footprint` sampled every 100 ms, turns and labeled segments. The Mac runner [`Tools/DiarizationSpike`](Tools/DiarizationSpike) compiles the same file through a symlink. Its `scripts/` hold the input builder, the VoxConverse extractor, the transcription step and the scorer.
+
+```sh
+cd mobile/ios/Tools/DiarizationSpike && swift build -c release
+.build/release/DiarizationSpike --models ~/dev/agents/scratch/amico-diarization/models/fluid [--speakers 2] [--cpu] a.wav b.wav
+```
+
+On a phone, copy `a.wav` (and optionally `a.transcript.json`) to the app's `Documents/DiarizationSpike/`. Then launch with `AMICO_DIARIZATION_SPIKE=a.wav` (optional `AMICO_DIARIZATION_SPEAKERS=2`, `AMICO_DIARIZATION_CPU=1`) and pull `a.diarization.json`. A side-by-side build compiles unsigned with `AMICOSCRIPT_BUNDLE_ID=com.amicoscript.mobile.diarization INFOPLIST_KEY_CFBundleDisplayName="Amico Diarization"`, so it would not touch the installed app's data. Signing it registers new App IDs and an App Group on the team.
+
+**Inputs.** Two-speaker clips with reference RTTMs from [VoxConverse](https://github.com/joonson/voxconverse) dev, read from [`diarizers-community/voxconverse`](https://huggingface.co/datasets/diarizers-community/voxconverse) shard `dev-00000`. The 10-minute input is the first 600 s of `evtyi` (SHA-256 `81d48d79b072735a38ba1514e5a321cc976a111cf24e6151e9251742255f0955`). The 60-minute input is `evtyi` (866.6 s) looped to 3,600 s (`b299c6d1f8200738fc47a5d45c8837fece28075899910e1cf060965e1aecf430`). It shows time and memory at one hour but repeats the same two voices, so it is not an independent hour of accuracy data. The phone-band variant is the 10-minute input at 8 kHz, 300–3400 Hz, μ-law, back to 16 kHz (`615a0f2891551fc9b027f966f9a053433ee8355743e5be2333e078bc4bc69d6a`). Transcript segments are the sentences from local parakeet-mlx v3 on the Mac, the same model as the app's Parakeet engine.
+
+**Mac Apple M4, macOS 26.7.3, release build.** First load in a new models folder: 10.7 s (download plus Core ML compile). Warm load: 0.06–0.11 s. Peak footprint is the whole process, including about 650 MB that is already there on a 3-minute file. iOS limits and ANE behavior differ.
+
+| Input | Length | Speakers found/ref | DER | DER, 0.25 s collar | Miss / FA / confusion | Segments right | Wall | RTF | Peak |
+|---|---:|---:|---:|---:|---|---:|---:|---:|---:|
+| evtyi 10 min | 600 s | 2/2 | 9.6% | 2.4% | 3.8% / 5.8% / 0.0% | 100% (35) | 3.1 s | 0.0052 | 768 MB |
+| evtyi 60 min (looped) | 3600 s | 2/2 | 9.8% | 2.5% | 4.1% / 5.7% / 0.0% | 97.6% (207) | 10.6 s | 0.0029 | 857 MB |
+| evtyi 10 min, CPU only | 600 s | 2/2 | 9.6% | 2.4% | same | 100% (35) | 8.1 s | 0.0134 | 526 MB |
+| evtyi 60 min, CPU only | 3600 s | 2/2 | 9.8% | 2.5% | same | 97.6% (207) | 51.0 s | 0.0142 | 659 MB |
+| crixb (11% overlap) | 300 s | 2/2 | 9.5% | 3.2% | 5.5% / 2.3% / 1.8% | 92.0% (75) | 1.3 s | 0.0044 | 713 MB |
+| ntchr | 406 s | 2/2 | 1.8% | 0.5% | 0.1% / 1.0% / 0.7% | 95.7% (69) | 1.5 s | 0.0037 | 706 MB |
+| ppgjx | 523 s | 2/2 | 9.6% | 5.9% | 5.2% / 2.0% / 2.5% | 90.3% (124) | 2.0 s | 0.0038 | 719 MB |
+| hycgx | 250 s | 2/2 | 2.7% | 0.3% | 1.2% / 1.0% / 0.4% | 99.0% (99) | 1.0 s | 0.0040 | 718 MB |
+| nxgad (20% overlap) | 170 s | 2/2 | 7.1% | 3.7% | 4.9% / 0.4% / 1.8% | 80.0% (30) | 0.7 s | 0.0044 | 693 MB |
+| evtyi 10 min, phone band | 600 s | **1/2** | 22.6% | 16.5% | 16.0% / 1.8% / 4.7% | 91.2% (34) | 1.9 s | 0.0032 | 734 MB |
+| same, `numSpeakers = 2` | 600 s | 2/2 | 17.9% | 11.8% | 16.0% / 1.8% / 0.0% | 100% (34) | 2.1 s | 0.0035 | 743 MB |
+| bspxd | 336 s | 2/3 | 11.4% | 6.6% | 5.3% / 1.5% / 4.6% | — | 1.2 s | 0.0037 | 707 MB |
+| rcxzg | 179 s | 3/4 | 15.5% | 10.2% | 1.9% / 3.2% / 10.4% | — | 0.8 s | 0.0047 | 687 MB |
+| dbugl | 797 s | 4/8 | 11.5% | 9.1% | 2.8% / 0.7% / 8.0% | — | 2.8 s | 0.0035 | 709 MB |
+| dbugl, `numSpeakers = 8` | 797 s | 8/8 | 17.3% | 15.5% | 3.1% / 0.6% / 13.7% | — | 2.8 s | 0.0035 | 714 MB |
+| vmaiq | 740 s | 5/17 | 19.1% | 15.0% | 4.0% / 2.5% / 12.6% | — | 2.9 s | 0.0039 | 711 MB |
+
+DER is frame-based (10 ms) with overlap scored and an optimal one-to-one speaker mapping. "Segments right" counts transcript sentences whose assigned speaker maps to the reference speaker with the most time in that sentence. Sentences with no reference speech are skipped. MB = 10^6 bytes. Single runs. Run order matters: the first row includes one-time compile memory.
+
+**Limits.**
+- **Overlapping speech** gets one speaker per moment. Crosstalk is mostly counted as missed speech. Short backchannels inside the other person's sentence are where segment labels go wrong (nxgad: 80% by count, 95% by time). Label whole sentences; don't try to split crosstalk in the UI.
+- **More than about 4 speakers** is undercounted: 2/3, 3/4, 4/8, 5/17. Forcing the true count did not help (dbugl got worse). Offer up to 4 names, and expect merges to need fixing with "these are two people" or manual reassignment.
+- **Phone-call audio:** band-limited speech merged into one voice. Giving `numSpeakers = 2` fixed every sentence label. The 16% missed speech came from segmentation and did not change. Test real call recordings before promising this.
+- **Italian:** no Italian two-person interview was supplied, so no Italian check was done. The models are language-independent, but validate on one consented interview before release.
+
+**Still to measure on the iPhone 17 Pro:** wall time, footprint against the jetsam limit, and thermal state for 10 and 60 minutes, `.all` vs `.cpuOnly`, after the owner approves the side-by-side install.
+
 ## Reading the exported JSON
 
 - **`modelPreparation`** reports elapsed model download (Whisper includes the tokenizer) and first Core ML load/specialization. The downloaded artifacts are `.mlmodelc`; this time is initial device specialization/load, not raw `.mlpackage` conversion time. Whisper uses explicit prewarm; Parakeet's first local load includes deserialization and any lazy backend setup. Measured phases can depend on iOS cache state. If specialization is deferred until first prediction, that work counts toward transcription wall time.
 - **`attempts[].warmLoadSeconds`** measures a fresh model instance loaded from disk for that attempt. Its platform record captures the hardware identifier, OS, simulator flag, app version and Low Power Mode at run start.
 - **`sustainedRealTimeFactor`** = wall time from after warm load through the last checkpoint/UI update, divided by original audio duration. Present only for an uninterrupted completed attempt. **`checkpointProcessingRTF`** uses saved windows only (audio read, decode, and stitch; excludes DB/UI overhead and discarded interrupted work).
 - **Memory** is app-process physical footprint from `TASK_VM_INFO`, sampled approximately every 250 ms during warm load and transcription, not a Core ML allocation breakdown. Take the higher of `warmLoadPeakFootprintBytes` and `health.peakFootprintBytes`. A brief spike between samples can be missed. **Thermal/battery** are start/peak/end thermal states and start/end battery percent plus power state during transcription; Simulator and some situations return no battery value. Subtract the starting percentage from the ending percentage for percentage-point change; short runs may not register a change.
-- **Quality** is WER against the same reference using the local scoring tool. Report input SHA-256, WER, whether JSON contained word timings, and any omissions or duplicate phrases around boundaries. Diarization is not enabled. The generated inputs are controlled synthetic tests, not a benchmark of overlap between real human speakers.
+- **Quality** is WER against the same reference using the local scoring tool. Report input SHA-256, WER, whether JSON contained word timings, and any omissions or duplicate phrases around boundaries. Diarization is not part of transcription (see the diarization spike above). The generated inputs are controlled synthetic tests, not a benchmark of overlap between real human speakers.
