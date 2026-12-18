@@ -14,6 +14,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.util.Locale
 
 @RunWith(AndroidJUnit4::class)
 class ReaderNotesTest {
@@ -22,7 +23,7 @@ class ReaderNotesTest {
         val dir = File.createTempFile("reader-model-", ".test", app.cacheDir).apply { check(delete()) }
         try {
             val model = ReaderModel(app, dir) { url, _, read ->
-                assertEquals("https://huggingface.co/litert-community/Qwen3-1.7B/resolve/3e71fdc616e563401dead2e0992fbf39c79390f6/Qwen3-1.7B_dynamic_wi4b32_afp32.litertlm", url)
+                assertEquals("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/ee5aff3ceb300961612fa38b314dd4ff8dfabea0/gemma-4-E2B-it.litertlm", url)
                 read(byteArrayOf(42).inputStream())
             }
             assumeTrue(model.supported)
@@ -46,6 +47,11 @@ class ReaderNotesTest {
             job.cancelAndJoin()
             assertTrue(dir.listFiles().orEmpty().isEmpty())
         } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun numbersAreSpelledOutAsSpeechModelsWriteThem() {
+        assertEquals("trecento", spellOut(300, Locale.ITALIAN).replace("\u00ad", ""))
+        assertEquals("forty-two thousand", spellOut(42_000, Locale.ENGLISH))
     }
 
     @Test fun notesSurviveReopenAreVersionSpecificAndRejectStalePublication() {

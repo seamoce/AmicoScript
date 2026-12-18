@@ -7,9 +7,9 @@ Whisper: OpenAI, https://github.com/openai/whisper (MIT).
 Multilingual Base and Small Q5_1 conversions distributed separately without further changes:
 https://huggingface.co/ggerganov/whisper.cpp/tree/5359861c739e955e79d9a303bcbc70fb988958b1
 
-Qwen3-1.7B: Qwen Team, https://huggingface.co/Qwen/Qwen3-1.7B (Apache-2.0).
-Optional 4-bit LiteRT-LM conversion by litert-community, installed from Files without modification:
-https://huggingface.co/litert-community/Qwen3-1.7B/tree/3e71fdc616e563401dead2e0992fbf39c79390f6
+Gemma 4 E2B: Google DeepMind, https://huggingface.co/google/gemma-4-E2B-it (Apache-2.0).
+Optional LiteRT-LM conversion by litert-community, downloaded separately without modification:
+https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/tree/ee5aff3ceb300961612fa38b314dd4ff8dfabea0
 The Apache License is included under LiteRT-LM in Licences.
 
 See models.json for exact transcription model revisions and file hashes. The APK includes engine code, not weights.

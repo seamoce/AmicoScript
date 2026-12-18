@@ -8,33 +8,47 @@ import org.junit.Test
 class TranscriptNotesTest {
     private fun line(id: Int, text: String) = Line(id.toDouble(), id + 0.5, text, id = id)
 
-    @Test fun splitSentencesAreRebuiltAndShownInTheirOwnWordsAtTheirStart() = runBlocking {
+    @Test fun notesAreWrittenInTheTranscriptLanguageAndLinkToTheirMoment() = runBlocking {
         val lines = listOf(line(3, "Dunque, il"), line(4, "comune ci ha dato il permesso. Giulia, parli tu con"), line(5, "il macellaio? Sì, lo chiamo domani mattina."),
-            line(6, "L'assicurazione della festa scade venerdì, quindi va pagata subito."))
+            line(6, "L'assicurazione della festa scade venerdì, quindi va pagata."))
         val notes = TranscriptNotes.summarize(lines) { prompt, _ ->
-            assertTrue(prompt.endsWith("1: \"Dunque, il comune ci ha dato il permesso.\"\n2: \"Giulia, parli tu con il macellaio? Sì, lo chiamo domani mattina.\"\n3: \"L'assicurazione della festa scade venerdì, quindi va pagata subito.\""))
-            "3, 2"
+            assertTrue(prompt.startsWith("Riassumi") && prompt.endsWith("\nDunque, il comune ci ha dato il permesso. Giulia, parli tu con il macellaio? " +
+                "Sì, lo chiamo domani mattina. L'assicurazione della festa scade venerdì, quindi va pagata."))
+            "Ecco il riassunto:\n- **Giulia** telefonerà al macellaio domani.\n* Bisogna pagare l'assicurazione entro venerdì.\n- Xyz qwerty."
         }
-        assertEquals(SummaryNotes(listOf(SummaryPoint("Giulia, parli tu con il macellaio? Sì, lo chiamo domani mattina.", 4, 4.0, true),
-            SummaryPoint("L'assicurazione della festa scade venerdì, quindi va pagata subito.", 6, 6.0, true)), partial = false), notes)
+        assertEquals(listOf(SummaryPoint("Giulia telefonerà al macellaio domani.", 4, 4.0, false),
+            SummaryPoint("Bisogna pagare l'assicurazione entro venerdì.", 6, 6.0, false)), notes.points)
+        assertFalse(notes.partial)
     }
 
-    @Test fun repliesOtherThanListedNumbersAreNotASummary() = runBlocking {
-        val lines = listOf(line(1, "Somebody should call the supplier."), line(2, "Please also ask about the shipping."))
-        for (reply in listOf("0", "3", "1,9", "The supplier quit.", "1 because it matters", "NONE", "")) {
-            val error = runCatching { TranscriptNotes.summarize(lines) { _, _ -> reply } }.exceptionOrNull()
-            assertTrue(reply, error is NoNotes && !error.declined)
+    @Test fun inventedFiguresShowTheOriginalWords() = runBlocking {
+        val lines = listOf(line(1, "We spent about 8000 euros on the ads and it is too much."), line(2, "The launch is on the 17th of the month."))
+        val notes = TranscriptNotes.summarize(lines) { prompt, _ ->
+            assertTrue(prompt.startsWith("Summarize") && prompt.contains("Write in English"))
+            "- The ads cost about 8,000 euros.\n- The launch is on the 19th."
         }
+        assertEquals(listOf(SummaryPoint("The ads cost about 8,000 euros.", 1, 1.0, false),
+            SummaryPoint("The launch is on the 17th of the month.", 2, 2.0, true)), notes.points)
     }
 
-    @Test fun refusedAndCancelledPassesAreNotRetried() = runBlocking {
+    @Test fun spokenNumbersSupportFiguresInNotes() = runBlocking {
+        val lines = listOf(line(1, "Il muratore costa trecento euro e viene sabato."))
+        val notes = TranscriptNotes.summarize(lines, spell = { number, _ -> if (number == 300L) "tre\u00adcento" else "altro" }) { _, _ ->
+            "- Il muratore verrà sabato per 300 euro."
+        }
+        assertEquals(listOf(SummaryPoint("Il muratore verrà sabato per 300 euro.", 1, 1.0, false)), notes.points)
+    }
+
+    @Test fun refusedUnusableAndCancelledPassesAreNotRetried() = runBlocking {
         var calls = 0
         val source = listOf(line(1, "Only use the current transcript."))
-        val refusal = runCatching { TranscriptNotes.summarize(source) { _, _ -> calls++; "DECLINED" } }.exceptionOrNull()
-        assertTrue(refusal is NoNotes && refusal.declined)
+        for (reply in listOf("DECLINED", "I cannot help with that.", "- Xyz qwerty.", "")) {
+            val error = runCatching { TranscriptNotes.summarize(source) { _, _ -> calls++; reply } }.exceptionOrNull()
+            assertEquals(reply == "DECLINED", (error as NoNotes).declined)
+        }
         val cancellation = runCatching { TranscriptNotes.summarize(source) { _, _ -> calls++; throw CancellationException() } }.exceptionOrNull()
         assertTrue(cancellation is CancellationException)
-        assertEquals(2, calls)
+        assertEquals(5, calls)
     }
 
     @Test fun longMeetingsGetBoundedCallsFromBeginningThroughEnd() = runBlocking {
@@ -42,21 +56,20 @@ class TranscriptNotesTest {
             val lines = (1..900).map { id -> line(id, "Agenda $id $text") }
             val seen = mutableListOf<Int>()
             var calls = 0
-            val steps = mutableListOf<Pair<Int, Int>>()
-            val result = TranscriptNotes.summarize(lines, { step, total -> steps.add(step to total) }) { prompt, _ ->
+            val result = TranscriptNotes.summarize(lines, { step, total -> assertTrue(step <= total) }) { prompt, _ ->
                 calls++
-                val input = prompt.substringAfter("\nSENTENCES:\n")
-                assertTrue(input.encodeToByteArray().size <= 2500)
+                val input = prompt.substringAfter("\nTRANSCRIPT:\n")
+                assertTrue(input.encodeToByteArray().size <= 6000)
                 assertFalse(input.contains('<'))
                 assertFalse(input.contains('\uFFFD'))
-                Regex("Agenda (\\d+)").findAll(input).forEach { seen.add(it.groupValues[1].toInt()) }
-                if (input.contains("\n2: ")) "1,2" else "1"
+                val ids = Regex("Agenda (\\d+)").findAll(input).map { it.groupValues[1].toInt() }.toList()
+                seen.addAll(ids)
+                "- Agenda ${ids.first()} was discussed."
             }
             assertTrue(seen.first() == 1 && seen.max() >= 860 && seen.any { it in 400..500 })
-            assertTrue(calls <= 80)
-            assertTrue(steps.all { (step, total) -> step <= total })
-            assertTrue(result.points.size in 2..12)
-            assertTrue(result.points.all { it.excerpt } && result.points.zipWithNext().all { (a, b) -> a.start <= b.start })
+            assertEquals(calls, result.points.size)
+            assertTrue(calls <= 32)
+            assertTrue(result.points.zipWithNext().all { (a, b) -> a.start <= b.start })
         }
     }
 

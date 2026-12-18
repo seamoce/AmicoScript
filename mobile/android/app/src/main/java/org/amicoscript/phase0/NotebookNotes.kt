@@ -19,7 +19,7 @@ internal fun ReaderModelCard(ready: Boolean, enabled: Boolean, download: () -> U
     val colors = MaterialTheme.colorScheme
     SettingsGroup(stringResource(R.string.reader_model_group)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Qwen3-1.7B · LiteRT-LM", style = MaterialTheme.typography.titleMedium)
+            Text("Gemma 4 E2B · LiteRT-LM", style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.reader_model_detail), color = colors.onSurfaceVariant)
             val size = Formatter.formatFileSize(LocalContext.current, ReaderModel.BYTES)
             Text(stringResource(if (ready) R.string.reader_model_ready else R.string.model_pack_size, size),

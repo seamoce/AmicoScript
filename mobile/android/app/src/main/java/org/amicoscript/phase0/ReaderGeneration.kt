@@ -2,6 +2,7 @@ package org.amicoscript.phase0
 
 import android.app.ActivityManager
 import android.content.ContentResolver
+import android.icu.text.MessageFormat
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.text.format.Formatter
@@ -30,17 +31,23 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
+import java.util.Locale
 
 /** Optional, pinned pack. Only the user's explicit download uses the network; inference has no network client or tools. */
 internal class ReaderModel(private val app: PhaseApp, private val dir: File = File(app.noBackupFilesDir, "reader-model"),
                            private val source: ModelSource = PinnedHttps) {
-    private val weights = File(dir, "qwen3-1.7b-2a72330b.litertlm")
+    private val weights = File(dir, "gemma-4-e2b-3bbd6af6.litertlm")
+    // The engine's prepared weights, never transcript text. Mapping them from storage halves peak memory (3.9 to 1.95 GB).
+    private val prepared = File(app.cacheDir, dir.name)
     private val staging = File(dir, ".staging.litertlm")
     private val memory get() = ActivityManager.MemoryInfo().also { app.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
     val supported get() = memory.totalMem >= 5L * 1024 * 1024 * 1024
     val ready get() = supported && weights.isFile && weights.length() == BYTES
 
-    init { staging.delete() }
+    init {
+        staging.delete()
+        File(dir, "qwen3-1.7b-2a72330b.litertlm").delete() // Up to 0.13; nothing can use it now.
+    }
 
     /** Downloads the pinned file, or copies the user's own when [uri] is given. Both get the same checks. */
     suspend fun install(uri: Uri?, progress: (Long) -> Unit, testing: () -> Unit) {
@@ -48,7 +55,7 @@ internal class ReaderModel(private val app: PhaseApp, private val dir: File = Fi
         check(supported && !ready)
         val context = currentCoroutineContext()
         check(dir.isDirectory || dir.mkdirs())
-        if (dir.usableSpace < BYTES + 64L * 1024 * 1024) throw ReaderGenerationError(R.string.reader_model_space)
+        if (dir.usableSpace < BYTES + 1024L * 1024 * 1024) throw ReaderGenerationError(R.string.reader_model_space)
         val invalid = if (uri == null) R.string.download_integrity else R.string.reader_model_wrong_file
         try {
             val copy: (InputStream) -> Unit = { input ->
@@ -84,10 +91,10 @@ internal class ReaderModel(private val app: PhaseApp, private val dir: File = Fi
             }
             currentCoroutineContext().ensureActive()
             staging.publish(weights)
-        } finally { staging.delete() }
+        } finally { staging.delete(); prepared.deleteRecursively() } // The test run prepared the staging file, not the final one.
     }
 
-    fun remove() { if (weights.exists()) { check(weights.delete()); syncDir(dir) } }
+    fun remove() { prepared.deleteRecursively(); if (weights.exists()) { check(weights.delete()); syncDir(dir) } }
 
     suspend fun <T> useInstalled(action: suspend (suspend (String, Int) -> String) -> T): T {
         check(ready)
@@ -100,7 +107,8 @@ internal class ReaderModel(private val app: PhaseApp, private val dir: File = Fi
         currentCoroutineContext().ensureActive()
         // Native errors may include prompt contents; never log them, even on debug builds.
         Engine.setNativeMinLogSeverity(LogSeverity.INFINITY)
-        val engine = Engine(EngineConfig(file.absolutePath, backend = Backend.CPU(threadCount = 4), maxNumTokens = 4096, cacheDir = ":nocache"))
+        check(prepared.isDirectory || prepared.mkdirs())
+        val engine = Engine(EngineConfig(file.absolutePath, backend = Backend.CPU(threadCount = 4), maxNumTokens = 8192, cacheDir = prepared.absolutePath))
         engine.initialize()
         return engine.use { runtime -> action { text, tokens -> respond(runtime, text, tokens) } }
     }
@@ -124,7 +132,7 @@ internal class ReaderModel(private val app: PhaseApp, private val dir: File = Fi
                     override fun onDone() { if (invalid) result.complete("") else result.complete(text.toString()) }
                     override fun onError(throwable: Throwable) { result.completeExceptionally(ReaderGenerationError(R.string.reader_generation_failed)) }
                 }, maxOutputToken = tokens)
-                withTimeoutOrNull(90_000) { result.await() } ?: throw ReaderGenerationError(R.string.reader_generation_timeout)
+                withTimeoutOrNull(4 * 60_000L) { result.await() } ?: throw ReaderGenerationError(R.string.reader_generation_timeout)
             } finally {
                 // Cancel native prefill/decode before close; native close waits for the ongoing work.
                 if (!result.isCompleted) conversation.cancelProcess()
@@ -133,12 +141,15 @@ internal class ReaderModel(private val app: PhaseApp, private val dir: File = Fi
     }
 
     companion object {
-        const val BYTES = 977_184_032L
-        const val SOURCE = "https://huggingface.co/litert-community/Qwen3-1.7B/tree/3e71fdc616e563401dead2e0992fbf39c79390f6"
-        const val URL = "https://huggingface.co/litert-community/Qwen3-1.7B/resolve/3e71fdc616e563401dead2e0992fbf39c79390f6/Qwen3-1.7B_dynamic_wi4b32_afp32.litertlm"
-        const val SHA256 = "2a72330b504a6596d53a2c00923c57173b10f1b83e6a541213ffec08d1fc5de8"
+        const val BYTES = 2_481_831_936L
+        private const val REVISION = "ee5aff3ceb300961612fa38b314dd4ff8dfabea0"
+        const val SOURCE = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/tree/$REVISION"
+        const val URL = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/$REVISION/gemma-4-E2B-it.litertlm"
+        const val SHA256 = "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415"
     }
 }
+
+internal fun spellOut(number: Long, locale: Locale): String = MessageFormat("{0,spellout}", locale).format(arrayOf(number))
 
 internal class ReaderGenerationError(val messageId: Int) : Exception()
 
@@ -171,9 +182,10 @@ internal class ReaderGeneration(private val app: PhaseApp) {
         val lines = app.journal.lines(run.id)
         if (summary) {
             try {
-                val notes = withTimeoutOrNull(8 * 60_000L) {
+                val notes = withTimeoutOrNull(30 * 60_000L) {
                     app.readerModel.useInstalled { generate ->
-                        TranscriptNotes.summarize(lines, { pass, total -> app.update(id, app.getString(R.string.summary_pass, pass, total)) }, generate)
+                        TranscriptNotes.summarize(lines, { pass, total -> app.update(id, app.getString(R.string.summary_pass, pass, total)) },
+                            ::spellOut, generate)
                     }
                 } ?: throw ReaderGenerationError(R.string.reader_generation_timeout)
                 currentCoroutineContext().ensureActive()

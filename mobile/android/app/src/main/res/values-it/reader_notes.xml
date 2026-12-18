@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="reader_model_group">Modello di lettura sperimentale</string>
-    <string name="reader_model_detail">Facoltativo. Genera riassunti e suggerisce titoli su questo telefono. È un download pesante: usa il Wi-Fi e tieni aperta l’app. Le trascrizioni non vengono inviate.</string>
+    <string name="reader_model_detail">Facoltativo. Genera riassunti e suggerisce titoli su questo telefono. Occupa circa 3,3 GB: scaricalo con il Wi-Fi e tieni aperta l’app. Le trascrizioni non vengono inviate.</string>
     <string name="reader_model_source">Apri la fonte del modello</string>
     <string name="reader_model_install">Installa da File</string>
     <string name="reader_model_offline">Nessuna connessione a internet. Collegati e riprova.</string>
@@ -28,7 +28,7 @@
     <string name="summary_declined">Il modello sul dispositivo si è rifiutato di riassumere questa trascrizione.</string>
     <string name="summary_excerpt">Estratto dalla trascrizione · %1$s</string>
     <string name="summary_play_source">Riproduci il passaggio a %1$s</string>
-    <string name="summary_local_hint">Passaggi principali scelti su questo telefono, con le parole originali. Toccane uno per ascoltarlo.</string>
+    <string name="summary_local_hint">Scritto su questo telefono da un piccolo modello: può contenere errori. Tocca un punto per ascoltare il momento da cui proviene.</string>
     <string name="reader_generation_failed">Non è stato possibile generare un riassunto con riferimenti alla trascrizione.</string>
     <string name="reader_generation_timeout">Il modello sul dispositivo ha impiegato troppo tempo.</string>
     <string name="title_suggest">Suggerisci un titolo</string>

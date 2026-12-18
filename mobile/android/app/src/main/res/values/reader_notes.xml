@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="reader_model_group">Experimental reader model</string>
-    <string name="reader_model_detail">Optional. Generates summaries and suggests titles on this phone. It is a large download, so use Wi-Fi and keep the app open. Your transcripts are not sent anywhere.</string>
+    <string name="reader_model_detail">Optional. Generates summaries and suggests titles on this phone. It needs about 3.3 GB of storage, so use Wi-Fi to download it and keep the app open. Your transcripts are not sent anywhere.</string>
     <string name="reader_model_source">Open model source</string>
     <string name="reader_model_install">Install from Files</string>
     <string name="reader_model_offline">No internet connection. Connect and try again.</string>
@@ -28,7 +28,7 @@
     <string name="summary_declined">The on-device model declined to summarize this transcript.</string>
     <string name="summary_excerpt">Transcript excerpt · %1$s</string>
     <string name="summary_play_source">Play source at %1$s</string>
-    <string name="summary_local_hint">Key passages chosen on this phone, in the original words. Tap one to hear it.</string>
+    <string name="summary_local_hint">Written on this phone by a small model, so it can be wrong. Tap a point to hear the moment it comes from.</string>
     <string name="reader_generation_failed">Could not generate a grounded summary on this phone.</string>
     <string name="reader_generation_timeout">The on-device model took too long to finish.</string>
     <string name="title_suggest">Suggest a title</string>
