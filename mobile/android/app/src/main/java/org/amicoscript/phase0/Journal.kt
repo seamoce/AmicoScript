@@ -35,6 +35,8 @@ internal class Journal(file: File) : AutoCloseable {
         db.execSQL("CREATE TABLE IF NOT EXISTS attempts(id TEXT PRIMARY KEY, run TEXT NOT NULL, payload TEXT NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS edits(run TEXT NOT NULL, line INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY(run,line))")
         db.execSQL("CREATE TABLE IF NOT EXISTS reader_notes(run TEXT PRIMARY KEY, edit INTEGER NOT NULL DEFAULT 0, summary TEXT, title TEXT, declined INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS clip_people(clip TEXT PRIMARY KEY NOT NULL, names TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS run_speakers(run TEXT PRIMARY KEY NOT NULL, labels TEXT NOT NULL, updated INTEGER NOT NULL)")
     }
     val organization = Organization(db)
 
@@ -69,6 +71,41 @@ internal class Journal(file: File) : AutoCloseable {
 
     /** The transcript as read, searched and exported. Benchmarks use [checkpoints], which corrections never change. */
     fun lines(run: String): List<Line> = edits(run).let { edits -> originalLines(run).map { it.with(edits) } }
+
+    fun people(clip: String): List<String>? = db.rawQuery("SELECT names FROM clip_people WHERE clip=?", arrayOf(clip)).use {
+        if (it.moveToFirst()) JSONArray(it.getString(0)).strings() else null
+    }
+
+    fun savePeople(clip: String, names: List<String>) = db.execSQL("INSERT OR REPLACE INTO clip_people VALUES (?,?)",
+        arrayOf(clip, JSONArray(names).toString()))
+
+    fun speakers(run: String): SpeakerLabels? = db.rawQuery("SELECT labels FROM run_speakers WHERE run=?", arrayOf(run)).use {
+        if (it.moveToFirst()) decodeSpeakers(it.getString(0)) else null
+    }
+
+    fun saveSpeakers(run: String, labels: SpeakerLabels) = db.execSQL("INSERT OR REPLACE INTO run_speakers VALUES (?,?,?)",
+        arrayOf<Any>(run, labels.encode(), System.currentTimeMillis()))
+
+    fun applySpeakerTurns(run: Run, turns: List<VoiceTurn>, people: List<String>?): SpeakerLabels {
+        db.beginTransaction()
+        try {
+            val source = db.rawQuery("""SELECT run,labels FROM run_speakers JOIN runs ON runs.id=run
+                WHERE runs.clip=? ORDER BY (run=?) DESC, updated DESC""", arrayOf(run.clip, run.id)).use { cursor ->
+                var previous: Pair<String, SpeakerLabels>? = null
+                while (cursor.moveToNext()) {
+                    val candidate = decodeSpeakers(cursor.getString(1))
+                    if (candidate.voices.isNotEmpty()) { previous = cursor.getString(0) to candidate; break }
+                }
+                previous
+            }
+            val same = source?.first == run.id
+            val labels = SpeakerLabels.build(turns, originalLines(run.id), people, source?.second, same)
+                ?: source?.second?.takeIf { same } ?: SpeakerLabels()
+            saveSpeakers(run.id, labels)
+            db.setTransactionSuccessful()
+            return labels
+        } finally { db.endTransaction() }
+    }
 
     /** Null, or the original words, restores the line. */
     fun correct(run: String, line: Int, text: String?) {
@@ -190,6 +227,8 @@ internal class Journal(file: File) : AutoCloseable {
             db.delete("attempts", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("edits", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("reader_notes", "run IN (SELECT id FROM runs WHERE clip=?)", args)
+            db.delete("run_speakers", "run IN (SELECT id FROM runs WHERE clip=?)", args)
+            db.delete("clip_people", "clip=?", args)
             db.delete("windows", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("runs", "clip=?", args)
             organization.forget(clip)

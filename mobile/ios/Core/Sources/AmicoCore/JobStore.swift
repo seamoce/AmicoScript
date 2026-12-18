@@ -196,6 +196,7 @@ public struct JobStore: Sendable {
             try LibraryIndex.install(in: db)
         }
         migrator.registerMigration("library-organization-v1", migrate: LibraryOrganization.install)
+        migrator.registerMigration("speaker-labels-v1", migrate: SpeakerLabels.install)
         try migrator.migrate(queue)
         try? removeDeletedAudio()
     }
@@ -389,11 +390,20 @@ public struct JobStore: Sendable {
         try queue.read { try Self.readSegments(jobID, db: $0) }
     }
 
-    public func exportTranscript(jobID: UUID, as format: TranscriptFormat, includeTimes: Bool = true) throws -> Data {
+    public func exportTranscript(jobID: UUID, as format: TranscriptFormat, includeTimes: Bool = true,
+                                 speakerName: @Sendable (String?, Int) -> String = { $0.flatMap { $0.isEmpty ? "Me" : $0 } ?? "Voice \($1)" }) throws -> Data {
         let (transcript, title) = try queue.read { db in
             let job = try Self.readJob(jobID, db: db)
+            let labels = try Self.readSpeakerLabels(jobID, db: db)
+            let lines = try Self.readSegments(jobID, db: db).map { line in
+                var line = line
+                if let labels, let voice = labels.assignments[line.id], let index = labels.voices.firstIndex(of: voice) {
+                    line.speaker = speakerName(labels.names[voice], index + 1)
+                }
+                return line
+            }
             let transcript = Transcript(language: job.languages.count == 1 ? job.languages[0] : "", duration: job.duration,
-                                        segments: try Self.readSegments(jobID, db: db), includeWords: job.options.includeWords)
+                                        segments: lines, includeWords: job.options.includeWords)
             let title = format == .markdown ? try Self.readClip(job.clipID, db: db)?.displayTitle : nil
             return (transcript, title)
         }

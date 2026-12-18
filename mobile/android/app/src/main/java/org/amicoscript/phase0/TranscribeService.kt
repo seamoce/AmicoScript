@@ -49,9 +49,15 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                     else requireNotNull(app.journal.run(runID))
                 var run = original
                 check(run.clip == clip.id && run.duration == clip.duration && run.model == model.id && run.revision == model.revision)
-                check(run.version == CHECKPOINT_VERSION && !run.done)
+                check(run.version == CHECKPOINT_VERSION)
                 app.selection.value = Selection(clip.id, run.id)
                 app.changed()
+                if (intent?.getBooleanExtra("speakersOnly", false) == true) {
+                    check(run.done)
+                    separate(clip, run, id)
+                    return@launch
+                }
+                check(!run.done)
                 val includeWords = if (runID == null) app.preferences.getBoolean("benchmarkWordTimings", true)
                     else app.journal.attempts(run.id).firstOrNull()?.optBoolean("includeWordTimingsInExport", true) ?: true
                 AttemptMonitor(this@TranscribeService, started).use { monitor ->
@@ -108,6 +114,7 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                         app.journal.attempt(run.id, id, payload)
                     }
                 }
+                if (run.done && stop.get() == null) separate(clip, run, id)
             } catch (_: Exception) {
                 app.notices.value = getString(R.string.asr_stopped)
             } catch (_: LinkageError) {
@@ -115,6 +122,23 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
             } finally { withContext(Dispatchers.Main.immediate) { finish(id) } }
         }
         return Service.START_NOT_STICKY
+    }
+
+    private suspend fun separate(clip: Clip, run: Run, token: String) {
+        if (run.nextID == 0 || !app.models.ready(app.models.get(SPEAKER_MODEL))) return
+        val message = getString(R.string.speaker_separating)
+        app.update(token, message)
+        withContext(Dispatchers.Main.immediate) { if (stop.get() == null) show(progressNote(message, null)) }
+        try {
+            runSpeakerPass(app.models, app.journal, clip, run, ::checkActive)
+            app.changed()
+        } catch (_: CancellationException) {
+            // Sherpa's native call is blocking. Discard its result on cancel; the transcript is already complete.
+        } catch (_: Exception) {
+            app.notices.value = getString(R.string.speaker_failed)
+        } catch (_: LinkageError) {
+            app.notices.value = getString(R.string.speaker_failed)
+        }
     }
 
     private fun progressNote(body: String, fraction: Float?) = note(getString(R.string.asr_notification_title), body, fraction,

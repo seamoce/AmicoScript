@@ -38,7 +38,9 @@ def main():
                 path = cache / entry['name']
                 if not verify(path, entry):
                     pending = path.with_suffix(path.suffix + '.partial')
-                    url = f"https://huggingface.co/{model['repo']}/resolve/{model['revision']}/{entry['name']}"
+                    repo = entry.get('repo', model['repo'])
+                    revision = entry.get('revision', model['revision'])
+                    url = f"https://huggingface.co/{repo}/resolve/{revision}/{entry['name']}"
                     subprocess.run(['curl', '--fail', '--location', '--retry', '3', url, '-o', pending], check=True)
                     if not verify(pending, entry):
                         raise ValueError(f'Artifact does not match pin: {entry["name"]}')

@@ -18,15 +18,19 @@ import java.util.concurrent.CancellationException
 import java.util.zip.ZipInputStream
 
 private const val THREADS = 4
-internal data class Artifact(val name: String, val size: Long, val sha: String)
+internal data class Artifact(val name: String, val size: Long, val sha: String, val repo: String?, val revision: String?)
 internal class Model(val pin: JSONObject) {
     val id = pin.getString("id")
     val label = pin.getString("label")
     val source = "https://huggingface.co/${pin.getString("repo")}"
     val commit = pin.getString("revision")
     val sourcePage get() = "$source/tree/$commit"
-    fun artifactUrl(file: Artifact) = "$source/resolve/$commit/${file.name}"
-    val files = pin.getJSONArray("files").list { Artifact(it.getString("name"), it.getLong("bytes"), it.getString("sha256")) }
+    fun artifactUrl(file: Artifact) = "${file.repo?.let { "https://huggingface.co/$it" } ?: source}/resolve/${file.revision ?: commit}/${file.name}"
+    val files = pin.getJSONArray("files").list {
+        Artifact(it.getString("name"), it.getLong("bytes"), it.getString("sha256"),
+            it.optString("repo").ifEmpty { null }, it.optString("revision").ifEmpty { null })
+    }
+    val speakers get() = id == SPEAKER_MODEL
     val bytes = files.sumOf { it.size }
     // Bump for changes to adapter interpretation, silence policy, PCM pipeline, or native decode settings.
     val revision = "adapter-v1:" + MessageDigest.getInstance("SHA-256").digest(pin.toString().encodeToByteArray()).hex()
@@ -140,7 +144,8 @@ internal class Models(private val context: Context, private val root: File) {
             val copied = SystemClock.elapsedRealtime()
             loading()
             // Run native decode, not just init. Do not mark the pack ready on JNI/decode failure.
-            openDecoder(model, stage).use { it.decode(FloatArray(SAMPLE_RATE)) }
+            if (model.speakers) model.diarize(stage, clip = null)
+            else openDecoder(model, stage).use { it.decode(FloatArray(SAMPLE_RATE)) }
             active()
             val receipt = JSONObject().put("revision", model.revision).put("installedAtEpochMs", System.currentTimeMillis())
                 .put(if (online) "downloadAndVerifySeconds" else "verifiedCopySeconds", (copied - start) / 1000.0)
@@ -153,8 +158,14 @@ internal class Models(private val context: Context, private val root: File) {
         } finally { stage.deleteRecursively() }
     }
 
-    fun load(model: Model): Decoder {
+    fun diarize(clip: Clip, count: Int?): List<VoiceTurn> {
+        val model = get(SPEAKER_MODEL)
         check(ready(model))
+        return model.diarize(directory(model), clip, count)
+    }
+
+    fun load(model: Model): Decoder {
+        check(!model.speakers && ready(model))
         return openDecoder(model, directory(model))
     }
 }

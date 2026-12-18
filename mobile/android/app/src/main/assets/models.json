@@ -20,5 +20,14 @@
     "settings": "threads=4;armv8-a;gpu=false;flash_attn=false;greedy best_of=1;temperature=0;no fallback;auto language per window;transcribe;no prompt history;experimental token times, segment fallback",
     "repo": "ggerganov/whisper.cpp", "revision": "5359861c739e955e79d9a303bcbc70fb988958b1",
     "files": [{"name":"ggml-small-q5_1.bin","bytes":190085487,"sha256":"ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"}]
+  },
+  {
+    "id": "speaker-labels", "label": "Speaker labels", "runtime": "sherpa-onnx 2.0.4 CPU (C API)",
+    "settings": "threads=4;provider=cpu;threshold=0.9 if the count is unknown",
+    "repo": "csukuangfj/sherpa-onnx-pyannote-segmentation-3-0", "revision": "9403a6902bb58e3d5ae8c7e77c3422de279db2e0",
+    "files": [
+      {"name":"model.onnx","bytes":5992913,"sha256":"220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079"},
+      {"name":"wespeaker_en_voxceleb_CAM++_LM.onnx","bytes":29281678,"sha256":"0be5daa2973ccf935ff75016ac908e78a2b8bba6b0d92a4d51474a6f4e767704","repo":"csukuangfj/speaker-embedding-models","revision":"7829dca2f727a909e19d85983779c16db91a8f98"}
+    ]
   }
 ]

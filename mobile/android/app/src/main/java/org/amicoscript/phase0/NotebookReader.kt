@@ -81,6 +81,7 @@ internal fun TranscribingScreen(clip: Clip, run: Run?, lines: List<Line>, prepar
                 val fraction = (committed / clip.duration).toFloat().coerceIn(0f, 1f)
                 val status = when {
                     pausing -> stringResource(R.string.pausing)
+                    run?.done == true -> stringResource(R.string.speaker_separating)
                     preparing -> stringResource(R.string.loading_model)
                     else -> stringResource(R.string.transcribing_progress, (100 * fraction).toInt(), notebookTime(committed), notebookTime(clip.duration))
                 }
@@ -92,7 +93,7 @@ internal fun TranscribingScreen(clip: Clip, run: Run?, lines: List<Line>, prepar
             itemsIndexed(lines, key = { _, line -> line.id }) { _, line ->
                 Text(line.text, fontSize = 18.sp, lineHeight = 27.sp, color = palette.ink)
             }
-            item {
+            if (run?.done != true) item {
                 Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     listOf(1f, .94f, 1f, .88f, .56f).forEach { width ->
                         Box(Modifier.fillMaxWidth(width).height(14.dp).background(palette.surfaceAlt, CircleShape))
@@ -103,7 +104,7 @@ internal fun TranscribingScreen(clip: Clip, run: Run?, lines: List<Line>, prepar
         Text(stringResource(if (backgroundControls) R.string.transcription_background else R.string.transcription_foreground), color = palette.muted)
         Button(onClick = pause, enabled = !pausing, modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp).heightIn(min = 52.dp),
             colors = ButtonDefaults.buttonColors(containerColor = palette.surfaceAlt, contentColor = palette.ink)) {
-            Text(stringResource(if (pausing) R.string.pausing else R.string.pause))
+            Text(stringResource(if (pausing) R.string.pausing else if (run?.done == true) R.string.cancel else R.string.pause))
         }
     }
 }
@@ -115,7 +116,13 @@ internal data class ReaderNoteActions(val notes: ReaderNotes, val summarize: (()
 internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List<Line>, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
                             onBack: () -> Unit, onExport: (() -> Unit)?, reportError: () -> Unit,
                             menuItems: @Composable (close: () -> Unit) -> Unit, controls: (@Composable () -> Unit)?,
-                            noteActions: ReaderNoteActions?) {
+                            noteActions: ReaderNoteActions?, speakerActions: ReaderSpeakerActions?) {
+    val context = LocalContext.current
+    val labels = speakerActions?.labels
+    val showSpeakers = speakerActions != null && (labels == null || (labels.voices.size > 1 && !labels.confirmed))
+    var reviewing by rememberSaveable { mutableStateOf(false) }
+    var choosing by rememberSaveable { mutableStateOf<Int?>(null) }
+    var sampleVoice by remember { mutableStateOf<String?>(null) }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var following by rememberSaveable { mutableStateOf(true) }
@@ -134,7 +141,8 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
     val summary = noteActions?.notes?.summary
     val summaryDeclined = noteActions?.notes?.summaryDeclined == true
     val showNotes = summary != null || summaryDeclined || noteActions?.summarize != null
-    val summaryIndex = if (title != null) 1 else 0
+    val titleIndex = if (showSpeakers) 1 else 0
+    val summaryIndex = titleIndex + if (title != null) 1 else 0
     val skip = summaryIndex + (if (showNotes) 1 else 0) + (if (controls != null) 1 else 0)
     fun showHeader(index: Int) { following = false; scope.launch { list.scrollToItem(index) } }
     var revealSuggestion by remember { mutableStateOf(false) }
@@ -143,7 +151,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
         if (title != null && revealSuggestion) {
             revealSuggestion = false
             following = false
-            list.requestScrollToItem(0)
+            list.requestScrollToItem(titleIndex)
         }
     }
     var speedIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -163,6 +171,13 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
         if (match != null) { following = false; list.animateScrollToItem(match.line + skip) }
     }
     fun correct(line: Line) { request = null; following = false; correcting = line.id } // An old seek must not replay on return.
+    fun preview(turn: VoiceTurn?) {
+        following = false
+        sampleVoice = turn?.voice
+        request = if (turn == null) SeekRequest(position.coerceAtLeast(0L), false, ++serial)
+        else SeekRequest((turn.start * 1000).toLong(), true, ++serial, (turn.end * 1000).toLong())
+    }
+    fun review() { preview(null); reviewing = true }
     lines.firstOrNull { it.id == correcting }?.let { line ->
         if (run != null) {
             CorrectionPane(app, clip, run, line, palette, reportError) { correcting = null }
@@ -189,7 +204,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
         val compact = maxHeight < 430.dp
         Column(Modifier.fillMaxSize()) {
             ReaderPlayer(app.session, clip, request, position, enabled, compact, expanded, palette, speedIndex, { speedIndex = it }, onPosition = { position = it },
-                reportError = reportError, onBack = onBack, onExport = onExport, menu = {
+                reportError = { sampleVoice = null; reportError() }, onSampleEnd = { sampleVoice = null }, onBack = onBack, onExport = onExport, menu = {
                     var actions by remember { mutableStateOf(false) }
                     Box {
                         NotebookIconButton(Glyph.More, R.string.more, enabled) { actions = true }
@@ -199,10 +214,12 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
                                 DropdownMenuItem(text = { Text(stringResource(R.string.correct_current_line)) },
                                     onClick = { actions = false; correct(lines[activeIndex.coerceAtLeast(0)]) })
                             }
+                            if (labels?.voices?.isNotEmpty() == true) DropdownMenuItem(text = { Text(stringResource(R.string.speaker_who)) },
+                                onClick = { actions = false; review() })
                             noteActions?.suggestTitle?.let { suggest ->
                                 DropdownMenuItem(text = { Text(stringResource(if (title == null) R.string.title_suggest else R.string.title_suggested)) }, onClick = {
                                     actions = false
-                                    if (title == null) { revealSuggestion = true; suggest() } else showHeader(0)
+                                    if (title == null) { revealSuggestion = true; suggest() } else showHeader(titleIndex)
                                 })
                             }
                             if (showNotes) DropdownMenuItem(text = { Text(stringResource(if (summary != null || summaryDeclined) R.string.summary_read else R.string.summary_generate)) },
@@ -224,6 +241,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         LazyColumn(Modifier.fillMaxSize().nestedScroll(userScroll), state = list,
                             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 60.dp)) {
+                            if (showSpeakers) item(key = "speakers") { SpeakerBanner(speakerActions, enabled, ::review) }
                             if (title != null) item(key = "suggested-title") {
                                 Box(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
                                     SuggestedTitleCard(title, enabled, { noteActions.acceptTitle(title) }, { noteActions.editTitle(title) }, noteActions.dismissTitle)
@@ -239,10 +257,15 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
                             }
                             if (controls != null) item(key = "controls") { Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) { controls() } }
                             itemsIndexed(lines, key = { _, line -> line.id }) { index, line ->
-                                TranscriptRow(line, palette, index == activeIndex, inLine[index].orEmpty(), match, if (enabled) ({
-                                    following = true
-                                    request = SeekRequest((line.start * 1000).toLong(), true, ++serial)
-                                }) else null, if (enabled && run != null) ({ correct(line) }) else null)
+                                val voice = labels?.assignments?.get(line.id)
+                                TranscriptRow(line, palette, index == activeIndex, inLine[index].orEmpty(), match,
+                                    speaker = voice?.let { labels.displayName(context, it) }, me = labels?.names?.get(voice) == "",
+                                    hasVoices = labels?.voices?.isNotEmpty() == true, play = if (enabled) ({
+                                        following = true
+                                        request = SeekRequest((line.start * 1000).toLong(), true, ++serial)
+                                    }) else null, longPress = if (enabled && run != null) ({
+                                        if (labels?.voices?.isNotEmpty() == true) choosing = line.id else correct(line)
+                                    }) else null)
                             }
                         }
                         if (!following && activeIndex >= 0) FilledTonalButton(onClick = { following = true },
@@ -253,6 +276,28 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
                 }
             }
         }
+    }
+    if (reviewing && labels != null && run != null) {
+        ReviewSpeakers(labels, speakerActions.people, lines, close = { preview(null); reviewing = false },
+            playing = sampleVoice, sample = ::preview, save = { app.saveSpeakers(run, it) })
+    }
+    val line = lines.firstOrNull { it.id == choosing }
+    if (line != null && labels != null && run != null) {
+        AlertDialog(onDismissRequest = { choosing = null }, title = { Text(stringResource(R.string.speaker_choose_voice)) },
+            text = {
+                LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                    items(labels.voices.size) { i ->
+                        val voice = labels.voices[i]
+                        TextButton(enabled = voice != labels.assignments[line.id], onClick = {
+                            choosing = null
+                            scope.launch {
+                                if (!app.saveSpeakers(run, labels.reassign(line, voice))) app.notices.value = app.getString(R.string.speaker_save_failed)
+                            }
+                        }) { Text(labels.displayName(context, voice)) }
+                    }
+                }
+            }, confirmButton = { TextButton(onClick = { choosing = null; correct(line) }) { Text(stringResource(R.string.correct_line)) } },
+            dismissButton = { TextButton(onClick = { choosing = null }) { Text(stringResource(R.string.cancel)) } })
     }
 }
 
@@ -265,13 +310,14 @@ private fun stopFollowing(stop: () -> Unit) = object : NestedScrollConnection {
 
 @Composable
 private fun TranscriptRow(line: Line, palette: ReadingPalette, highlight: Boolean, matches: List<TextMatch>, match: TextMatch?,
-                          play: (() -> Unit)?, correct: (() -> Unit)?) {
+                          speaker: String?, me: Boolean, hasVoices: Boolean, play: (() -> Unit)?, longPress: (() -> Unit)?) {
     val time = notebookTime(line.start)
     val label = stringResource(R.string.play_from, time)
     val current = stringResource(R.string.current_line)
     Row(Modifier.fillMaxWidth().background(if (highlight) palette.highlight else Color.Transparent, RoundedCornerShape(14.dp))
         .then(if (highlight) Modifier.semantics { stateDescription = current } else Modifier)
-        .then(if (play != null) Modifier.combinedClickable(onClickLabel = label, onLongClickLabel = stringResource(R.string.correct_line), onLongClick = correct, onClick = play) else Modifier)
+        .then(if (play != null) Modifier.combinedClickable(onClickLabel = label,
+            onLongClickLabel = stringResource(if (hasVoices) R.string.speaker_choose_voice else R.string.correct_line), onLongClick = longPress, onClick = play) else Modifier)
         .heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(time, Modifier.widthIn(min = 40.dp).padding(top = 3.dp), color = if (highlight) palette.accent else palette.muted,
             fontFamily = plexMono, fontSize = 14.sp, fontWeight = if (highlight) FontWeight.Bold else FontWeight.Normal)
@@ -284,7 +330,10 @@ private fun TranscriptRow(line: Line, palette: ReadingPalette, highlight: Boolea
                 }
             }
         }
-        Text(text, fontSize = 18.sp, lineHeight = 27.sp, color = palette.ink)
+        Column(Modifier.weight(1f)) {
+            if (speaker != null) Text(speaker, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (me) palette.muted else palette.accent)
+            Text(text, fontSize = 18.sp, lineHeight = 27.sp, color = palette.ink)
+        }
     }
 }
 
@@ -325,12 +374,12 @@ private fun FindBar(term: String, change: (String) -> Unit, number: Int, total: 
     }
 }
 
-private data class SeekRequest(val position: Long, val play: Boolean, val serial: Int)
+private data class SeekRequest(val position: Long, val play: Boolean, val serial: Int, val end: Long? = null)
 
 @Composable
 private fun ReaderPlayer(session: SessionDiagnostics, clip: Clip, request: SeekRequest?, initialPosition: Long, enabled: Boolean, compact: Boolean, collapsed: Boolean,
                          palette: ReadingPalette, speedIndex: Int, onSpeed: (Int) -> Unit,
-                         onPosition: (Long) -> Unit, reportError: () -> Unit, onBack: () -> Unit,
+                         onPosition: (Long) -> Unit, reportError: () -> Unit, onSampleEnd: () -> Unit, onBack: () -> Unit,
                          onExport: (() -> Unit)?, menu: @Composable () -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -369,7 +418,18 @@ private fun ReaderPlayer(session: SessionDiagnostics, clip: Clip, request: SeekR
         offset = clamped
         positionChanged(clamped)
     }
-    LaunchedEffect(player, request) { if (request != null && canPlay) { seek(request.position); if (request.play) player.play() else player.pause() } }
+    LaunchedEffect(player, request) {
+        if (request != null && canPlay) {
+            seek(request.position)
+            if (request.play) player.play() else player.pause()
+            val end = request.end?.coerceAtMost(duration)
+            if (end != null) {
+                while (player.currentPosition < end && player.playWhenReady && player.playbackState != Player.STATE_ENDED) delay(30)
+                player.pause()
+                onSampleEnd()
+            }
+        }
+    }
     LaunchedEffect(player, enabled) { if (!enabled) player.pause() }
     LaunchedEffect(player, speedIndex) { player.setPlaybackSpeed(speeds[speedIndex]) }
     LaunchedEffect(player) { while (true) { offset = player.currentPosition; positionChanged(offset); delay(200) } }

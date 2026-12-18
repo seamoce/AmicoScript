@@ -9,18 +9,21 @@ internal enum class TranscriptFormat(val extension: String, val mime: String) {
     SRT("srt", "application/x-subrip");
 
     /** Match the portable iOS formats; never export model, trial or device metadata here. */
-    fun render(lines: List<Line>, includeTimes: Boolean, title: String): String = when (this) {
-        TXT -> lines.joinToString("\n") { (if (includeTimes) "[${timecode(it.start)}] " else "") + caption(it.text) }
-        MARKDOWN -> buildList {
-            add("# ${markdown(title)}")
-            lines.forEach { line ->
-                val text = markdown(line.text).trim()
-                if (text.isNotEmpty()) add((if (includeTimes) "`${timecode(line.start).replace(',', '.')}` " else "") + text)
-            }
-        }.joinToString("\n\n", postfix = "\n")
-        SRT -> lines.mapIndexed { i, line ->
-            "${i + 1}\n${timecode(line.start)} --> ${timecode(line.end)}\n${caption(line.text)}\n"
-        }.joinToString("\n")
+    fun render(lines: List<Line>, includeTimes: Boolean, title: String, speakers: Map<Int, String> = emptyMap()): String {
+        fun labeled(line: Line) = speakers[line.id]?.let { "[$it] ${line.text}" } ?: line.text
+        return when (this) {
+            TXT -> lines.joinToString("\n") { (if (includeTimes) "[${timecode(it.start)}] " else "") + caption(labeled(it)) }
+            MARKDOWN -> buildList {
+                add("# ${markdown(title)}")
+                lines.forEach { line ->
+                    val text = markdown(labeled(line)).trim()
+                    if (text.isNotEmpty()) add((if (includeTimes) "`${timecode(line.start).replace(',', '.')}` " else "") + text)
+                }
+            }.joinToString("\n\n", postfix = "\n")
+            SRT -> lines.mapIndexed { i, line ->
+                "${i + 1}\n${timecode(line.start)} --> ${timecode(line.end)}\n${caption(labeled(line))}\n"
+            }.joinToString("\n")
+        }
     }
 }
 

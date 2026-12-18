@@ -40,6 +40,10 @@ Copied from the canvas to [screens/android](screens/android): an `.html` with ex
 - **[`10-blocco`](screens/android/10-blocco.png), [`11-blocco-pausa`](screens/android/11-blocco-pausa.png)**: recording notification with elapsed time. Pause or Resume, plus Stop and save. Tapping it returns to the app. When paused, the microphone is off.
 - **[`12-blocco-trascrizione`](screens/android/12-blocco-trascrizione.png)**: transcription notification with percentage, progress bar and Cancel.
 
+### Who’s speaking?
+
+The [speaker boards](README.md#chi-parla-boards) use this same palette and Plex typography. Save/review uses a Material 3 modal bottom sheet: keep the existing folder field if available, then offer people chips before the save actions. The reader keeps its cobalt header and shows the review card on the stone panel above the transcript. The speaker sheet scrolls its cards independently of the confirmation button; press and hold a line to choose a voice or to correct the text. Setup and recording audio are separate: only the optional pinned model pack uses the network, and only on request.
+
 ## Rules carried over
 
 - Recording starts at once. Vibrate when the microphone is really active. In the first 5 seconds, Discard needs no confirmation.

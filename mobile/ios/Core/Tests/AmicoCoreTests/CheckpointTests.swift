@@ -444,6 +444,65 @@ private func writeAAC(to url: URL, amplitude: Float = 0.1) throws {
     #expect(try LocalAudio.waveformPeaks(at: url, seconds: 3...4, limit: 4).isEmpty)
 }
 
+@Test func speakerOverlapMergeAndRerunPreserveExplicitEdits() throws {
+    let lines = [TranscriptSegment(id: 1, start: 0, end: 3, text: "One"),
+                 TranscriptSegment(id: 2, start: 3, end: 6, text: "Two"),
+                 TranscriptSegment(id: 3, start: 11, end: 12, text: "Gap")]
+    let turns = [VoiceTurn(start: 0, end: 4, voice: "a"), VoiceTurn(start: 2, end: 10, voice: "b")]
+    var result = try #require(SpeakerLabels.build(turns: turns, lines: lines, people: ["Ada"]))
+    let a = result.voices[0], b = result.voices[1]
+    #expect(result.assignments == [1: a, 2: b])
+    let tie = try #require(SpeakerLabels.build(turns: turns, lines: [.init(id: 7, start: 2, end: 4, text: "Tie")], people: nil))
+    #expect(tie.assignments[7] == tie.voices.first)
+    #expect(result.sample(b) == VoiceTurn(start: 4, end: 9, voice: b))
+    #expect(SpeakerLabels.build(turns: Array(turns.prefix(1)), lines: lines, people: nil) == nil)
+    result.name(b, as: "")
+    #expect(result.names == [a: "Ada", b: ""])
+    result.reassign(lines[0], to: b)
+    result.confirmed = true
+    let changed = try #require(SpeakerLabels.build(turns: turns.map { VoiceTurn(start: $0.start, end: $0.end, voice: "new-" + $0.voice) },
+        lines: lines.map { var line = $0; line.id += 100; return line }, people: nil, previous: result))
+    #expect(changed.confirmed)
+    #expect(changed.assignments[101] == b)
+    var merged = changed
+    merged.merge(b, into: a)
+    #expect(merged.voices == [a])
+    #expect(merged.assignments == [101: a, 102: a])
+    #expect(merged.names == [a: "Ada"])
+}
+
+@Test func speakerLabelsPersistWithCorrectionsAndReachAllExports() async throws {
+    let scratch = try makeScratch()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let directory = scratch.appending(path: "app-support")
+    let store = try JobStore(directory: directory)
+    let clip = try store.importClip(from: makeWAV(in: scratch, duration: 12))
+    try store.savePeople(clipID: clip.id, names: ["Ada"])
+    let job = try store.newJob(clip: clip, options: .init(engine: .whisper, includeWords: false))
+    _ = try await TranscriptionRunner(store: store).run(audioURL: store.audioURL(for: clip), jobID: job.id,
+        decoder: ScriptedDecoder(windows: [speech(("First.", 0.1, 0.6), ("Answer.", 6, 8))]))
+    let lines = try store.segments(jobID: job.id)
+    let first = try #require(lines.first)
+    let result = try store.applySpeakerTurns([.init(start: 0, end: 4, voice: "a"), .init(start: 5, end: 10, voice: "b")],
+        jobID: job.id, clipID: clip.id, people: ["Ada"])
+    var labels = try #require(result)
+    labels.reassign(first, to: labels.voices[1])
+    labels.confirmed = true
+    try store.saveSpeakerLabels(jobID: job.id, labels: labels)
+    try store.correctSegment(jobID: job.id, segmentID: first.id, text: "Corrected.")
+    let reopened = try JobStore(directory: directory)
+    #expect(try reopened.people(clipID: clip.id) == ["Ada"])
+    #expect(try reopened.speakerLabels(jobID: job.id) == labels)
+    #expect(try reopened.segments(jobID: job.id).first?.text == "Corrected.")
+    for format in [TranscriptFormat.txt, .markdown, .srt] {
+        let rendered = try String(decoding: reopened.exportTranscript(jobID: job.id, as: format), as: UTF8.self)
+        #expect(rendered.contains("Ada") && rendered.contains("Corrected."))
+    }
+    try reopened.deleteClips([clip.id])
+    #expect(try reopened.speakerLabels(jobID: job.id) == nil)
+    #expect(try reopened.people(clipID: clip.id) == nil)
+}
+
 private func makeScratch() throws -> URL {
     let root = FileManager.default.homeDirectoryForCurrentUser.appending(path: "dev/agents/scratch/amicoscript-mobile/tests")
     let url = root.appending(path: UUID().uuidString)

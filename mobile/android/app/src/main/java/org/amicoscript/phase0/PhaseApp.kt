@@ -179,7 +179,9 @@ internal class PhaseApp : Application() {
         val title = requireNotNull(clips.get(run.clip)).displayTitle(this, resources.configuration.locales[0])
         val lines = journal.lines(runId)
         check(lines.isNotEmpty())
-        return transcriptName(title, run.done, format) to format.render(lines, includeTimes, title)
+        val labels = journal.speakers(runId)
+        val names = labels?.assignments?.mapValues { (_, voice) -> labels.displayName(this, voice) }.orEmpty()
+        return transcriptName(title, run.done, format) to format.render(lines, includeTimes, title, names)
     }
 
     private val shared get() = File(cacheDir, "shared")
@@ -226,6 +228,14 @@ internal class PhaseApp : Application() {
                 description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
             })
         }.isSuccess
+    }
+
+    suspend fun savePeople(clip: String, people: List<String>): Boolean = withContext(Dispatchers.IO) {
+        runCatching { journal.savePeople(clip, people); changed() }.isSuccess
+    }
+
+    suspend fun saveSpeakers(run: String, labels: SpeakerLabels): Boolean = withContext(Dispatchers.IO) {
+        runCatching { journal.saveSpeakers(run, labels); changed() }.isSuccess
     }
 
     suspend fun correct(runId: String, line: Int, text: String?): Boolean = withContext(Dispatchers.IO) {

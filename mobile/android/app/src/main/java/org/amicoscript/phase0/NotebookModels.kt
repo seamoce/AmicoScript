@@ -38,7 +38,8 @@ internal fun NotebookModels(models: List<Model>, packs: Map<String, PackStorage>
             val stored = pack?.hasFiles == true
             Card(Modifier.fillMaxWidth(), shape = cardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(model.label, style = MaterialTheme.typography.titleMedium)
+                    Text(if (model.speakers) stringResource(R.string.speaker_model) else model.label, style = MaterialTheme.typography.titleMedium)
+                    if (model.speakers) Text(stringResource(R.string.speaker_optional), color = colors.onSurfaceVariant)
                     val status = when {
                         ready && model.id == chosen -> R.string.model_selected_ready
                         ready -> R.string.model_ready
@@ -50,11 +51,11 @@ internal fun NotebookModels(models: List<Model>, packs: Map<String, PackStorage>
                     if (pack != null && stored) Text(stringResource(R.string.model_storage_size, Formatter.formatFileSize(context, pack.bytes)), style = MaterialTheme.typography.bodyMedium)
                     if (!ready) Text(stringResource(R.string.model_pack_size, Formatter.formatFileSize(context, model.bytes)), style = MaterialTheme.typography.bodyMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (ready) {
+                        if (ready && !model.speakers) {
                             TextButton(onClick = { select(model) }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
                                 Text(stringResource(R.string.model_select))
                             }
-                        } else {
+                        } else if (!ready) {
                             Button(onClick = { download(model) }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp), colors = cobaltButton()) {
                                 Text(stringResource(R.string.model_download))
                             }
@@ -80,7 +81,7 @@ internal fun ModelPreparationScreen(model: Model, state: Preparation, cancel: ()
     SettingsColumn {
         Card(Modifier.fillMaxWidth(), shape = cardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(model.label, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                Text(if (model.speakers) stringResource(R.string.speaker_model) else model.label, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
                 when (state) {
                     is Preparation.Working -> {
                         val fraction = (state.bytes.toDouble() / model.bytes).toFloat().coerceIn(0f, 1f)

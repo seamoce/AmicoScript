@@ -12,3 +12,8 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 add_subdirectory(../../../vendor/whisper.cpp upstream)
 add_library(amico_whisper SHARED whisper_jni.cpp)
 target_link_libraries(amico_whisper PRIVATE whisper)
+
+add_library(amico_speakers SHARED speakers_jni.cpp)
+target_include_directories(amico_speakers PRIVATE ../../../vendor/sherpa)
+# The pinned AAR already packages the C API and ONNX Runtime. Do not package a second copy.
+target_link_libraries(amico_speakers PRIVATE dl)

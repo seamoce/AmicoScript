@@ -102,6 +102,29 @@ Cells show speakers found/reference and DER (no collar, overlap scored). The emu
 
 **Still to measure on a phone:** wall time, RSS/PSS, heap, thermal and battery for 10 and 60 minutes on a mid-range and a flagship phone.
 
+## Speaker labels app validation
+
+This rerun uses the production PCM import, Parakeet INT8 transcription, speaker-count hint (2), and the post-transcription foreground-service path. It installed the exact pinned speaker files from a local fixture source through the production size, SHA-256, native probe and receipt checks. The measured run was offline on the ARM64 Android 16 AVD (four vCPUs, 6 GiB) on an M4 shared with other builds and Simulator work.
+
+| VoxConverse input | Voices | DER | DER (0.25 s collar) | App segments correct | Speaker pass wall | Peak RSS | Peak live Java heap / limit |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `evtyi` looped (3,600 s) | 2/2 | 8.9% | 1.4% | 100% (823) | 767.9 s | 1,258 MB | 16.4 MB / 192 MiB |
+| `nxgad` (20% overlap, 170 s) | 2/2 | 5.5% | 2.7% | 98.2% (57) | 12.0 s | 486 MB | 8.3 MB / 192 MiB |
+| `crixb` (11% overlap, 300 s) | 2/2 | 7.2% | 1.7% | 96.1% (103) | 28.7 s | 519 MB | 16.9 MB / 192 MiB |
+
+The full hour service job took 911.7 s, including ASR. The shorter runs were separate warm-pack trials. The emulator UI was also exercised for the recording save chips, sample playback, custom naming, merge, confirm and single-line reassignment. Separately, the app removed the speaker pack and downloaded it again over its pinned HTTPS path, then reported it ready after the local probe. Speaker-pass time is from the service's separation status to completion, including load, PCM conversion, inference and journal commit. RSS and live Java heap were sampled every 100 ms from the same app process and include the UI and residual ASR allocations; MB are decimal. The speaker pass was not a clean speed A/B against the spike. The hour is still memory-intensive in native code but needs no `largeHeap`: JNI reads bounded blocks of the existing PCM cache into a native Float mapping and passes it straight to the sherpa C API. There is no hour-sized managed allocation or JNI array copy. This does not certify performance on a mid-range phone or prove hour-long accuracy on a novel recording: the input loops two voices.
+
+To repeat, use the separate `org.amicoscript.debug` package on an ARM64 emulator. Place a spike WAV and the flat pinned speaker and ASR files (named as in `models.json`) in `files/speaker-validation` via `run-as`. Run:
+
+```sh
+adb shell am instrument -w \
+  -e class 'org.amicoscript.phase0.SpeakerPipelineTest#publicVoxConverseThroughService' \
+  -e speakerPipelineInput evtyi-60min.wav \
+  org.amicoscript.debug.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Pull `files/speaker-validation/evtyi-60min.app.diarization.json` with `run-as` and use the spike scorer with the matching RTTM. Only use public or consented fixtures; the report contains the actual transcript text and stays local unless explicitly copied. Next: physical mid-range and flagship memory (including peak PSS), thermal, screen-off/cancel behavior, and a consented Italian interview.
+
 ## Physical-phone collection (required before any model choice)
 
 1. Use the same signed **release** APK on a recent 6–8 GB mid-ranger and a recent flagship, ideally different chipsets/OEMs (also try a 4 GB older phone later). Note model/SoC/RAM, Android/security patch, battery profile, ambient conditions, build SHA and page size (`adb shell getconf PAGE_SIZE`). Follow the [README](README.md) to prepare all three packs. Record pack preparation failures and storage needed. USB adds power; disconnect it for timing and battery trials. Disable Wi‑Fi as well as enabling airplane mode, force-stop once, then reopen. Do not attach Studio or leave another benchmark running.

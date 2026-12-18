@@ -104,7 +104,7 @@ internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, linkFailed
             ExternalLink(stringResource(R.string.community), "https://t.me/amicoscript", linkFailed)
         }
         SettingsGroup(stringResource(R.string.transcription_models)) {
-            models.forEachIndexed { index, model ->
+            models.filterNot(Model::speakers).forEachIndexed { index, model ->
                 if (index > 0) SettingsRule()
                 ExternalLink(model.label, model.sourcePage, linkFailed)
             }
@@ -112,6 +112,13 @@ internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, linkFailed
             ExternalLink("OpenAI Whisper", "https://github.com/openai/whisper", linkFailed)
             SettingsRule()
             ExternalLink("NVIDIA Parakeet", "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3", linkFailed)
+        }
+        models.firstOrNull(Model::speakers)?.let { model ->
+            SettingsGroup(stringResource(R.string.speaker_model)) {
+                ExternalLink("pyannote segmentation 3.0", model.sourcePage, linkFailed)
+                SettingsRule()
+                ExternalLink("WeSpeaker CAM++ (LM)", "https://huggingface.co/Wespeaker/wespeaker-voxceleb-campplus-LM", linkFailed)
+            }
         }
         SettingsGroup(stringResource(R.string.acknowledgments)) {
             ExternalLink("whisper.cpp", "https://github.com/ggml-org/whisper.cpp", linkFailed)
@@ -138,6 +145,7 @@ internal enum class License(val file: String, val component: String = "", @get:S
     Mono("IBMPlexMono-OFL.txt", "IBM Plex Mono"),
     Parakeet("CC-BY-4.0.txt", "Parakeet · CC BY 4.0"),
     Models("MODEL-NOTICES.txt", title = R.string.model_notices),
+    Segmentation("speaker-segmentation-LICENSE.txt", "pyannote segmentation 3.0 · MIT"),
     LiteRtLm("LiteRT-LM-LICENSE.txt", "LiteRT-LM"),
     LiteRtLmNotices("LiteRT-LM-THIRD_PARTY_NOTICE.txt", title = R.string.litert_lm_notices),
     LiteRt("LiteRT-LICENSE.txt", "LiteRT"),

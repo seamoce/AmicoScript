@@ -105,6 +105,20 @@ DER is frame-based (10 ms) with overlap scored and an optimal one-to-one speaker
 
 **Still to measure on the iPhone 17 Pro:** wall time, footprint against the jetsam limit, and thermal state for 10 and 60 minutes, `.all` vs `.cpuOnly`, after the owner approves the side-by-side install.
 
+## Speaker labels app validation
+
+This rerun uses the app’s actual import, Parakeet transcription, save-people count (2), post-transcription FluidAudio pass, and persisted line assignments. The side-by-side **Amico Diarization** Simulator build downloaded the pinned Core ML pack, checked size/SHA-256 and ran the local probe. The installed files total 21,786,966 bytes; the spike’s 21,787,007 included FluidAudio’s 41-byte local revision stamp. No recordings or transcripts were sent anywhere.
+
+| VoxConverse input · iPhone 16 Simulator, iOS 26.5 on M4 | Voices | DER | DER (0.25 s collar) | App segments correct | Speaker pass wall | Peak footprint |
+|---|---:|---:|---:|---:|---:|---:|
+| `nxgad` (20% overlap, 170 s) | 2/2 | 7.1% | 3.7% | 94.3% (35) | 14.1 s | 610 MB |
+| `crixb` (11% overlap, 300 s) | 2/2 | 9.5% | 3.2% | 92.0% (88) | 29.5 s | 623 MB |
+| `evtyi` phone band (600 s) | 2/2 | 17.9% | 11.8% | 97.2% (107) | 51.7 s | 644 MB |
+
+Wall time includes loading the local speaker models and committing labels; it excludes ASR and initial download. These are single Simulator runs on a shared host, not comparisons with the spike’s Mac runner or measurements of iPhone jetsam/thermal behavior. App ASR segments are not the same units as the spike’s precomputed transcripts. Italian review and line-action UI were exercised on Simulator; its microphone could not start in this session. A physical install was not performed. Before release, measure 10 and 60 minutes on a real iPhone (also check an older supported phone), inspect the jetsam headroom, and try a consented Italian interview. Always use `AMICOSCRIPT_BUNDLE_ID=com.amicoscript.mobile.diarization INFOPLIST_KEY_CFBundleDisplayName="Amico Diarization"` and ask the device owner before installing.
+
+To repeat the app-side score, build with `AMICOSCRIPT_TRANSCRIPT_EXPORT_FLAGS=DIARIZATION_VALIDATION`, prepare ASR and Speaker labels, and copy the public WAVs into `Documents/SpeakerValidation` of the side-by-side app. Launch with `AMICO_SPEAKER_VALIDATION_INPUTS=nxgad.wav,crixb.wav` (use the `SIMCTL_CHILD_` prefix with `simctl launch`). This runs the regular app pipeline and writes local `NAME.app.diarization.json`; pass each JSON and matching RTTM to the spike scorer. `AMICO_SPEAKER_VALIDATION_DOWNLOAD=1` explicitly requests the normal verified speaker-model download if needed. No validation entry point is in the normal Release build.
+
 ## Reading the exported JSON
 
 - **`modelPreparation`** reports elapsed model download (Whisper includes the tokenizer) and first Core ML load/specialization. The downloaded artifacts are `.mlmodelc`; this time is initial device specialization/load, not raw `.mlpackage` conversion time. Whisper uses explicit prewarm; Parakeet's first local load includes deserialization and any lazy backend setup. Measured phases can depend on iOS cache state. If specialization is deferred until first prediction, that work counts toward transcription wall time.

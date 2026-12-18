@@ -69,6 +69,12 @@ private struct NotebookRoot: View {
         .font(PlexType.sans(17))
         .tint(Palette.brand)
         .task {
+            #if DIARIZATION_VALIDATION
+            if ProcessInfo.processInfo.environment["AMICO_SPEAKER_VALIDATION_INPUTS"] != nil {
+                await SpeakerValidation.runIfRequested(model)
+                return
+            }
+            #endif
             if !welcomeSeen && model.available && model.clips.isEmpty && model.pendingRecordings.isEmpty && !model.hasPreparedModel && !model.hasSharedAudioWaiting {
                 onboarding = true
             } else { importSharedAudioIfReady() }
@@ -83,7 +89,12 @@ private struct NotebookRoot: View {
         .fullScreenCover(isPresented: $recording, onDismiss: {
             if openSavedRecording, let clip = model.clip {
                 openSavedRecording = false
-                path.append(.reading(clip.id, focus: nil, prepare: true))
+                let ready = model.setup != nil
+                path.append(.reading(clip.id, focus: nil, prepare: !ready))
+                if ready {
+                    playback.pause()
+                    model.start(resume: false)
+                }
             }
             importSharedAudioIfReady()
         }) {

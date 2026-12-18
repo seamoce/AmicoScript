@@ -138,6 +138,7 @@ struct NotebookModels: View {
                     NotebookButton(ui("Remove model"), icon: "trash", tone: .secondary) { removal = model.engine }
                         .disabled(model.busy)
                 }
+                SpeakerModelCard(model: model)
                 if !model.busy, let error = model.error { Text(error).font(PlexType.sans(15)).foregroundStyle(Palette.danger) }
             }.padding(.vertical, 16).notebookColumn()
         }

@@ -12,4 +12,12 @@ Optional LiteRT-LM conversion by litert-community, downloaded separately without
 https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/tree/ee5aff3ceb300961612fa38b314dd4ff8dfabea0
 The Apache License is included under LiteRT-LM in Licences.
 
-See models.json for exact transcription model revisions and file hashes. The APK includes engine code, not weights.
+Optional speaker models (downloaded separately without modification):
+• pyannote segmentation 3.0, Copyright (c) 2022 CNRS (MIT; see speaker segmentation in Licences).
+  https://huggingface.co/pyannote/segmentation-3.0
+  ONNX conversion: https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/tree/9403a6902bb58e3d5ae8c7e77c3422de279db2e0
+• WeSpeaker CAM++ (LM), WeSpeaker (Apache-2.0; license text is included in Licences under LiteRT-LM).
+  https://huggingface.co/Wespeaker/wespeaker-voxceleb-campplus-LM
+  ONNX distribution: https://huggingface.co/csukuangfj/speaker-embedding-models/tree/7829dca2f727a909e19d85983779c16db91a8f98
+
+See models.json for exact speech and speaker model revisions and file hashes. The APK includes engine code, not weights.
