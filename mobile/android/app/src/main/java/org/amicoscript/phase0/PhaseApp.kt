@@ -238,6 +238,29 @@ internal class PhaseApp : Application() {
         runCatching { journal.saveSpeakers(run, labels); changed() }.isSuccess
     }
 
+    /** Bookmarks and notes touch neither audio nor checkpoints, so they need no operation slot. */
+    suspend fun saveMoment(moment: Moment): Boolean = withContext(Dispatchers.IO) {
+        runCatching { journal.saveMoment(moment) }.isSuccess.also { changed() }
+    }
+
+    /** Bookmarks and notes as Markdown for the share sheet, made on the phone. Lines come from the open run, with corrections. */
+    suspend fun shareMoments(clipId: String, runId: String?): Intent? = withContext(Dispatchers.IO) {
+        runCatching {
+            val clip = requireNotNull(clips.get(clipId))
+            val title = clip.displayTitle(this@PhaseApp, resources.configuration.locales[0])
+            val lines = runId?.let(journal::lines).orEmpty()
+            val labels = runId?.let(journal::speakers)
+            val entries = journal.moments(clipId).map { moment ->
+                val line = momentLine(moment.at, lines)
+                MomentEntry(line?.start ?: moment.at, line?.let { labels?.assignments?.get(it.id) }?.let { labels?.displayName(this@PhaseApp, it) },
+                    if (moment.bookmarked) moment.name ?: getString(R.string.bookmark) else getString(R.string.note), line?.text, moment.note)
+            }
+            check(entries.isNotEmpty())
+            val name = exportName("$title - ${getString(R.string.moments_title)}", true, TranscriptFormat.MARKDOWN)
+            shareFile(name, TranscriptFormat.MARKDOWN.mime, renderMoments(title, entries))
+        }.getOrNull()
+    }
+
     suspend fun correct(runId: String, line: Int, text: String?): Boolean = withContext(Dispatchers.IO) {
         runCatching { journal.correct(runId, line, text) }.isSuccess.also { changed() }
     }

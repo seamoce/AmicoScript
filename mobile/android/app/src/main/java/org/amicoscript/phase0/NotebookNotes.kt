@@ -11,7 +11,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -65,34 +70,52 @@ internal fun SuggestedTitleCard(title: String, enabled: Boolean, use: () -> Unit
     }
 }
 
+/** Collapsed to two lines until "Show all"; expanded, every point plays from its time. */
 @Composable
-internal fun ReaderSummaryCard(notes: SummaryNotes?, declined: Boolean, generate: (() -> Unit)?, enabled: Boolean, play: (SummaryPoint) -> Unit) {
+internal fun ReaderSummaryCard(notes: SummaryNotes?, declined: Boolean, generate: (() -> Unit)?, enabled: Boolean, expanded: Boolean,
+                               expand: (Boolean) -> Unit, play: (SummaryPoint) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Card(Modifier.fillMaxWidth(), shape = cardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) {
-        Column(Modifier.padding(vertical = 10.dp)) {
-            Text(stringResource(R.string.summary_heading), Modifier.padding(horizontal = 16.dp, vertical = 4.dp).semantics { heading() },
-                style = MaterialTheme.typography.titleMedium)
-            if (notes != null) {
-                Text(stringResource(R.string.summary_local_hint), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    val showAll = stringResource(R.string.summary_show_all)
+    // Collapsed, the whole card opens it, so the link itself can stay small.
+    Card(Modifier.fillMaxWidth().then(if (notes != null && !expanded) Modifier.clickable(role = Role.Button, onClickLabel = showAll) { expand(true) }
+        else Modifier), shape = cardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) {
+        Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.summary_heading).uppercase(), Modifier.weight(1f).semantics { heading() },
+                    fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.26.sp, color = colors.onSurfaceVariant)
+                if (notes != null) Text(stringResource(R.string.summary_made_on_phone), fontSize = 12.sp, color = colors.onSurfaceVariant)
+            }
+            if (notes != null && !expanded) {
+                Text(notes.points.joinToString(" ") { it.text }, Modifier.padding(horizontal = 16.dp), fontSize = 15.sp, lineHeight = 21.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            } else if (notes != null) {
+                Text(stringResource(R.string.summary_local_hint), Modifier.padding(horizontal = 16.dp),
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 notes.points.forEach { point ->
                     SettingsRule()
                     Column(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button,
                         onClickLabel = stringResource(R.string.summary_play_source, notebookTime(point.start))) { play(point) }
-                        .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         val time = notebookTime(point.start)
                         Text(if (point.excerpt) stringResource(R.string.summary_excerpt, time) else time, color = colors.primary,
                             style = MaterialTheme.typography.labelMedium, fontFamily = plexMono)
-                        Text(point.text, style = MaterialTheme.typography.bodyLarge)
+                        Text(point.text, fontSize = 15.sp, lineHeight = 21.sp)
                     }
                 }
-                if (notes.partial) Text(stringResource(R.string.summary_partial), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                if (notes.partial) Text(stringResource(R.string.summary_partial), Modifier.padding(horizontal = 16.dp),
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
-            if (declined) Text(stringResource(R.string.summary_declined), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.onSurfaceVariant)
-            if (generate != null) TextButton(onClick = generate, enabled = enabled, modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp)) {
+            if (declined) Text(stringResource(R.string.summary_declined), Modifier.padding(horizontal = 16.dp), color = colors.onSurfaceVariant)
+            if (generate != null && (notes == null || expanded)) TextButton(onClick = generate, enabled = enabled,
+                modifier = Modifier.padding(horizontal = 4.dp).heightIn(min = 48.dp)) {
                 Text(stringResource(if (notes == null) R.string.summary_generate else R.string.summary_regenerate))
             }
+            if (notes != null && !expanded) Text(showAll, Modifier.padding(horizontal = 16.dp).clearAndSetSemantics {},
+                fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+            if (notes != null && expanded) Text(stringResource(R.string.summary_show_less),
+                Modifier.clickable(role = Role.Button) { expand(false) }.heightIn(min = 48.dp).padding(horizontal = 16.dp)
+                    .wrapContentHeight(Alignment.CenterVertically),
+                fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.primary)
         }
     }
 }
