@@ -31,8 +31,23 @@ public enum TranscriptFormat: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    private func markdownText(_ text: String) -> String { MarkdownText.escape(text) }
+
+    private func tc(_ seconds: Double) -> String {
+        let millis = Int((max(0, seconds) * 1000).rounded())
+        return String(format: "%02d:%02d:%02d,%03d", millis / 3_600_000, millis / 60_000 % 60,
+                      millis / 1000 % 60, millis % 1000)
+    }
+
+    private func caption(_ segment: TranscriptSegment) -> String {
+        let prefix = segment.speaker.flatMap { $0.isEmpty ? nil : "[\($0)] " } ?? ""
+        return (prefix + segment.text).split(whereSeparator: \.isNewline).joined(separator: " ")
+    }
+}
+
+enum MarkdownText {
     /// Keep spoken punctuation and user-entered titles literal in a Markdown reader.
-    private func markdownText(_ text: String) -> String {
+    static func escape(_ text: String) -> String {
         let punctuation = Set("\\`*_[]<>#|~&")
         let line = text.split(whereSeparator: \.isNewline).joined(separator: " ")
         let escaped = line.reduce(into: "") { result, character in
@@ -46,16 +61,5 @@ public enum TranscriptFormat: String, CaseIterable, Identifiable, Sendable {
             return result
         }
         return escaped
-    }
-
-    private func tc(_ seconds: Double) -> String {
-        let millis = Int((max(0, seconds) * 1000).rounded())
-        return String(format: "%02d:%02d:%02d,%03d", millis / 3_600_000, millis / 60_000 % 60,
-                      millis / 1000 % 60, millis % 1000)
-    }
-
-    private func caption(_ segment: TranscriptSegment) -> String {
-        let prefix = segment.speaker.flatMap { $0.isEmpty ? nil : "[\($0)] " } ?? ""
-        return (prefix + segment.text).split(whereSeparator: \.isNewline).joined(separator: " ")
     }
 }

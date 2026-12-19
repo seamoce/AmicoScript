@@ -28,6 +28,15 @@ Each screen is in `screens/<variant>/` twice: a 390 × 844 pt `.png` to look at,
 
 These six drawings use local Plex fonts and the common [board styles](screens/speakers/boards.css). They show speaker labels only, not consent controls, marks, projects or quotes.
 
+### Segni e note, phase 1
+
+Screenshots of the built apps, not drawings: the iPhone 16e simulator and an Android emulator, on a seeded recording. The design is option 1 of the bookmarks and notes mockups ("Lettore più semplice"). The view's name, "Segni e note", is not confirmed yet.
+
+| Platform | Tutto | Summary open | Segni e note | Note | Dark | Large text |
+|---|---|---|---|---|---|---|
+| iPhone | [PNG](screens/segni/ios-tutto.png) | [PNG](screens/segni/ios-riassunto-aperto.png) | [PNG](screens/segni/ios-segni-e-note.png) | [PNG](screens/segni/ios-nota.png) | [Tutto](screens/segni/ios-tutto-scuro.png) · [Segni](screens/segni/ios-segni-e-note-scuro.png) | [Tutto](screens/segni/ios-tutto-testo-grande.png) · [Segni](screens/segni/ios-segni-e-note-testo-grande.png) |
+| Android | [PNG](screens/segni/android-tutto.png) | [PNG](screens/segni/android-riassunto-aperto.png) | [PNG](screens/segni/android-segni-e-note.png) | [Actions](screens/segni/android-azioni.png) · [Note](screens/segni/android-nota.png) | [Tutto](screens/segni/android-tutto-scuro.png) · [Segni](screens/segni/android-segni-e-note-scuro.png) | [Tutto](screens/segni/android-tutto-testo-grande.png) · [Segni](screens/segni/android-segni-e-note-testo-grande.png) |
+
 ## When sources disagree
 
 BEHAVIOR.md wins on what happens, COPY.md on words, STYLE.md on tokens and the HTML on measurements. Some variant A images still show controls the app cannot back; BEHAVIOR.md lists them under "Do not build from the images".

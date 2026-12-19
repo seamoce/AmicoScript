@@ -37,6 +37,9 @@ internal class Journal(file: File) : AutoCloseable {
         db.execSQL("CREATE TABLE IF NOT EXISTS reader_notes(run TEXT PRIMARY KEY, edit INTEGER NOT NULL DEFAULT 0, summary TEXT, title TEXT, declined INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE IF NOT EXISTS clip_people(clip TEXT PRIMARY KEY NOT NULL, names TEXT NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS run_speakers(run TEXT PRIMARY KEY NOT NULL, labels TEXT NOT NULL, updated INTEGER NOT NULL)")
+        // Bookmarks and notes belong to the clip, by audio time, so a new run or a correction keeps them.
+        db.execSQL("CREATE TABLE IF NOT EXISTS clip_moments(id TEXT PRIMARY KEY NOT NULL, clip TEXT NOT NULL, at REAL NOT NULL, bookmarked INTEGER NOT NULL, name TEXT, note TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS clip_moments_by_clip ON clip_moments(clip, at)")
     }
     val organization = Organization(db)
 
@@ -105,6 +108,25 @@ internal class Journal(file: File) : AutoCloseable {
             db.setTransactionSuccessful()
             return labels
         } finally { db.endTransaction() }
+    }
+
+    /** Every bookmark and note of a recording, in time order. */
+    fun moments(clip: String): List<Moment> = db.rawQuery(
+        "SELECT id,clip,at,bookmarked,name,note,created,updated FROM clip_moments WHERE clip=? ORDER BY at, created", arrayOf(clip)
+    ).use { c -> buildList {
+        while (c.moveToNext()) add(Moment(c.getString(0), c.getString(1), c.getDouble(2), c.getInt(3) != 0,
+            c.getString(4), c.getString(5), c.getLong(6), c.getLong(7)))
+    } }
+
+    /** Insert or update a moment. One with no bookmark and no note left is deleted; then the result is null. */
+    fun saveMoment(moment: Moment): Moment? {
+        val clean = moment.normalized().copy(updated = System.currentTimeMillis())
+        if (clean.isEmpty) { db.delete("clip_moments", "id=?", arrayOf(clean.id)); return null }
+        check(db.insertWithOnConflict("clip_moments", null, ContentValues().apply {
+            put("id", clean.id); put("clip", clean.clip); put("at", clean.at); put("bookmarked", if (clean.bookmarked) 1 else 0)
+            put("name", clean.name); put("note", clean.note); put("created", clean.created); put("updated", clean.updated)
+        }, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
+        return clean
     }
 
     /** Null, or the original words, restores the line. */
@@ -229,6 +251,7 @@ internal class Journal(file: File) : AutoCloseable {
             db.delete("reader_notes", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("run_speakers", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("clip_people", "clip=?", args)
+            db.delete("clip_moments", "clip=?", args)
             db.delete("windows", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("runs", "clip=?", args)
             organization.forget(clip)

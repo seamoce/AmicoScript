@@ -1,0 +1,32 @@
+<resources>
+    <!-- The name of the filtered view. It is a proposal: keep it in this one string so renaming is a one-line change. -->
+    <string name="moments_title">Bookmarks and notes</string>
+    <string name="moments_filter_all">All</string>
+    <string name="moments_filter_count">%1$s %2$d</string>
+    <string name="moments_export">Export %1$s</string>
+    <string name="bookmark">Bookmark</string>
+    <string name="note">Note</string>
+    <string name="bookmark_at">Bookmark at %1$s</string>
+    <string name="bookmark_add">Add bookmark</string>
+    <string name="bookmark_remove">Remove bookmark</string>
+    <string name="bookmark_rename">Rename bookmark</string>
+    <string name="bookmark_name">Name</string>
+    <string name="note_write">Write a note</string>
+    <string name="note_edit">Edit note</string>
+    <string name="note_delete">Delete note</string>
+    <string name="line_bookmarked">Bookmarked</string>
+    <string name="line_bookmarked_note">Bookmarked, has note</string>
+    <string name="line_has_note">Has note</string>
+    <string name="line_actions">Line actions</string>
+    <string name="moments_empty">No bookmarks or notes yet</string>
+    <string name="moments_empty_hint">Press and hold a line to add a bookmark or write a note.</string>
+    <string name="moments_save_failed">Couldn’t save the change. Try again.</string>
+    <string name="moments_share_failed">Couldn’t share the bookmarks and notes. Try again.</string>
+    <string name="summary_made_on_phone">Made on this phone</string>
+    <string name="summary_show_all">Show all</string>
+    <string name="summary_show_less">Show less</string>
+    <plurals name="voices_count">
+        <item quantity="one">%d voice</item>
+        <item quantity="other">%d voices</item>
+    </plurals>
+</resources>

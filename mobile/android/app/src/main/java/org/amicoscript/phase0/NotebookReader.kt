@@ -36,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -113,13 +114,24 @@ internal data class ReaderNoteActions(val notes: ReaderNotes, val summarize: (()
                                       val acceptTitle: (String) -> Unit, val editTitle: (String) -> Unit, val dismissTitle: () -> Unit)
 
 @Composable
-internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List<Line>, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
+internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List<Line>, moments: List<Moment>, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
                             onBack: () -> Unit, onExport: (() -> Unit)?, reportError: () -> Unit,
                             menuItems: @Composable (close: () -> Unit) -> Unit, controls: (@Composable () -> Unit)?,
                             noteActions: ReaderNoteActions?, speakerActions: ReaderSpeakerActions?) {
     val context = LocalContext.current
     val labels = speakerActions?.labels
-    val showSpeakers = speakerActions != null && (labels == null || (labels.voices.size > 1 && !labels.confirmed))
+    // Setup or a local pass is offered in a banner; review of unconfirmed names is a chip in the filter row.
+    val showSpeakers = speakerActions != null && labels == null
+    val voicesToConfirm = labels?.takeIf { speakerActions != null && it.voices.size > 1 && !it.confirmed }?.voices?.size
+    var marked by rememberSaveable { mutableStateOf(false) }
+    var summaryOpen by rememberSaveable { mutableStateOf(false) }
+    var acting by rememberSaveable { mutableStateOf<Int?>(null) }
+    var actingMoment by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingNote by remember { mutableStateOf<Moment?>(null) }
+    var naming by remember { mutableStateOf<Moment?>(null) }
+    var jumpTo by remember { mutableStateOf<Int?>(null) }
+    val marks = remember(moments, lines) { momentsByLine(moments, lines) }
+    val showFilter = run != null && lines.isNotEmpty()
     var reviewing by rememberSaveable { mutableStateOf(false) }
     var choosing by rememberSaveable { mutableStateOf<Int?>(null) }
     var sampleVoice by remember { mutableStateOf<String?>(null) }
@@ -178,6 +190,14 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
         else SeekRequest((turn.start * 1000).toLong(), true, ++serial, (turn.end * 1000).toLong())
     }
     fun review() { preview(null); reviewing = true }
+    fun save(moment: Moment) {
+        scope.launch { if (!app.saveMoment(moment)) app.notices.value = app.getString(R.string.moments_save_failed) }
+    }
+    fun speakerOf(line: Line?) = line?.let { labels?.assignments?.get(it.id) }?.let { labels?.displayName(context, it) }
+    fun caption(moment: Moment): String {
+        val line = momentLine(moment.at, lines)
+        return listOfNotNull(notebookTime(line?.start ?: moment.at), speakerOf(line)).joinToString(" · ")
+    }
     lines.firstOrNull { it.id == correcting }?.let { line ->
         if (run != null) {
             CorrectionPane(app, clip, run, line, palette, reportError) { correcting = null }
@@ -185,6 +205,12 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
         }
     }
     BackHandler(finding) { finding = false; term = "" }
+    BackHandler(marked && !finding) { marked = false }
+    LaunchedEffect(finding) { if (finding) marked = false }
+    LaunchedEffect(marked, jumpTo, skip) {
+        val index = jumpTo
+        if (!marked && index != null) { jumpTo = null; list.scrollToItem(index + skip) }
+    }
     LaunchedEffect(initialLine, lines) {
         if (initialLine != null && initialLine != handledSearchLine) {
             val index = lines.indexOfFirst { it.id == initialLine }
@@ -195,8 +221,8 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
             }
         }
     }
-    LaunchedEffect(activeIndex, following, skip) {
-        if (activeIndex >= 0 && following && list.layoutInfo.visibleItemsInfo.none { it.index == activeIndex + skip }) {
+    LaunchedEffect(activeIndex, following, skip, marked) {
+        if (!marked && activeIndex >= 0 && following && list.layoutInfo.visibleItemsInfo.none { it.index == activeIndex + skip }) {
             list.scrollToItem(activeIndex + skip)
         }
     }
@@ -236,11 +262,35 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
                 Column(Modifier.fillMaxSize()) {
                     DrawerHandle(expanded, palette) { expanded = it }
+                    if (showFilter) ReaderFilterRow(marked, { marked = it }, moments.size, voicesToConfirm, enabled, ::review)
                     if (finding) FindBar(term, { term = it; current = 0 }, if (match == null) 0 else matches.indexOf(match) + 1, matches.size, palette,
                         move = { step -> if (matches.isNotEmpty()) current = (current + step).mod(matches.size) }) { finding = false; term = "" }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
+                        if (marked && showFilter) {
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (moments.isEmpty()) item(key = "empty") { MomentsEmpty(palette) }
+                                items(moments.size, key = { moments[it].id }) { i ->
+                                    val moment = moments[i]
+                                    val line = momentLine(moment.at, lines)
+                                    MomentCard(moment, line, speakerOf(line), palette, enabled, open = {
+                                        marked = false
+                                        following = true
+                                        request = SeekRequest(((line?.start ?: moment.at) * 1000).toLong(), true, ++serial)
+                                        jumpTo = line?.let(lines::indexOf)?.takeIf { it >= 0 }
+                                    }, edit = { actingMoment = moment.id })
+                                }
+                            }
+                            if (moments.isNotEmpty()) MomentsExportButton(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 24.dp), enabled) {
+                                scope.launch {
+                                    val intent = app.shareMoments(clip.id, run)
+                                    if (intent == null || runCatching { context.startActivity(intent) }.isFailure)
+                                        app.notices.value = app.getString(R.string.moments_share_failed)
+                                }
+                            }
+                        } else {
                         LazyColumn(Modifier.fillMaxSize().nestedScroll(userScroll), state = list,
-                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 60.dp)) {
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 60.dp)) {
                             if (showSpeakers) item(key = "speakers") { SpeakerBanner(speakerActions, enabled, ::review) }
                             if (title != null) item(key = "suggested-title") {
                                 Box(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
@@ -249,7 +299,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
                             }
                             if (showNotes) item(key = "summary") {
                                 Box(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
-                                    ReaderSummaryCard(summary, summaryDeclined, noteActions.summarize, enabled) { point ->
+                                    ReaderSummaryCard(summary, summaryDeclined, noteActions.summarize, enabled, summaryOpen, { summaryOpen = it }) { point ->
                                         following = true
                                         request = SeekRequest((point.start * 1000).toLong(), true, ++serial)
                                     }
@@ -258,17 +308,17 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
                             if (controls != null) item(key = "controls") { Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) { controls() } }
                             itemsIndexed(lines, key = { _, line -> line.id }) { index, line ->
                                 val voice = labels?.assignments?.get(line.id)
+                                val here = marks[line.id].orEmpty()
                                 TranscriptRow(line, palette, index == activeIndex, inLine[index].orEmpty(), match,
                                     speaker = voice?.let { labels.displayName(context, it) }, me = labels?.names?.get(voice) == "",
-                                    hasVoices = labels?.voices?.isNotEmpty() == true, play = if (enabled) ({
+                                    bookmark = here.firstOrNull(Moment::bookmarked), hasNote = here.any(Moment::hasNote), play = if (enabled) ({
                                         following = true
                                         request = SeekRequest((line.start * 1000).toLong(), true, ++serial)
-                                    }) else null, longPress = if (enabled && run != null) ({
-                                        if (labels?.voices?.isNotEmpty() == true) choosing = line.id else correct(line)
-                                    }) else null)
+                                    }) else null, longPress = if (enabled && run != null) ({ acting = line.id }) else null)
                             }
                         }
-                        if (!following && activeIndex >= 0) FilledTonalButton(onClick = { following = true },
+                        }
+                        if (!marked && !following && activeIndex >= 0) FilledTonalButton(onClick = { following = true },
                             modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp).heightIn(min = 48.dp)) {
                             Text(stringResource(R.string.back_to_line))
                         }
@@ -280,6 +330,51 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
     if (reviewing && labels != null && run != null) {
         ReviewSpeakers(labels, speakerActions.people, lines, close = { preview(null); reviewing = false },
             playing = sampleVoice, sample = ::preview, save = { app.saveSpeakers(run, it) })
+    }
+    lines.firstOrNull { it.id == acting }?.takeIf { enabled && run != null }?.let { line ->
+        val here = marks[line.id].orEmpty()
+        val bookmarks = here.filter(Moment::bookmarked)
+        val noted = here.firstOrNull(Moment::hasNote)
+        fun done(next: () -> Unit = {}) { acting = null; next() }
+        MomentActionsSheet(listOfNotNull(notebookTime(line.start), speakerOf(line)).joinToString(" · "), line.text, close = { acting = null }) {
+            if (bookmarks.isEmpty()) SheetAction(Glyph.Bookmark, stringResource(R.string.bookmark_add)) {
+                done { save((noted ?: Moment(clip = clip.id, at = line.start, bookmarked = true)).copy(bookmarked = true)) }
+            } else SheetAction(Glyph.BookmarkOutline, stringResource(R.string.bookmark_remove)) {
+                done { bookmarks.forEach { save(it.copy(bookmarked = false)) } }
+            }
+            SheetAction(Glyph.Edit, stringResource(if (noted == null) R.string.note_write else R.string.note_edit)) {
+                done { editingNote = noted ?: bookmarks.firstOrNull() ?: Moment(clip = clip.id, at = line.start, bookmarked = false) }
+            }
+            bookmarks.firstOrNull()?.let { bookmark ->
+                SheetAction(Glyph.Tag, stringResource(R.string.bookmark_rename)) { done { naming = bookmark } }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            SheetAction(Glyph.Text, stringResource(R.string.correct_line)) { done { correct(line) } }
+            if (labels?.voices?.isNotEmpty() == true) SheetAction(Glyph.Person, stringResource(R.string.speaker_choose_voice)) { done { choosing = line.id } }
+        }
+    }
+    moments.firstOrNull { it.id == actingMoment }?.takeIf { enabled }?.let { moment ->
+        fun done(next: () -> Unit = {}) { actingMoment = null; next() }
+        MomentActionsSheet(caption(moment), moment.name ?: moment.note, close = { actingMoment = null }) {
+            SheetAction(Glyph.Edit, stringResource(if (moment.hasNote) R.string.note_edit else R.string.note_write)) { done { editingNote = moment } }
+            if (moment.bookmarked) {
+                SheetAction(Glyph.Tag, stringResource(R.string.bookmark_rename)) { done { naming = moment } }
+                SheetAction(Glyph.BookmarkOutline, stringResource(R.string.bookmark_remove)) { done { save(moment.copy(bookmarked = false)) } }
+            }
+            if (moment.hasNote) SheetAction(Glyph.Trash, stringResource(R.string.note_delete), MaterialTheme.colorScheme.error) {
+                done { save(moment.copy(note = null)) }
+            }
+        }
+    }
+    editingNote?.let { moment ->
+        MomentTextSheet(stringResource(if (moment.hasNote) R.string.note_edit else R.string.note_write), caption(moment), moment.note.orEmpty(),
+            stringResource(R.string.note), multiline = true, allowEmpty = false,
+            delete = if (moment.hasNote) ({ editingNote = null; save(moment.copy(note = null)) }) else null,
+            save = { editingNote = null; save(moment.copy(note = it)) }, close = { editingNote = null })
+    }
+    naming?.let { moment ->
+        MomentTextSheet(stringResource(R.string.bookmark_rename), caption(moment), moment.name.orEmpty(), stringResource(R.string.bookmark_name),
+            multiline = false, allowEmpty = true, delete = null, save = { naming = null; save(moment.copy(name = it)) }, close = { naming = null })
     }
     val line = lines.firstOrNull { it.id == choosing }
     if (line != null && labels != null && run != null) {
@@ -310,17 +405,29 @@ private fun stopFollowing(stop: () -> Unit) = object : NestedScrollConnection {
 
 @Composable
 private fun TranscriptRow(line: Line, palette: ReadingPalette, highlight: Boolean, matches: List<TextMatch>, match: TextMatch?,
-                          speaker: String?, me: Boolean, hasVoices: Boolean, play: (() -> Unit)?, longPress: (() -> Unit)?) {
+                          speaker: String?, me: Boolean, bookmark: Moment?, hasNote: Boolean, play: (() -> Unit)?, longPress: (() -> Unit)?) {
     val time = notebookTime(line.start)
     val label = stringResource(R.string.play_from, time)
-    val current = stringResource(R.string.current_line)
+    val state = listOfNotNull(stringResource(R.string.current_line).takeIf { highlight }, bookmark?.name,
+        when {
+            bookmark != null && hasNote -> stringResource(R.string.line_bookmarked_note)
+            bookmark != null -> stringResource(R.string.line_bookmarked)
+            hasNote -> stringResource(R.string.line_has_note)
+            else -> null
+        }).joinToString(", ")
     Row(Modifier.fillMaxWidth().background(if (highlight) palette.highlight else Color.Transparent, RoundedCornerShape(14.dp))
-        .then(if (highlight) Modifier.semantics { stateDescription = current } else Modifier)
+        .then(if (state.isNotEmpty()) Modifier.semantics { stateDescription = state } else Modifier)
         .then(if (play != null) Modifier.combinedClickable(onClickLabel = label,
-            onLongClickLabel = stringResource(if (hasVoices) R.string.speaker_choose_voice else R.string.correct_line), onLongClick = longPress, onClick = play) else Modifier)
-        .heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(time, Modifier.widthIn(min = 40.dp).padding(top = 3.dp), color = if (highlight) palette.accent else palette.muted,
-            fontFamily = plexMono, fontSize = 14.sp, fontWeight = if (highlight) FontWeight.Bold else FontWeight.Normal)
+            onLongClickLabel = stringResource(R.string.line_actions), onLongClick = longPress, onClick = play) else Modifier)
+        .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.widthIn(min = 40.dp).padding(top = 3.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(time, color = if (highlight) palette.accent else palette.muted,
+                fontFamily = plexMono, fontSize = 14.sp, fontWeight = if (highlight) FontWeight.Bold else FontWeight.Medium)
+            if (bookmark != null) Icon(androidx.compose.ui.graphics.vector.rememberVectorPainter(Glyph.Bookmark.vector), null,
+                Modifier.size(14.dp), tint = palette.accent)
+            if (hasNote) Icon(androidx.compose.ui.graphics.vector.rememberVectorPainter(Glyph.Edit.vector), null,
+                Modifier.size(14.dp), tint = palette.muted)
+        }
         val text = remember(line.text, matches, match) {
             buildAnnotatedString {
                 append(line.text)
@@ -331,7 +438,13 @@ private fun TranscriptRow(line: Line, palette: ReadingPalette, highlight: Boolea
             }
         }
         Column(Modifier.weight(1f)) {
-            if (speaker != null) Text(speaker, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (me) palette.muted else palette.accent)
+            val name = bookmark?.name
+            if (speaker != null || name != null) Text(buildAnnotatedString {
+                if (speaker != null) append(speaker)
+                if (name != null) withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = palette.accent)) {
+                    append(if (speaker != null) " · $name" else name)
+                }
+            }, Modifier.padding(bottom = 2.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (me) palette.muted else palette.accent)
             Text(text, fontSize = 18.sp, lineHeight = 27.sp, color = palette.ink)
         }
     }
