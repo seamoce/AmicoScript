@@ -1,0 +1,32 @@
+<resources>
+    <string name="close">Chiudi</string>
+    <string name="filter">Filtra</string>
+    <string name="folders">Cartelle</string>
+    <string name="tags">Tag</string>
+    <string name="all_tags">Tutti i tag</string>
+    <string name="all_recordings">Tutte le registrazioni</string>
+    <string name="no_folder">Senza cartella</string>
+    <string name="clear_filter">Azzera</string>
+    <string name="remove_filter">Togli il filtro %1$s</string>
+    <string name="search_in">Cerca in %1$s</string>
+    <string name="empty_filter">Nessuna registrazione qui</string>
+    <string name="tags_hint">Tieni premuta una registrazione per aggiungere un tag.</string>
+    <string name="manage">Gestisci cartelle e tag</string>
+    <string name="no_folders">Ancora nessuna cartella</string>
+    <string name="new_folder">Nuova cartella</string>
+    <string name="folder_name">Nome della cartella</string>
+    <string name="create_folder">Crea cartella</string>
+    <string name="folder_exists">Esiste già una cartella con questo nome.</string>
+    <string name="organize_failed">Non è stato possibile salvare la modifica. Riprova.</string>
+    <string name="move_to_folder">Sposta in cartella</string>
+    <string name="add_tag">Aggiungi un tag</string>
+    <string name="add_named_tag">Aggiungi il tag %1$s</string>
+    <string name="remove_tag">Rimuovi il tag %1$s</string>
+    <string name="library_tags">Tag nella libreria</string>
+    <string name="delete_folder_title">Eliminare la cartella %1$s?</string>
+    <string name="delete_folder_detail">Le registrazioni di questa cartella passeranno in Senza cartella. L’audio e le trascrizioni restano.</string>
+    <string name="delete_tag_title">Eliminare il tag #%1$s?</string>
+    <string name="delete_tag_detail">Il tag verrà rimosso da tutte le registrazioni. L’audio e le trascrizioni restano.</string>
+    <plurals name="show_recordings"><item quantity="one">Mostra %d registrazione</item><item quantity="many">Mostra %d registrazioni</item><item quantity="other">Mostra %d registrazioni</item></plurals>
+    <plurals name="on_recordings"><item quantity="one">Su questa registrazione</item><item quantity="many">Su tutte le registrazioni selezionate</item><item quantity="other">Su tutte le registrazioni selezionate</item></plurals>
+</resources>

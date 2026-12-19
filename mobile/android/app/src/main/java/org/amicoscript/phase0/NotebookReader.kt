@@ -1,0 +1,524 @@
+package org.amicoscript.phase0
+
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.RandomAccessFile
+import kotlin.math.abs
+
+@Composable
+internal fun TranscribingScreen(clip: Clip, run: Run?, lines: List<Line>, preparing: Boolean, pausing: Boolean,
+                               backgroundControls: Boolean, palette: ReadingPalette, pause: () -> Unit) {
+    val list = rememberLazyListState()
+    var following by remember { mutableStateOf(true) }
+    val userScroll = remember { stopFollowing { following = false } }
+    LaunchedEffect(lines.size) {
+        if (following && lines.isNotEmpty() && list.layoutInfo.visibleItemsInfo.none { it.index == lines.size }) {
+            list.scrollToItem(lines.size)
+        }
+    }
+    Column(Modifier.fillMaxSize().background(palette.canvas).padding(horizontal = 24.dp)) {
+        LazyColumn(Modifier.weight(1f).nestedScroll(userScroll), state = list,
+            contentPadding = PaddingValues(top = 24.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            item {
+                Text(recordingTitle(clip), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium,
+                    color = palette.ink)
+                Spacer(Modifier.height(16.dp))
+                val committed = run?.completedSeconds ?: 0.0
+                val fraction = (committed / clip.duration).toFloat().coerceIn(0f, 1f)
+                val status = when {
+                    pausing -> stringResource(R.string.pausing)
+                    run?.done == true -> stringResource(R.string.speaker_separating)
+                    preparing -> stringResource(R.string.loading_model)
+                    else -> stringResource(R.string.transcribing_progress, (100 * fraction).toInt(), notebookTime(committed), notebookTime(clip.duration))
+                }
+                Text(status, fontWeight = FontWeight.Medium, color = palette.accent)
+                Spacer(Modifier.height(8.dp))
+                if (preparing) LinearProgressIndicator(Modifier.fillMaxWidth(), color = palette.accent, trackColor = palette.surfaceAlt)
+                else LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(), color = palette.accent, trackColor = palette.surfaceAlt)
+            }
+            itemsIndexed(lines, key = { _, line -> line.id }) { _, line ->
+                Text(line.text, fontSize = 18.sp, lineHeight = 27.sp, color = palette.ink)
+            }
+            if (run?.done != true) item {
+                Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    listOf(1f, .94f, 1f, .88f, .56f).forEach { width ->
+                        Box(Modifier.fillMaxWidth(width).height(14.dp).background(palette.surfaceAlt, CircleShape))
+                    }
+                }
+            }
+        }
+        Text(stringResource(if (backgroundControls) R.string.transcription_background else R.string.transcription_foreground), color = palette.muted)
+        Button(onClick = pause, enabled = !pausing, modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp).heightIn(min = 52.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = palette.surfaceAlt, contentColor = palette.ink)) {
+            Text(stringResource(if (pausing) R.string.pausing else if (run?.done == true) R.string.cancel else R.string.pause))
+        }
+    }
+}
+
+internal data class ReaderNoteActions(val notes: ReaderNotes, val summarize: (() -> Unit)?, val suggestTitle: (() -> Unit)?,
+                                      val acceptTitle: (String) -> Unit, val editTitle: (String) -> Unit, val dismissTitle: () -> Unit)
+
+@Composable
+internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List<Line>, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
+                            onBack: () -> Unit, onExport: (() -> Unit)?, reportError: () -> Unit,
+                            menuItems: @Composable (close: () -> Unit) -> Unit, controls: (@Composable () -> Unit)?,
+                            noteActions: ReaderNoteActions?, speakerActions: ReaderSpeakerActions?) {
+    val context = LocalContext.current
+    val labels = speakerActions?.labels
+    val showSpeakers = speakerActions != null && (labels == null || (labels.voices.size > 1 && !labels.confirmed))
+    var reviewing by rememberSaveable { mutableStateOf(false) }
+    var choosing by rememberSaveable { mutableStateOf<Int?>(null) }
+    var sampleVoice by remember { mutableStateOf<String?>(null) }
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var following by rememberSaveable { mutableStateOf(true) }
+    val userScroll = remember { stopFollowing { following = false } }
+    var request by remember { mutableStateOf<SeekRequest?>(null) }
+    var serial by remember { mutableIntStateOf(0) }
+    var position by rememberSaveable { mutableLongStateOf(-1L) }
+    var handledSearchLine by rememberSaveable { mutableStateOf<Int?>(null) }
+    val activeIndex = remember(lines, position) {
+        if (position < 0L) -1 else {
+            val result = lines.binarySearch { it.start.compareTo(position / 1000.0) }
+            if (result >= 0) result else -result - 2
+        }
+    }
+    val title = noteActions?.notes?.title
+    val summary = noteActions?.notes?.summary
+    val summaryDeclined = noteActions?.notes?.summaryDeclined == true
+    val showNotes = summary != null || summaryDeclined || noteActions?.summarize != null
+    val titleIndex = if (showSpeakers) 1 else 0
+    val summaryIndex = titleIndex + if (title != null) 1 else 0
+    val skip = summaryIndex + (if (showNotes) 1 else 0) + (if (controls != null) 1 else 0)
+    fun showHeader(index: Int) { following = false; scope.launch { list.scrollToItem(index) } }
+    var revealSuggestion by remember { mutableStateOf(false) }
+    LaunchedEffect(title) {
+        // The operation slot can clear before the updated journal snapshot arrives.
+        if (title != null && revealSuggestion) {
+            revealSuggestion = false
+            following = false
+            list.requestScrollToItem(titleIndex)
+        }
+    }
+    var speedIndex by rememberSaveable { mutableIntStateOf(0) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var correcting by rememberSaveable { mutableStateOf<Int?>(null) }
+    var finding by rememberSaveable { mutableStateOf(false) }
+    var term by rememberSaveable { mutableStateOf("") }
+    var current by rememberSaveable { mutableIntStateOf(0) }
+    val matches by produceState(emptyList<TextMatch>(), lines, term, finding) {
+        if (!finding || term.isBlank()) { value = emptyList(); return@produceState }
+        delay(100)
+        value = withContext(Dispatchers.Default) { findText(term, lines) { ensureActive() } }
+    }
+    val inLine = remember(matches) { matches.groupBy(TextMatch::line) }
+    val match = matches.getOrNull(current) ?: matches.firstOrNull()
+    LaunchedEffect(match, skip) {
+        if (match != null) { following = false; list.animateScrollToItem(match.line + skip) }
+    }
+    fun correct(line: Line) { request = null; following = false; correcting = line.id } // An old seek must not replay on return.
+    fun preview(turn: VoiceTurn?) {
+        following = false
+        sampleVoice = turn?.voice
+        request = if (turn == null) SeekRequest(position.coerceAtLeast(0L), false, ++serial)
+        else SeekRequest((turn.start * 1000).toLong(), true, ++serial, (turn.end * 1000).toLong())
+    }
+    fun review() { preview(null); reviewing = true }
+    lines.firstOrNull { it.id == correcting }?.let { line ->
+        if (run != null) {
+            CorrectionPane(app, clip, run, line, palette, reportError) { correcting = null }
+            return
+        }
+    }
+    BackHandler(finding) { finding = false; term = "" }
+    LaunchedEffect(initialLine, lines) {
+        if (initialLine != null && initialLine != handledSearchLine) {
+            val index = lines.indexOfFirst { it.id == initialLine }
+            if (index >= 0) {
+                list.scrollToItem(index + skip)
+                request = SeekRequest((lines[index].start * 1000).toLong(), false, ++serial)
+                handledSearchLine = initialLine
+            }
+        }
+    }
+    LaunchedEffect(activeIndex, following, skip) {
+        if (activeIndex >= 0 && following && list.layoutInfo.visibleItemsInfo.none { it.index == activeIndex + skip }) {
+            list.scrollToItem(activeIndex + skip)
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(palette.field)) {
+        val compact = maxHeight < 430.dp
+        Column(Modifier.fillMaxSize()) {
+            ReaderPlayer(app.session, clip, request, position, enabled, compact, expanded, palette, speedIndex, { speedIndex = it }, onPosition = { position = it },
+                reportError = { sampleVoice = null; reportError() }, onSampleEnd = { sampleVoice = null }, onBack = onBack, onExport = onExport, menu = {
+                    var actions by remember { mutableStateOf(false) }
+                    Box {
+                        NotebookIconButton(Glyph.More, R.string.more, enabled) { actions = true }
+                        DropdownMenu(expanded = actions, onDismissRequest = { actions = false }) {
+                            if (lines.isNotEmpty() && run != null) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.find_in_text)) }, onClick = { actions = false; finding = true })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.correct_current_line)) },
+                                    onClick = { actions = false; correct(lines[activeIndex.coerceAtLeast(0)]) })
+                            }
+                            if (labels?.voices?.isNotEmpty() == true) DropdownMenuItem(text = { Text(stringResource(R.string.speaker_who)) },
+                                onClick = { actions = false; review() })
+                            noteActions?.suggestTitle?.let { suggest ->
+                                DropdownMenuItem(text = { Text(stringResource(if (title == null) R.string.title_suggest else R.string.title_suggested)) }, onClick = {
+                                    actions = false
+                                    if (title == null) { revealSuggestion = true; suggest() } else showHeader(titleIndex)
+                                })
+                            }
+                            if (showNotes) DropdownMenuItem(text = { Text(stringResource(if (summary != null || summaryDeclined) R.string.summary_read else R.string.summary_generate)) },
+                                onClick = {
+                                    actions = false
+                                    showHeader(summaryIndex)
+                                    if (summary == null && !summaryDeclined) noteActions.summarize?.invoke()
+                                })
+                            menuItems { actions = false }
+                        }
+                    }
+                })
+            Surface(Modifier.fillMaxWidth().weight(1f), color = palette.canvas, contentColor = palette.ink,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+                Column(Modifier.fillMaxSize()) {
+                    DrawerHandle(expanded, palette) { expanded = it }
+                    if (finding) FindBar(term, { term = it; current = 0 }, if (match == null) 0 else matches.indexOf(match) + 1, matches.size, palette,
+                        move = { step -> if (matches.isNotEmpty()) current = (current + step).mod(matches.size) }) { finding = false; term = "" }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        LazyColumn(Modifier.fillMaxSize().nestedScroll(userScroll), state = list,
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 60.dp)) {
+                            if (showSpeakers) item(key = "speakers") { SpeakerBanner(speakerActions, enabled, ::review) }
+                            if (title != null) item(key = "suggested-title") {
+                                Box(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
+                                    SuggestedTitleCard(title, enabled, { noteActions.acceptTitle(title) }, { noteActions.editTitle(title) }, noteActions.dismissTitle)
+                                }
+                            }
+                            if (showNotes) item(key = "summary") {
+                                Box(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
+                                    ReaderSummaryCard(summary, summaryDeclined, noteActions.summarize, enabled) { point ->
+                                        following = true
+                                        request = SeekRequest((point.start * 1000).toLong(), true, ++serial)
+                                    }
+                                }
+                            }
+                            if (controls != null) item(key = "controls") { Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) { controls() } }
+                            itemsIndexed(lines, key = { _, line -> line.id }) { index, line ->
+                                val voice = labels?.assignments?.get(line.id)
+                                TranscriptRow(line, palette, index == activeIndex, inLine[index].orEmpty(), match,
+                                    speaker = voice?.let { labels.displayName(context, it) }, me = labels?.names?.get(voice) == "",
+                                    hasVoices = labels?.voices?.isNotEmpty() == true, play = if (enabled) ({
+                                        following = true
+                                        request = SeekRequest((line.start * 1000).toLong(), true, ++serial)
+                                    }) else null, longPress = if (enabled && run != null) ({
+                                        if (labels?.voices?.isNotEmpty() == true) choosing = line.id else correct(line)
+                                    }) else null)
+                            }
+                        }
+                        if (!following && activeIndex >= 0) FilledTonalButton(onClick = { following = true },
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp).heightIn(min = 48.dp)) {
+                            Text(stringResource(R.string.back_to_line))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (reviewing && labels != null && run != null) {
+        ReviewSpeakers(labels, speakerActions.people, lines, close = { preview(null); reviewing = false },
+            playing = sampleVoice, sample = ::preview, save = { app.saveSpeakers(run, it) })
+    }
+    val line = lines.firstOrNull { it.id == choosing }
+    if (line != null && labels != null && run != null) {
+        AlertDialog(onDismissRequest = { choosing = null }, title = { Text(stringResource(R.string.speaker_choose_voice)) },
+            text = {
+                LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                    items(labels.voices.size) { i ->
+                        val voice = labels.voices[i]
+                        TextButton(enabled = voice != labels.assignments[line.id], onClick = {
+                            choosing = null
+                            scope.launch {
+                                if (!app.saveSpeakers(run, labels.reassign(line, voice))) app.notices.value = app.getString(R.string.speaker_save_failed)
+                            }
+                        }) { Text(labels.displayName(context, voice)) }
+                    }
+                }
+            }, confirmButton = { TextButton(onClick = { choosing = null; correct(line) }) { Text(stringResource(R.string.correct_line)) } },
+            dismissButton = { TextButton(onClick = { choosing = null }) { Text(stringResource(R.string.cancel)) } })
+    }
+}
+
+private fun stopFollowing(stop: () -> Unit) = object : NestedScrollConnection {
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source == NestedScrollSource.UserInput && available.y != 0f) stop()
+        return Offset.Zero
+    }
+}
+
+@Composable
+private fun TranscriptRow(line: Line, palette: ReadingPalette, highlight: Boolean, matches: List<TextMatch>, match: TextMatch?,
+                          speaker: String?, me: Boolean, hasVoices: Boolean, play: (() -> Unit)?, longPress: (() -> Unit)?) {
+    val time = notebookTime(line.start)
+    val label = stringResource(R.string.play_from, time)
+    val current = stringResource(R.string.current_line)
+    Row(Modifier.fillMaxWidth().background(if (highlight) palette.highlight else Color.Transparent, RoundedCornerShape(14.dp))
+        .then(if (highlight) Modifier.semantics { stateDescription = current } else Modifier)
+        .then(if (play != null) Modifier.combinedClickable(onClickLabel = label,
+            onLongClickLabel = stringResource(if (hasVoices) R.string.speaker_choose_voice else R.string.correct_line), onLongClick = longPress, onClick = play) else Modifier)
+        .heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(time, Modifier.widthIn(min = 40.dp).padding(top = 3.dp), color = if (highlight) palette.accent else palette.muted,
+            fontFamily = plexMono, fontSize = 14.sp, fontWeight = if (highlight) FontWeight.Bold else FontWeight.Normal)
+        val text = remember(line.text, matches, match) {
+            buildAnnotatedString {
+                append(line.text)
+                matches.filter { it.range.last < line.text.length }.forEach {
+                    addStyle(SpanStyle(color = onSearchMatch, background = searchMatch, fontWeight = if (it == match) FontWeight.Bold else null,
+                        textDecoration = if (it == match) TextDecoration.Underline else null), it.range.first, it.range.last + 1)
+                }
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            if (speaker != null) Text(speaker, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (me) palette.muted else palette.accent)
+            Text(text, fontSize = 18.sp, lineHeight = 27.sp, color = palette.ink)
+        }
+    }
+}
+
+/** Tap or drag to give the transcript the player's space. */
+@Composable
+private fun DrawerHandle(expanded: Boolean, palette: ReadingPalette, change: (Boolean) -> Unit) {
+    val label = stringResource(if (expanded) R.string.collapse_transcript else R.string.expand_transcript)
+    val onChange by rememberUpdatedState(change)
+    Box(Modifier.fillMaxWidth().height(48.dp).pointerInput(Unit) {
+        var dragged = 0f
+        detectVerticalDragGestures(onDragStart = { dragged = 0f }, onDragEnd = { if (abs(dragged) >= 20.dp.toPx()) onChange(dragged < 0) }) { _, amount -> dragged += amount }
+    }.clickable(role = Role.Button) { change(!expanded) }.semantics { contentDescription = label }, contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.padding(top = 12.dp).size(32.dp, 4.dp).background(palette.muted, CircleShape))
+    }
+}
+
+@Composable
+private fun FindBar(term: String, change: (String) -> Unit, number: Int, total: Int, palette: ReadingPalette, move: (Int) -> Unit, close: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val hint = stringResource(R.string.find_in_text)
+            BasicTextField(term, change, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = hint }, singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.ink), cursorBrush = SolidColor(palette.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); move(1) }),
+                decorationBox = { input -> Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).background(palette.surfaceAlt, CircleShape)
+                    .padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) { if (term.isEmpty()) Text(hint, color = palette.muted); input() } })
+            NotebookIconButton(Glyph.Clear, R.string.close_find) { keyboard?.hide(); close() }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.find_count, number, total), Modifier.weight(1f).padding(start = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                color = palette.muted, style = MaterialTheme.typography.bodySmall)
+            NotebookIconButton(Glyph.Up, R.string.previous_result, total > 0) { move(-1) }
+            NotebookIconButton(Glyph.Down, R.string.next_result, total > 0) { move(1) }
+        }
+    }
+}
+
+private data class SeekRequest(val position: Long, val play: Boolean, val serial: Int, val end: Long? = null)
+
+@Composable
+private fun ReaderPlayer(session: SessionDiagnostics, clip: Clip, request: SeekRequest?, initialPosition: Long, enabled: Boolean, compact: Boolean, collapsed: Boolean,
+                         palette: ReadingPalette, speedIndex: Int, onSpeed: (Int) -> Unit,
+                         onPosition: (Long) -> Unit, reportError: () -> Unit, onSampleEnd: () -> Unit, onBack: () -> Unit,
+                         onExport: (() -> Unit)?, menu: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val player = remember(clip.id) { ExoPlayer.Builder(context).build() }
+    val onError by rememberUpdatedState(reportError)
+    val positionChanged by rememberUpdatedState(onPosition)
+    var playing by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var offset by remember { mutableLongStateOf(initialPosition.coerceAtLeast(0L)) }
+    val speeds = listOf(1f, 1.25f, 1.5f, 2f)
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val speedLabel = remember(speedIndex, locale) { java.text.NumberFormat.getNumberInstance(locale).format(speeds[speedIndex]) + "×" }
+    val duration = (clip.duration * 1000).toLong().coerceAtLeast(1L)
+    val bars by produceState(emptyList<Float>(), clip.id) {
+        value = withContext(Dispatchers.IO) { runCatching { audioPeaks(clip, 0, clip.frames) }.getOrDefault(emptyList()) }
+    }
+    DisposableEffect(player, lifecycle) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                playing = isPlaying
+                session.note(if (isPlaying) SessionEvent.PlaybackStarted else SessionEvent.PlaybackPaused)
+            }
+            override fun onPlayerError(error: PlaybackException) { failed = true; session.note(SessionEvent.PlaybackFailed); onError() }
+        }
+        val watcher = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) player.pause() }
+        lifecycle.addObserver(watcher)
+        player.addListener(listener)
+        player.setMediaItem(MediaItem.fromUri(Uri.fromFile(clip.source)), initialPosition.coerceAtLeast(0L))
+        player.prepare()
+        onDispose { lifecycle.removeObserver(watcher); player.removeListener(listener); player.release() }
+    }
+    val canPlay = enabled && !failed
+    fun seek(target: Long) {
+        val clamped = target.coerceIn(0L, duration)
+        player.seekTo(clamped)
+        offset = clamped
+        positionChanged(clamped)
+    }
+    LaunchedEffect(player, request) {
+        if (request != null && canPlay) {
+            seek(request.position)
+            if (request.play) player.play() else player.pause()
+            val end = request.end?.coerceAtMost(duration)
+            if (end != null) {
+                while (player.currentPosition < end && player.playWhenReady && player.playbackState != Player.STATE_ENDED) delay(30)
+                player.pause()
+                onSampleEnd()
+            }
+        }
+    }
+    LaunchedEffect(player, enabled) { if (!enabled) player.pause() }
+    LaunchedEffect(player, speedIndex) { player.setPlaybackSpeed(speeds[speedIndex]) }
+    LaunchedEffect(player) { while (true) { offset = player.currentPosition; positionChanged(offset); delay(200) } }
+    val positionText = stringResource(R.string.playback_position, notebookTime(offset / 1000.0), notebookTime(clip.duration))
+    val progress = (offset.toFloat() / duration).coerceIn(0f, 1f)
+    CompositionLocalProvider(LocalContentColor provides Color.White) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (compact) 2.dp else 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NotebookIconButton(Glyph.Back, R.string.back, enabled, onBack)
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(recordingTitle(clip), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+                        maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                    Text(positionText, color = palette.onFieldMuted, fontFamily = plexMono, fontSize = 14.sp)
+                }
+                menu()
+            }
+            val seekLabel = stringResource(R.string.playback_seek)
+            val waveAccessibility = Modifier.semantics {
+                contentDescription = seekLabel
+                stateDescription = positionText
+                progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
+                if (canPlay) setProgress { seek((it * duration).toLong()); true } else disabled()
+            }
+            val small = compact || collapsed
+            val wave: @Composable (Modifier) -> Unit = { modifier -> NotebookWave(bars, Color.White, progress, modifier
+                .height(if (small) 48.dp else 64.dp).then(waveAccessibility)
+                .pointerInput(player, canPlay, duration) {
+                    if (canPlay) detectTapGestures { seek((it.x / size.width * duration).toLong()) }
+                }, 3.dp) }
+            val playButton: @Composable () -> Unit = {
+                PlayButton(playing, canPlay, if (small) 48.dp else 64.dp) {
+                    if (playing) player.pause() else { if (player.playbackState == Player.STATE_ENDED) seek(0); player.play() }
+                }
+            }
+            val exportButton: @Composable () -> Unit = {
+                NotebookIconButton(Glyph.Export, R.string.export_transcript, onExport != null && enabled) { onExport?.invoke() }
+            }
+            if (collapsed) Row(Modifier.fillMaxWidth().padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                playButton()
+                wave(Modifier.weight(1f))
+                exportButton()
+            } else {
+                wave(Modifier.padding(horizontal = 14.dp, vertical = if (compact) 0.dp else 10.dp).fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                    val speedAction = stringResource(R.string.playback_speed, speedLabel)
+                    PlayerTextButton(speedLabel, speedAction, canPlay) { onSpeed((speedIndex + 1) % speeds.size) }
+                    PlayerTextButton("−15", stringResource(R.string.skip_back), canPlay) { seek(offset - 15_000) }
+                    playButton()
+                    PlayerTextButton("+15", stringResource(R.string.skip_ahead), canPlay) { seek(offset + 15_000) }
+                    exportButton()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PlayButton(playing: Boolean, enabled: Boolean, size: Dp, click: () -> Unit) {
+    val label = stringResource(if (playing) R.string.pause else R.string.play)
+    Button(onClick = click, enabled = enabled, modifier = Modifier.size(size).semantics { contentDescription = label },
+        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = cobalt), contentPadding = PaddingValues(0.dp)) {
+        NotebookIcon(if (playing) Glyph.Pause else Glyph.Play, Modifier.size(28.dp))
+    }
+}
+
+@Composable
+private fun PlayerTextButton(text: String, description: String, enabled: Boolean, click: () -> Unit) {
+    TextButton(onClick = click, enabled = enabled, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+        .clearAndSetSemantics { contentDescription = description; role = Role.Button; if (enabled) onClick { click(); true } else disabled() },
+        colors = ButtonDefaults.textButtonColors(contentColor = Color.White), contentPadding = PaddingValues(horizontal = 4.dp)) {
+        Text(text)
+    }
+}
+
+/** Sample several positions per bin rather than reading or allocating a clip-sized waveform. */
+internal fun audioPeaks(clip: Clip, from: Long, to: Long): List<Float> = RandomAccessFile(clip.pcm, "r").use { pcm ->
+    val bins = 64
+    val sample = ByteArray(160 * 2)
+    List(bins) { bin ->
+        val first = from + bin * (to - from) / bins
+        val end = from + (bin + 1) * (to - from) / bins
+        var peak = 0
+        repeat(6) { chunk ->
+            val start = first + chunk * (end - first) / 6
+            val bytes = (minOf(160L, end - start) * 2).toInt()
+            pcm.seek(start * 2)
+            pcm.readFully(sample, 0, bytes)
+            for (i in 0 until bytes step 2) peak = maxOf(peak, abs(sample[i + 1].toInt() shl 8 or (sample[i].toInt() and 255)))
+        }
+        peak / 32768f
+    }
+}

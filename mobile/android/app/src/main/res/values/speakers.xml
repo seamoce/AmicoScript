@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="speaker_people">People present</string>
+    <string name="speaker_me">Me</string>
+    <string name="speaker_add">Add</string>
+    <string name="speaker_add_chip">+ Add</string>
+    <string name="speaker_add_name">Add a name</string>
+    <string name="speaker_name">Name</string>
+    <string name="speaker_remove_person">Remove %s</string>
+    <string name="speaker_people_hint">These help name the voices after transcription.</string>
+    <string name="speaker_who">Who’s speaking?</string>
+    <string name="speaker_number">Voice %d</string>
+    <string name="speaker_share">Voice %1$d · %2$d%% of the time</string>
+    <string name="speaker_sample_quote">“%s”</string>
+    <string name="speaker_play">Play sample</string>
+    <string name="speaker_no_sample">No clear sample</string>
+    <string name="speaker_other">Other name</string>
+    <string name="speaker_merge">Same person: merge</string>
+    <string name="speaker_merge_source">Which voice should be merged?</string>
+    <string name="speaker_merge_target">Which voice should be kept?</string>
+    <string name="speaker_choose_voice">Choose another voice</string>
+    <string name="speaker_caveat">Voices are an estimate and are less reliable when people talk over each other. Wrong line? Press and hold it and choose another voice.</string>
+    <string name="speaker_use_names">Use these names</string>
+    <string name="speaker_review">Review</string>
+    <string name="speaker_on_phone">Separated on this phone</string>
+    <string name="speaker_model">Speaker labels</string>
+    <string name="speaker_optional">Optional · Separates voices on this phone</string>
+    <string name="speaker_download">Download speaker model</string>
+    <string name="speaker_separate">Separate voices</string>
+    <string name="speaker_separating">Separating voices on this device</string>
+    <string name="speaker_failed">Couldn’t separate the voices. The transcript is saved.</string>
+    <string name="speaker_save_failed">Couldn’t save changes.</string>
+    <string name="speaker_audio_safe">Your audio is already safe</string>
+    <string name="speaker_kept">Existing speaker labels are kept.</string>
+    <string name="speaker_remove_model">Remove speaker model?</string>
+    <plurals name="speaker_confirm_count">
+        <item quantity="one">%d voice, name to confirm</item>
+        <item quantity="other">%d voices, names to confirm</item>
+    </plurals>
+    <plurals name="speaker_explain">
+        <item quantity="one">This phone separated %d voice. Listen to a sample and pick a name.</item>
+        <item quantity="other">This phone separated %d voices. Listen to a sample of each and pick a name.</item>
+    </plurals>
+</resources>

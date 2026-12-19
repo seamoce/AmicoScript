@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="speaker_people">Persone presenti</string>
+    <string name="speaker_me">Io</string>
+    <string name="speaker_add">Aggiungi</string>
+    <string name="speaker_add_chip">+ Aggiungi</string>
+    <string name="speaker_add_name">Aggiungi un nome</string>
+    <string name="speaker_name">Nome</string>
+    <string name="speaker_remove_person">Rimuovi %s</string>
+    <string name="speaker_people_hint">Servono per dare un nome alle voci dopo la trascrizione.</string>
+    <string name="speaker_who">Chi parla?</string>
+    <string name="speaker_number">Voce %d</string>
+    <string name="speaker_share">Voce %1$d · %2$d%% del tempo</string>
+    <string name="speaker_sample_quote">«%s»</string>
+    <string name="speaker_play">Ascolta un esempio</string>
+    <string name="speaker_no_sample">Nessun esempio senza sovrapposizioni</string>
+    <string name="speaker_other">Altro nome</string>
+    <string name="speaker_merge">Sono la stessa persona: unisci</string>
+    <string name="speaker_merge_source">Quale voce vuoi unire?</string>
+    <string name="speaker_merge_target">Quale voce vuoi tenere?</string>
+    <string name="speaker_choose_voice">Scegli un’altra voce</string>
+    <string name="speaker_caveat">Le voci sono una stima e sbagliano più spesso quando due persone parlano insieme. Una riga sbagliata? Tienila premuta e scegli un’altra voce.</string>
+    <string name="speaker_use_names">Usa questi nomi</string>
+    <string name="speaker_review">Controlla</string>
+    <string name="speaker_on_phone">Separate su questo telefono</string>
+    <string name="speaker_model">Etichette delle voci</string>
+    <string name="speaker_optional">Facoltativo · Separa le voci su questo telefono</string>
+    <string name="speaker_download">Scarica il modello delle voci</string>
+    <string name="speaker_separate">Separa le voci</string>
+    <string name="speaker_separating">Separo le voci su questo dispositivo</string>
+    <string name="speaker_failed">Non sono riuscito a separare le voci. La trascrizione è salvata.</string>
+    <string name="speaker_save_failed">Non sono riuscito a salvare le modifiche.</string>
+    <string name="speaker_audio_safe">L’audio è già al sicuro</string>
+    <string name="speaker_kept">Le etichette già assegnate restano.</string>
+    <string name="speaker_remove_model">Rimuovere il modello delle voci?</string>
+    <plurals name="speaker_confirm_count">
+        <item quantity="one">%d voce, nome da confermare</item>
+        <item quantity="other">%d voci, nomi da confermare</item>
+    </plurals>
+    <plurals name="speaker_explain">
+        <item quantity="one">Il telefono ha separato %d voce. Ascolta un esempio e scegli il nome.</item>
+        <item quantity="other">Il telefono ha separato %d voci. Ascolta un esempio di ciascuna e scegli il nome.</item>
+    </plurals>
+</resources>

@@ -48,6 +48,31 @@ Voice: short, concrete, first person for what the app is doing ("I'm preparing i
 
 On iPad, use "this iPad" / "questo iPad".
 
+## Chi parla? · Speaker labels
+
+| Where | English | Italian |
+|---|---|---|
+| iPhone save sheet | Save recording · Save and transcribe · Save only | Salva registrazione · Salva e trascrivi · Salva soltanto |
+| Android save sheet | Recording saved · Your audio is already safe · Transcribe · Not now | Registrazione salvata · L’audio è già al sicuro · Trascrivi · Non ora |
+| People | People present · Me · + Add | Persone presenti · Io · + Aggiungi |
+| People hint | These help name the voices after transcription. | Servono per dare un nome alle voci dopo la trascrizione. |
+| Name editor | Add a name · Name · Remove ‹name› | Aggiungi un nome · Nome · Rimuovi ‹nome› |
+| Reader status | Separating voices on this device | Separo le voci su questo dispositivo |
+| Banner | ‹2› voices, names to confirm · Review | ‹2› voci, nomi da confermare · Controlla |
+| Banner detail | Separated on this iPhone / phone | Separate su questo iPhone / telefono |
+| Reader and Models | Speaker labels · Download speaker model · Separate voices | Etichette delle voci · Scarica il modello delle voci · Separa le voci |
+| Models | Optional · Separates voices on this device · Testing the model on this device | Facoltativo · Separa le voci su questo dispositivo · Verifico il modello su questo dispositivo |
+| Removal | Remove speaker model? · Existing speaker labels are kept. | Rimuovere il modello delle voci? · Le etichette già assegnate restano. |
+| Review title | Who’s speaking? | Chi parla? |
+| Review introduction | This iPhone/phone separated ‹2› voices. Listen to a sample of each and pick a name. | L’iPhone/Il telefono ha separato ‹2› voci. Ascolta un esempio di ciascuna e scegli il nome. |
+| Voice card | Voice ‹1› · ‹31›% of the time · Play sample · No clear sample · Other name | Voce ‹1› · ‹31›% del tempo · Ascolta un esempio · Nessun esempio senza sovrapposizioni · Altro nome |
+| Merge | Same person: merge · Merge into ‹name› | Sono la stessa persona: unisci · Unisci a ‹nome› |
+| Android merge prompts | Which voice should be merged? · Which voice should be kept? | Quale voce vuoi unire? · Quale voce vuoi tenere? |
+| Review caveat | Voices are an estimate and are less reliable when people talk over each other. Wrong line? Press and hold it and choose another voice. | Le voci sono una stima e sbagliano più spesso quando due persone parlano insieme. Una riga sbagliata? Tienila premuta e scegli un’altra voce. |
+| Review and line actions | Use these names · Later · Choose another voice | Usa questi nomi · Più tardi · Scegli un’altra voce |
+| Errors | Couldn’t separate the voices. The transcript is saved. · Couldn’t save changes. | Non sono riuscito a separare le voci. La trascrizione è salvata. · Non sono riuscito a salvare le modifiche. |
+| Licences | Speaker model attribution | Attribuzioni del modello delle voci |
+
 ## Empty, search, recovery
 
 | Where | English | Italian |
@@ -81,7 +106,7 @@ On iPad, use "this iPad" / "questo iPad".
 | Saved | Recording saved | Registrazione salvata |
 | Saved fields | Title / Length | Titolo / Durata |
 | Default title | Recording, ‹15 December› | Registrazione del ‹15 dicembre› |
-| Saved actions | Transcribe / Not now | Trascrivi / Non ora |
+| Saved actions | Save and transcribe / Save only (iPhone); Transcribe / Not now (Android) | Salva e trascrivi / Salva soltanto (iPhone); Trascrivi / Non ora (Android) |
 | Interrupted | iOS stopped the microphone. The recording is saved. | iOS ha fermato il microfono. La registrazione è salvata. |
 | Permission | The microphone is off for AmicoScript | Il microfono è spento per AmicoScript |
 | Permission | Turn it on in iPhone Settings to record. You can still import a file. | Attivalo nelle Impostazioni dell’iPhone per registrare. Puoi comunque importare un file. |

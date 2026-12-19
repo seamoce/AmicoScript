@@ -34,20 +34,37 @@ struct NewTranscriptionSheet: View {
     let model: Workstation
     let start: () -> Void
     @State private var preparing = false
+    @State private var people: [String] = []
+    @State private var peopleError: String?
 
     var body: some View {
-        NotebookDrawer(title: ui("New transcription"), subtitle: model.clip?.displayTitle, detent: .height(490), canClose: !model.busy) {
+        NotebookDrawer(title: ui("New transcription"), subtitle: model.clip?.displayTitle, detent: .height(590), canClose: !model.busy) {
             Text(ui("Keep the app open until the end. If you leave, resume from the last saved point."))
                 .font(PlexType.sans(16)).foregroundStyle(Palette.inkMuted)
+            PeopleChips(people: $people).disabled(model.busy)
             EngineChoices(model: model, showStatus: true)
             if model.setup == nil {
                 NotebookButton(ui("Download %@", model.engine.title), icon: "arrow.down.circle") {
                     preparing = model.prepare()
                 }.disabled(model.busy || !model.available)
             } else {
-                NotebookButton(ui("Transcribe"), icon: "waveform", action: start).disabled(model.busy)
+                NotebookButton(ui("Transcribe"), icon: "waveform") {
+                    if let id = model.clip?.id, !people.isEmpty || model.people(for: id) != nil {
+                        do { try model.savePeople(people, for: id) }
+                        catch { peopleError = error.localizedDescription; return }
+                    }
+                    start()
+                }.disabled(model.busy)
             }
+            if let peopleError { Text(peopleError).foregroundStyle(Palette.danger) }
             if !model.busy, let error = model.error { Text(error).font(PlexType.sans(15)).foregroundStyle(Palette.danger) }
+        }
+        .task { people = model.clip.flatMap { model.people(for: $0.id) } ?? [] }
+        .onChange(of: people) { _, names in
+            if let id = model.clip?.id {
+                do { try model.savePeople(names, for: id) }
+                catch { peopleError = error.localizedDescription }
+            }
         }
         .interactiveDismissDisabled(model.busy)
         .fullScreenCover(isPresented: $preparing) {

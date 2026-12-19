@@ -1,0 +1,19 @@
+<resources>
+    <string name="title">Title</string>
+    <string name="rename">Rename</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="rename_failed">Could not save the title. Try again.</string>
+    <string name="select">Select</string>
+    <string name="select_all">Select all</string>
+    <string name="clear_selection">Cancel selection</string>
+    <plurals name="selected_count"><item quantity="one">%d selected</item><item quantity="other">%d selected</item></plurals>
+    <string name="delete">Delete</string>
+    <string name="delete_recording">Delete recording</string>
+    <string name="delete_title">Delete “%1$s”?</string>
+    <plurals name="delete_title_many"><item quantity="one">Delete %d recording?</item><item quantity="other">Delete %d recordings?</item></plurals>
+    <string name="delete_detail">The audio and all its transcripts and benchmarks will be removed from this phone. This cannot be undone. Files you already exported stay where they are.</string>
+    <string name="deleting">Deleting…</string>
+    <string name="delete_failed">Deletion could not finish. Restart the app to retry cleanup.</string>
+    <plurals name="deleted"><item quantity="one">Recording and all its transcripts deleted from this phone.</item><item quantity="other">%d recordings and all their transcripts deleted from this phone.</item></plurals>
+</resources>
