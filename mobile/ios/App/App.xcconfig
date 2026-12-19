@@ -1,0 +1,13 @@
+#include "../Build.xcconfig"
+PRODUCT_NAME = AmicoScript
+PRODUCT_BUNDLE_IDENTIFIER = $(AMICOSCRIPT_BUNDLE_ID)
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+INFOPLIST_FILE = AppInfo.plist
+CODE_SIGN_ENTITLEMENTS = AudioShareGroup.entitlements
+INFOPLIST_KEY_CFBundleDisplayName = AmicoScript
+INFOPLIST_KEY_UILaunchScreen_Generation = YES
+INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
+// Opt in by setting AMICOSCRIPT_TRANSCRIPT_EXPORT_FLAGS = AMICOSCRIPT_JSON_TRANSCRIPT_EXPORT.
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) $(AMICOSCRIPT_TRANSCRIPT_EXPORT_FLAGS)

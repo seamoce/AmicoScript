@@ -23,11 +23,11 @@ class PromptDialog(ModalScreen[str | None]):
         width: 60;
         height: auto;
         padding: 1 2;
-        background: #12152a;
-        border: tall #4a47c0;
+        background: #101829;
+        border: tall #2961c5;
     }
     #message {
-        color: #dde1ff;
+        color: #dde7fa;
         padding: 0 0 1 0;
     }
     #box Input {

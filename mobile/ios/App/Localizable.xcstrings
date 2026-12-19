@@ -1,0 +1,2108 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "AI-generated": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Generato dall’IA"}}}},
+    "Apple Intelligence declined to summarize this transcript.": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Apple Intelligence ha rifiutato di riassumere questa trascrizione."}}}},
+    "Couldn’t generate a summary.": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Impossibile generare il riepilogo."}}}},
+    "Generate summary": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Crea riepilogo"}}}},
+    "Generating summary…": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Preparo il riepilogo…"}}}},
+    "On this iPhone": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Su questo iPhone"}}}},
+    "Read summary": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Leggi il riepilogo"}}}},
+    "Regenerate summary": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Rigenera riepilogo"}}}},
+    "Transcript excerpt": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Estratto della trascrizione"}}}},
+    "Some passages couldn’t be summarized on this iPhone.": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Non è stato possibile riassumere alcuni passaggi su questo iPhone."}}}},
+    "Summary": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Riepilogo"}}}},
+    "Dismiss suggested title": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Ignora il titolo suggerito"}}}},
+    "Record something now, share audio from another app, or import a file.": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Registra qualcosa, condividi un audio da un’altra app o importa un file."}}}},
+    "Remove shared copy": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Rimuovi la copia condivisa"}}}},
+    "Shared audio could not be opened": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Impossibile aprire l’audio condiviso"}}}},
+    "Suggested title": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Titolo suggerito"}}}},
+    "The original recording was kept in the local recovery list.": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"La registrazione è ancora disponibile nella sezione di recupero della libreria."}}}},
+    "Unable to save recording": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Impossibile salvare la registrazione"}}}},
+    "Use title": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Usa titolo"}}}},
+    "%@ of %@": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ di %@"
+          }
+        }
+      }
+    },
+    "%@. Keep the app open.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. Tieni aperta l’app."
+          }
+        }
+      }
+    },
+    "%lld of %lld in this recording": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld di %lld in questa registrazione"
+          }
+        }
+      }
+    },
+    "%lld recordings": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld recording"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld recordings"
+                }
+              }
+            }
+          }
+        },
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld registrazione"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld registrazioni"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld selected": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld selected"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld selected"
+                }
+              }
+            }
+          }
+        },
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld selezionata"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld selezionate"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Add a tag": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi un tag"
+          }
+        }
+      }
+    },
+    "All recordings": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutte le registrazioni"
+          }
+        }
+      }
+    },
+    "All tags": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutti i tag"
+          }
+        }
+      }
+    },
+    "An unreadable part was skipped. The playable audio was kept.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una parte illeggibile è stata saltata. L’audio riproducibile è stato conservato."
+          }
+        }
+      }
+    },
+    "Audio and text stay here": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio e testi restano qui"
+          }
+        }
+      }
+    },
+    "Audio and text stay on this iPhone until you export them. The network is only used to download models.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio e testi restano su questo iPhone finché non li esporti tu. La rete serve solo a scaricare i modelli."
+          }
+        }
+      }
+    },
+    "Audio length": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durata audio"
+          }
+        }
+      }
+    },
+    "Back 15 seconds": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indietro di 15 secondi"
+          }
+        }
+      }
+    },
+    "Back to the current line": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Torna alla riga attiva"
+          }
+        }
+      }
+    },
+    "Battery": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Batteria"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annulla"
+          }
+        }
+      }
+    },
+    "Check the connection and try again. The network is only needed to download the model.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controlla la connessione e riprova. Serve la rete solo per scaricare il modello."
+          }
+        }
+      }
+    },
+    "Choose a model": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scegli il modello"
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chiudi"
+          }
+        }
+      }
+    },
+    "Close search": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chiudi ricerca"
+          }
+        }
+      }
+    },
+    "Compatible with AmicoScript desktop": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compatibile con AmicoScript desktop"
+          }
+        }
+      }
+    },
+    "Complete": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completa"
+          }
+        }
+      }
+    },
+    "Copy text": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia il testo"
+          }
+        }
+      }
+    },
+    "Correct line": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correggi riga"
+          }
+        }
+      }
+    },
+    "Correct the current line": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correggi la riga attiva"
+          }
+        }
+      }
+    },
+    "Create folder": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crea cartella"
+          }
+        }
+      }
+    },
+    "Critical": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Critica"
+          }
+        }
+      }
+    },
+    "Delete": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elimina"
+          }
+        }
+      }
+    },
+    "Delete %lld recordings?": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Delete %lld recording?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Delete %lld recordings?"
+                }
+              }
+            }
+          }
+        },
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Eliminare %lld registrazione?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Eliminare %lld registrazioni?"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Delete recording": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elimina registrazione"
+          }
+        }
+      }
+    },
+    "Delete “%@”?": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminare “%@”?"
+          }
+        }
+      }
+    },
+    "Diagnostics": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostica"
+          }
+        }
+      }
+    },
+    "Discard": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scarta"
+          }
+        }
+      }
+    },
+    "Discard recording": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scarta registrazione"
+          }
+        }
+      }
+    },
+    "Discard this recording?": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scartare la registrazione?"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fine"
+          }
+        }
+      }
+    },
+    "Download %@": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scarica %@"
+          }
+        }
+      }
+    },
+    "Download time": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tempo di download"
+          }
+        }
+      }
+    },
+    "Downloading %@": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scarico %@"
+          }
+        }
+      }
+    },
+    "Every transcription is kept. Choose which one to read.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ogni trascrizione resta salvata. Scegli quale leggere."
+          }
+        }
+      }
+    },
+    "Everything happens on this iPad. Your voice is never sent to a server.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutto succede su questo iPad. La voce non viene mai inviata a un server."
+          }
+        }
+      }
+    },
+    "Everything happens on this iPhone. Your voice is never sent to a server.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutto succede su questo iPhone. La voce non viene mai inviata a un server."
+          }
+        }
+      }
+    },
+    "Export": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esporta"
+          }
+        }
+      }
+    },
+    "Export measurements": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esporta misure"
+          }
+        }
+      }
+    },
+    "Fair": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moderata"
+          }
+        }
+      }
+    },
+    "Fastest on long recordings. 25 European languages.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il più rapido sulle registrazioni lunghe. 25 lingue europee."
+          }
+        }
+      }
+    },
+    "Filters by folder or tag": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtra per cartella o tag"
+          }
+        }
+      }
+    },
+    "Find in text": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerca nel testo"
+          }
+        }
+      }
+    },
+    "First load": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prima ottimizzazione"
+          }
+        }
+      }
+    },
+    "Folder name": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nome della cartella"
+          }
+        }
+      }
+    },
+    "Folders": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cartelle"
+          }
+        }
+      }
+    },
+    "Forward 15 seconds": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avanti di 15 secondi"
+          }
+        }
+      }
+    },
+    "Highest thermal state": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temperatura massima"
+          }
+        }
+      }
+    },
+    "I found no words": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non ho trovato parole"
+          }
+        }
+      }
+    },
+    "Import": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importa"
+          }
+        }
+      }
+    },
+    "In use, ready offline": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In uso, pronto senza rete"
+          }
+        }
+      }
+    },
+    "Include times": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includi i tempi"
+          }
+        }
+      }
+    },
+    "It turns voice into text. It downloads once, then works offline.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "È il motore che trasforma la voce in testo. Si scarica una volta e poi funziona senza rete."
+          }
+        }
+      }
+    },
+    "JSON": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON"
+          }
+        }
+      }
+    },
+    "JSON file, without audio or text": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File JSON, senza audio né testo"
+          }
+        }
+      }
+    },
+    "Keep recording": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continua a registrare"
+          }
+        }
+      }
+    },
+    "Keep the app open until the end. If you leave, resume from the last saved point.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tieni l’app aperta fino alla fine. Se esci, riprendi dall’ultimo punto salvato."
+          }
+        }
+      }
+    },
+    "Keep the app open. Each finished part is already saved.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tieni l’app aperta. Ogni parte finita è già salvata."
+          }
+        }
+      }
+    },
+    "Later": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Più tardi"
+          }
+        }
+      }
+    },
+    "Length": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durata"
+          }
+        }
+      }
+    },
+    "Line text": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Testo della riga"
+          }
+        }
+      }
+    },
+    "Listen again from %@": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riascolta da %@"
+          }
+        }
+      }
+    },
+    "Models": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modelli"
+          }
+        }
+      }
+    },
+    "More actions": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altre azioni"
+          }
+        }
+      }
+    },
+    "More reliable on short notes in several languages.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Più affidabile sulle note brevi in più lingue."
+          }
+        }
+      }
+    },
+    "Move": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sposta"
+          }
+        }
+      }
+    },
+    "Move to folder": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sposta in cartella"
+          }
+        }
+      }
+    },
+    "New folder": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuova cartella"
+          }
+        }
+      }
+    },
+    "New recording": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuova registrazione"
+          }
+        }
+      }
+    },
+    "New transcription": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuova trascrizione"
+          }
+        }
+      }
+    },
+    "Next result": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Risultato successivo"
+          }
+        }
+      }
+    },
+    "No account": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessun account"
+          }
+        }
+      }
+    },
+    "No date": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senza data"
+          }
+        }
+      }
+    },
+    "No folder": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessuna cartella"
+          }
+        }
+      }
+    },
+    "No recordings yet": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ancora nessuna registrazione"
+          }
+        }
+      }
+    },
+    "No results for “%@”": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessun risultato per “%@”"
+          }
+        }
+      }
+    },
+    "Nominal": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normale"
+          }
+        }
+      }
+    },
+    "Not downloaded": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non scaricato"
+          }
+        }
+      }
+    },
+    "Not now": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non ora"
+          }
+        }
+      }
+    },
+    "Not transcribed": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non trascritta"
+          }
+        }
+      }
+    },
+    "On this recording": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Su questa registrazione"
+          }
+        }
+      }
+    },
+    "One recording was not saved": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una registrazione non è stata salvata"
+          }
+        }
+      }
+    },
+    "Open Settings": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apri Impostazioni"
+          }
+        }
+      }
+    },
+    "Pause": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausa"
+          }
+        }
+      }
+    },
+    "Pause transcription": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metti in pausa"
+          }
+        }
+      }
+    },
+    "Paused": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In pausa"
+          }
+        }
+      }
+    },
+    "Pausing": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mi fermo"
+          }
+        }
+      }
+    },
+    "Peak memory": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picco di memoria"
+          }
+        }
+      }
+    },
+    "Play": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ascolta"
+          }
+        }
+      }
+    },
+    "Play from %@": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ascolta da %@"
+          }
+        }
+      }
+    },
+    "Playback speed, %@ times": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velocità, %@ volte"
+          }
+        }
+      }
+    },
+    "Position": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posizione"
+          }
+        }
+      }
+    },
+    "Preparing it for this iPhone": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo preparo per questo iPhone"
+          }
+        }
+      }
+    },
+    "Preparing microphone": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparo il microfono"
+          }
+        }
+      }
+    },
+    "Preparing the model": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparo il modello"
+          }
+        }
+      }
+    },
+    "Press and hold a recording to add a tag.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tieni premuta una registrazione per aggiungere un tag."
+          }
+        }
+      }
+    },
+    "Previous result": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Risultato precedente"
+          }
+        }
+      }
+    },
+    "Ready offline": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pronto senza rete"
+          }
+        }
+      }
+    },
+    "Record": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registra"
+          }
+        }
+      }
+    },
+    "Record something now, or import an M4A or WAV file.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registra qualcosa adesso, oppure importa un file M4A o WAV."
+          }
+        }
+      }
+    },
+    "Record when the transcription finishes": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registra appena finisce la trascrizione"
+          }
+        }
+      }
+    },
+    "Record, transcribe, read back.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registra, trascrivi, rileggi."
+          }
+        }
+      }
+    },
+    "Recording": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sto registrando"
+          }
+        }
+      }
+    },
+    "Recording elapsed time": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tempo di registrazione trascorso"
+          }
+        }
+      }
+    },
+    "Recording interrupted. Tap the microphone to resume.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registrazione interrotta. Tocca il microfono per riprendere."
+          }
+        }
+      }
+    },
+    "Recording saved": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registrazione salvata"
+          }
+        }
+      }
+    },
+    "Recording, %@": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registrazione del %@"
+          }
+        }
+      }
+    },
+    "Recordings": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registrazioni"
+          }
+        }
+      }
+    },
+    "Remove %@?": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rimuovere %@?"
+          }
+        }
+      }
+    },
+    "Remove filter %@": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Togli il filtro %@"
+          }
+        }
+      }
+    },
+    "Remove model": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rimuovi modello"
+          }
+        }
+      }
+    },
+    "Remove tag %@": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rimuovi il tag %@"
+          }
+        }
+      }
+    },
+    "Rename": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rinomina"
+          }
+        }
+      }
+    },
+    "Restore original": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ripristina l’originale"
+          }
+        }
+      }
+    },
+    "Resume": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riprendi"
+          }
+        }
+      }
+    },
+    "Resume from %@": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riprendi da %@"
+          }
+        }
+      }
+    },
+    "Search": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerca"
+          }
+        }
+      }
+    },
+    "SRT file, with the time of each line": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File SRT, con i tempi di ogni riga"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salva"
+          }
+        }
+      }
+    },
+    "Saved up to %@": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvata fino a %@"
+          }
+        }
+      }
+    },
+    "Saving recording": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvo la registrazione"
+          }
+        }
+      }
+    },
+    "Search looks in titles and in text already transcribed.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La ricerca guarda nei titoli e nei testi già trascritti."
+          }
+        }
+      }
+    },
+    "Search transcripts": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerca nelle trascrizioni"
+          }
+        }
+      }
+    },
+    "Searching locally": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerco nelle registrazioni salvate qui"
+          }
+        }
+      }
+    },
+    "Select": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seleziona"
+          }
+        }
+      }
+    },
+    "Serious": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elevata"
+          }
+        }
+      }
+    },
+    "Settings": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impostazioni"
+          }
+        }
+      }
+    },
+    "Recent playback, app switches and summary events, plus app and iOS versions. No audio, text or filenames. Cleared when the app quits.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eventi recenti di riproduzione, passaggi tra app e riepiloghi, più le versioni di AmicoScript e iOS. Nessun audio, testo o nome di file. I dati si cancellano alla chiusura dell’app."
+          }
+        }
+      }
+    },
+    "Share session report": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Condividi rapporto della sessione"
+          }
+        }
+      }
+    },
+    "Share": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Condividi"
+          }
+        }
+      }
+    },
+    "Something went wrong. The text below is saved.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualcosa è andato storto. Il testo qui sotto è salvato."
+          }
+        }
+      }
+    },
+    "Speed (RTF)": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velocità (RTF)"
+          }
+        }
+      }
+    },
+    "Start": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inizia"
+          }
+        }
+      }
+    },
+    "Stopped at %@": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ferma a %@"
+          }
+        }
+      }
+    },
+    "Subtitles": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sottotitoli"
+          }
+        }
+      }
+    },
+    "TXT file, to read or paste": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File TXT, da leggere o incollare"
+          }
+        }
+      }
+    },
+    "Tag": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag"
+          }
+        }
+      }
+    },
+    "Tags": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag"
+          }
+        }
+      }
+    },
+    "Tags in the library": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag nella libreria"
+          }
+        }
+      }
+    },
+    "Text": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Testo"
+          }
+        }
+      }
+    },
+    "Text copied": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Testo copiato"
+          }
+        }
+      }
+    },
+    "The app left the foreground. The text below is saved.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’app è uscita dal primo piano. Il testo qui sotto è salvato."
+          }
+        }
+      }
+    },
+    "The audio and its transcripts will disappear from this iPhone. This cannot be undone.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio e trascrizioni spariscono da questo iPhone. Non si può annullare."
+          }
+        }
+      }
+    },
+    "The microphone is off for AmicoScript": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il microfono è spento per AmicoScript"
+          }
+        }
+      }
+    },
+    "The model is not ready": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il modello non è pronto"
+          }
+        }
+      }
+    },
+    "The network is only needed now. Keep the app open.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serve la rete solo adesso. Tieni l’app aperta."
+          }
+        }
+      }
+    },
+    "The original audio file will be deleted. This cannot be undone.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’audio originale verrà eliminato. Non si può annullare."
+          }
+        }
+      }
+    },
+    "The text so far is saved.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il testo scritto fin qui è salvato."
+          }
+        }
+      }
+    },
+    "This can happen when the voice is far away or covered by noise. Listen again or try the other model.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Può succedere se la voce è molto lontana o coperta dal rumore. Riascolta l’audio o prova l’altro modello."
+          }
+        }
+      }
+    },
+    "This happens only the first time and can take a while. Keep the app open.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Succede solo la prima volta e può volerci un po’. Tieni l’app aperta."
+          }
+        }
+      }
+    },
+    "This recording is incomplete and cannot be opened.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questa registrazione è incompleta e non si può aprire."
+          }
+        }
+      }
+    },
+    "Title": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titolo"
+          }
+        }
+      }
+    },
+    "Today": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oggi"
+          }
+        }
+      }
+    },
+    "Transcribe": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trascrivi"
+          }
+        }
+      }
+    },
+    "Transcribe again": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trascrivi di nuovo"
+          }
+        }
+      }
+    },
+    "Transcription complete": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trascrizione completata"
+          }
+        }
+      }
+    },
+    "Transcription stopped": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trascrizione interrotta"
+          }
+        }
+      }
+    },
+    "Transcription time": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tempo di trascrizione"
+          }
+        }
+      }
+    },
+    "Transcripts are kept. To use it again you will have to download it again.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le trascrizioni restano. Per usarlo di nuovo dovrai riscaricarlo."
+          }
+        }
+      }
+    },
+    "Try again": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riprova"
+          }
+        }
+      }
+    },
+    "Try the other model": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prova l’altro modello"
+          }
+        }
+      }
+    },
+    "Turn it on in iPhone Settings to record. You can still import a file.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attivalo nelle Impostazioni dell’iPhone per registrare. Puoi comunque importare un file."
+          }
+        }
+      }
+    },
+    "Unable to start recording": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non riesco ad avviare la registrazione"
+          }
+        }
+      }
+    },
+    "Unavailable": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non disponibile"
+          }
+        }
+      }
+    },
+    "Unknown": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sconosciuta"
+          }
+        }
+      }
+    },
+    "Version": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versione"
+          }
+        }
+      }
+    },
+    "Versions": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versioni"
+          }
+        }
+      }
+    },
+    "Wall time": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tempo effettivo"
+          }
+        }
+      }
+    },
+    "Warm model load": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caricamento a caldo"
+          }
+        }
+      }
+    },
+    "Word timings. In new transcriptions": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tempi delle parole. Nelle nuove trascrizioni"
+          }
+        }
+      }
+    },
+    "Works offline too": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Funziona anche senza rete"
+          }
+        }
+      }
+    },
+    "Yesterday": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ieri"
+          }
+        }
+      }
+    },
+    "You can change it or add the other one at any time.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puoi cambiarlo o aggiungere l’altro in qualsiasi momento."
+          }
+        }
+      }
+    },
+    "You can try again or import an audio file.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puoi riprovare o importare un file audio."
+          }
+        }
+      }
+    },
+    "You paused it. The text below is saved.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’hai messa in pausa. Il testo qui sotto è salvato."
+          }
+        }
+      }
+    },
+    "About": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Informazioni" } } }
+    },
+    "Acknowledgments": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Riconoscimenti" } } }
+    },
+    "An open-source transcription app.": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Un’app di trascrizione open source." } } }
+    },
+    "Back": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Indietro" } } }
+    },
+    "Cancelling": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Annullamento in corso" } } }
+    },
+    "Delete folder %@?": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Eliminare la cartella %@?" } } }
+    },
+    "Delete tag #%@?": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Eliminare il tag #%@?" } } }
+    },
+    "Download progress": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Avanzamento del download" } } }
+    },
+    "Manage folders and tags": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Gestisci cartelle e tag" } } }
+    },
+    "Markdown": {},
+    "MD file, for notes and writing apps": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "File MD, per app di note e scrittura" } } }
+    },
+    "No connection": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Connessione assente" } } }
+    },
+    "No folders yet": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Ancora nessuna cartella" } } }
+    },
+    "Preparation": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Preparazione" } } }
+    },
+    "Preparing it for this iPad": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Lo preparo per questo iPad" } } }
+    },
+    "Recordings in this folder will move to No folder. Audio and transcripts are kept.": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Le registrazioni di questa cartella passeranno in Senza cartella. L’audio e le trascrizioni restano." } } }
+    },
+    "Show": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Mostra" } } }
+    },
+    "The network is only needed to download the model. Connect and try again.": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Serve la rete solo per scaricare il modello. Collegati e riprova." } } }
+    },
+    "Then I’ll prepare it for this iPad. The first time can take a while.": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Poi lo preparo per questo iPad. La prima volta può volerci un po’." } } }
+    },
+    "Then I’ll prepare it for this iPhone. The first time can take a while.": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Poi lo preparo per questo iPhone. La prima volta può volerci un po’." } } }
+    },
+    "This tag will be removed from all recordings. Audio and transcripts are kept.": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Il tag verrà rimosso da tutte le registrazioni. L’audio e le trascrizioni restano." } } }
+    },
+    "Appearance": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Aspetto" } } }
+    },
+    "Benchmarks": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Benchmark" } } }
+    },
+    "Dark": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Scuro" } } }
+    },
+    "Documentation": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Documentazione" } } }
+    },
+    "FluidAudio third-party notices": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Note sulle dipendenze di FluidAudio" } } }
+    },
+    "License text unavailable": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Testo della licenza non disponibile" } } }
+    },
+    "Light": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Chiaro" } } }
+    },
+    "Local library database": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Database della libreria locale" } } }
+    },
+    "NVIDIA model · FluidInference Core ML build": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Modello NVIDIA · versione Core ML di FluidInference" } } }
+    },
+    "Open-source licenses": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Licenze open source" } } }
+    },
+    "OpenAI model · Argmax Core ML build": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Modello OpenAI · versione Core ML di Argmax" } } }
+    },
+    "Original model": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Modello originale" } } }
+    },
+    "Project": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Progetto" } } }
+    },
+    "Recordings and transcripts stay on this device unless you export them.": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Registrazioni e trascrizioni restano su questo dispositivo finché non le esporti." } } }
+    },
+    "Report an issue": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Segnala un problema" } } }
+    },
+    "Source code": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Codice sorgente" } } }
+    },
+    "System": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Sistema" } } }
+    },
+    "Telegram community": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Community su Telegram" } } }
+    },
+    "Transcription": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Trascrizione" } } }
+    },
+    "Transcription models": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Modelli di trascrizione" } } }
+    },
+    "Version %@": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Versione %@" } } }
+    },
+    "Version %@ · Build %@": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Versione %@ · Build %@" } } }
+    },
+    "Version unavailable": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Versione non disponibile" } } }
+    },
+    "Website": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Sito web" } } }
+    },
+    "Welcome": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Benvenuto" } } }
+    },
+    "WhisperKit notices": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Note sulle dipendenze di WhisperKit" } } }
+    },
+    "Expand transcript": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Espandi la trascrizione" } } }
+    },
+    "Collapse transcript": {
+      "localizations": { "it": { "stringUnit": { "state": "translated", "value": "Riduci la trascrizione" } } }
+    },
+    "Select all": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutte"
+          }
+        }
+      }
+    },
+    "Select none": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessuna"
+          }
+        }
+      }
+    },
+    "library.noFolder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No folder"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senza cartella"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

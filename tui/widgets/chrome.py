@@ -26,17 +26,17 @@ class TitleBar(Widget):
     DEFAULT_CSS = """
     TitleBar {
         height: 1;
-        background: #1e1b52;
+        background: #12294f;
         layout: horizontal;
     }
     TitleBar #title-left {
         width: 1fr;
-        color: #7c79f0;
+        color: #6f9ae6;
         padding: 0 2;
     }
     TitleBar #title-right {
         width: auto;
-        color: #7c79f0;
+        color: #6f9ae6;
         padding: 0 2;
     }
     """
@@ -63,10 +63,10 @@ class ContextHint(Static):
     DEFAULT_CSS = """
     ContextHint {
         height: 1;
-        background: #0c0e1a;
-        color: #6b6e9a;
+        background: #0a101a;
+        color: #6b7fa1;
         padding: 0 2;
-        border-top: solid #2a2860;
+        border-top: solid #1f3560;
     }
     """
 
@@ -91,8 +91,8 @@ class CommandBar(Widget):
     DEFAULT_CSS = """
     CommandBar {
         height: 3;
-        background: #1a1d35;
-        border-top: solid #4a47c0;
+        background: #182339;
+        border-top: solid #2961c5;
     }
     CommandBar Horizontal {
         height: 3;
@@ -101,14 +101,14 @@ class CommandBar(Widget):
         width: 3;
         height: 3;
         content-align: center middle;
-        color: #7c79f0;
-        background: #1a1d35;
+        color: #6f9ae6;
+        background: #182339;
     }
     CommandBar Input {
         height: 3;
         border: none;
-        background: #1a1d35;
-        color: #dde1ff;
+        background: #182339;
+        color: #dde7fa;
     }
     CommandBar Input:focus {
         border: none;

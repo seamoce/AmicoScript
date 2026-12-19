@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 
 def _section(title: str) -> Static:
-    return Static(f"[b #6b6e9a]{title}[/]", classes="section-hdr")
+    return Static(f"[b #6b7fa1]{title}[/]", classes="section-hdr")
 
 
 def _is_mask(value: str) -> bool:
@@ -47,33 +47,33 @@ class SettingsPanel(Widget):
     .section-hdr {
         padding: 1 2 0 2;
         height: 2;
-        color: #6b6e9a;
-        background: #0c0e1a;
-        border-top: solid #2a2860;
+        color: #6b7fa1;
+        background: #0a101a;
+        border-top: solid #1f3560;
     }
     .setting-row {
         height: 3;
         padding: 0 2;
-        background: #0c0e1a;
-        border-bottom: solid #2a2860;
+        background: #0a101a;
+        border-bottom: solid #1f3560;
     }
     .setting-label {
         width: 28;
         height: 3;
         content-align: left middle;
-        color: #6b6e9a;
+        color: #6b7fa1;
     }
     .setting-row Input {
         height: 3;
-        background: #1a1d35;
-        color: #dde1ff;
-        border: tall #2a2860;
+        background: #182339;
+        color: #dde7fa;
+        border: tall #1f3560;
     }
-    .setting-row Input:focus { border: tall #7c79f0; }
+    .setting-row Input:focus { border: tall #6f9ae6; }
     #btnrow {
         height: 3;
         padding: 1 2;
-        background: #0c0e1a;
+        background: #0a101a;
     }
     """
 
@@ -125,7 +125,7 @@ class SettingsPanel(Widget):
                 yield Static("Allow cloud provider", classes="setting-label")
                 yield Input(id="llm_allow_cloud", placeholder="on / off")
             yield Static(
-                "[#6b6e9a]  /llm-detect finds a running server · /llm-providers lists presets[/]",
+                "[#6b7fa1]  /llm-detect finds a running server · /llm-providers lists presets[/]",
                 classes="section-hdr",
             )
 

@@ -20,8 +20,8 @@ if TYPE_CHECKING:
 
 
 STATUS_DISPLAY = {
-    "pending":     ("○", "queued",      "#6b6e9a"),
-    "queued":      ("○", "queued",      "#6b6e9a"),
+    "pending":     ("○", "queued",      "#6b7fa1"),
+    "queued":      ("○", "queued",      "#6b7fa1"),
     "transcribing":("⠸", "proc",        "#f59e0b"),
     "diarizing":   ("⠴", "diariz",      "#f59e0b"),
     "done":        ("●", "done",        "#22c55e"),
@@ -30,7 +30,7 @@ STATUS_DISPLAY = {
     # A restart stopped this one — the audio is still there, so it can be
     # transcribed again rather than being a dead end.
     "interrupted": ("⚠", "interrupt",   "#f97316"),
-    "cancelled":   ("⊘", "cancelled",   "#6b6e9a"),
+    "cancelled":   ("⊘", "cancelled",   "#6b7fa1"),
     "downloading": ("⇣", "download",    "#f59e0b"),
     "loading_model": ("⠿", "loading",   "#f59e0b"),
     "translating": ("⠧", "translate",   "#f59e0b"),
@@ -81,7 +81,7 @@ def _fmt_date(value):
 
 
 def _fmt_status(status: str) -> Text:
-    icon, label, color = STATUS_DISPLAY.get(status, ("·", status or "?", "#6b6e9a"))
+    icon, label, color = STATUS_DISPLAY.get(status, ("·", status or "?", "#6b7fa1"))
     return Text(f"{icon} {label}", style=color)
 
 
@@ -92,7 +92,7 @@ def _fmt_name(record: dict) -> Text:
     text = Text()
     if mark:
         text.append(f"{mark} ", style=colour)
-    text.append(name, style="#dde1ff")
+    text.append(name, style="#dde7fa")
     return text
 
 
@@ -103,10 +103,10 @@ def _fmt_tags(tags) -> Text:
     for i, t in enumerate(tags[:3]):
         if isinstance(t, dict):
             name = t.get("name", "")
-            color = t.get("color_code") or "#7c79f0"
+            color = t.get("color_code") or "#6f9ae6"
         else:
             name = str(t)
-            color = "#7c79f0"
+            color = "#6f9ae6"
         if i:
             out.append(" ")
         out.append(f"[{name}]", style=color)
@@ -135,7 +135,7 @@ class LibraryPanel(Widget):
 
     DEFAULT_CSS = """
     LibraryPanel { layout: vertical; height: 1fr; }
-    DataTable { height: 1fr; background: #0c0e1a; }
+    DataTable { height: 1fr; background: #0a101a; }
     """
 
     def __init__(
@@ -392,11 +392,11 @@ class LibraryPanel(Widget):
                 pass
             checked = "◉" if rec_id in self.selected_ids else " "
             self.table.add_row(
-                Text(checked, style="#7c79f0" if rec_id in self.selected_ids else "#3a3d6a"),
+                Text(checked, style="#6f9ae6" if rec_id in self.selected_ids else "#34486b"),
                 _fmt_name(r),
-                Text(_fmt_date(r.get("created_at")), style="#6b6e9a"),
-                Text(_fmt_duration(dur), style="#6b6e9a"),
-                Text(model, style="#7c79f0"),
+                Text(_fmt_date(r.get("created_at")), style="#6b7fa1"),
+                Text(_fmt_duration(dur), style="#6b7fa1"),
+                Text(model, style="#6f9ae6"),
                 _fmt_tags(r.get("tags")),
                 _fmt_status(r.get("status", "")),
             )

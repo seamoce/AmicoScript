@@ -36,7 +36,7 @@ class LogsScreen(Screen):
     Log {
         height: 1fr;
         background: #080a14;
-        color: #6b6e9a;
+        color: #6b7fa1;
         border: none;
     }
     """

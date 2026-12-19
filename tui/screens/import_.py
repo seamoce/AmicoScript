@@ -61,60 +61,60 @@ class ImportScreen(Screen):
     #pathline {
         height: 3;
         padding: 0 2;
-        background: #12152a;
-        color: #dde1ff;
-        border-bottom: solid #2a2860;
+        background: #101829;
+        color: #dde7fa;
+        border-bottom: solid #1f3560;
     }
     #pathline Static {
         width: 6;
         height: 3;
         content-align: left middle;
-        color: #7c79f0;
+        color: #6f9ae6;
     }
     #pathline Input {
         height: 3;
-        background: #12152a;
-        color: #dde1ff;
+        background: #101829;
+        color: #dde7fa;
         border: none;
     }
     #searchline {
         height: 3;
         padding: 0 2;
-        background: #0c0e1a;
-        color: #dde1ff;
-        border-bottom: solid #2a2860;
+        background: #0a101a;
+        color: #dde7fa;
+        border-bottom: solid #1f3560;
         display: none;
     }
     #searchline Static {
         width: 6;
         height: 3;
         content-align: left middle;
-        color: #7c79f0;
+        color: #6f9ae6;
     }
     #searchline Input {
         height: 3;
-        background: #0c0e1a;
-        color: #dde1ff;
+        background: #0a101a;
+        color: #dde7fa;
         border: none;
     }
     DirectoryTree {
         height: 1fr;
-        background: #0c0e1a;
-        color: #dde1ff;
+        background: #0a101a;
+        color: #dde7fa;
     }
     #results {
         height: 1fr;
-        background: #0c0e1a;
-        color: #dde1ff;
+        background: #0a101a;
+        color: #dde7fa;
         border: none;
         display: none;
     }
     #results > .option-list--option-highlighted {
-        background: #2d2a7a;
-        color: #dde1ff;
+        background: #1a3a78;
+        color: #dde7fa;
     }
     #results > .option-list--option-hover {
-        background: #1a1d35;
+        background: #182339;
     }
     """
 
@@ -222,7 +222,7 @@ class ImportScreen(Screen):
             except ValueError:
                 rel = str(p)
             results.add_option(
-                Option(f"♪ {p.name}  [#6b6e9a]{rel}[/]", id=str(p))
+                Option(f"♪ {p.name}  [#6b7fa1]{rel}[/]", id=str(p))
             )
 
         if results.option_count:

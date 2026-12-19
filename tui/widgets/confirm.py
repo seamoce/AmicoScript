@@ -22,11 +22,11 @@ class ConfirmDialog(ModalScreen[bool]):
         width: 60;
         height: auto;
         padding: 1 2;
-        background: #12152a;
+        background: #101829;
         border: tall #ef4444;
     }
     #message {
-        color: #dde1ff;
+        color: #dde7fa;
         padding: 0 0 1 0;
     }
     #buttons {

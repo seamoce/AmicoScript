@@ -88,41 +88,41 @@ class Palette(ModalScreen):
         max-width: 90;
         height: auto;
         padding: 0;
-        background: #12152a;
-        border: tall #4a47c0;
+        background: #101829;
+        border: tall #2961c5;
     }
     #header {
         height: 1;
         padding: 0 2;
-        background: #12152a;
-        color: #6b6e9a;
-        border-bottom: solid #2a2860;
+        background: #101829;
+        color: #6b7fa1;
+        border-bottom: solid #1f3560;
     }
     #suggestions {
         height: auto;
         max-height: 14;
-        background: #12152a;
+        background: #101829;
         border: none;
-        color: #dde1ff;
+        color: #dde7fa;
     }
     #suggestions > .option-list--option-highlighted {
-        background: #2d2a7a;
-        color: #dde1ff;
+        background: #1a3a78;
+        color: #dde7fa;
     }
     CommandInput {
         border: none;
-        background: #1a1d35;
-        color: #dde1ff;
+        background: #182339;
+        color: #dde7fa;
         height: 1;
         padding: 0 2;
-        border-top: solid #4a47c0;
+        border-top: solid #2961c5;
     }
     #hint {
         height: 1;
-        color: #6b6e9a;
-        background: #12152a;
+        color: #6b7fa1;
+        background: #101829;
         padding: 0 2;
-        border-top: solid #2a2860;
+        border-top: solid #1f3560;
     }
     """
 
@@ -444,7 +444,7 @@ class Palette(ModalScreen):
         lst.clear_options()
         for e in self._visible:
             lst.add_option(Option(
-                f"[b #7c79f0]{e.display:<14}[/]  [#6b6e9a]{e.subtitle}[/]",
+                f"[b #6f9ae6]{e.display:<14}[/]  [#6b7fa1]{e.subtitle}[/]",
                 id=e.key,
             ))
         if self._visible:

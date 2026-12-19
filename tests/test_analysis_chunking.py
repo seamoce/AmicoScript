@@ -196,6 +196,55 @@ def test_long_transcript_is_mapped_then_reduced(monkeypatch, analysis_job):
 
 
 @pytest.mark.usefixtures("api_app")
+@pytest.mark.parametrize("chunked", [False, True])
+def test_summary_prompts_keep_proposals_separate_from_decisions(monkeypatch, analysis_job, chunked):
+    fake = _FakeLLM()
+    monkeypatch.setattr(analysis, "run_completion", fake)
+    opening = "Maya proposes a September 18 launch for Atlas. Nina does not commit."
+    closing = "Orbit's launch is approved for September 18. Nina will run Orbit. Atlas is on hold."
+    filler = [f"Unrelated documentation review {i}." for i in range(250)] if chunked else []
+    job_id, _ = analysis_job("\n\n".join([opening, *filler, closing]), context_tokens=2048)
+    state.jobs[job_id]["options"]["output_language"] = "Italian"
+
+    analysis.process_analysis_job(job_id)
+
+    assert opening in fake.prompts[0]
+    assert closing in fake.prompts[-2 if chunked else -1]
+    for prompt in fake.prompts:
+        assert "Do not turn proposals into decisions" in prompt
+        assert "approving work does not make someone its owner" in prompt
+        assert "Do not invent causal links" in prompt
+        assert "Please respond in Italian." in prompt
+    if chunked:
+        assert all("notes for a later summary" in prompt for prompt in fake.prompts[:-1])
+        assert "later explicit decision" in fake.prompts[-1]
+
+
+@pytest.mark.usefixtures("api_app")
+def test_intermediate_summary_merge_preserves_notes_for_final_pass(monkeypatch, analysis_job):
+    prompts = []
+
+    def fake(target, prompt, on_delta=None, should_cancel=None):
+        prompts.append(prompt)
+        # Several sizeable map outputs require a fold. A fold should retain notes,
+        # not try to write the same user-facing overview as the final pass.
+        text = "Evidence about the rollout. " * 33 if "<transcript_part>" in prompt else "Merged notes."
+        return text, False
+
+    monkeypatch.setattr(analysis, "run_completion", fake)
+    text = "\n\n".join(f"Paragraph {i} of the discussion." for i in range(620))
+    job_id, analysis_id = analysis_job(text, context_tokens=1600)
+
+    analysis.process_analysis_job(job_id)
+
+    merge_prompts = [prompt for prompt in prompts if '<part index="1">' in prompt]
+    assert len(merge_prompts) > 1
+    assert all("notes for a later summary" in prompt for prompt in merge_prompts[:-1])
+    assert "notes for a later summary" not in merge_prompts[-1]
+    assert _stored(analysis_id)[0] == "done"
+
+
+@pytest.mark.usefixtures("api_app")
 def test_every_part_of_a_long_transcript_reaches_the_model(monkeypatch, analysis_job):
     """The whole point: no part of the recording is silently dropped."""
     fake = _FakeLLM()
