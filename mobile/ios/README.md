@@ -16,7 +16,7 @@ In **Settings → Models**, download the optional **Speaker labels** pack (21.8 
 
 Tap **Review** above the transcript to hear samples, swap names, enter a different name or merge two voices. **Use these names** saves your choices. Long-press a line to change its voice without changing the words. TXT, Markdown and SRT include the labels; removing the model preserves them. Overlapping speech and larger groups can be misidentified. See [measurements and hardware follow-up](BENCHMARKS.md#speaker-labels-app-validation).
 
-On an in-place upgrade of an older library, AmicoScript takes a verified SQLite snapshot before adding the speaker tables. `Jobs-before-speakers.sqlite` stays in the app’s private, backup-excluded storage alongside the live database; it is not exported or uploaded.
+On an in-place upgrade of an older library, AmicoScript takes a verified SQLite snapshot before adding the speaker tables. `Jobs-before-speakers.sqlite` stays in the app’s private, backup-excluded storage alongside the live database; it is not exported or uploaded. The first deletion of a saved recording retires the migration copy without affecting other recordings in the live library. On opening a library updated by a previous build, the app also retires a copy that still contains an already-deleted recording.
 
 ## Shared audio, suggested titles and summaries
 

@@ -165,10 +165,12 @@ public struct JobStore: Sendable {
     let queue: DatabaseQueue
     private let recordings: URL
     private let drafts: URL
+    private let speakerSnapshot: URL
 
     public init(directory: URL) throws {
         recordings = directory.appending(path: "Recordings", directoryHint: .isDirectory)
         drafts = directory.appending(path: "PendingCaptures", directoryHint: .isDirectory)
+        speakerSnapshot = directory.appending(path: "Jobs-before-speakers.sqlite")
         try FileManager.default.createDirectory(at: recordings, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: drafts, withIntermediateDirectories: true)
         // Local data stays out of iCloud device backups as well as out of remote inference.
@@ -197,19 +199,20 @@ public struct JobStore: Sendable {
         }
         migrator.registerMigration("library-organization-v1", migrate: LibraryOrganization.install)
         migrator.registerMigration("speaker-labels-v1", migrate: SpeakerLabels.install)
-        try Self.snapshotBeforeSpeakerMigration(queue, directory: directory)
+        try Self.snapshotBeforeSpeakerMigration(queue, snapshot: speakerSnapshot)
         try migrator.migrate(queue)
+        // Retry on a later open if storage is temporarily unavailable.
+        try? retireStaleSpeakerSnapshot()
         try? removeDeletedAudio()
     }
 
     /// This local upgrade keeps a consistent snapshot in the same excluded-from-backup container.
     /// No copying of individual SQLite or WAL files, and no migration unless the snapshot succeeds.
-    private static func snapshotBeforeSpeakerMigration(_ source: DatabaseQueue, directory: URL) throws {
+    private static func snapshotBeforeSpeakerMigration(_ source: DatabaseQueue, snapshot: URL) throws {
         guard try source.read({ try $0.tableExists("job") && !$0.tableExists("job_speakers") }) else { return }
         let fs = FileManager.default
-        let snapshot = directory.appending(path: "Jobs-before-speakers.sqlite")
         if fs.fileExists(atPath: snapshot.path) { return }
-        let staging = directory.appending(path: ".Jobs-before-speakers-\(UUID()).sqlite")
+        let staging = snapshot.deletingLastPathComponent().appending(path: ".Jobs-before-speakers-\(UUID()).sqlite")
         defer { try? fs.removeItem(at: staging) }
         do {
             let destination = try DatabaseQueue(path: staging.path)
@@ -220,6 +223,33 @@ public struct JobStore: Sendable {
             try destination.close()
         }
         try fs.moveItem(at: staging, to: snapshot)
+    }
+
+    /// The rollback copy must not outlive a successful user deletion.
+    func retireSpeakerSnapshot() throws {
+        do { try FileManager.default.removeItem(at: speakerSnapshot) }
+        catch let error as CocoaError where error.code == .fileNoSuchFile { return }
+    }
+
+    private func retireStaleSpeakerSnapshot() throws {
+        guard FileManager.default.fileExists(atPath: speakerSnapshot.path) else { return }
+        // Older builds could delete a clip from the active database but leave the copy.
+        let savedIDs: [String]
+        do {
+            let copy = try DatabaseQueue(path: speakerSnapshot.path, configuration: {
+                var config = Configuration()
+                config.readonly = true
+                return config
+            }())
+            savedIDs = try copy.read { try String.fetchAll($0, sql: "SELECT id FROM clip") }
+            try copy.close()
+        }
+        let hasDeletedClip = try queue.read { db in
+            try savedIDs.contains { id in
+                try String.fetchOne(db, sql: "SELECT id FROM clip WHERE id = ?", arguments: [id]) == nil
+            }
+        }
+        if hasDeletedClip { try retireSpeakerSnapshot() }
     }
 
     /// The caller holds security-scoped access to source until this returns.
