@@ -1,0 +1,98 @@
+package org.amicoscript.phase0
+
+import android.text.format.Formatter
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ReaderModelCard(ready: Boolean, enabled: Boolean, download: () -> Unit, install: () -> Unit, remove: () -> Unit, linkFailed: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    SettingsGroup(stringResource(R.string.reader_model_group)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Gemma 4 E2B · LiteRT-LM", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.reader_model_detail), color = colors.onSurfaceVariant)
+            val size = Formatter.formatFileSize(LocalContext.current, ReaderModel.BYTES)
+            Text(stringResource(if (ready) R.string.reader_model_ready else R.string.model_pack_size, size),
+                color = if (ready) colors.primary else colors.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (ready) TextButton(onClick = remove, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp),
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) { Text(stringResource(R.string.model_remove)) }
+                else {
+                    Button(onClick = download, enabled = enabled, colors = cobaltButton(), modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.model_download))
+                    }
+                    TextButton(onClick = install, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.reader_model_install))
+                    }
+                }
+            }
+        }
+        SettingsRule()
+        ExternalLink(stringResource(R.string.reader_model_source), ReaderModel.SOURCE, linkFailed)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SuggestedTitleCard(title: String, enabled: Boolean, use: () -> Unit, change: () -> Unit, dismiss: () -> Unit) {
+    Card(Modifier.fillMaxWidth(), shape = cardShape, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.weight(1f).padding(top = 5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.title_suggested), Modifier.semantics { heading() }, style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(title, style = MaterialTheme.typography.titleLarge)
+                }
+                NotebookIconButton(Glyph.Clear, R.string.title_suggestion_dismiss, enabled, dismiss)
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = use, enabled = enabled, colors = cobaltButton(), modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.title_suggestion_use))
+                }
+                TextButton(onClick = change, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.title_suggestion_edit)) }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ReaderSummaryCard(notes: SummaryNotes?, declined: Boolean, generate: (() -> Unit)?, enabled: Boolean, play: (SummaryPoint) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Card(Modifier.fillMaxWidth(), shape = cardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) {
+        Column(Modifier.padding(vertical = 10.dp)) {
+            Text(stringResource(R.string.summary_heading), Modifier.padding(horizontal = 16.dp, vertical = 4.dp).semantics { heading() },
+                style = MaterialTheme.typography.titleMedium)
+            if (notes != null) {
+                Text(stringResource(R.string.summary_local_hint), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                notes.points.forEach { point ->
+                    SettingsRule()
+                    Column(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button,
+                        onClickLabel = stringResource(R.string.summary_play_source, notebookTime(point.start))) { play(point) }
+                        .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val time = notebookTime(point.start)
+                        Text(if (point.excerpt) stringResource(R.string.summary_excerpt, time) else time, color = colors.primary,
+                            style = MaterialTheme.typography.labelMedium, fontFamily = plexMono)
+                        Text(point.text, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+                if (notes.partial) Text(stringResource(R.string.summary_partial), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            if (declined) Text(stringResource(R.string.summary_declined), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.onSurfaceVariant)
+            if (generate != null) TextButton(onClick = generate, enabled = enabled, modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp)) {
+                Text(stringResource(if (notes == null) R.string.summary_generate else R.string.summary_regenerate))
+            }
+        }
+    }
+}

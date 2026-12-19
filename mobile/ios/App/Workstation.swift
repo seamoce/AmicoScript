@@ -10,6 +10,7 @@ final class Workstation {
     enum Phase: Equatable {
         case idle, importing, requestingMicrophone, recording, savingRecording
         case downloading(Double), firstLoad, warmLoad, transcribing, pausing
+        case speakerDownload(Double), speakerProbe, separatingVoices
     }
 
     enum PreparationOutcome: Equatable {
@@ -25,6 +26,12 @@ final class Workstation {
     private(set) var runs: [Job] = []
     private(set) var job: Job?
     private(set) var segments: [TranscriptSegment] = []
+    private(set) var speakers: SpeakerLabels?
+    private(set) var speakerReady = false
+    @ObservationIgnored private var speakerModel: SpeakerModel?
+    #if DIARIZATION_VALIDATION
+    private(set) var speakerMeasurement: RunHealth?
+    #endif
     private(set) var pendingRecordings: [RecordingDraft] = []
     private(set) var unreadableShares: [SharedAudioInbox.Entry] = []
     private(set) var titleSuggestions: [UUID: String] = [:]
@@ -54,7 +61,12 @@ final class Workstation {
     var audioURL: URL? { clip.flatMap { store?.audioURL(for: $0) } }
     var busy: Bool { phase != .idle }
     var available: Bool { store != nil }
-    var keepsDisplayAwake: Bool { phase == .warmLoad || phase == .transcribing }
+    var keepsDisplayAwake: Bool {
+        switch phase {
+        case .warmLoad, .transcribing, .separatingVoices, .speakerDownload, .speakerProbe: true
+        default: false
+        }
+    }
 
     init() {
         do {
@@ -63,6 +75,9 @@ final class Workstation {
             let store = try JobStore(directory: base)
             self.store = store
             models = ModelFiles(root: base.appending(path: "Models"))
+            let speakerPack = SpeakerModel(root: base.appending(path: "Models"))
+            speakerModel = speakerPack
+            speakerReady = speakerPack.ready
             refreshLibrary()
             pendingRecordings = try store.pendingRecordings()
             engine = Engine(rawValue: UserDefaults.standard.string(forKey: "lastEngine") ?? "") ?? .whisper
@@ -143,6 +158,69 @@ final class Workstation {
         refreshLibrary()
     }
 
+    func people(for id: UUID) -> [String]? { try? store?.people(clipID: id) }
+
+    func savePeople(_ names: [String], for id: UUID) throws {
+        try requireStore().savePeople(clipID: id, names: names)
+    }
+
+    func saveSpeakers(_ labels: SpeakerLabels) throws {
+        guard let job else { throw JobError.missing }
+        try requireStore().saveSpeakerLabels(jobID: job.id, labels: labels)
+        speakers = labels
+    }
+
+    func prepareSpeakers() {
+        guard let speakerModel else { return }
+        perform(.speakerDownload(0)) { id in
+            try await speakerModel.install { value in
+                Task { @MainActor in
+                    guard self.operationID == id, case let .speakerDownload(old) = self.phase else { return }
+                    self.phase = .speakerDownload(max(value, old))
+                }
+            } probing: {
+                Task { @MainActor in
+                    if self.operationID == id, case .speakerDownload = self.phase { self.phase = .speakerProbe }
+                }
+            }
+            self.speakerReady = speakerModel.ready
+        }
+    }
+
+    func removeSpeakers() {
+        guard !busy, let speakerModel else { return }
+        do { try speakerModel.remove() } catch { self.error = error.localizedDescription }
+        speakerReady = speakerModel.ready
+    }
+
+    func separateVoices() {
+        guard let clip, let job, job.isComplete, let store, speakerReady, !segments.isEmpty else { return }
+        perform(.separatingVoices) { _ in try await self.labelVoices(clip: clip, jobID: job.id, store: store) }
+    }
+
+    private func labelVoices(clip: Clip, jobID: UUID, store: JobStore) async throws {
+        guard let speakerModel, speakerReady, !segments.isEmpty else { return }
+        phase = .separatingVoices
+        let people = try store.people(clipID: clip.id)
+        #if DIARIZATION_VALIDATION
+        speakerMeasurement = nil
+        let meter = RunMeter()
+        defer { meter.stop() }
+        #endif
+        do {
+            let turns = try await speakerModel.process(store.audioURL(for: clip), count: people.map { $0.count + 1 })
+            try Task.checkCancellation()
+            speakers = try store.applySpeakerTurns(turns, jobID: jobID, clipID: clip.id, people: people)
+        } catch {
+            try Task.checkCancellation()
+            self.error = ui("Couldn’t separate the voices. The transcript is saved.")
+            return
+        }
+        #if DIARIZATION_VALIDATION
+        speakerMeasurement = meter.snapshot(complete: true)
+        #endif
+    }
+
     private func requireStore() throws -> JobStore {
         guard !busy, let store else { throw JobError.missing }
         return store
@@ -185,9 +263,13 @@ final class Workstation {
     func selectRun(_ job: Job?) {
         self.job = job
         segments = []
+        speakers = nil
         if let job {
             includeWords = job.options.includeWords
-            do { segments = try store?.segments(jobID: job.id) ?? [] }
+            do {
+                segments = try store?.segments(jobID: job.id) ?? []
+                speakers = try store?.speakerLabels(jobID: job.id)
+            }
             catch { self.error = error.localizedDescription }
         }
     }
@@ -480,31 +562,35 @@ final class Workstation {
             self.selectRun(current)
             let platform = BenchmarkPlatform.current
             let loading = RunMeter()
-            let decoder: any WindowDecoder
-            let loadHealth: RunHealth
-            do {
-                defer { loading.stop() }
-                decoder = try await models.load(current.options.engine)
-                loadHealth = loading.snapshot()
-            }
-            try Task.checkCancellation()
-            let attempt = try store.beginAttempt(jobID: current.id, warmLoadSeconds: loadHealth.wallSeconds,
-                                                 warmLoadPeakFootprintBytes: loadHealth.peakFootprintBytes, platform: platform)
-            self.job = attempt
-            self.phase = .transcribing
-            let meter = RunMeter()
-            defer { meter.stop() }
-            let runner = TranscriptionRunner(store: store)
-            do {
-                _ = try await runner.run(audioURL: store.audioURL(for: clip), jobID: current.id,
-                                         decoder: decoder) { updated, newSegments in
-                    await self.checkpoint(updated, newSegments, meter: meter, store: store)
+            do { // Release the ASR models before loading the speaker pack.
+                let decoder: any WindowDecoder
+                let loadHealth: RunHealth
+                do {
+                    defer { loading.stop() }
+                    decoder = try await models.load(current.options.engine)
+                    loadHealth = loading.snapshot()
                 }
-            } catch {
-                self.job = try store.recordHealth(jobID: current.id, health: meter.snapshot())
-                throw error
+                try Task.checkCancellation()
+                let attempt = try store.beginAttempt(jobID: current.id, warmLoadSeconds: loadHealth.wallSeconds,
+                                                     warmLoadPeakFootprintBytes: loadHealth.peakFootprintBytes, platform: platform)
+                self.job = attempt
+                self.phase = .transcribing
+                let meter = RunMeter()
+                defer { meter.stop() }
+                let runner = TranscriptionRunner(store: store)
+                do {
+                    _ = try await runner.run(audioURL: store.audioURL(for: clip), jobID: current.id,
+                                             decoder: decoder) { updated, newSegments in
+                        await self.checkpoint(updated, newSegments, meter: meter, store: store)
+                    }
+                } catch {
+                    self.job = try store.recordHealth(jobID: current.id, health: meter.snapshot())
+                    throw error
+                }
+                self.job = try store.recordHealth(jobID: current.id, health: meter.snapshot(complete: true))
             }
-            self.job = try store.recordHealth(jobID: current.id, health: meter.snapshot(complete: true))
+            self.activeRunID = nil // Canceling speaker separation never interrupts a completed transcript.
+            if !Task.isCancelled { try await self.labelVoices(clip: clip, jobID: current.id, store: store) }
         }
     }
 
@@ -566,7 +652,7 @@ final class Workstation {
 
     func exportTranscript(as format: TranscriptFormat = .json, includeTimes: Bool = true) throws -> Data {
         guard let job, let store else { throw JobError.missing }
-        return try store.exportTranscript(jobID: job.id, as: format, includeTimes: includeTimes)
+        return try store.exportTranscript(jobID: job.id, as: format, includeTimes: includeTimes, speakerName: voiceName)
     }
 }
 

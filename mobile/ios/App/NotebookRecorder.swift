@@ -159,6 +159,7 @@ private struct RecordedClipDrawer: View {
     let finish: (Bool) -> Void
 
     @State private var title: String
+    @State private var people: [String] = []
     @State private var error: String?
 
     init(clip: Clip, model: Workstation, finish: @escaping (Bool) -> Void) {
@@ -171,24 +172,33 @@ private struct RecordedClipDrawer: View {
     }
 
     var body: some View {
-        NotebookDrawer(title: ui("Recording saved"), detent: .height(model.notice == nil && error == nil ? 330 : 382)) {
+        NotebookDrawer(title: ui("Save recording"), detent: .height(505)) {
             NotebookDrawerField(title: ui("Title"), text: $title)
             LabeledContent {
                 Text(clockText(clip.duration)).font(PlexType.mono(15)).foregroundStyle(Palette.inkMuted)
             } label: {
                 Text(ui("Length")).font(PlexType.sans(17))
             }
+            PeopleChips(people: $people)
             if let notice = model.notice { Text(notice).foregroundStyle(Palette.inkMuted) }
             if let error { Text(error).foregroundStyle(Palette.danger) }
             VStack(spacing: 8) {
-                NotebookButton(ui("Transcribe")) { saveTitle(transcribe: true) }
-                NotebookButton(ui("Not now"), tone: .secondary) { saveTitle(transcribe: false) }
+                NotebookButton(ui("Save and transcribe")) { saveTitle(transcribe: true) }
+                NotebookButton(ui("Save only"), tone: .secondary) { saveTitle(transcribe: false) }
             }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .onChange(of: people, initial: true) { _, names in
+            do { try model.savePeople(names, for: clip.id) }
+            catch { self.error = error.localizedDescription }
         }
     }
 
     private func saveTitle(transcribe: Bool) {
-        do { try model.rename(clip.id, to: title); finish(transcribe) }
+        do {
+            try model.savePeople(people, for: clip.id)
+            try model.rename(clip.id, to: title)
+            finish(transcribe)
+        }
         catch { self.error = error.localizedDescription }
     }
 }

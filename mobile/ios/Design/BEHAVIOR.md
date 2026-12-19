@@ -42,7 +42,7 @@ While `busy`, `selectClip`, `selectEngine`, recording, importing and playback ar
 - `registra`: starts at once, after the system permission prompt. A short vibration confirms that the microphone is on; iOS mutes haptics while recording, so they are allowed only for that moment. The waveform shows recent microphone peaks. Under screen lock, a Live Activity shows status, elapsed time and occasional snapshots of those peaks when iOS allows it. Pause leaves the app closed. Resume requires authentication and opens the recorder; Done opens the save screen. The card follows the recorder screen: `canvas` ground, Plex Mono timer, `brand` waveform. The app sends its appearance with each update, because the Lock Screen always reports dark. A stale card has no controls.
 - `pausa`: the timer stops, the current audio part is closed, and paused time is excluded. Resume starts a new part. Done saves the playable parts as one clip.
 - `scarta`: in the first 5 recorded seconds, Discard and the close button act at once when capturing, to undo a mistaken tap. When paused or after 5 seconds both ask first. "Keep recording" returns to the state the user was in.
-- `salva`: slides up over the stopped recorder after Done. The file is **already saved** at this point. The drawer sets a title and offers Transcribe or Not now; closing or swiping it down returns to the library without starting a transcription.
+- `salva`: slides up over the stopped recorder after Done. The file is **already saved** at this point. The drawer sets a title and people and offers Save and transcribe or Save only; closing or swiping it down returns to the library without starting a transcription.
 - If an audio session interruption arrives while capturing, pause the draft and explain how to resume. Never reopen the microphone automatically after the call. A call while already paused leaves the current draft unchanged.
 - `microfono`: permission denied. Open Settings uses `UIApplication.openSettingsURLString`.
 - `prepara`: after an import, and for Transcribe again. Import opens the system file picker first (`.wav`, `.mpeg4Audio`). Choosing an engine that is not set up changes the button to "Download <engine>".
@@ -53,6 +53,13 @@ While `busy`, `selectClip`, `selectEngine`, recording, importing and playback ar
 - Leaving the app stops the run through `stop(reason: .background)`. Never promise background transcription.
 - A `JobError.checkpointVersion` cannot resume: offer Transcribe again.
 - `silenzio`: run complete with no segments.
+
+### Speaker labels
+
+- People belong to a recording. The save sheet lists Me and any names added. The chip count is sent to clustering when set; old recordings and imports without added people use automatic counts.
+- The optional model is a separate explicit download. A complete transcript remains usable even if speaker separation is canceled or fails. One detected voice never triggers a review. For a version with no result, the reader offers setup or an explicit local pass.
+- The reader shows the best guess until Review confirms it; unnamed voices are numbered by first appearance. Me is muted and other labels are cobalt. Long press retains correction and adds voice reassignment. Review can be reopened from More after confirmation.
+- Review plays a bounded sample without other detected voices. Selecting a taken name swaps assignments; merge keeps the destination name when it has one. Only Use these names saves the sheet’s draft. Edits are saved per version and carried to a new multi-voice result using overlapping turns and original line times rather than arbitrary cluster IDs. All text exports include the names displayed in that version.
 
 ### Reading
 - `leggi`: a fixed cobalt player shows a seekable waveform derived from the local file. Tapping a line plays from its start. The transcript drawer highlights the last segment whose start is not after the playhead. Follow it until the user scrolls, then show a "Back to the current line" button. The drawer can expand without hiding the waveform. The on-device summary appears above the transcript. A note’s timestamp plays its source; figures are shown as transcript excerpts rather than rewritten. Show when the model omitted passages. If it declined a pass and no usable notes remain, explain that Apple Intelligence declined instead of offering a retry. Regenerating keeps the previous summary until replacement succeeds.
@@ -95,7 +102,6 @@ These appear in some variant A images, copied from an earlier drawing, and have 
 - `prepara`: the Language row. Both engines detect the language.
 - `modello`: Parakeet preselected. Use the current engine.
 - `cerca`: two results from the same recording. There is one per recording.
-- `salva`: "Save and transcribe" and "Save only". Use "Transcribe" and "Not now".
 - `attiva`: other rows and buttons look enabled. Dim them as in B and C.
 - `altro`: "Transcribe with another model" is "Transcribe again", and Versions is missing.
 - `in-corso`, `interrotta`: saved positions are multiples of 26 s, such as 14:44 and 32:04, until the end.

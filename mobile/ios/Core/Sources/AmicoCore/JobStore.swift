@@ -196,8 +196,30 @@ public struct JobStore: Sendable {
             try LibraryIndex.install(in: db)
         }
         migrator.registerMigration("library-organization-v1", migrate: LibraryOrganization.install)
+        migrator.registerMigration("speaker-labels-v1", migrate: SpeakerLabels.install)
+        try Self.snapshotBeforeSpeakerMigration(queue, directory: directory)
         try migrator.migrate(queue)
         try? removeDeletedAudio()
+    }
+
+    /// This local upgrade keeps a consistent snapshot in the same excluded-from-backup container.
+    /// No copying of individual SQLite or WAL files, and no migration unless the snapshot succeeds.
+    private static func snapshotBeforeSpeakerMigration(_ source: DatabaseQueue, directory: URL) throws {
+        guard try source.read({ try $0.tableExists("job") && !$0.tableExists("job_speakers") }) else { return }
+        let fs = FileManager.default
+        let snapshot = directory.appending(path: "Jobs-before-speakers.sqlite")
+        if fs.fileExists(atPath: snapshot.path) { return }
+        let staging = directory.appending(path: ".Jobs-before-speakers-\(UUID()).sqlite")
+        defer { try? fs.removeItem(at: staging) }
+        do {
+            let destination = try DatabaseQueue(path: staging.path)
+            try source.backup(to: destination)
+            guard try destination.read({ try String.fetchOne($0, sql: "PRAGMA quick_check") == "ok" }) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            try destination.close()
+        }
+        try fs.moveItem(at: staging, to: snapshot)
     }
 
     /// The caller holds security-scoped access to source until this returns.
@@ -389,11 +411,20 @@ public struct JobStore: Sendable {
         try queue.read { try Self.readSegments(jobID, db: $0) }
     }
 
-    public func exportTranscript(jobID: UUID, as format: TranscriptFormat, includeTimes: Bool = true) throws -> Data {
+    public func exportTranscript(jobID: UUID, as format: TranscriptFormat, includeTimes: Bool = true,
+                                 speakerName: @Sendable (String?, Int) -> String = { $0.flatMap { $0.isEmpty ? "Me" : $0 } ?? "Voice \($1)" }) throws -> Data {
         let (transcript, title) = try queue.read { db in
             let job = try Self.readJob(jobID, db: db)
+            let labels = try Self.readSpeakerLabels(jobID, db: db)
+            let lines = try Self.readSegments(jobID, db: db).map { line in
+                var line = line
+                if let labels, let voice = labels.assignments[line.id], let index = labels.voices.firstIndex(of: voice) {
+                    line.speaker = speakerName(labels.names[voice], index + 1)
+                }
+                return line
+            }
             let transcript = Transcript(language: job.languages.count == 1 ? job.languages[0] : "", duration: job.duration,
-                                        segments: try Self.readSegments(jobID, db: db), includeWords: job.options.includeWords)
+                                        segments: lines, includeWords: job.options.includeWords)
             let title = format == .markdown ? try Self.readClip(job.clipID, db: db)?.displayTitle : nil
             return (transcript, title)
         }

@@ -109,6 +109,14 @@ private struct NotebookLicenses: View {
                     NotebookRule()
                     license("FluidAudio", file: "FluidAudio-LICENSE")
                     NotebookRule()
+                    license(ui("Speaker model attribution"), file: "SpeakerModel-NOTICE")
+                    NotebookRule()
+                    license("CC BY 4.0", file: "CC-BY-4.0")
+                    NotebookRule()
+                    Link(destination: SpeakerModel.source.appending(path: "tree/\(SpeakerModel.revision)")) {
+                        NotebookSettingsRow(title: ui("Speaker labels"), symbol: "person.2", indicator: .external)
+                    }.buttonStyle(NotebookPress())
+                    NotebookRule()
                     Link(destination: URL(string: "https://github.com/FluidInference/FluidAudio/tree/v0.18.7/ThirdPartyLicenses")!) {
                         NotebookSettingsRow(title: ui("FluidAudio third-party notices"), symbol: "doc.text", indicator: .external)
                     }.buttonStyle(NotebookPress())

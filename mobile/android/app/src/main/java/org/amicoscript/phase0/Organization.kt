@@ -1,0 +1,99 @@
+package org.amicoscript.phase0
+
+import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
+import java.util.Locale
+import java.util.UUID
+
+internal data class Folder(val id: String, val name: String)
+
+/** One choice at a time: a tag, a folder, or (both null) recordings without a folder. */
+internal data class LibraryFilter(val folder: String? = null, val tag: String? = null) : java.io.Serializable
+
+internal class FolderExists : IllegalArgumentException()
+
+internal data class LibraryOrganization(val folders: List<Folder> = emptyList(), val folderOf: Map<String, String> = emptyMap(),
+                                        val tagsOf: Map<String, List<String>> = emptyMap()) {
+    fun folder(clip: String): Folder? = folderOf[clip]?.let { id -> folders.firstOrNull { it.id == id } }
+    fun tags(clip: String): List<String> = tagsOf[clip].orEmpty()
+    fun includes(filter: LibraryFilter?, clip: String) = when {
+        filter == null -> true
+        filter.tag != null -> filter.tag in tags(clip)
+        else -> folderOf[clip] == filter.folder
+    }
+    /** False once the folder is deleted or the last recording with the tag is gone. */
+    fun offers(filter: LibraryFilter) = when {
+        filter.tag != null -> tagsOf.values.any { filter.tag in it }
+        else -> filter.folder == null || folders.any { it.id == filter.folder }
+    }
+    /** Most used first. */
+    val tagCounts: List<Pair<String, Int>> get() = tagsOf.values.flatten().groupingBy { it }.eachCount().toList()
+        .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
+}
+
+/** Folders and tags share the journal's database, so deleting a recording drops its links in the same transaction. */
+internal class Organization(private val db: SQLiteDatabase) {
+    init {
+        db.execSQL("CREATE TABLE IF NOT EXISTS folders(id TEXT PRIMARY KEY, name TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS clip_folder(clip TEXT PRIMARY KEY, folder TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS clip_tag(clip TEXT NOT NULL, tag TEXT NOT NULL, PRIMARY KEY(clip,tag))")
+    }
+
+    private fun <T> write(action: () -> T): T {
+        db.beginTransaction()
+        try { return action().also { db.setTransactionSuccessful() } } finally { db.endTransaction() }
+    }
+    private fun pairs(sql: String) = db.rawQuery(sql, null).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) to c.getString(1)) } }
+    private fun folders() = pairs("SELECT id,name FROM folders").map { Folder(it.first, it.second) }.sortedBy { it.name.lowercase() }
+
+    fun snapshot(): LibraryOrganization = write {
+        LibraryOrganization(folders(), pairs("SELECT clip,folder FROM clip_folder").toMap(),
+            pairs("SELECT clip,tag FROM clip_tag ORDER BY tag").groupBy({ it.first }, { it.second }))
+    }
+
+    fun createFolder(name: String): Folder = write {
+        val clean = name.replace(blanks, " ").trim()
+        require(clean.isNotEmpty())
+        if (folders().any { it.name.equals(clean, ignoreCase = true) }) throw FolderExists()
+        Folder(UUID.randomUUID().toString(), clean).also { folder ->
+            db.insertOrThrow("folders", null, ContentValues().apply { put("id", folder.id); put("name", folder.name) })
+        }
+    }
+
+    /** Its recordings stay, without a folder. */
+    fun deleteFolder(id: String) = write {
+        db.delete("clip_folder", "folder=?", arrayOf(id))
+        db.delete("folders", "id=?", arrayOf(id))
+    }
+
+    fun move(clips: Collection<String>, folder: String?) = write {
+        require(folder == null || folders().any { it.id == folder })
+        for (clip in clips) {
+            db.delete("clip_folder", "clip=?", arrayOf(clip))
+            if (folder != null) db.insertOrThrow("clip_folder", null, ContentValues().apply { put("clip", clip); put("folder", folder) })
+        }
+    }
+
+    fun addTag(name: String, clips: Collection<String>) = write {
+        val tag = cleanTag(name)
+        require(tag.isNotEmpty())
+        for (clip in clips) db.insertWithOnConflict("clip_tag", null, ContentValues().apply { put("clip", clip); put("tag", tag) },
+            SQLiteDatabase.CONFLICT_IGNORE)
+    }
+
+    fun removeTag(tag: String, clips: Collection<String>) = write {
+        for (clip in clips) db.delete("clip_tag", "clip=? AND tag=?", arrayOf(clip, tag))
+    }
+    fun deleteTag(tag: String) = write { db.delete("clip_tag", "tag=?", arrayOf(tag)) }
+
+    /** Call inside the journal's deletion transaction. */
+    fun forget(clip: String) {
+        db.delete("clip_folder", "clip=?", arrayOf(clip))
+        db.delete("clip_tag", "clip=?", arrayOf(clip))
+    }
+}
+
+private val blanks = Regex("[\\s\\p{Cntrl}]+")
+
+/** Same rule as iOS: no leading #, lower case, hyphens for spaces. */
+internal fun cleanTag(name: String) = name.lowercase(Locale.ROOT).trim().trimStart('#').replace(blanks, " ").trim().replace(' ', '-')
