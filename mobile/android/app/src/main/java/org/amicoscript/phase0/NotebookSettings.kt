@@ -93,6 +93,8 @@ internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, linkFailed
         SettingsGroup(stringResource(R.string.project)) {
             ExternalLink(stringResource(R.string.website), WEBSITE, linkFailed)
             SettingsRule()
+            ExternalLink(stringResource(R.string.privacy_policy), "${WEBSITE}privacy-android.html", linkFailed)
+            SettingsRule()
             ExternalLink(stringResource(R.string.documentation), "${WEBSITE}docs.html", linkFailed)
             SettingsRule()
             ExternalLink(stringResource(R.string.source_code), PROJECT, linkFailed)

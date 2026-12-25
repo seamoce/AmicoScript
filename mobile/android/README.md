@@ -17,7 +17,7 @@ cd mobile/android
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-`release` is non-debuggable and uses the local development key **only for sideloading**. The app is named **AmicoScript** and contains no model weights. Since `0.9-dev` the application ID is `org.amicoscript`. Android installs it alongside the older `org.amicoscript.phase0` app, with its own empty library, models and preferences. Nothing is migrated automatically. Keep the older install to access its private recordings, drafts and transcripts. To use audio you already have in Files with the new app, import it there. No Play listing or signing key is reserved. Future updates to the same ID require the original signing key; use `adb install -r` and do not clear storage.
+`release` is non-debuggable and uses the local development key **only for sideloading**. The app is named **AmicoScript** and contains no model weights. Since `0.9-dev` the application ID is `org.amicoscript`. Android installs it alongside the older `org.amicoscript.phase0` app, with its own empty library, models and preferences. Nothing is migrated automatically. Keep the older install to access its private recordings, drafts and transcripts. To use audio you already have in Files with the new app, import it there. The Play listing uses the same application ID. `Tools/create-upload-key.sh` creates the upload key once and `Tools/build-play-bundle.sh` builds the signed bundle; Play builds and sideloaded builds have different signatures and cannot update each other. Future updates to the same ID require the original signing key; use `adb install -r` and do not clear storage.
 
 ## Try it
 
