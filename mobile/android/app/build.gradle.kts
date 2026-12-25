@@ -10,6 +10,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.0"
 }
 
+// Play uploads: Tools/build-play-bundle.sh reads the password from the macOS keychain.
+val uploadStore = providers.environmentVariable("AMICO_UPLOAD_STORE").orNull
+val uploadPassword = providers.environmentVariable("AMICO_UPLOAD_PASSWORD").orNull
+
 android {
     // Keep the source namespace stable for the native Whisper JNI bindings.
     namespace = "org.amicoscript.phase0"
@@ -21,11 +25,19 @@ android {
         applicationId = "org.amicoscript"
         minSdk = 29
         targetSdk = 36
-        versionCode = 14
-        versionName = "0.14-dev"
+        versionCode = 15
+        versionName = "0.15-beta"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters.add("arm64-v8a") }
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static" } }
+    }
+    signingConfigs {
+        if (uploadStore != null) create("upload") {
+            storeFile = file(uploadStore)
+            storePassword = requireNotNull(uploadPassword) { "AMICO_UPLOAD_PASSWORD is missing" }
+            keyAlias = "upload"
+            keyPassword = uploadPassword
+        }
     }
     buildTypes {
         debug {
@@ -33,8 +45,9 @@ android {
             applicationIdSuffix = ".debug"
         }
         release {
-            // Sideload only: optimized native code, non-debuggable app, local development key.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the upload key this is sideload only, signed with the local development key.
+            signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
         }
     }
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
