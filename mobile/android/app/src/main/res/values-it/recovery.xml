@@ -1,0 +1,34 @@
+<resources>
+    <string name="recording_drafts">Bozze di registrazione</string>
+    <string name="recover_draft">Registrazione interrotta</string>
+    <string name="draft_details">%1$s salvati · microfono spento</string>
+    <string name="draft_incomplete">Non è stato possibile recuperare audio riproducibile. Puoi solo scartare questa bozza.</string>
+    <string name="save_draft">Salva la registrazione</string>
+    <string name="saving_draft">Salvo la registrazione…</string>
+    <string name="save_draft_failed">Non sono riuscito a salvare. La bozza è ancora disponibile.</string>
+    <string name="discard_draft">Scartare questa bozza?</string>
+    <string name="discard_draft_detail">Il suo audio verrà rimosso da questo telefono.</string>
+    <string name="discarding_draft">Scarto la bozza…</string>
+    <string name="discard_draft_failed">La rimozione non è stata completata. Controlla la libreria o riavvia l’app per riprovare.</string>
+    <string name="keep_draft">Conserva la bozza</string>
+    <string name="draft_cleanup_failed">Non è stato possibile liberare tutto lo spazio delle bozze. Riavvia l’app per riprovare.</string>
+    <string name="models_offline">Modelli offline</string>
+    <string name="models_free">%1$s disponibili su questo telefono</string>
+    <string name="model_ready">Pronto offline</string>
+    <string name="model_missing">Non installato</string>
+    <string name="model_needs_install">Pacchetto da reinstallare</string>
+    <string name="model_removal_pending">Pulizia dello spazio in sospeso</string>
+    <string name="model_storage_size">%1$s occupati</string>
+    <string name="model_pack_size">%1$s richiesti</string>
+    <string name="model_install">Installa il pacchetto</string>
+    <string name="model_select">Seleziona il modello</string>
+    <string name="model_remove">Rimuovi il pacchetto</string>
+    <string name="model_remove_title">Rimuovere %1$s?</string>
+    <string name="model_remove_detail">Verrà liberato solo lo spazio del modello. Registrazioni, trascrizioni, avanzamento ed eventuali ZIP in File restano sul telefono. Per riprendere una trascrizione, reinstalla il modello originale.</string>
+    <string name="model_keep">Conserva il pacchetto</string>
+    <string name="model_removing">Rimuovo il pacchetto…</string>
+    <string name="model_remove_failed">La rimozione non è stata completata. Riprova in Modelli o riavvia l’app.</string>
+    <string name="model_removed">Pacchetto rimosso. Registrazioni e trascrizioni non sono cambiate.</string>
+    <string name="model_cleanup_failed">Non è stato possibile liberare tutto lo spazio dei modelli. Riprova in Modelli.</string>
+    <string name="model_reinstall_to_resume">Reinstalla %1$s per riprendere. Puoi ancora leggere, riascoltare ed esportare la trascrizione salvata.</string>
+</resources>

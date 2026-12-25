@@ -4,7 +4,7 @@ import UIKit
 
 struct TranscriptReader: View {
     enum Sheet: Identifiable {
-        case more, versions, prepare, export, rename(Clip), correction(TranscriptSegment)
+        case more, versions, prepare, export, rename(Clip), correction(TranscriptSegment), speakers, speakerModel
         var id: String {
             switch self {
             case .more: "more"
@@ -12,6 +12,8 @@ struct TranscriptReader: View {
             case .prepare: "prepare"
             case .export: "export"
             case .rename: "rename"
+            case .speakers: "speakers"
+            case .speakerModel: "speakerModel"
             case let .correction(segment): "correction-\(segment.id)"
             }
         }
@@ -130,6 +132,16 @@ struct TranscriptReader: View {
                 OrganizationEditor(content: .rename(clip), model: model)
             case let .correction(segment):
                 CorrectionSheet(model: model, segment: segment, playback: playback)
+            case .speakers:
+                if let labels = model.speakers { SpeakerReview(model: model, playback: playback, draft: labels) }
+            case .speakerModel:
+                NotebookDrawer(title: ui("Speaker labels"), detent: .medium, canClose: !model.busy) {
+                    SpeakerModelCard(model: model)
+                    if let message = model.error { Text(message).foregroundStyle(Palette.danger) }
+                    if model.speakerReady {
+                        NotebookButton(ui("Separate voices")) { sheet = nil; separateVoices() }.disabled(model.busy)
+                    }
+                }.interactiveDismissDisabled(model.busy)
             }
         }
         .sheet(item: $sharing) { NotebookActivity(file: $0) }
@@ -165,7 +177,10 @@ struct TranscriptReader: View {
                         if let error = error ?? model.error { notice(error) }
                         if running || model.job?.isComplete == false { runCard.padding(.bottom, 6) }
                         if model.segments.isEmpty { emptyText }
-                        else if !running, model.job?.isComplete == true { summarySection(reader).id(Self.summaryID) }
+                        else if !running, model.job?.isComplete == true {
+                            speakerBanner
+                            summarySection(reader).id(Self.summaryID)
+                        }
                         ForEach(model.segments) { segment in line(segment).id(segment.id) }
                         if model.phase == .transcribing {
                             VStack(alignment: .leading, spacing: 10) {
@@ -408,6 +423,9 @@ struct TranscriptReader: View {
         let active = currentLine == segment.id
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) :
             AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        let labels = model.speakers
+        let voice = labels?.assignments[segment.id]
+        let speaker = voice.flatMap { labels?.displayName($0) }
         return Button {
             follow = true
             play(at: segment.start)
@@ -417,8 +435,13 @@ struct TranscriptReader: View {
                     .fixedSize(horizontal: true, vertical: false)
                     .frame(minWidth: duration >= 3_600 ? 58 : 40, alignment: .leading)
                     .foregroundStyle(active ? Palette.brand : Palette.inkMuted)
-                Text(highlighted(segment)).font(PlexType.sans(18)).lineSpacing(5)
-                    .foregroundStyle(Palette.ink)
+                VStack(alignment: .leading, spacing: 2) {
+                    if let speaker, let voice {
+                        Text(speaker).font(PlexType.sans(13, .bold, relativeTo: .footnote))
+                            .foregroundStyle(labels?.names[voice] == "" ? Palette.inkMuted : Palette.brand)
+                    }
+                    Text(highlighted(segment)).font(PlexType.sans(18)).lineSpacing(5).foregroundStyle(Palette.ink)
+                }
             }
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 9)
@@ -426,11 +449,58 @@ struct TranscriptReader: View {
             .contentShape(RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(NotebookPress()).disabled(model.busy)
-        .accessibilityLabel(segment.text)
+        .accessibilityLabel(speaker.map { "\($0): \(segment.text)" } ?? segment.text)
         .accessibilityHint(ui("Play from %@", spokenTime(segment.start)))
         .accessibilityAddTraits(active ? .isSelected : [])
-        .contextMenu { if !model.busy { Button(ui("Correct line"), systemImage: "pencil") { sheet = .correction(segment) } } }
+        .contextMenu {
+            if !model.busy {
+                Button(ui("Correct line"), systemImage: "pencil") { sheet = .correction(segment) }
+                if let labels, !labels.voices.isEmpty {
+                    Menu(ui("Choose another voice"), systemImage: "person.2") {
+                        ForEach(labels.voices, id: \.self) { choice in
+                            Button(labels.displayName(choice)) {
+                                var updated = labels
+                                updated.reassign(segment, to: choice)
+                                do { try model.saveSpeakers(updated) } catch { self.error = error.localizedDescription }
+                            }.disabled(choice == voice)
+                        }
+                    }
+                }
+            }
+        }
     }
+
+    @ViewBuilder private var speakerBanner: some View {
+        if model.phase == .separatingVoices {
+            HStack {
+                ProgressView(ui("Separating voices on this device"))
+                Spacer()
+                Button(ui("Cancel")) { model.stop() }
+            }.padding(12)
+        } else if let labels = model.speakers, labels.voices.count > 1, !labels.confirmed {
+            speakerOffer(ui("%lld voices, names to confirm", labels.voices.count), ui("Separated on this iPhone"), ui("Review")) { sheet = .speakers }
+        } else if model.speakers == nil && !model.busy {
+            speakerOffer(ui("Speaker labels"), nil, ui(model.speakerReady ? "Separate voices" : "Download speaker model")) {
+                if model.speakerReady { separateVoices() } else { sheet = .speakerModel }
+            }
+        }
+    }
+
+    private func speakerOffer(_ title: String, _ detail: String?, _ action: String, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            HStack(spacing: 12) {
+                Image(systemName: "person.2").foregroundStyle(Palette.brand).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(PlexType.sans(16, .medium))
+                    if let detail { Text(detail).font(PlexType.sans(13)).foregroundStyle(Palette.inkMuted) }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Text(action).font(PlexType.sans(15, .bold)).foregroundStyle(Palette.brand)
+            }.multilineTextAlignment(.leading).padding(12).frame(minHeight: 52)
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
+        }.buttonStyle(NotebookPress()).disabled(model.busy)
+    }
+
+    private func separateVoices() { playback.pause(); model.separateVoices() }
 
     private func play(at time: Double? = nil) {
         guard !model.busy else { return }
@@ -585,7 +655,8 @@ struct TranscriptReader: View {
         let hasSummary = model.job?.summary?.hasContent == true
         let canGenerateSummary = summaryTarget != nil && activeSummaryRequest == nil
             && summaryFailure?.declined != true && RecordingSummaries.isAvailable
-        let rows = (model.segments.isEmpty ? 0 : 2) + (hasVersions ? 1 : 0) + (hasSummary || canGenerateSummary ? 1 : 0) + 3
+        let canReviewVoices = model.speakers?.voices.isEmpty == false
+        let rows = (model.segments.isEmpty ? 0 : 2) + (hasVersions ? 1 : 0) + (hasSummary || canGenerateSummary ? 1 : 0) + (canReviewVoices ? 1 : 0) + 3
         return NotebookDrawer(title: model.clip?.displayTitle ?? "", subtitle: clipSummary,
                               detent: .height(CGFloat(132 + rows * 53))) {
             VStack(spacing: 0) {
@@ -621,6 +692,10 @@ struct TranscriptReader: View {
                         startSummary(target)
                         revealingSummary = true
                     }
+                    NotebookRule()
+                }
+                if canReviewVoices {
+                    NotebookDrawerAction(title: ui("Who’s speaking?"), symbol: "person.2") { sheet = .speakers }
                     NotebookRule()
                 }
                 NotebookDrawerAction(title: ui(model.job == nil ? "Transcribe" : "Transcribe again"), symbol: "arrow.clockwise") { sheet = .prepare }

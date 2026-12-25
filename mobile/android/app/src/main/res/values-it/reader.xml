@@ -1,0 +1,33 @@
+<resources>
+    <string name="transcript">Trascrizione</string>
+    <string name="find_in_text">Cerca nel testo</string>
+    <string name="find_count">%1$d di %2$d in questa registrazione</string>
+    <string name="previous_result">Risultato precedente</string>
+    <string name="next_result">Risultato successivo</string>
+    <string name="close_find">Chiudi ricerca</string>
+    <string name="correct_line">Correggi riga</string>
+    <string name="correct_current_line">Correggi la riga attiva</string>
+    <string name="line_text">Testo della riga</string>
+    <string name="restore_original">Ripristina l’originale</string>
+    <string name="correct_failed">Non è stato possibile salvare la correzione. Riprova.</string>
+    <string name="expand_transcript">Espandi la trascrizione</string>
+    <string name="collapse_transcript">Riduci la trascrizione</string>
+    <string name="export_partial">Trascrizione parziale, salvata fino a %1$s</string>
+    <string name="format_text">Testo</string>
+    <string name="format_text_detail">File TXT, da leggere o incollare</string>
+    <string name="format_markdown">Markdown</string>
+    <string name="format_markdown_detail">File MD, per app di note e scrittura</string>
+    <string name="format_subtitles">Sottotitoli</string>
+    <string name="format_subtitles_detail">File SRT, con i tempi di ogni riga</string>
+    <string name="include_times">Includi i tempi</string>
+    <string name="share">Condividi</string>
+    <string name="save_file">Salva in File</string>
+    <string name="copy_text">Copia il testo</string>
+    <string name="text_copied">Testo copiato</string>
+    <string name="export_privacy">Se condividi o salvi in una cartella cloud, il testo può uscire da questo telefono.</string>
+    <string name="share_failed">Non è stato possibile condividere la trascrizione. Riprova.</string>
+    <string name="copy_failed">Non è stato possibile copiare il testo. Prova a condividere un file.</string>
+    <string name="export_saving">Salvo la trascrizione…</string>
+    <string name="export_saved">Trascrizione salvata nella posizione scelta.</string>
+    <string name="export_failed">Non è stato possibile scrivere la trascrizione. Scegli un’altra posizione.</string>
+</resources>

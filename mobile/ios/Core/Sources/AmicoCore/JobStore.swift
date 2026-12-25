@@ -165,10 +165,12 @@ public struct JobStore: Sendable {
     let queue: DatabaseQueue
     private let recordings: URL
     private let drafts: URL
+    private let speakerSnapshot: URL
 
     public init(directory: URL) throws {
         recordings = directory.appending(path: "Recordings", directoryHint: .isDirectory)
         drafts = directory.appending(path: "PendingCaptures", directoryHint: .isDirectory)
+        speakerSnapshot = directory.appending(path: "Jobs-before-speakers.sqlite")
         try FileManager.default.createDirectory(at: recordings, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: drafts, withIntermediateDirectories: true)
         // Local data stays out of iCloud device backups as well as out of remote inference.
@@ -196,8 +198,58 @@ public struct JobStore: Sendable {
             try LibraryIndex.install(in: db)
         }
         migrator.registerMigration("library-organization-v1", migrate: LibraryOrganization.install)
+        migrator.registerMigration("speaker-labels-v1", migrate: SpeakerLabels.install)
+        try Self.snapshotBeforeSpeakerMigration(queue, snapshot: speakerSnapshot)
         try migrator.migrate(queue)
+        // Retry on a later open if storage is temporarily unavailable.
+        try? retireStaleSpeakerSnapshot()
         try? removeDeletedAudio()
+    }
+
+    /// This local upgrade keeps a consistent snapshot in the same excluded-from-backup container.
+    /// No copying of individual SQLite or WAL files, and no migration unless the snapshot succeeds.
+    private static func snapshotBeforeSpeakerMigration(_ source: DatabaseQueue, snapshot: URL) throws {
+        guard try source.read({ try $0.tableExists("job") && !$0.tableExists("job_speakers") }) else { return }
+        let fs = FileManager.default
+        if fs.fileExists(atPath: snapshot.path) { return }
+        let staging = snapshot.deletingLastPathComponent().appending(path: ".Jobs-before-speakers-\(UUID()).sqlite")
+        defer { try? fs.removeItem(at: staging) }
+        do {
+            let destination = try DatabaseQueue(path: staging.path)
+            try source.backup(to: destination)
+            guard try destination.read({ try String.fetchOne($0, sql: "PRAGMA quick_check") == "ok" }) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            try destination.close()
+        }
+        try fs.moveItem(at: staging, to: snapshot)
+    }
+
+    /// The rollback copy must not outlive a successful user deletion.
+    func retireSpeakerSnapshot() throws {
+        do { try FileManager.default.removeItem(at: speakerSnapshot) }
+        catch let error as CocoaError where error.code == .fileNoSuchFile { return }
+    }
+
+    private func retireStaleSpeakerSnapshot() throws {
+        guard FileManager.default.fileExists(atPath: speakerSnapshot.path) else { return }
+        // Older builds could delete a clip from the active database but leave the copy.
+        let savedIDs: [String]
+        do {
+            let copy = try DatabaseQueue(path: speakerSnapshot.path, configuration: {
+                var config = Configuration()
+                config.readonly = true
+                return config
+            }())
+            savedIDs = try copy.read { try String.fetchAll($0, sql: "SELECT id FROM clip") }
+            try copy.close()
+        }
+        let hasDeletedClip = try queue.read { db in
+            try savedIDs.contains { id in
+                try String.fetchOne(db, sql: "SELECT id FROM clip WHERE id = ?", arguments: [id]) == nil
+            }
+        }
+        if hasDeletedClip { try retireSpeakerSnapshot() }
     }
 
     /// The caller holds security-scoped access to source until this returns.
@@ -389,11 +441,20 @@ public struct JobStore: Sendable {
         try queue.read { try Self.readSegments(jobID, db: $0) }
     }
 
-    public func exportTranscript(jobID: UUID, as format: TranscriptFormat, includeTimes: Bool = true) throws -> Data {
+    public func exportTranscript(jobID: UUID, as format: TranscriptFormat, includeTimes: Bool = true,
+                                 speakerName: @Sendable (String?, Int) -> String = { $0.flatMap { $0.isEmpty ? "Me" : $0 } ?? "Voice \($1)" }) throws -> Data {
         let (transcript, title) = try queue.read { db in
             let job = try Self.readJob(jobID, db: db)
+            let labels = try Self.readSpeakerLabels(jobID, db: db)
+            let lines = try Self.readSegments(jobID, db: db).map { line in
+                var line = line
+                if let labels, let voice = labels.assignments[line.id], let index = labels.voices.firstIndex(of: voice) {
+                    line.speaker = speakerName(labels.names[voice], index + 1)
+                }
+                return line
+            }
             let transcript = Transcript(language: job.languages.count == 1 ? job.languages[0] : "", duration: job.duration,
-                                        segments: try Self.readSegments(jobID, db: db), includeWords: job.options.includeWords)
+                                        segments: lines, includeWords: job.options.includeWords)
             let title = format == .markdown ? try Self.readClip(job.clipID, db: db)?.displayTitle : nil
             return (transcript, title)
         }

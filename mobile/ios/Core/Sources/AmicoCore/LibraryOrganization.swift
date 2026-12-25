@@ -185,8 +185,13 @@ extension JobStore {
 
     public func deleteClips(_ ids: Set<UUID>) throws {
         try queue.write { db in
-            for id in ids {
-                guard let clip = try Self.readClip(id, db: db) else { continue }
+            let clips = try ids.compactMap { try Self.readClip($0, db: db) }
+            guard !clips.isEmpty else { return }
+            // Retire the copy before changing the live library. If that fails,
+            // leave the live recording intact rather than report a partial deletion.
+            try retireSpeakerSnapshot()
+            for clip in clips {
+                let id = clip.id
                 // A marker can survive publishing a capture if iOS stopped between commit and cleanup.
                 // This is a saved clip, not an unsaved draft, so remove that redundant marker.
                 try removeRecordingDraft(id)

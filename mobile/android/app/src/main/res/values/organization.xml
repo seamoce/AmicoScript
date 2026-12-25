@@ -1,0 +1,32 @@
+<resources>
+    <string name="close">Close</string>
+    <string name="filter">Filter</string>
+    <string name="folders">Folders</string>
+    <string name="tags">Tags</string>
+    <string name="all_tags">All tags</string>
+    <string name="all_recordings">All recordings</string>
+    <string name="no_folder">No folder</string>
+    <string name="clear_filter">Clear</string>
+    <string name="remove_filter">Remove filter %1$s</string>
+    <string name="search_in">Search in %1$s</string>
+    <string name="empty_filter">No recordings here</string>
+    <string name="tags_hint">Press and hold a recording to add a tag.</string>
+    <string name="manage">Manage folders and tags</string>
+    <string name="no_folders">No folders yet</string>
+    <string name="new_folder">New folder</string>
+    <string name="folder_name">Folder name</string>
+    <string name="create_folder">Create folder</string>
+    <string name="folder_exists">A folder already has that name.</string>
+    <string name="organize_failed">Could not save the change. Try again.</string>
+    <string name="move_to_folder">Move to folder</string>
+    <string name="add_tag">Add a tag</string>
+    <string name="add_named_tag">Add tag %1$s</string>
+    <string name="remove_tag">Remove tag %1$s</string>
+    <string name="library_tags">Tags in the library</string>
+    <string name="delete_folder_title">Delete folder %1$s?</string>
+    <string name="delete_folder_detail">Recordings in this folder will move to No folder. Audio and transcripts are kept.</string>
+    <string name="delete_tag_title">Delete tag #%1$s?</string>
+    <string name="delete_tag_detail">This tag will be removed from all recordings. Audio and transcripts are kept.</string>
+    <plurals name="show_recordings"><item quantity="one">Show %d recording</item><item quantity="other">Show %d recordings</item></plurals>
+    <plurals name="on_recordings"><item quantity="one">On this recording</item><item quantity="other">On all selected recordings</item></plurals>
+</resources>

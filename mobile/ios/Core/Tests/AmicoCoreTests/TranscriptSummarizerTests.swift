@@ -1,78 +1,54 @@
 @testable import AmicoCore
 import Testing
 
-@Test func aFigureKeepsTheOriginalWordingAndPlaybackPosition() async throws {
+@Test func notesAreWrittenInTheTranscriptLanguageAndLinkToTheirMoment() async throws {
     let summary = try await TranscriptSummarizer.summarize([
-        .init(id: 50, start: 45, end: 49, text: "We might need fifteen people across both teams.")
+        .init(id: 3, start: 3, end: 4, text: "Dunque, il"),
+        .init(id: 4, start: 4, end: 5, text: " comune ci ha dato il permesso. Giulia, parli tu con"),
+        .init(id: 5, start: 5, end: 6, text: "il macellaio? Sì, lo chiamo domani mattina."),
+        .init(id: 6, start: 6, end: 7, text: "Il muratore costa trecento euro e viene sabato.")
     ]) { request in
-        guard case .extract(let text, _) = request else { throw TranscriptSummarizer.Issue.invalidResponse }
-        #expect(text == "[1] We might need fifteen people across both teams.")
-        return .drafts([.init(text: "We will hire 15 hardware engineers.", firstLine: 1, lastLine: 1)])
+        #expect(request.instructions.hasPrefix("Riassumi"))
+        #expect(request.input == "Dunque, il comune ci ha dato il permesso. Giulia, parli tu con il macellaio? "
+            + "Sì, lo chiamo domani mattina. Il muratore costa trecento euro e viene sabato.")
+        return "Ecco:\n- **Giulia** telefonerà al macellaio domani.\n* Il muratore verrà sabato per 300 euro.\n- Xyz qwerty."
     }
-    #expect(summary.points.map(\.text) == ["We might need fifteen people across both teams."])
-    #expect(summary.points.first?.sourceSegmentID == 50)
-    #expect(summary.points.first?.start == 45)
-    #expect(summary.points.first?.isExcerpt == true)
+    #expect(summary.points == [
+        .init(text: "Giulia telefonerà al macellaio domani.", sourceSegmentID: 4, start: 4, isExcerpt: false),
+        .init(text: "Il muratore verrà sabato per 300 euro.", sourceSegmentID: 6, start: 6, isExcerpt: false)
+    ])
     #expect(!summary.isPartial)
 }
 
-@Test func unsupportedReferencesAndFiguresCannotBecomeSummaryPoints() async throws {
+@Test func anInventedFigureShowsTheOriginalWords() async throws {
     let summary = try await TranscriptSummarizer.summarize([
-        .init(start: 0, end: 1, text: "  La  revisione è ancora aperta. "),
-        .init(start: 1, end: 2, text: "Non hanno ancora scelto il responsabile.")
-    ]) { request in
-        guard case .extract(let input, let limit) = request else { throw TranscriptSummarizer.Issue.invalidResponse }
-        #expect(input == "[1] La revisione è ancora aperta.\n[2] Non hanno ancora scelto il responsabile.")
-        #expect(limit == 3)
-        return .drafts([
-            .init(text: "La revisione è aperta.", firstLine: 1, lastLine: 1),
-            .init(text: "Il team assume 15 ingegneri.", firstLine: 2, lastLine: 2),
-            .init(text: "Il lancio è approvato.", firstLine: 2, lastLine: 3)
-        ])
-    }
-    #expect(summary.points.map(\.text) == ["La revisione è aperta."])
-    #expect(summary.points.first?.isExcerpt == false)
+        .init(id: 1, start: 1, end: 2, text: "We spent about 8000 euros on the ads."),
+        .init(id: 2, start: 2, end: 3, text: "We might need fifteen people across both teams.")
+    ]) { _ in "- The ads cost about 8,000 euros.\n- Both teams need 50 people." }
+    #expect(summary.points == [
+        .init(text: "The ads cost about 8,000 euros.", sourceSegmentID: 1, start: 1, isExcerpt: false),
+        .init(text: "We might need fifteen people across both teams.", sourceSegmentID: 2, start: 2, isExcerpt: true)
+    ])
 }
 
-@Test func longTranscriptPreservesAllSourceTextAndSelectsWithoutRewritingPoints() async throws {
-    let oversizedLine = (0..<4_000).map { "caffè\($0)" }.joined(separator: " ")
-    let segments: [TranscriptSegment] = [
-        .init(id: 11, start: 0, end: 2, text: "Inizio importante"),
-        .init(id: 22, start: 10, end: 30, text: oversizedLine),
-        .init(id: 33, start: 40, end: 41, text: "Fine importante")
-    ]
-    var supplied: [String] = []
-    var selections = 0
-    var originals: Set<String> = []
-    let summary = try await TranscriptSummarizer.summarize(segments) { request in
-        switch request {
-        case .extract(let input, let limit):
-            #expect(input.utf8.count <= TranscriptSummarizer.sourceBytes)
-            #expect(limit > 0)
-            let lines = input.split(separator: "\n")
-            let drafts = lines.map { line -> TranscriptSummarizer.Draft in
-                let words = line.split(separator: " ", maxSplits: 1)
-                let id = Int(words[0].dropFirst().dropLast())!
-                let original = String(words[1])
-                supplied.append(original)
-                originals.insert(original)
-                return .init(text: original, firstLine: id, lastLine: id, quoteSource: true)
-            }
-            return .drafts(Array(drafts.prefix(limit)))
-        case .select(let input, let limit):
-            #expect(input.utf8.count <= TranscriptSummarizer.sourceBytes)
-            selections += 1
-            let ids = input.split(separator: "\n").compactMap { line in
-                line.firstIndex(of: "]").flatMap { Int(line[line.index(after: line.startIndex)..<$0]) }
-            }
-            return .selection(Array(ids.reversed().prefix(limit)) + [100_000])
+@Test func longTranscriptsGetBoundedPassesFromBeginningThroughEnd() async throws {
+    for text in ["needs a decision from the board today.", String(repeating: "caffè🗓", count: 60), "keeps going without punctuation"] {
+        var seen: [Int] = []
+        var calls = 0
+        let summary = try await TranscriptSummarizer.summarize((1...900).map {
+            .init(id: $0, start: Double($0), end: Double($0) + 0.5, text: "Agenda \($0) \(text)")
+        }) { request in
+            #expect(request.input.utf8.count <= TranscriptSummarizer.sourceBytes)
+            calls += 1
+            let words = request.input.split(separator: " ")
+            let ids = zip(words, words.dropFirst()).compactMap { $0 == "Agenda" ? Int($1) : nil }
+            seen += ids
+            return "- Agenda \(ids[0]) was discussed."
         }
+        #expect(seen.first == 1 && seen.max()! >= 860 && seen.contains { (400...500).contains($0) })
+        #expect(calls <= TranscriptSummarizer.maxParts && summary.points.count == calls)
+        #expect(summary.points.map(\.start) == summary.points.map(\.start).sorted())
     }
-    #expect(supplied.joined(separator: " ") == segments.map(\.text).joined(separator: " "))
-    #expect(selections > 1)
-    #expect(summary.points.count > 8 && summary.points.count <= 12)
-    #expect(summary.points.allSatisfy { originals.contains($0.text) })
-    #expect(summary.points.map(\.start) == summary.points.map(\.start).sorted())
 }
 
 @Test func aDeclinedSummaryIsNotAnInvalidResponse() async {
@@ -80,36 +56,33 @@ import Testing
     await #expect(throws: TranscriptSummarizer.Issue.declined) {
         try await TranscriptSummarizer.summarize([.init(start: 0, end: 1, text: "A note")]) { _ in
             calls += 1
-            return .skipped
+            return nil
         }
     }
     #expect(calls == 1)
 }
 
-@Test func aDeclinedPassIsVisibleAndIsNotRetriedOrSummarized() async throws {
-    let filler = Array(repeating: "Unrelated background", count: 170).joined(separator: " ")
+@Test func aDeclinedPassIsVisibleAndIsNotRetried() async throws {
+    let filler = Array(repeating: "Unrelated background.", count: 110).joined(separator: " ")
     var declined = 0
     let summary = try await TranscriptSummarizer.summarize([
-        .init(start: 0, end: 1, text: "Declined passage"),
+        .init(start: 0, end: 1, text: "Declined passage."),
         .init(start: 1, end: 2, text: filler),
         .init(start: 2, end: 3, text: "The review is open.")
     ]) { request in
-        guard case .extract(let text, _) = request else { throw TranscriptSummarizer.Issue.invalidResponse }
-        if text.contains("Declined passage") { declined += 1; return .skipped }
-        let line = try #require(text.split(separator: "\n").last { $0.hasSuffix("The review is open.") })
-        let id = try #require(Int(line.dropFirst().prefix(while: { $0 != "]" })))
-        return .drafts([.init(text: "The review is open.", firstLine: id, lastLine: id)])
+        if request.input.contains("Declined passage") { declined += 1; return nil }
+        return "- The review remains open."
     }
     #expect(declined == 1)
     #expect(summary.isPartial)
-    #expect(summary.points.map(\.text) == ["The review is open."])
+    #expect(summary.points.map(\.text) == ["The review remains open."])
 }
 
 @Test func aCancelledGenerationDoesNotReturnEvenWhenTheModelFinishes() async {
     let task = Task {
         try await TranscriptSummarizer.summarize([.init(start: 0, end: 1, text: "A note")]) { _ in
             withUnsafeCurrentTask { $0?.cancel() }
-            return .drafts([.init(text: "A note", firstLine: 1, lastLine: 1)])
+            return "- A short note"
         }
     }
     await #expect(throws: CancellationError.self) { try await task.value }
@@ -118,7 +91,7 @@ import Testing
 @Test func invalidSummaryDoesNotFallBackToPartialContent() async throws {
     await #expect(throws: TranscriptSummarizer.Issue.invalidResponse) {
         try await TranscriptSummarizer.summarize([.init(start: 0, end: 1, text: "A note")]) { _ in
-            .drafts([.init(text: " ", firstLine: 1, lastLine: 1)])
+            "I cannot help with that."
         }
     }
 }

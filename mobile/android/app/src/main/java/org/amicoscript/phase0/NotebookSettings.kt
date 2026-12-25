@@ -1,0 +1,220 @@
+package org.amicoscript.phase0
+
+import android.content.Context
+import android.content.Intent
+import androidx.core.net.toUri
+import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal enum class Appearance(@get:StringRes val title: Int) {
+    System(R.string.appearance_system), Light(R.string.appearance_light), Dark(R.string.appearance_dark);
+
+    companion object {
+        fun read(saved: String?) = entries.firstOrNull { it.name == saved } ?: System
+    }
+}
+
+internal enum class SettingsPage(@get:StringRes val title: Int) {
+    Home(R.string.settings), Welcome(R.string.welcome), About(R.string.about), Licenses(R.string.licenses),
+    License(R.string.licenses), Diagnostics(R.string.diagnostics)
+}
+
+@Composable
+internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Unit, go: (SettingsPage) -> Unit,
+                              models: () -> Unit, notifications: () -> Unit) {
+    SettingsColumn {
+        SettingsGroup(stringResource(R.string.appearance)) {
+            Column(Modifier.selectableGroup()) {
+                Appearance.entries.forEachIndexed { index, option ->
+                    if (index > 0) SettingsRule()
+                    Row(Modifier.fillMaxWidth().selectable(appearance == option, role = Role.RadioButton) { choose(option) }
+                        .heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        RadioButton(selected = appearance == option, onClick = null)
+                        Text(stringResource(option.title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+        }
+        SettingsGroup(stringResource(R.string.transcription_settings)) {
+            SettingsLink(stringResource(R.string.models), models)
+            SettingsRule()
+            SettingsLink(stringResource(R.string.diagnostics), { go(SettingsPage.Diagnostics) })
+            SettingsRule()
+            SettingsLink(stringResource(R.string.notification_controls), notifications)
+        }
+        SettingsGroup(stringResource(R.string.app_name)) {
+            SettingsLink(stringResource(R.string.welcome), { go(SettingsPage.Welcome) })
+            SettingsRule()
+            SettingsLink(stringResource(R.string.about), { go(SettingsPage.About) })
+        }
+    }
+}
+
+private const val PROJECT = "https://github.com/seamoce/AmicoScript"
+private const val WEBSITE = "https://seamoce.github.io/AmicoScript/"
+
+@Composable
+internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, linkFailed: () -> Unit) {
+    val context = LocalContext.current
+    val info = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0) }
+    val colors = MaterialTheme.colorScheme
+    SettingsColumn {
+        Card(Modifier.fillMaxWidth(), shape = cardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(painterResource(R.drawable.ic_amico_mark), null, Modifier.size(64.dp), tint = colors.primary)
+                Text(stringResource(R.string.app_name), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                Text(stringResource(R.string.version_build, info.versionName.orEmpty(), info.longVersionCode), fontFamily = plexMono, color = colors.onSurfaceVariant)
+                Text(stringResource(R.string.about_open_source))
+                Text(stringResource(R.string.about_privacy), color = colors.onSurfaceVariant)
+            }
+        }
+        SettingsGroup(stringResource(R.string.project)) {
+            ExternalLink(stringResource(R.string.website), WEBSITE, linkFailed)
+            SettingsRule()
+            ExternalLink(stringResource(R.string.documentation), "${WEBSITE}docs.html", linkFailed)
+            SettingsRule()
+            ExternalLink(stringResource(R.string.source_code), PROJECT, linkFailed)
+            SettingsRule()
+            ExternalLink(stringResource(R.string.benchmarks), "$PROJECT/blob/main/BENCHMARKS.md", linkFailed)
+            SettingsRule()
+            ExternalLink(stringResource(R.string.report_issue), "$PROJECT/issues", linkFailed)
+            SettingsRule()
+            ExternalLink(stringResource(R.string.community), "https://t.me/amicoscript", linkFailed)
+        }
+        SettingsGroup(stringResource(R.string.transcription_models)) {
+            models.filterNot(Model::speakers).forEachIndexed { index, model ->
+                if (index > 0) SettingsRule()
+                ExternalLink(model.label, model.sourcePage, linkFailed)
+            }
+            if (models.isNotEmpty()) SettingsRule()
+            ExternalLink("OpenAI Whisper", "https://github.com/openai/whisper", linkFailed)
+            SettingsRule()
+            ExternalLink("NVIDIA Parakeet", "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3", linkFailed)
+        }
+        models.firstOrNull(Model::speakers)?.let { model ->
+            SettingsGroup(stringResource(R.string.speaker_model)) {
+                ExternalLink("pyannote segmentation 3.0", model.sourcePage, linkFailed)
+                SettingsRule()
+                ExternalLink("WeSpeaker CAM++ (LM)", "https://huggingface.co/Wespeaker/wespeaker-voxceleb-campplus-LM", linkFailed)
+            }
+        }
+        SettingsGroup(stringResource(R.string.acknowledgments)) {
+            ExternalLink("whisper.cpp", "https://github.com/ggml-org/whisper.cpp", linkFailed)
+            SettingsRule()
+            ExternalLink("sherpa-onnx", "https://github.com/k2-fsa/sherpa-onnx", linkFailed)
+            SettingsRule()
+            ExternalLink("ONNX Runtime", "https://github.com/microsoft/onnxruntime", linkFailed)
+            SettingsRule()
+            ExternalLink("IBM Plex", "https://github.com/IBM/plex", linkFailed)
+            SettingsRule()
+            SettingsLink(stringResource(R.string.licenses), licenses)
+        }
+    }
+}
+
+internal enum class License(val file: String, val component: String = "", @get:StringRes val title: Int = 0) {
+    Project("AmicoScript-LICENSE.txt", "AmicoScript"),
+    Whisper("whisper-cpp-LICENSE.txt", "whisper.cpp"),
+    WhisperWeights("whisper-weights-LICENSE.txt", title = R.string.whisper_weights),
+    Sherpa("sherpa-onnx-LICENSE.txt", "sherpa-onnx"),
+    Onnx("onnxruntime-LICENSE.txt", "ONNX Runtime"),
+    OnnxNotices("onnxruntime-ThirdPartyNotices.txt", title = R.string.onnx_notices),
+    Sans("IBMPlexSans-OFL.txt", "IBM Plex Sans"),
+    Mono("IBMPlexMono-OFL.txt", "IBM Plex Mono"),
+    Parakeet("CC-BY-4.0.txt", "Parakeet · CC BY 4.0"),
+    Models("MODEL-NOTICES.txt", title = R.string.model_notices),
+    Segmentation("speaker-segmentation-LICENSE.txt", "pyannote segmentation 3.0 · MIT"),
+    LiteRtLm("LiteRT-LM-LICENSE.txt", "LiteRT-LM"),
+    LiteRtLmNotices("LiteRT-LM-THIRD_PARTY_NOTICE.txt", title = R.string.litert_lm_notices),
+    LiteRt("LiteRT-LICENSE.txt", "LiteRT"),
+    LiteRtNotices("LiteRT-THIRD_PARTY_NOTICE.txt", title = R.string.litert_notices);
+
+    @Composable fun label() = if (title == 0) component else stringResource(title)
+}
+
+@Composable
+internal fun NotebookLicenses(open: (License) -> Unit) {
+    SettingsColumn {
+        SettingsGroup(stringResource(R.string.licenses)) {
+            License.entries.forEachIndexed { index, item ->
+                if (index > 0) SettingsRule()
+                SettingsLink(item.label(), { open(item) })
+            }
+        }
+    }
+}
+
+@Composable
+internal fun NotebookLicense(item: License) {
+    val assets = LocalContext.current.assets
+    val unavailable = stringResource(R.string.license_unavailable)
+    val blocks by produceState<List<String>?>(null, item, unavailable) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { assets.open(item.file).bufferedReader().useLines { lines ->
+                lines.chunked(40).map { it.joinToString("\n") }.toList()
+            } }.getOrElse { listOf(unavailable) }
+        }
+    }
+    val text = blocks
+    if (text == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+    else SelectionContainer {
+        LazyColumn(contentPadding = PaddingValues(16.dp)) {
+            items(text) { block -> Text(block, fontFamily = plexMono, style = MaterialTheme.typography.bodyMedium) }
+        }
+    }
+}
+
+@Composable
+internal fun SettingsColumn(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp), content = content)
+}
+
+@Composable
+internal fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, Modifier.padding(horizontal = 12.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
+        Card(Modifier.fillMaxWidth(), shape = cardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow), content = content)
+    }
+}
+
+@Composable
+internal fun SettingsRule() = HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+
+@Composable
+private fun SettingsLink(title: String, open: () -> Unit, external: Boolean = false) {
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        NotebookIcon(if (external) Glyph.External else Glyph.Chevron, Modifier.size(20.dp))
+    }
+}
+
+@Composable
+internal fun ExternalLink(title: String, url: String, failed: () -> Unit) {
+    val context = LocalContext.current
+    SettingsLink(title, { if (!runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }.isSuccess) failed() }, external = true)
+}

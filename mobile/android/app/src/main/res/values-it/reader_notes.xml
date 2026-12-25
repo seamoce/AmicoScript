@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_model_group">Modello di lettura sperimentale</string>
+    <string name="reader_model_detail">Facoltativo. Genera riassunti e suggerisce titoli su questo telefono. Occupa circa 3,3 GB: scaricalo con il Wi-Fi e tieni aperta l’app. Le trascrizioni non vengono inviate.</string>
+    <string name="reader_model_source">Apri la fonte del modello</string>
+    <string name="reader_model_install">Installa da File</string>
+    <string name="reader_model_offline">Nessuna connessione a internet. Collegati e riprova.</string>
+    <string name="reader_model_download_failed">Non è stato possibile scaricare il modello di lettura. Verifica la connessione e lo spazio libero, poi riprova.</string>
+    <string name="reader_model_copying">Copio e verifico il modello di lettura…</string>
+    <string name="reader_model_testing">Verifico il funzionamento del modello su questo telefono…</string>
+    <string name="reader_model_ready">Pronto offline · %1$s</string>
+    <string name="reader_model_failed">Non è stato possibile preparare il modello di lettura su questo telefono.</string>
+    <string name="reader_model_wrong_file">Il file non corrisponde al modello di lettura indicato.</string>
+    <string name="reader_model_space">Non c’è abbastanza spazio libero per installare il modello di lettura.</string>
+    <string name="reader_model_memory">Non c’è abbastanza memoria disponibile per il modello di lettura. Prova a chiudere altre app.</string>
+    <string name="reader_model_remove_title">Rimuovere il modello di lettura?</string>
+    <string name="reader_model_remove_detail">Registrazioni, trascrizioni e riassunti salvati restano su questo telefono.</string>
+    <string name="litert_lm_notices">Avvisi di terze parti di LiteRT-LM</string>
+    <string name="litert_notices">Avvisi di terze parti di LiteRT</string>
+    <string name="summary_heading">Riassunto</string>
+    <string name="summary_generate">Genera riassunto</string>
+    <string name="summary_regenerate">Rigenera riassunto</string>
+    <string name="summary_read">Leggi riassunto</string>
+    <string name="reader_canceling">Interrompo e libero il modello…</string>
+    <string name="summary_preparing">Preparo il modello per il riassunto…</string>
+    <string name="summary_pass">Leggo la sezione %1$d di %2$d…</string>
+    <string name="summary_partial">Il riassunto non copre alcuni passaggi.</string>
+    <string name="summary_declined">Il modello sul dispositivo si è rifiutato di riassumere questa trascrizione.</string>
+    <string name="summary_excerpt">Estratto dalla trascrizione · %1$s</string>
+    <string name="summary_play_source">Riproduci il passaggio a %1$s</string>
+    <string name="summary_local_hint">Scritto su questo telefono da un piccolo modello: può contenere errori. Tocca un punto per ascoltare il momento da cui proviene.</string>
+    <string name="reader_generation_failed">Non è stato possibile generare un riassunto con riferimenti alla trascrizione.</string>
+    <string name="reader_generation_timeout">Il modello sul dispositivo ha impiegato troppo tempo.</string>
+    <string name="title_suggest">Suggerisci un titolo</string>
+    <string name="title_suggested">Titolo suggerito</string>
+    <string name="title_generating">Cerco un titolo su questo telefono…</string>
+    <string name="title_generation_failed">Nessun suggerimento utilizzabile. Il titolo attuale è rimasto invariato.</string>
+    <string name="title_suggestion_use">Usa questo titolo</string>
+    <string name="title_suggestion_edit">Cambia</string>
+    <string name="title_suggestion_dismiss">Ignora il titolo suggerito</string>
+    <string name="title_suggestion_dismiss_failed">Non è stato possibile ignorare il titolo suggerito.</string>
+    <string name="saving_title">Salvo il titolo…</string>
+</resources>

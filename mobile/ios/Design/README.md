@@ -17,7 +17,16 @@
 
 For Android, read [ANDROID.md](ANDROID.md): what changes from iOS, its 12 screens, Material 3 style guide and what still needs checking.
 
-Each screen is in `screens/<variant>/` twice: a 390 × 844 pt `.png` to look at, and an `.html` with the exact sizes, colours and spacing as inline styles. Read the HTML when you need a number. It is a drawing, not code to port, and it loads web fonts only for preview.
+Each screen is in `screens/<variant>/` twice: a 390 × 844 pt `.png` to look at, and an `.html` with the exact sizes, colours and spacing. Read the HTML when you need a number. It is a drawing, not code to port.
+
+### Chi parla? boards
+
+| Platform | Save | Reader | Review |
+|---|---|---|---|
+| iPhone · 390 × 844 | [PNG](screens/speakers/ios-save.png) · [HTML](screens/speakers/ios-save.html) | [PNG](screens/speakers/ios-reader.png) · [HTML](screens/speakers/ios-reader.html) | [PNG](screens/speakers/ios-review.png) · [HTML](screens/speakers/ios-review.html) |
+| Android · 412 × 892 | [PNG](screens/speakers/android-save.png) · [HTML](screens/speakers/android-save.html) | [PNG](screens/speakers/android-reader.png) · [HTML](screens/speakers/android-reader.html) | [PNG](screens/speakers/android-review.png) · [HTML](screens/speakers/android-review.html) |
+
+These six drawings use local Plex fonts and the common [board styles](screens/speakers/boards.css). They show speaker labels only, not consent controls, marks, projects or quotes.
 
 ## When sources disagree
 
