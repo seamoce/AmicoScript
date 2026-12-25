@@ -14,9 +14,9 @@ internal enum class TranscriptFormat(val extension: String, val mime: String) {
         return when (this) {
             TXT -> lines.joinToString("\n") { (if (includeTimes) "[${timecode(it.start)}] " else "") + caption(labeled(it)) }
             MARKDOWN -> buildList {
-                add("# ${markdown(title)}")
+                add("# ${markdownText(title)}")
                 lines.forEach { line ->
-                    val text = markdown(labeled(line)).trim()
+                    val text = markdownText(labeled(line)).trim()
                     if (text.isNotEmpty()) add((if (includeTimes) "`${timecode(line.start).replace(',', '.')}` " else "") + text)
                 }
             }.joinToString("\n\n", postfix = "\n")
@@ -38,7 +38,7 @@ private fun caption(text: String) = text.lineSequence().filter(String::isNotEmpt
 
 private val markdownPunctuation = "\\`*_[]<>#|~&"
 private val listMarker = Regex("^(?:[+-](?=\\s)|[0-9]{1,9}[.)](?=\\s|$)|-{3,}$)")
-private fun markdown(text: String): String {
+internal fun markdownText(text: String): String {
     val escaped = buildString { caption(text).forEach { if (it in markdownPunctuation) append('\\'); append(it) } }
     val marker = listMarker.find(escaped) ?: return escaped
     return StringBuilder(escaped).insert(marker.range.last, '\\').toString()

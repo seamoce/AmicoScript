@@ -199,6 +199,7 @@ public struct JobStore: Sendable {
         }
         migrator.registerMigration("library-organization-v1", migrate: LibraryOrganization.install)
         migrator.registerMigration("speaker-labels-v1", migrate: SpeakerLabels.install)
+        migrator.registerMigration("clip-moments-v1", migrate: ClipMoment.install)
         try Self.snapshotBeforeSpeakerMigration(queue, snapshot: speakerSnapshot)
         try migrator.migrate(queue)
         // Retry on a later open if storage is temporarily unavailable.

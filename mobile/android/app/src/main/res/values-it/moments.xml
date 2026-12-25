@@ -1,0 +1,32 @@
+<resources>
+    <string name="moments_title">Segni e note</string>
+    <string name="moments_filter_all">Tutto</string>
+    <string name="moments_filter_count">%1$s %2$d</string>
+    <string name="moments_export">Esporta %1$s</string>
+    <string name="bookmark">Segno</string>
+    <string name="note">Nota</string>
+    <string name="bookmark_at">Segno alle %1$s</string>
+    <string name="bookmark_add">Aggiungi segno</string>
+    <string name="bookmark_remove">Togli segno</string>
+    <string name="bookmark_rename">Rinomina il segno</string>
+    <string name="bookmark_name">Nome</string>
+    <string name="note_write">Scrivi una nota</string>
+    <string name="note_edit">Modifica la nota</string>
+    <string name="note_delete">Elimina la nota</string>
+    <string name="line_bookmarked">Segno</string>
+    <string name="line_bookmarked_note">Segno, con nota</string>
+    <string name="line_has_note">Con nota</string>
+    <string name="line_actions">Azioni sulla riga</string>
+    <string name="moments_empty">Ancora nessun segno o nota</string>
+    <string name="moments_empty_hint">Tieni premuta una riga per aggiungere un segno o scrivere una nota.</string>
+    <string name="moments_save_failed">Non sono riuscito a salvare la modifica. Riprova.</string>
+    <string name="moments_share_failed">Non sono riuscito a condividere segni e note. Riprova.</string>
+    <string name="summary_made_on_phone">Fatto su questo telefono</string>
+    <string name="summary_show_all">Mostra tutto</string>
+    <string name="summary_show_less">Mostra meno</string>
+    <plurals name="voices_count">
+        <item quantity="one">%d voce</item>
+        <item quantity="many">%d voci</item>
+        <item quantity="other">%d voci</item>
+    </plurals>
+</resources>

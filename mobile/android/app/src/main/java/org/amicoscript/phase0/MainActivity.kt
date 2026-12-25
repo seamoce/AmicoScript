@@ -111,7 +111,8 @@ private data class Snapshot(val models: List<Model> = emptyList(), val ready: Se
                             val clip: Clip? = null, val runs: List<Run> = emptyList(), val run: Run? = null, val lines: List<Line> = emptyList(),
                             val readerModelReady: Boolean = false, val readerModelSupported: Boolean = false,
                             val notes: ReaderNotes = ReaderNotes(), val people: List<String>? = null,
-                            val speakers: SpeakerLabels? = null, val loaded: Boolean = false, val loadFailed: Boolean = false)
+                            val speakers: SpeakerLabels? = null, val moments: List<Moment> = emptyList(),
+                            val loaded: Boolean = false, val loadFailed: Boolean = false)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -227,6 +228,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     clips = clips, drafts = app.drafts.pending(), organization = app.journal.organization.snapshot(), clip = clip, runs = runs, run = run,
                     lines = run?.let { app.journal.lines(it.id) }.orEmpty(),
                     people = clip?.let { app.journal.people(it.id) }, speakers = run?.let { app.journal.speakers(it.id) },
+                    moments = clip?.let { app.journal.moments(it.id) }.orEmpty(),
                     readerModelReady = app.readerModel.ready, readerModelSupported = app.readerModel.supported,
                     notes = run?.takeIf(Run::done)?.let { app.journal.readerNotes(it.id) } ?: ReaderNotes(), loaded = true)
             } catch (cancelled: CancellationException) {
@@ -513,7 +515,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         }
                                     })
                             }
-                            NotebookReader(app, clip, run?.id, lines, selected.line, !busy && deleteIDs.isEmpty(), reading, back,
+                            NotebookReader(app, clip, run?.id, lines, state.moments, selected.line, !busy && deleteIDs.isEmpty(), reading, back,
                                 noteActions = noteActions, speakerActions = speakerActions,
                                 onExport = if (run != null && lines.isNotEmpty()) ({ transcriptRunID = run.id; transcriptOptions = true }) else null,
                                 reportError = { app.notices.value = getString(R.string.playback_failed) }, menuItems = { dismiss ->
