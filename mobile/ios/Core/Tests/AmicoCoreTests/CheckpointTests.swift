@@ -538,6 +538,103 @@ private func writeAAC(to url: URL, amplitude: Float = 0.1) throws {
     #expect(!state.3)
 }
 
+@Test func deletingPreMigrationRecordingDoesNotRetainItInSpeakerSnapshot() async throws {
+    let scratch = try makeScratch()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let directory = scratch.appending(path: "app-support")
+    let old = try JobStore(directory: directory)
+    let source = try makeWAV(in: scratch, duration: 12)
+    let removed = try old.importClip(from: source)
+    let retained = try old.importClip(from: source)
+    let options = TranscriptionOptions(engine: .whisper, includeWords: false)
+    let removedJob = try old.newJob(clip: removed, options: options)
+    let retainedJob = try old.newJob(clip: retained, options: options)
+    for (clip, job, correction) in [(removed, removedJob, "blueclock"), (retained, retainedJob, "greenkey")] {
+        _ = try await TranscriptionRunner(store: old).run(audioURL: old.audioURL(for: clip), jobID: job.id,
+            decoder: ScriptedDecoder(windows: [speech(("Synthetic text.", 0.1, 0.6))]))
+        try old.correctSegment(jobID: job.id, segmentID: 0, text: correction)
+    }
+    try await old.queue.write { db in
+        try db.execute(sql: """
+            DROP TABLE job_speakers;
+            DROP TABLE clip_people;
+            DELETE FROM grdb_migrations WHERE identifier = 'speaker-labels-v1';
+            """)
+    }
+
+    let current = try JobStore(directory: directory)
+    let snapshotURL = directory.appending(path: "Jobs-before-speakers.sqlite")
+    let files = FileManager.default
+    let snapshotURLBeforeDelete = files.fileExists(atPath: snapshotURL.path)
+    try #require(snapshotURLBeforeDelete)
+    do {
+        let snapshot = try DatabaseQueue(path: snapshotURL.path,
+            configuration: { var config = Configuration(); config.readonly = true; return config }())
+        let corrections = try await snapshot.read { db in
+            try String.fetchAll(db, sql: "SELECT text FROM segment_edit ORDER BY text")
+        }
+        try #require(corrections == ["blueclock", "greenkey"])
+    }
+    try #require(!current.searchLibrary("blueclock").isEmpty)
+    try #require(files.fileExists(atPath: current.audioURL(for: removed).path))
+
+    try current.deleteClips([UUID()])
+    #expect(files.fileExists(atPath: snapshotURL.path))
+    try current.deleteClips([removed.id])
+    let reopened = try JobStore(directory: directory)
+    #expect(try reopened.clips().map(\.id) == [retained.id])
+    #expect(try reopened.searchLibrary("blueclock").isEmpty)
+    #expect(!files.fileExists(atPath: reopened.audioURL(for: removed).path))
+    #expect(try reopened.segments(jobID: retainedJob.id).first?.text == "greenkey")
+    #expect(files.fileExists(atPath: reopened.audioURL(for: retained).path))
+
+    #expect(!files.fileExists(atPath: snapshotURL.path))
+    // If retirement failed, report exactly what was retained in the copy.
+    if files.fileExists(atPath: snapshotURL.path) {
+        let snapshot = try DatabaseQueue(path: snapshotURL.path,
+            configuration: { var config = Configuration(); config.readonly = true; return config }())
+        let deletedRows = try await snapshot.read { db in
+            try Int.fetchOne(db, sql: """
+                SELECT (SELECT COUNT(*) FROM clip WHERE id = ?)
+                     + (SELECT COUNT(*) FROM job WHERE clipID = ? OR id = ?)
+                     + (SELECT COUNT(*) FROM segment_edit WHERE jobID = ? OR text = ?)
+                     + (SELECT COUNT(*) FROM checkpoint WHERE jobID = ?)
+                """, arguments: [removed.id.uuidString, removed.id.uuidString, removedJob.id.uuidString,
+                                 removedJob.id.uuidString, "blueclock", removedJob.id.uuidString])
+        }
+        #expect(deletedRows == 0, "The migration snapshot still retains the deleted recording or its transcript.")
+    }
+}
+
+@Test func reopeningRetiresSpeakerSnapshotLeftByAnOlderDeletion() async throws {
+    let scratch = try makeScratch()
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let directory = scratch.appending(path: "app-support")
+    let old = try JobStore(directory: directory)
+    let source = try makeWAV(in: scratch, duration: 2)
+    let removed = try old.importClip(from: source)
+    let retained = try old.importClip(from: source)
+    try await old.queue.write { db in
+        try db.execute(sql: """
+            DROP TABLE job_speakers;
+            DROP TABLE clip_people;
+            DELETE FROM grdb_migrations WHERE identifier = 'speaker-labels-v1';
+            """)
+    }
+
+    let current = try JobStore(directory: directory)
+    let snapshotURL = directory.appending(path: "Jobs-before-speakers.sqlite")
+    try #require(FileManager.default.fileExists(atPath: snapshotURL.path))
+    // Emulate the old implementation: it removed the active row, not the snapshot.
+    try await current.queue.write { db in
+        try db.execute(sql: "DELETE FROM clip WHERE id = ?", arguments: [removed.id.uuidString])
+    }
+    let reopened = try JobStore(directory: directory)
+    #expect(!FileManager.default.fileExists(atPath: snapshotURL.path))
+    #expect(try reopened.clips().map(\.id) == [retained.id])
+    #expect(FileManager.default.fileExists(atPath: reopened.audioURL(for: retained).path))
+}
+
 private func makeScratch() throws -> URL {
     let root = FileManager.default.homeDirectoryForCurrentUser.appending(path: "dev/agents/scratch/amicoscript-mobile/tests")
     let url = root.appending(path: UUID().uuidString)
