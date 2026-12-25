@@ -24,12 +24,12 @@ def _fmt_started(ts: float) -> str:
     return time.strftime("%H:%M:%S", time.localtime(ts))
 
 
-def _progress_bar(pct: float, width: int = 24, color: str = "#7c79f0") -> Text:
+def _progress_bar(pct: float, width: int = 24, color: str = "#6f9ae6") -> Text:
     p = max(0.0, min(1.0, pct))
     filled = int(round(p * width))
     out = Text()
     out.append("█" * filled, style=color)
-    out.append("░" * (width - filled), style="#2a2860")
+    out.append("░" * (width - filled), style="#1f3560")
     out.append(f"  {int(p * 100):3d}%", style=color)
     return out
 
@@ -44,7 +44,7 @@ class JobsPanel(Widget):
 
     DEFAULT_CSS = """
     JobsPanel { layout: vertical; height: 1fr; }
-    DataTable { height: 1fr; background: #0c0e1a; }
+    DataTable { height: 1fr; background: #0a101a; }
     """
 
     def __init__(self, on_count=None, **kwargs) -> None:
@@ -112,7 +112,7 @@ class JobsPanel(Widget):
             self.table.add_row(
                 Text(f"⠸ {fname}", style="#f59e0b"),
                 Text(status, style=color),
-                Text(_fmt_started(j.get("created_at") or 0), style="#6b6e9a"),
+                Text(_fmt_started(j.get("created_at") or 0), style="#6b7fa1"),
                 _progress_bar(pct, width=24, color=color),
                 Text("/cancel", style="#ef4444"),
             )

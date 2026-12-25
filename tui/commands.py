@@ -491,12 +491,12 @@ async def _llm_providers(app, args):
         marks = [m for m in (key, "hosted" if provider.get("cloud") else "") if m]
         lines.append(
             f"  [b]{provider['id']}[/] — {provider['label']}"
-            + (f"  [#6b6e9a]{provider.get('base_url') or 'custom address'}"
+            + (f"  [#6b7fa1]{provider.get('base_url') or 'custom address'}"
                f"{' · ' + ' · '.join(marks) if marks else ''}[/]")
         )
     if info.get("in_container"):
         lines.append(
-            f"  [#6b6e9a]server runs in a container; localhost is rewritten to "
+            f"  [#6b7fa1]server runs in a container; localhost is rewritten to "
             f"{info.get('container_host')}[/]"
         )
     app.notify("set one with /settings, or scan with /llm-detect")
@@ -527,7 +527,7 @@ async def _llm_detect(app, args):
             "needs an API key" if server.get("needs_api_key")
             else f"{server.get('model_count', 0)} model(s)"
         )
-        lines.append(f"  [b]{server['label']}[/] — {server['base_url']}  [#6b6e9a]{detail}[/]")
+        lines.append(f"  [b]{server['label']}[/] — {server['base_url']}  [#6b7fa1]{detail}[/]")
 
     # Adopt the first find, which is what the web UI's one-click button does.
     first = servers[0]

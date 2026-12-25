@@ -8,7 +8,7 @@ from textual.widgets import OptionList
 from textual.widgets.option_list import Option
 
 
-SPEAKER_COLORS = ["#22c55e", "#2dd4bf", "#f59e0b", "#7c79f0", "#ef4444", "#dde1ff"]
+SPEAKER_COLORS = ["#22c55e", "#2dd4bf", "#f59e0b", "#6f9ae6", "#ef4444", "#dde7fa"]
 
 _TIMESTAMP_RE = re.compile(r"^\d+$|^\d{1,2}:\d{2}(:\d{2})?$")
 
@@ -50,7 +50,7 @@ class SegmentList(OptionList):
     DEFAULT_CSS = """
     SegmentList {
         height: 1fr;
-        background: #0c0e1a;
+        background: #0a101a;
         border: none;
     }
     """
@@ -76,11 +76,11 @@ class SegmentList(OptionList):
         ts = _fmt_ts(float(seg.get("start", 0)))
         speaker = seg.get("speaker") or seg.get("speaker_label") or ""
         text = (seg.get("text") or "").strip()
-        prefix = f"[#6b6e9a]{ts}[/]"
+        prefix = f"[#6b7fa1]{ts}[/]"
         if speaker:
             color = self.speaker_color(speaker)
             prefix += f"  [{color} b]{speaker}[/]"
-        return f"{prefix}  [#dde1ff]{text}[/]"
+        return f"{prefix}  [#dde7fa]{text}[/]"
 
     def selected_segment(self) -> dict | None:
         idx = self.highlighted

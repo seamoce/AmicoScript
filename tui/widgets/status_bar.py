@@ -19,23 +19,23 @@ class StatusBar(Widget):
     DEFAULT_CSS = """
     StatusBar {
         height: 1;
-        background: #12152a;
+        background: #101829;
         layout: horizontal;
     }
     StatusBar.-error { background: #ef4444; }
-    StatusBar.-leader { background: #7c79f0; }
+    StatusBar.-leader { background: #2961c5; }
     StatusBar #status-left {
         width: 1fr;
-        color: #6b6e9a;
+        color: #6b7fa1;
         padding: 0 2;
     }
     StatusBar #status-right {
         width: auto;
-        color: #6b6e9a;
+        color: #6b7fa1;
         padding: 0 2;
     }
-    StatusBar.-error #status-left, StatusBar.-error #status-right { color: #dde1ff; }
-    StatusBar.-leader #status-left, StatusBar.-leader #status-right { color: #dde1ff; }
+    StatusBar.-error #status-left, StatusBar.-error #status-right { color: #dde7fa; }
+    StatusBar.-leader #status-left, StatusBar.-leader #status-right { color: #dde7fa; }
     """
 
     connection: reactive[str] = reactive("connecting")

@@ -11,12 +11,12 @@ from ..widgets.chrome import CommandBar, ContextHint, TitleBar
 from ..widgets.status_bar import StatusBar
 
 LEADER_CHEATSHEET = (
-    "[b #6b6e9a]LEADER CHORDS (Space + …)[/]\n"
+    "[b #6b7fa1]LEADER CHORDS (Space + …)[/]\n"
     "  l  Library        j  Jobs           s  Settings\n"
     "  i  Import         h  Welcome        ?  This screen\n"
     "  q  Quit\n"
     "\n"
-    "[b #6b6e9a]PALETTE[/]\n"
+    "[b #6b7fa1]PALETTE[/]\n"
     "  /            open palette (commands)\n"
     "  @            open palette (transcripts)\n"
     "  Ctrl+K       open palette (free fuzzy)\n"
@@ -61,7 +61,7 @@ class HelpScreen(Screen):
                     f"  /{c.name:<16} {c.help}" for c in list_commands()
                 )
                 yield Static(
-                    f"[b #6b6e9a]SLASH COMMANDS[/]\n{lines}", id="commands"
+                    f"[b #6b7fa1]SLASH COMMANDS[/]\n{lines}", id="commands"
                 )
         yield ContextHint("Esc / q back  ·  Space h welcome", id="ctxhint")
         yield CommandBar(id="cmdbar")

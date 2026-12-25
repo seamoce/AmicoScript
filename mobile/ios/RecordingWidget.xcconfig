@@ -1,0 +1,8 @@
+#include "Build.xcconfig"
+PRODUCT_NAME = RecordingWidget
+PRODUCT_BUNDLE_IDENTIFIER = $(AMICOSCRIPT_BUNDLE_ID).recording-widget
+INFOPLIST_FILE = RecordingWidgetInfo.plist
+INFOPLIST_KEY_CFBundleDisplayName = AmicoScript
+APPLICATION_EXTENSION_API_ONLY = YES
+SKIP_INSTALL = YES
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks @executable_path/../../Frameworks

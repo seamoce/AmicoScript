@@ -8,8 +8,8 @@ from textual.reactive import reactive
 from textual.widget import Widget
 
 
-# Web-UI palette gradient (low → high amplitude).
-GRADIENT = ["#60a5fa", "#a78bfa", "#6c63ff", "#db2777", "#f472b6"]
+# Brand-blue gradient (low → high amplitude).
+GRADIENT = ["#2961c5", "#4a7dd8", "#6f9ae6", "#a9c0e8", "#dbe6fa"]
 PLAYED_GRADIENT = ["#475569", "#64748b", "#94a3b8"]
 
 
@@ -53,7 +53,7 @@ class WaveformView(Widget):
                     char = " "
                 style = Style(color=_color_for(level, played))
                 if col == cursor_col:
-                    style = style + Style(bgcolor="#ede9ff", color="#0f172a")
+                    style = style + Style(bgcolor="#e3ebf8", color="#0f172a")
                 text.append(char, style=style)
             text.append("\n")
         return text

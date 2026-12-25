@@ -1,0 +1,20 @@
+{
+  "language": "",
+  "duration": 27.1,
+  "num_segments": 2,
+  "speakers": ["SPEAKER_00"],
+  "segments": [
+    {
+      "id": 0,
+      "start": 0.18,
+      "end": 0.91,
+      "text": "Ciao, perché?",
+      "speaker": "SPEAKER_00",
+      "words": [
+        {"word": " Ciao,", "start": 0.18, "end": 0.4, "probability": 0.99},
+        {"word": " perché?", "start": 0.43, "end": 0.91}
+      ]
+    },
+    {"id": 1, "start": 26.02, "end": 26.67, "text": "Hello again.", "speaker": "", "words": []}
+  ]
+}

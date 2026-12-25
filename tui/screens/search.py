@@ -51,11 +51,11 @@ class SearchScreen(Screen):
     #queryline {
         height: 1;
         padding: 0 2;
-        background: #12152a;
-        color: #dde1ff;
-        border-bottom: solid #2a2860;
+        background: #101829;
+        color: #dde7fa;
+        border-bottom: solid #1f3560;
     }
-    #results { height: 1fr; background: #0c0e1a; }
+    #results { height: 1fr; background: #0a101a; }
     """
 
     def __init__(self, query: str) -> None:
@@ -67,7 +67,7 @@ class SearchScreen(Screen):
     def compose(self):
         yield TitleBar(id="titlebar")
         yield Static(
-            f"[#7c79f0]/search[/]  [#dde1ff]{self.query_text}[/]   [#6b6e9a]loading…[/]",
+            f"[#6f9ae6]/search[/]  [#dde7fa]{self.query_text}[/]   [#6b7fa1]loading…[/]",
             id="queryline",
         )
         with Vertical():
@@ -105,13 +105,13 @@ class SearchScreen(Screen):
             files.add(rid)
             snippet = _convert_mark(r.get("snippet") or r.get("text") or "")
             label = (
-                f"[#7c79f0]{rid[:8]}[/]   "
-                f"[#dde1ff]{snippet}[/]"
+                f"[#6f9ae6]{rid[:8]}[/]   "
+                f"[#dde7fa]{snippet}[/]"
             )
             lst.add_option(Option(label, id=str(i)))
         self.query_one("#queryline", Static).update(
-            f"[#7c79f0]/search[/]  [#dde1ff]{self.query_text}[/]   "
-            f"[#6b6e9a]{len(rows)} results across {len(files)} files[/]"
+            f"[#6f9ae6]/search[/]  [#dde7fa]{self.query_text}[/]   "
+            f"[#6b7fa1]{len(rows)} results across {len(files)} files[/]"
         )
         if rows:
             lst.highlighted = 0

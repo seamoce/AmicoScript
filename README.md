@@ -113,6 +113,25 @@ AmicoScript keeps everything local.
 
 ---
 
+## 📱 iPhone app (beta)
+
+<p align="center"><img src="images/amicoscript-iphone.gif" width="300" alt="AmicoScript for iPhone: record a note, transcribe it, play a line, summarise, export and search" /></p>
+
+A native app for iOS 18 and later that records and transcribes on the phone itself.
+The speech model downloads once; after that it works offline, with no account or server.
+
+- Record, or import and share audio from other apps
+- Transcribe with Whisper Small or Parakeet v3
+- Tap a line to hear it, and correct the text
+- Search every transcript, and organize recordings with folders and tags
+- Export as plain text, Markdown or subtitles
+- Summaries and title suggestions with Apple Intelligence (iOS 26 or later)
+
+It is not on the App Store yet: build it with Xcode 26 or newer, following the
+[iOS instructions](mobile/ios/README.md#build-and-run).
+
+---
+
 ## ⛔️ Disclaimer
 AmicoScript is a personal project and not affiliated with OpenAI or NVIDIA. It uses OpenAI's Whisper models and NVIDIA's Parakeet models, which are open-source, but AmicoScript itself is independently developed. Use at your own risk. I cannot guarantee the security, privacy, or performance of the application. Always review the code and understand how it works before running it on your machine.
 

@@ -1,0 +1,13 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Audio ready to import": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Audio pronto da importare"}}}},
+    "Could not share audio": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Impossibile condividere l’audio"}}}},
+    "Done": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Fine"}}}},
+    "Copying audio on this iPhone…": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Copio l’audio su questo iPhone…"}}}},
+    "Open AmicoScript to find the audio in your local library.": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Apri AmicoScript per trovare l’audio nella libreria locale."}}}},
+    "Share an audio file or voice message from the other app, not a link or text.": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Condividi un file audio o un vocale dall’altra app, non un link o del testo."}}}},
+    "Some items were not audio files and were skipped.": {"localizations":{"it":{"stringUnit":{"state":"translated","value":"Alcuni elementi non erano file audio e sono stati ignorati."}}}}
+  },
+  "version": "1.0"
+}
