@@ -40,4 +40,12 @@
     <string name="title_suggestion_dismiss">Dismiss suggested title</string>
     <string name="title_suggestion_dismiss_failed">Could not dismiss the suggested title.</string>
     <string name="saving_title">Saving title…</string>
+    <string name="report_summary">Report this summary</string>
+    <string name="report_offensive">Offensive or harmful</string>
+    <string name="report_wrong">Wrong or misleading</string>
+    <string name="report_other">Something else</string>
+    <string name="report_include">Include the summary text</string>
+    <string name="report_detail">Your email app opens with a message to %1$s. Nothing is sent until you send it.</string>
+    <string name="report_open_email">Open email</string>
+    <string name="report_failed">No email app found. Write to %1$s.</string>
 </resources>
