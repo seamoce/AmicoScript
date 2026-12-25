@@ -4,7 +4,8 @@ import android.text.format.Formatter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -76,6 +77,8 @@ internal fun ReaderSummaryCard(notes: SummaryNotes?, declined: Boolean, generate
                                expand: (Boolean) -> Unit, play: (SummaryPoint) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val showAll = stringResource(R.string.summary_show_all)
+    var reporting by rememberSaveable { mutableStateOf(false) }
+    if (reporting && notes != null) SummaryReportDialog(notes) { reporting = false }
     // Collapsed, the whole card opens it, so the link itself can stay small.
     Card(Modifier.fillMaxWidth().then(if (notes != null && !expanded) Modifier.clickable(role = Role.Button, onClickLabel = showAll) { expand(true) }
         else Modifier), shape = cardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) {
@@ -109,6 +112,9 @@ internal fun ReaderSummaryCard(notes: SummaryNotes?, declined: Boolean, generate
             if (generate != null && (notes == null || expanded)) TextButton(onClick = generate, enabled = enabled,
                 modifier = Modifier.padding(horizontal = 4.dp).heightIn(min = 48.dp)) {
                 Text(stringResource(if (notes == null) R.string.summary_generate else R.string.summary_regenerate))
+            }
+            if (notes != null && expanded) TextButton(onClick = { reporting = true }, modifier = Modifier.padding(horizontal = 4.dp).heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.report_summary))
             }
             if (notes != null && !expanded) Text(showAll, Modifier.padding(horizontal = 16.dp).clearAndSetSemantics {},
                 fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.primary)

@@ -40,4 +40,12 @@
     <string name="title_suggestion_dismiss">Ignora il titolo suggerito</string>
     <string name="title_suggestion_dismiss_failed">Non è stato possibile ignorare il titolo suggerito.</string>
     <string name="saving_title">Salvo il titolo…</string>
+    <string name="report_summary">Segnala questo riassunto</string>
+    <string name="report_offensive">Offensivo o dannoso</string>
+    <string name="report_wrong">Sbagliato o fuorviante</string>
+    <string name="report_other">Altro</string>
+    <string name="report_include">Includi il testo del riassunto</string>
+    <string name="report_detail">Si apre la tua app di posta con un messaggio per %1$s. Non parte nulla finché non lo invii tu.</string>
+    <string name="report_open_email">Apri email</string>
+    <string name="report_failed">Nessuna app di posta trovata. Scrivi a %1$s.</string>
 </resources>
