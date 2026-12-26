@@ -133,11 +133,13 @@ Pull `files/speaker-validation/evtyi-60min.app.diarization.json` with `run-as` a
 
 | Fascia / telefono | Whisper Base Q5_1 | Whisper Small Q5_1 | Parakeet v3 INT8 |
 |---|---|---|---|
-| Redmi 10, 4 GB (`000fc6cf0505`) | Non eseguito: accesso riservato al worker v18 | Non eseguito: accesso riservato al worker v18 | Non eseguito: accesso riservato al worker v18 |
+| Redmi 10, 4 GB (`000fc6cf0505`) | Non eseguito: keyguard, staging pronto | Non eseguito: keyguard, staging pronto | Non eseguito: keyguard, staging pronto |
 | Medio gamma, 6–8 GB | Non eseguito: device non disponibile | Non eseguito: device non disponibile | Non eseguito: device non disponibile |
 | Flagship | Non eseguito: device non disponibile | Non eseguito: device non disponibile | Non eseguito: device non disponibile |
 
-Nessun ADB, installazione, export o prova hardware in questa tranche. «Non eseguito» non equivale a zero o a un fallimento: per ogni futura cella distinguere `manca`, `installazione/caricamento fallito`, `pausa`, `kill`, `crash`, `completo USB` e `completo unplugged`. Conservare anche i tentativi falliti e la loro fase (pack/import/load/inferenza/export). Il 42→22 s sul Redmi nel messaggio di `a4035af` è un microcontrollo storico, non una misura v18 comparabile.
+«Non eseguito» non equivale a zero o a un fallimento: distinguere `manca`, `installazione/caricamento fallito`, `pausa`, `kill`, `crash`, `completo USB` e `completo unplugged`. Conservare anche i tentativi falliti e la loro fase (pack/import/load/inferenza/export). Il 42→22 s sul Redmi nel messaggio di `a4035af` è un microcontrollo storico, non una misura v18 comparabile.
+
+**Redmi: preflight e staging, non ancora un run.** Candidata `AmicoScript-0.18-beta-sideload.apk`, build `1a1a84caed99e6e4463d4eb21c71b87c0f6248f8`, SHA-256 `07239ab181c00f04de52c6d543fd601ee815fc6081bd9ef0d278193eb43a5fa8`. Verificati ID `org.amicoscript`, `0.18-beta`/18 non-debuggable, ARM64, firma v2 di sideload con certificato SHA-256 `32b78d17cabf62da71fc5f98a4516bb548a9835f9cc3216140913f157bd748f3`, allineamento ZIP 16 KiB, catalogo modelli identico alla base. Device `21061119DG`, `mt6768`, Android 13 patch 2023-12-01, pagine 4096 B, MemTotal 3.797.996 kB, aereo on/Wi‑Fi off. Porta dati collegata e batteria `AC powered: true` (il campo `USB powered: false` **non** significa scollegato). Quattro audio di banco e tre ZIP copiati in `Download/AmicoBench-v18`, SHA verificati sul Redmi (`redmi/staging.log`). All’ultimo controllo `isKeyguardShowing=true`: nessuna installazione, accesso a librerie, interazione con la schermata di blocco o modifica a impostazioni di sicurezza.
 
 ### Corpus congelato e preparazione host
 
@@ -186,7 +188,7 @@ Decodifica vera sugli stessi input congelati, Apple M4 / 24 GB, CPU a 4 thread, 
 | VoxPopuli IT monolingue | 83/183 (45,4%) | 99/183 (54,1%) | 78/183 (42,6%) |
 | VoxPopuli alternato | 235/308 (76,3%) | 246/308 (79,9%) | 176/308 (57,1%) |
 | Rumore 10 min | 1344/975 (137,8%) | 663/975 (68,0%) | 293/975 (30,1%) |
-| Rumore 60 min | 5061/5945 (85,1%) · 263,4 s / 0,073 RTF, 0/138 cue esatti | Non ancora verificato alla consegna | Non ancora verificato alla consegna |
+| Rumore 60 min | 5061/5945 (85,1%) · 263,4 s / 0,073 RTF, 0/138 cue esatti | JSON del CLI non UTF-8; primo tentativo non valutabile | 1710/5945 (28,8%) · 95,1 s / 0,026 RTF, 49/138 cue esatti |
 | Silenzio | 6 token di marker `[BLANK_AUDIO]` | 6 token di marker `[BLANK_AUDIO]` | nessun testo |
 
 Entrambi i Whisper hanno omesso la frase EN nella nota mista, ma l’hanno trascritta nella variante solo EN. Nel controllo di switch i Whisper riportano `en,it,en`, ma tutti e tre i motori perdono l’inizio della frase IT a 25 s («Non chiamate Lucia»): etichetta corretta ≠ frase conservata. Nell’alternanza pubblica, WER approssimato per slot EN/IT: Base 143/125 e 147/183, Small 106/125 e 152/183, Parakeet 115/125 e 62/183 (riesecuzione con tempi parola TDT; quattro slot EN vuoti). Il testo vicino a uno switch può finire nel bin sbagliato: non leggere questi numeri come classificazione linguistica. I marker del silenzio sono output testuale specifico di questo CLI, non un caso di allucinazione già dimostrato nell’app. Le misure rumorose sono particolarmente sensibili alla differenza di contesto nelle giunzioni; non usare differenze fra queste righe e Phase 0 come regressioni o miglioramenti Android. Nessuna revisione manuale completa (o prova seek) del Mac.
@@ -201,7 +203,7 @@ PYTHONDONTWRITEBYTECODE=1 python3.11 -m unittest discover -s mobile/android/Tool
 PYTHONDONTWRITEBYTECODE=1 python3.11 -m unittest discover -s mobile/ios/Tools -v
 ```
 
-Controlli osservati: quattro test tool Android e due condivisi iOS passati; hash del corpus e dei tre ZIP verificati. Risultati/log e score solo locali: `desktop-results.tsv`, `desktop/`, `desktop-hour/`, `desktop-parakeet-word-timings/` (timing TDT ricalcolato per nota, switch e alternanza), `logs/`. Il test di schema usa una fixture, non è un risultato ASR.
+Controlli osservati: cinque test tool Android e due condivisi iOS passati; hash del corpus e dei tre ZIP verificati. Il tool desktop segnala le finestre Whisper con byte sostituiti (`invalid_utf8_windows`); un risultato degradato non è un confronto pulito. Risultati/log e score solo locali: `desktop-results.tsv`, `desktop/`, `desktop-hour/`, `desktop-parakeet-word-timings/` (timing TDT ricalcolato per nota, switch e alternanza), `logs/`. Il test di schema usa una fixture, non è un risultato ASR.
 
 ### Esecuzione su telefono (solo dopo via libera)
 

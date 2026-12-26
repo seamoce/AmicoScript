@@ -35,6 +35,16 @@ def pcm(path):
                                     '-f', 's16le', 'pipe:1'])
 
 
+def whisper_json(path):
+    # The CLI can emit partial UTF-8 byte tokens. Keep the run inspectable without
+    # silently treating a lossy decode as a clean result.
+    raw = path.read_bytes().decode('utf-8', errors='surrogateescape')
+    invalid_bytes = sum(0xDC80 <= ord(char) <= 0xDCFF for char in raw)
+    if invalid_bytes:
+        raw = ''.join('\ufffd' if 0xDC80 <= ord(char) <= 0xDCFF else char for char in raw)
+    return json.loads(raw), invalid_bytes
+
+
 def whisper(exe, model, audio, threads, log, tmp):
     command = [str(exe), '-m', str(model), '-t', str(threads), '-l', 'auto', '-ng', '-fa',
                '-mc', '0', '-nf', '-bo', '1', '-bs', '1', '-oj']
@@ -48,15 +58,18 @@ def whisper(exe, model, audio, threads, log, tmp):
     started = time.monotonic()
     subprocess.run(command + list(map(str, files)), stdout=log, stderr=subprocess.STDOUT, check=True)
     elapsed = time.monotonic() - started
-    segments, languages = [], []
+    segments, languages, invalid_windows = [], [], []
     for i, path in enumerate(files):
-        result = json.loads(path.with_suffix('.wav.json').read_text(encoding='utf-8'))
+        result, invalid_bytes = whisper_json(path.with_suffix('.wav.json'))
+        if invalid_bytes:
+            invalid_windows.append(dict(window=i, invalid_utf8_bytes=invalid_bytes))
         languages.append(result['result']['language'])
         for s in result['transcription']:
             offsets = s['offsets']
             segments.append(dict(start=i * 26 + offsets['from'] / 1000, end=i * 26 + offsets['to'] / 1000,
                                  text=s['text'].strip()))
-    return dict(segments=segments, window_languages=languages, wall_seconds=elapsed, command=command)
+    return dict(segments=segments, window_languages=languages, wall_seconds=elapsed, command=command,
+                invalid_utf8_windows=invalid_windows)
 
 
 def tdt_words(result, offset):

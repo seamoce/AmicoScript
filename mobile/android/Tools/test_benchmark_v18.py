@@ -26,6 +26,14 @@ desktop = load('desktop-benchmark-v18')
 
 
 class BenchmarkV18Tests(unittest.TestCase):
+    def test_whisper_cli_invalid_utf8_is_reported(self):
+        base = Path.home() / 'dev/agents/scratch/amico-play/benchmark-v18'
+        base.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=base) as scratch:
+            path = Path(scratch) / 'result.json'
+            path.write_bytes(b'{"text":"ciao\x89"}')
+            self.assertEqual(desktop.whisper_json(path), ({'text': 'ciao\ufffd'}, 1))
+
     def test_tdt_words_require_matching_recognized_text(self):
         result = SimpleNamespace(tokens=['▁Ci', 'ao', ' Lucia'], timestamps=[1, 1.25, 2],
                                  durations=[.25, .25, .5], text='Ciao Lucia')
