@@ -246,7 +246,7 @@ private class WhisperDecoder(file: File) : Decoder {
                     .takeIf { w -> w.none { '\uFFFD' in it.word } }.orEmpty()
                 Line(start, end, text, words)
             }
-            Decoded(lines, lang)
+            Decoded(lines.mapNotNull(::withoutWhisperBlankAudio), lang)
         }
     }
     @Synchronized override fun cancel() { cancelled = true; if (handle != 0L) WhisperNative.cancel(handle) }

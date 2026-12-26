@@ -103,6 +103,18 @@ private fun sameWord(a: String, b: String): Boolean {
 internal fun equivalent(a: Word, b: Word): Boolean =
     minOf(a.end, b.end) > maxOf(a.start, b.start) && abs(a.start - b.start) < TIMING_JITTER && sameWord(a.word, b.word)
 
+private val whisperBlankAudio = Regex("\\s*\\[BLANK_AUDIO\\]\\s*", RegexOption.IGNORE_CASE)
+
+/** Strip an output marker, not audio. Speech around it keeps its genuine word or segment times. */
+internal fun withoutWhisperBlankAudio(line: Line): Line? {
+    if (!whisperBlankAudio.containsMatchIn(line.text)) return line
+    val text = whisperBlankAudio.replace(line.text, " ").trim()
+    if (text.isEmpty()) return null
+    val words = line.words.filterNot { whisperBlankAudio.matches(it.word) }
+        .takeIf { it.joinToString(" ", transform = Word::word) == text }.orEmpty()
+    return line.copy(text = text, words = words)
+}
+
 /** Aggregate genuine subword timing; use no word timings if the sequence is incomplete or invalid. */
 internal fun timedWords(tokens: List<Word>, sentencePiece: Boolean, allowPoints: Boolean = false): List<Word> {
     if (tokens.isEmpty() || tokens.any { !it.start.isFinite() || !it.end.isFinite() || it.start < 0 || it.end < it.start }) return emptyList()

@@ -68,6 +68,17 @@ class WindowsTest {
         assertEquals(4, line.id)
     }
 
+    @Test fun whisperBlankMarkerDoesNotBecomeSpeechOrTakeRealWordTimesWithIt() {
+        assertNull(withoutWhisperBlankAudio(Line(0.0, 28.0, " [BLANK_AUDIO] ")))
+        val word = Word("Ciao", 25.8, 26.4)
+        val marker = Word("[BLANK_AUDIO]", 26.5, 28.0)
+        val line = Line(25.8, 28.0, " Ciao [BLANK_AUDIO]", listOf(word, marker))
+        assertEquals(line.copy(text = "Ciao", words = listOf(word)), withoutWhisperBlankAudio(line))
+        assertEquals(line.copy(text = "Ciao", words = emptyList()), withoutWhisperBlankAudio(line.copy(words = emptyList())))
+        val ordinary = Line(2.0, 3.0, "[MUSICA] Ciao")
+        assertEquals(ordinary, withoutWhisperBlankAudio(ordinary))
+    }
+
     @Test fun subwordGroupingKeepsEngineTimesAndRejectsBrokenTokenSequences() {
         val pieces = listOf(Word("▁Buon", .3, .4), Word("giorno", .4, .58), Word("▁again", .7, .9))
         assertEquals(listOf(Word("Buongiorno", .3, .58), Word("again", .7, .9)), timedWords(pieces, true))
