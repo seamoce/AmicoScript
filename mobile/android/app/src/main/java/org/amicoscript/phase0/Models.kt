@@ -18,6 +18,8 @@ import java.util.concurrent.CancellationException
 import java.util.zip.ZipInputStream
 
 private const val THREADS = 4
+/** Whisper keeps gaining past 4 threads (one encoder pass on a Redmi 10: 5.8 s with 4, 4.6 s with 6). Leave two cores for the phone. */
+private val WHISPER_THREADS = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(THREADS, 6)
 internal data class Artifact(val name: String, val size: Long, val sha: String, val repo: String?, val revision: String?)
 internal class Model(val pin: JSONObject) {
     val id = pin.getString("id")
@@ -228,7 +230,7 @@ private class WhisperDecoder(file: File) : Decoder {
     private var handle = WhisperNative.open(file.path).also { check(it != 0L) }
     private var cancelled = false
     override fun decode(samples: FloatArray): Decoded {
-        val bytes = WhisperNative.decode(handle, samples, THREADS) ?: synchronized(this) {
+        val bytes = WhisperNative.decode(handle, samples, WHISPER_THREADS) ?: synchronized(this) {
             if (cancelled) throw CancellationException() else error("Whisper decode failed")
         }
         return DataInputStream(bytes.inputStream()).use { reader ->

@@ -2,6 +2,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <string>
 #include <vector>
 #include "whisper.h"
 
@@ -9,6 +10,7 @@ namespace {
 struct Session {
     whisper_context * ctx;
     std::atomic<bool> stop {false};
+    std::string language {}; // of the previous window
 };
 void discard_log(ggml_log_level, const char *, void *) {}
 void number(std::vector<uint8_t> & out, int32_t n) {
@@ -20,6 +22,65 @@ void text(std::vector<uint8_t> & out, const char * s) {
     number(out, static_cast<int32_t>(len));
     if (len) out.insert(out.end(), s, s + len);
 }
+// Language of the audio the encoder has just processed: one decoder step instead of a second encoder pass.
+const char * heard(whisper_context * ctx, int threads) {
+    const auto start = whisper_token_sot(ctx);
+    if (whisper_decode(ctx, &start, 1, 0, threads) != 0) return nullptr;
+    const auto logits = whisper_get_logits(ctx);
+    int best = 0;
+    for (int i = 1; i <= whisper_lang_max_id(); ++i)
+        if (logits[whisper_token_lang(ctx, i)] > logits[whisper_token_lang(ctx, best)]) best = i;
+    return whisper_lang_str(best);
+}
+// "auto" encodes every window twice, about half the time on a phone. Assume the previous window's language,
+// check it on the first encoded chunk, and fall back to "auto" only when it changed.
+struct Guess {
+    std::string language;
+    int threads;
+    int encodes = 0;
+    bool checked = false, right = true;
+    bool check(whisper_context * ctx) {
+        if (!checked) { checked = true; const auto lang = heard(ctx, threads); right = lang && language == lang; }
+        return right;
+    }
+};
+bool transcribe(Session * s, const float * samples, int size, int threads) {
+    auto params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+    params.n_threads = threads;
+    params.language = "auto";
+    params.translate = false;
+    params.no_context = true;
+    params.token_timestamps = true;
+    params.temperature = 0;
+    params.temperature_inc = 0;
+    params.greedy.best_of = 1;
+    params.print_progress = params.print_realtime = params.print_timestamps = params.print_special = false;
+    params.abort_callback = [](void * data) { return static_cast<Session *>(data)->stop.load(); };
+    params.abort_callback_user_data = s;
+    bool done = false;
+    if (!s->language.empty()) {
+        Guess guess {s->language, threads};
+        params.language = guess.language.c_str();
+        // Called before each encoder pass; from the second one on, the first chunk is still loaded.
+        params.encoder_begin_callback = [](whisper_context * ctx, whisper_state *, void * data) {
+            auto g = static_cast<Guess *>(data);
+            return g->encodes++ == 0 || g->check(ctx);
+        };
+        params.encoder_begin_callback_user_data = &guess;
+        const int result = whisper_full(s->ctx, params, samples, size);
+        if (s->stop.load()) return false;
+        const bool right = guess.encodes == 0 || guess.check(s->ctx);
+        if (right && result != 0) return false;
+        done = right;
+        params.language = "auto";
+        params.encoder_begin_callback = nullptr;
+    }
+    if (!done && whisper_full(s->ctx, params, samples, size) != 0) return false;
+    if (s->stop.load()) return false;
+    const int lang = whisper_full_lang_id(s->ctx);
+    if (whisper_full_n_segments(s->ctx) > 0 && lang >= 0 && whisper_is_multilingual(s->ctx)) s->language = whisper_lang_str(lang);
+    return true;
+}
 int32_t time_cs(int64_t value) {
     return value < 0 || value > 6000 ? -1 : static_cast<int32_t>(value);
 }
@@ -30,7 +91,7 @@ Java_org_amicoscript_phase0_WhisperNative_open(JNIEnv * env, jobject, jstring pa
     whisper_log_set(discard_log, nullptr);
     auto config = whisper_context_default_params();
     config.use_gpu = false;
-    config.flash_attn = false;
+    config.flash_attn = true;
     const auto name = env->GetStringUTFChars(path, nullptr);
     if (!name) return 0;
     auto ctx = whisper_init_from_file_with_params(name, config);
@@ -58,19 +119,7 @@ Java_org_amicoscript_phase0_WhisperNative_decode(JNIEnv * env, jobject, jlong ha
     std::vector<float> samples(size);
     env->GetFloatArrayRegion(pcm, 0, size, samples.data());
     if (env->ExceptionCheck()) return nullptr;
-    auto params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
-    params.n_threads = threads;
-    params.language = "auto";
-    params.translate = false;
-    params.no_context = true;
-    params.token_timestamps = true;
-    params.temperature = 0;
-    params.temperature_inc = 0;
-    params.greedy.best_of = 1;
-    params.print_progress = params.print_realtime = params.print_timestamps = params.print_special = false;
-    params.abort_callback = [](void * data) { return static_cast<Session *>(data)->stop.load(); };
-    params.abort_callback_user_data = s;
-    if (whisper_full(s->ctx, params, samples.data(), size) != 0 || s->stop.load()) return nullptr;
+    if (!transcribe(s, samples.data(), size, threads)) return nullptr;
 
     std::vector<uint8_t> out;
     const int lang = whisper_full_lang_id(s->ctx);
