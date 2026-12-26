@@ -33,6 +33,13 @@ import java.io.InputStream
 import java.security.MessageDigest
 import java.util.Locale
 
+internal object ReaderMemory {
+    private const val GIB = 1024L * 1024 * 1024
+    fun supported(totalBytes: Long) = totalBytes >= 5 * GIB
+    fun canGenerate(totalBytes: Long, availableBytes: Long, lowMemory: Boolean) =
+        supported(totalBytes) && !lowMemory && availableBytes >= 2 * GIB
+}
+
 /** Optional, pinned pack. Only the user's explicit download uses the network; inference has no network client or tools. */
 internal class ReaderModel(private val app: PhaseApp, private val dir: File = File(app.noBackupFilesDir, "reader-model"),
                            private val source: ModelSource = PinnedHttps) {
@@ -41,7 +48,7 @@ internal class ReaderModel(private val app: PhaseApp, private val dir: File = Fi
     private val prepared = File(app.cacheDir, dir.name)
     private val staging = File(dir, ".staging.litertlm")
     private val memory get() = ActivityManager.MemoryInfo().also { app.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
-    val supported get() = memory.totalMem >= 5L * 1024 * 1024 * 1024
+    val supported get() = ReaderMemory.supported(memory.totalMem)
     val ready get() = supported && weights.isFile && weights.length() == BYTES
 
     init {
@@ -103,7 +110,8 @@ internal class ReaderModel(private val app: PhaseApp, private val dir: File = Fi
 
     private suspend fun <T> useModel(file: File, action: suspend (suspend (String, Int) -> String) -> T): T {
         val info = memory
-        if (info.lowMemory || info.availMem < 2L * 1024 * 1024 * 1024) throw ReaderGenerationError(R.string.reader_model_memory)
+        if (!ReaderMemory.canGenerate(info.totalMem, info.availMem, info.lowMemory))
+            throw ReaderGenerationError(R.string.reader_model_memory)
         currentCoroutineContext().ensureActive()
         // Native errors may include prompt contents; never log them, even on debug builds.
         Engine.setNativeMinLogSeverity(LogSeverity.INFINITY)

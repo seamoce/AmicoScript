@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RetranscribeSheet(clip: Clip, models: List<Model>, candidate: Model?, ready: Set<String>, enabled: Boolean,
+internal fun RetranscribeSheet(clip: Clip, models: List<Model>, candidate: Model?, ready: Set<String>, pace: TranscriptionPace?, enabled: Boolean,
                                close: () -> Unit, select: (Model) -> Unit, transcribe: (Model) -> Unit,
                                download: (Model) -> Unit, install: (Model) -> Unit) {
     val colors = MaterialTheme.colorScheme
@@ -55,6 +55,7 @@ internal fun RetranscribeSheet(clip: Clip, models: List<Model>, candidate: Model
                     }
                 }
             }
+            if (installed) TranscriptionEstimate(pace, clip.duration)
             Button(enabled = enabled && candidate != null, onClick = {
                 candidate?.let { if (installed) transcribe(it) else download(it) }
             }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), colors = cobaltButton()) {
@@ -71,4 +72,12 @@ internal fun RetranscribeSheet(clip: Clip, models: List<Model>, candidate: Model
             }
         }
     }
+}
+
+@Composable
+internal fun TranscriptionEstimate(pace: TranscriptionPace?, remainingSeconds: Double) {
+    val estimate = pace?.estimate(remainingSeconds)
+    Text(if (estimate == null) stringResource(R.string.asr_estimate_unavailable)
+        else stringResource(R.string.asr_estimate, notebookTime(estimate)),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

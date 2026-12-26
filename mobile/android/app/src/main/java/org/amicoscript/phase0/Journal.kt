@@ -56,6 +56,13 @@ internal class Journal(file: File) : AutoCloseable {
     fun run(id: String): Run? = runs("id = ?", id).firstOrNull()
     fun runsFor(clip: String): List<Run> = runs("clip = ?", clip)
     fun latestRun(): Run? = runs("1=1", null, " LIMIT 1").firstOrNull()
+
+    /** Sample only completed runs with speech from the same model setup on this device. */
+    fun transcriptionPace(model: Model): TranscriptionPace? = db.rawQuery(
+        "SELECT duration,seconds FROM runs WHERE model=? AND revision=? AND version=? AND cursor * $OWNED >= duration AND nextID>0 AND seconds>0 ORDER BY rowid DESC LIMIT 1",
+        arrayOf(model.id, model.revision, CHECKPOINT_VERSION.toString())
+    ).use { if (it.moveToFirst()) TranscriptionPace(it.getDouble(0), it.getDouble(1)) else null }
+
     private fun runs(where: String, arg: String?, limit: String = "") = db.rawQuery(
         "SELECT id,clip,model,revision,version,duration,cursor,nextID,seconds FROM runs WHERE $where ORDER BY rowid DESC$limit", arg?.let { arrayOf(it) }
     ).use { c -> buildList {

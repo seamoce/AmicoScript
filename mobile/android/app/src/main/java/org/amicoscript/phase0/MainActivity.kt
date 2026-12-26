@@ -106,6 +106,7 @@ private fun PhaseApp.startRun(clip: Clip, model: Model, run: Run?) {
 
 private data class Snapshot(val models: List<Model> = emptyList(), val ready: Set<String> = emptySet(),
                             val packs: Map<String, PackStorage> = emptyMap(), val freeModelSpace: Long? = null,
+                            val paces: Map<String, TranscriptionPace> = emptyMap(),
                             val clips: List<Clip> = emptyList(), val drafts: List<PendingDraft> = emptyList(),
                             val organization: LibraryOrganization = LibraryOrganization(),
                             val clip: Clip? = null, val runs: List<Run> = emptyList(), val run: Run? = null, val lines: List<Line> = emptyList(),
@@ -235,8 +236,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 val run = if (selected.run != null) runs.firstOrNull { it.id == selected.run } else runs.firstOrNull()
                 val models = app.models
                 val packs = if (setup) models.items.associate { it.id to models.storage(it) } else emptyMap()
+                val paces = if (clip == null || op?.kind == "asr") emptyMap() else models.items.filterNot(Model::speakers)
+                    .mapNotNull { model -> app.journal.transcriptionPace(model)?.let { model.id to it } }.toMap()
                 Snapshot(models = models.items, ready = models.items.filter(models::ready).map(Model::id).toSet(),
-                    packs = packs, freeModelSpace = if (setup) models.freeBytes() else null,
+                    packs = packs, freeModelSpace = if (setup) models.freeBytes() else null, paces = paces,
                     clips = clips, drafts = app.drafts.pending(), organization = app.journal.organization.snapshot(), clip = clip, runs = runs, run = run,
                     lines = run?.let { app.journal.lines(it.id) }.orEmpty(),
                     people = clip?.let { app.journal.people(it.id) }, speakers = run?.let { app.journal.speakers(it.id) },
@@ -464,8 +467,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             else NotebookModels(state.models, state.packs, state.freeModelSpace, !busy && state.freeModelSpace != null, preferredModel,
                                 download = { app.preparation.start(it.id) }, install = { pickPack(it.id) }, select = { selectPrepared(it.id) },
                                 remove = { removeModelID = it.id }, later = if (onboardingModels && !busy) ::leaveModels else null,
-                                readerModel = if (setup && !onboardingModels && state.readerModelSupported) ({
-                                    ReaderModelCard(state.readerModelReady, !busy, download = app.readerGeneration::download, install = { readerModelPicker.launch(arrayOf("*/*")) },
+                                readerModel = if (setup && !onboardingModels) ({
+                                    ReaderModelCard(state.readerModelSupported, state.readerModelReady, !busy, download = app.readerGeneration::download, install = { readerModelPicker.launch(arrayOf("*/*")) },
                                         remove = { removeReaderModel = true }, linkFailed = { app.notices.value = getString(R.string.external_link_failed) })
                                 }) else null)
                         }
@@ -547,11 +550,18 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     if (run?.done == false && !resumable) Text(stringResource(R.string.version_cannot_resume))
                                     if (run?.done == true && lines.isEmpty()) Text(stringResource(R.string.no_speech))
                                     when {
-                                        run == null && preferredReady != null -> Button(enabled = !busy, colors = cobaltButton(),
-                                            onClick = { app.startRun(clip, preferredReady, null) }) { Text(stringResource(R.string.transcribe)) }
+                                        run == null && preferredReady != null -> {
+                                            TranscriptionEstimate(state.paces[preferredReady.id], clip.duration)
+                                            Button(enabled = !busy, colors = cobaltButton(), onClick = { app.startRun(clip, preferredReady, null) }) {
+                                                Text(stringResource(R.string.transcribe))
+                                            }
+                                        }
                                         run == null -> TextButton(onClick = { setup = true }, enabled = !busy) { Text(stringResource(R.string.choose_model)) }
-                                        resumeModel != null -> Button(enabled = !busy, colors = cobaltButton(), onClick = { app.startRun(clip, resumeModel, run) }) {
-                                            Text(stringResource(R.string.resume_from, notebookTime(run.completedSeconds)))
+                                        resumeModel != null -> {
+                                            TranscriptionEstimate(state.paces[resumeModel.id], run.duration - run.completedSeconds)
+                                            Button(enabled = !busy, colors = cobaltButton(), onClick = { app.startRun(clip, resumeModel, run) }) {
+                                                Text(stringResource(R.string.resume_from, notebookTime(run.completedSeconds)))
+                                            }
                                         }
                                         resumable -> {
                                             Text(stringResource(R.string.model_reinstall_to_resume, runModel.label))
@@ -582,12 +592,14 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         }
         if (clip != null && review != null && !busy && !modelsOpen && page == null) {
             val close = { app.selection.value = Selection(); searching = false; query = "" }
-            SaveReviewSheet(app, clip, state.organization, state.people, review, close, ready = preferredReady != null, transcribe = {
+            val continuing = run?.takeIf { resumable && it.model == preferredReady?.id }
+            SaveReviewSheet(app, clip, state.organization, state.people, review, close, ready = preferredReady != null,
+                pace = state.paces[preferredReady?.id], remaining = clip.duration - (continuing?.completedSeconds ?: 0.0), transcribe = {
                 if (preferredReady == null) setup = true
                 else {
                     searching = false; query = ""
                     app.selection.value = selected.copy(review = null)
-                    app.startRun(clip, preferredReady, run.takeIf { resumable && it?.model == preferredReady.id })
+                    app.startRun(clip, preferredReady, continuing)
                 }
             })
         }
@@ -670,7 +682,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             dismissButton = { TextButton(onClick = { exportDialog = false; exportText = true; exportPicker.launch("amico-$exportID.json") }) { Text(stringResource(R.string.metrics_with_text)) } })
         if (reader && repeatOpen) {
             val candidate = transcriptionModels.firstOrNull { it.id == retranscribeModel }
-            RetranscribeSheet(clip, transcriptionModels, candidate, state.ready, !busy, close = ::closeRetranscribe,
+            RetranscribeSheet(clip, transcriptionModels, candidate, state.ready, state.paces[candidate?.id], !busy, close = ::closeRetranscribe,
                 select = { retranscribeModel = it.id },
                 transcribe = { model ->
                     closeRetranscribe()
@@ -684,7 +696,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun SaveReviewSheet(app: PhaseApp, clip: Clip, organization: LibraryOrganization, savedPeople: List<String>?,
-                            review: Review, close: () -> Unit, ready: Boolean, transcribe: () -> Unit) {
+                            review: Review, close: () -> Unit, ready: Boolean, pace: TranscriptionPace?, remaining: Double, transcribe: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val current = recordingTitle(clip)
     var title by rememberSaveable(clip.id, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(current, TextRange(current.length))) }
@@ -731,6 +743,7 @@ private fun SaveReviewSheet(app: PhaseApp, clip: Clip, organization: LibraryOrga
             PeopleChips(people, { people = ArrayList(it); peopleEdited = true }, enabled = !saving)
             if (review != Review.Recorded) Text(stringResource(R.string.saved_on_phone), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (ready) TranscriptionEstimate(pace, remaining)
                 Button(onClick = { saveThen(transcribe) }, enabled = canSave(), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), colors = cobaltButton()) {
                     Text(stringResource(if (ready) R.string.transcribe else R.string.choose_model))
                 }

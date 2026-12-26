@@ -135,6 +135,8 @@
     <string name="mic_notification_detail">Tap to return to the app</string>
     <string name="asr_start_failed">Android blocked transcription from continuing. Saved work is unchanged.</string>
     <string name="asr_processing">Transcribing audio…</string>
+    <string name="asr_estimate">About %1$s for speech transcription, based on the last completed run with this model on this phone. Excludes model loading and speaker labels. This is not a time limit.</string>
+    <string name="asr_estimate_unavailable">No time estimate yet: there is no completed speech transcription with this model on this phone.</string>
     <string name="asr_notification_progress">%1$s of %2$s saved</string>
     <string name="asr_done">Transcription complete.</string>
     <string name="asr_paused_notification">Paused because notification controls were unavailable. Resume in the app.</string>

@@ -21,12 +21,17 @@ import androidx.compose.ui.unit.sp
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ReaderModelCard(ready: Boolean, enabled: Boolean, download: () -> Unit, install: () -> Unit, remove: () -> Unit, linkFailed: () -> Unit) {
+internal fun ReaderModelCard(supported: Boolean, ready: Boolean, enabled: Boolean, download: () -> Unit, install: () -> Unit, remove: () -> Unit, linkFailed: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     SettingsGroup(stringResource(R.string.reader_model_group)) {
+        if (!supported) {
+            Text(stringResource(R.string.reader_model_ram_unsupported), Modifier.padding(16.dp), color = colors.onSurfaceVariant)
+            return@SettingsGroup
+        }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Gemma 4 E2B · LiteRT-LM", style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.reader_model_detail), color = colors.onSurfaceVariant)
+            Text(stringResource(R.string.reader_model_ram), color = colors.onSurfaceVariant)
             val size = Formatter.formatFileSize(LocalContext.current, ReaderModel.BYTES)
             Text(stringResource(if (ready) R.string.reader_model_ready else R.string.model_pack_size, size),
                 color = if (ready) colors.primary else colors.onSurfaceVariant)
@@ -109,9 +114,12 @@ internal fun ReaderSummaryCard(notes: SummaryNotes?, declined: Boolean, generate
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
             if (declined) Text(stringResource(R.string.summary_declined), Modifier.padding(horizontal = 16.dp), color = colors.onSurfaceVariant)
-            if (generate != null && (notes == null || expanded)) TextButton(onClick = generate, enabled = enabled,
-                modifier = Modifier.padding(horizontal = 4.dp).heightIn(min = 48.dp)) {
-                Text(stringResource(if (notes == null) R.string.summary_generate else R.string.summary_regenerate))
+            if (generate != null && (notes == null || expanded)) {
+                Text(stringResource(R.string.summary_estimate_unavailable), Modifier.padding(horizontal = 16.dp),
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                TextButton(onClick = generate, enabled = enabled, modifier = Modifier.padding(horizontal = 4.dp).heightIn(min = 48.dp)) {
+                    Text(stringResource(if (notes == null) R.string.summary_generate else R.string.summary_regenerate))
+                }
             }
             if (notes != null && expanded) TextButton(onClick = { reporting = true }, modifier = Modifier.padding(horizontal = 4.dp).heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.report_summary))

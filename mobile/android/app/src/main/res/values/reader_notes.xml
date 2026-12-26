@@ -2,6 +2,9 @@
 <resources>
     <string name="reader_model_group">Experimental reader model</string>
     <string name="reader_model_detail">Optional. Generates summaries and suggests titles on this phone. It needs about 3.3 GB of storage, so use Wi-Fi to download it and keep the app open. Your transcripts are not sent anywhere.</string>
+    <string name="reader_model_ram">Summaries and suggested titles need at least 5 GiB of RAM reported by Android and enough free memory. This does not affect transcription.</string>
+    <string name="reader_model_ram_unsupported">Android reports less than the 5 GiB of RAM needed for summaries and suggested titles. You can still transcribe audio.</string>
+    <string name="summary_estimate_unavailable">Summary generation time is not estimated on this device.</string>
     <string name="reader_model_source">Open model source</string>
     <string name="reader_model_install">Install from Files</string>
     <string name="reader_model_offline">No internet connection. Connect and try again.</string>
