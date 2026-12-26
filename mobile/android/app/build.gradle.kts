@@ -25,8 +25,8 @@ android {
         applicationId = "org.amicoscript"
         minSdk = 29
         targetSdk = 36
-        versionCode = 16
-        versionName = "0.16-beta"
+        versionCode = 17
+        versionName = "0.17-beta"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters.add("arm64-v8a") }
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static" } }
@@ -43,6 +43,8 @@ android {
         debug {
             // Connected test cleanup must not uninstall the sideload app or its private audio.
             applicationIdSuffix = ".debug"
+            // Unoptimized whisper.cpp is too slow to test on a real phone.
+            externalNativeBuild { cmake { arguments += "-DCMAKE_BUILD_TYPE=Release" } }
         }
         release {
             // Without the upload key this is sideload only, signed with the local development key.

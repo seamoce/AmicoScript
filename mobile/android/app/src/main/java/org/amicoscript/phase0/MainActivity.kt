@@ -144,6 +144,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var discardDraftID by rememberSaveable { mutableStateOf<String?>(null) }
     var removeModelID by rememberSaveable { mutableStateOf<String?>(null) }
     var captureID by rememberSaveable { mutableStateOf<String?>(null) }
+    var askControls by rememberSaveable { mutableStateOf(false) }
     var exportID by rememberSaveable { mutableStateOf("") }
     var exportText by rememberSaveable { mutableStateOf(false) }
     var exportDialog by rememberSaveable { mutableStateOf(false) }
@@ -169,23 +170,34 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val micControls = remember(rev, notificationRefresh) { app.controls(MIC_CHANNEL) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
-        val watcher = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) notificationRefresh++ }
+        val watcher = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationRefresh++
+                // Back from system settings with controls enabled: let the user press Record again.
+                if (app.controls(MIC_CHANNEL)) askControls = false
+            }
+        }
         lifecycle.addObserver(watcher)
         onDispose { lifecycle.removeObserver(watcher) }
     }
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notificationRefresh++ }
     fun captureNow(draft: String?) {
         if (app.operation.value != null) return
         app.notifications.cancel(MIC_NOTIFICATION)
         app.serviceStart(CaptureService::class.java, "mic", getString(R.string.opening_mic)) { draft?.let { putExtra("draft", it) } }
     }
+    // Without notification controls the service pauses as soon as the screen locks, so say it before recording.
+    fun captureOrAsk(draft: String?) { if (app.controls(MIC_CHANNEL)) captureNow(draft) else askControls = true }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        notificationRefresh++
+        if (askControls && app.controls(MIC_CHANNEL)) { askControls = false; captureNow(captureID) }
+    }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) captureNow(captureID)
+        if (granted) captureOrAsk(captureID)
         else app.notices.value = getString(R.string.microphone_permission_denied)
     }
     fun capture(draft: String?) {
         captureID = draft
-        if (app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) captureNow(draft)
+        if (app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) captureOrAsk(draft)
         else micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { uri -> importAudio(app, uri, Review.Imported) } }
@@ -615,6 +627,11 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         organizing?.let { request ->
             OrganizationSheet(app, request, state.clips, state.organization) { changed -> organizing = null; if (changed) picked = emptyList() }
         }
+        if (askControls) AlertDialog(onDismissRequest = { askControls = false },
+            title = { Text(stringResource(R.string.record_locked_title)) },
+            text = { Text(stringResource(R.string.record_locked_detail)) },
+            confirmButton = { TextButton(onClick = ::notifications) { Text(stringResource(R.string.record_locked_allow)) } },
+            dismissButton = { TextButton(onClick = { askControls = false; captureNow(captureID) }) { Text(stringResource(R.string.record_locked_skip)) } })
         if (removeReaderModel && setup) AlertDialog(onDismissRequest = { removeReaderModel = false },
             title = { Text(stringResource(R.string.reader_model_remove_title)) }, text = { Text(stringResource(R.string.reader_model_remove_detail)) },
             confirmButton = { TextButton(enabled = !busy, onClick = {

@@ -120,6 +120,10 @@
     <string name="mic_off_saving">Microfono spento · salvataggio sul telefono</string>
     <string name="draft_discarded">Bozza scartata.</string>
     <string name="mic_paused">Registrazione in pausa. Il microfono è spento.</string>
+    <string name="record_locked_title">Registrare a schermo spento?</string>
+    <string name="record_locked_detail">Consenti le notifiche per continuare a registrare quando blocchi lo schermo o esci dall’app. La notifica mostra solo il tempo, Pausa e Stop. Senza, la registrazione va in pausa.</string>
+    <string name="record_locked_allow">Consenti notifiche</string>
+    <string name="record_locked_skip">Registra comunque</string>
     <string name="mic_paused_notification">Registrazione in pausa perché i controlli nella notifica non erano disponibili. Riprendi nell’app.</string>
     <string name="mic_interrupted">Registrazione interrotta. Il microfono è spento. Riprendi nell’app.</string>
     <string name="mic_recover">Registrazione fermata. Puoi recuperare l’audio salvato della bozza nell’app.</string>

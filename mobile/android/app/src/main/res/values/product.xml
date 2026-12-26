@@ -122,6 +122,10 @@
     <string name="mic_off_saving">Microphone off · saving on this phone</string>
     <string name="draft_discarded">Draft discarded.</string>
     <string name="mic_paused">Recording paused. The microphone is off.</string>
+    <string name="record_locked_title">Record with the screen locked?</string>
+    <string name="record_locked_detail">Allow notifications so recording can continue when you lock the screen or leave the app. The notification only shows the timer, Pause and Stop. Without it, recording pauses.</string>
+    <string name="record_locked_allow">Allow notifications</string>
+    <string name="record_locked_skip">Record anyway</string>
     <string name="mic_paused_notification">Recording paused because notification controls were unavailable. Resume in the app.</string>
     <string name="mic_interrupted">Recording interrupted. The microphone is off. Resume in the app.</string>
     <string name="mic_recover">Recording stopped. Saved draft audio can be recovered in the app.</string>
