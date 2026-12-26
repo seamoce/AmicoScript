@@ -19,6 +19,22 @@ class WindowsTest {
         assertFalse(equivalent(Word("sì", 3.0, 4.0), Word("sì", 3.6, 4.0)))
     }
 
+    @Test fun segmentWithoutWordTimesDoesNotRepeatTheOwnedPrefixAtTheSeam() {
+        // Whisper Base on Redmi, 26 s seam: the left decode has word times, the right uses segment times.
+        val first = stitch(listOf(speech(Word("aperta", 23.67, 24.09), Word("una", 24.09, 24.3),
+            Word("domanda,", 24.3, 24.91), Word("serve", 24.99, 25.19), Word("un", 25.29, 25.42),
+            Word("altro", 25.49, 25.77), Word("teléfono", 25.77, 26.4), Word("per", 26.4, 26.56),
+            Word("provare", 26.56, 26.88))), Window.at(0, 32.1828125), Seam(emptyList(), emptyList()), 0)
+        val checkpoint = Seam(first.lines.flatMap(Line::words).filter { it.end >= 24.0 }, first.deferred)
+        val second = stitch(listOf(Line(0.0, 5.5,
+            " una domanda, serve un altro teléfono per provare i riassunti, ne riparliamo marte di prossimo")),
+            Window.at(1, 32.1828125), checkpoint, 1)
+
+        assertEquals("aperta una domanda, serve un altro", first.lines.single().text)
+        assertEquals(Line(25.77, 29.5, "teléfono per provare i riassunti, ne riparliamo marte di prossimo", id = 1),
+            second.lines.single())
+    }
+
     @Test fun hourUses139BoundedWindowsWithOriginalOffsets() {
         val windows = (0..138).map { Window.at(it, 3600.0) }
         assertEquals(Window(0.0, 26.0, 0.0, 28.0), windows.first())
