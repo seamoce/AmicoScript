@@ -35,6 +35,21 @@ class WindowsTest {
             second.lines.single())
     }
 
+    @Test fun fallbackKeepsActualRepetitionAfterTheBoundaryAndDoesNotGuessWithoutAnchors() {
+        val window = Window.at(1, 54.0)
+        val saved = listOf(Word("Sì", 24.2, 24.5), Word("certo.", 24.55, 24.9))
+        val deferred = listOf(Word("sì", 26.1, 26.4), Word("certo", 26.42, 26.8))
+        val repeats = Line(.57, 4.0, "sì certo, sì certo, ancora")
+        val result = stitch(listOf(repeats), window, Seam(saved, deferred), 7)
+        assertEquals(Line(26.1, 28.0, "sì certo, ancora", id = 7), result.lines.single())
+
+        val owned = Line(2.1, 4.0, "sì certo, davvero")
+        val ambiguous = repeats.copy(start = 1.1)
+        assertEquals(owned.text, stitch(listOf(owned), window, Seam(saved, deferred), 7).lines.single().text)
+        assertEquals(ambiguous.text, stitch(listOf(ambiguous), window, Seam(saved, deferred), 7).lines.single().text)
+        assertEquals(repeats.text, stitch(listOf(repeats), window, Seam(saved, emptyList()), 7).lines.single().text)
+    }
+
     @Test fun hourUses139BoundedWindowsWithOriginalOffsets() {
         val windows = (0..138).map { Window.at(it, 3600.0) }
         assertEquals(Window(0.0, 26.0, 0.0, 28.0), windows.first())

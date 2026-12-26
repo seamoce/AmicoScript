@@ -65,20 +65,43 @@ internal fun stitch(decoded: List<Line>, w: Window, prior: Seam, firstID: Int): 
             val end = absolute(segment.end)
             val midpoint = (start + end) / 2
             if (midpoint < w.start || midpoint >= w.end) continue
+            val trim = if (atSeam && start < w.start) trimFallbackPrefix(segment.text, start, end, w, prior) else null
             atSeam = false
-            segment.copy(start = start, end = end)
+            segment.copy(start = trim?.second ?: start, end = end, text = trim?.first ?: segment.text)
         }
         if (line.text.isNotBlank()) out.add(line.copy(id = firstID + out.size, text = line.text.trim()))
     }
     return Stitched(out, deferred)
 }
 
-internal fun equivalent(a: Word, b: Word): Boolean {
-    if (minOf(a.end, b.end) <= maxOf(a.start, b.start) || abs(a.start - b.start) >= .6) return false
-    fun key(s: String) = s.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit)
-    val first = key(a.word)
-    return first.isNotEmpty() && first == key(b.word)
+private const val TIMING_JITTER = .6
+private val textWord = Regex("\\S+")
+
+/** An untimed segment can carry left context. Trim only a timed, unambiguous bridge across ownership. */
+private fun trimFallbackPrefix(text: String, start: Double, end: Double, w: Window, prior: Seam): Pair<String, Double>? {
+    val parts = textWord.findAll(text).toList()
+    val saved = prior.saved.takeLastWhile { it.end >= w.readStart }
+    val anchors = prior.deferred.take(2)
+    // The left decode must also have heard the first two surviving words on the right, with real timings.
+    if (anchors.size < 2 || anchors.first().start < start || anchors.first().start >= w.start + CONTEXT || anchors.last().end > end ||
+        anchors.any { it.end <= it.start || (it.start + it.end) / 2 < w.start }) return null
+    val count = (2..minOf(saved.size, parts.size - anchors.size)).filter { n ->
+        val suffix = saved.takeLast(n)
+        abs(suffix.first().start - start) < TIMING_JITTER && suffix.first().start >= w.readStart &&
+            suffix.last().end <= anchors.first().start &&
+            (suffix + anchors).zip(parts).all { (word, part) -> sameWord(word.word, part.value) }
+    }.singleOrNull() ?: return null
+    return text.substring(parts[count].range.first) to anchors.first().start
 }
+
+private fun sameWord(a: String, b: String): Boolean {
+    fun key(s: String) = s.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit)
+    val first = key(a)
+    return first.isNotEmpty() && first == key(b)
+}
+
+internal fun equivalent(a: Word, b: Word): Boolean =
+    minOf(a.end, b.end) > maxOf(a.start, b.start) && abs(a.start - b.start) < TIMING_JITTER && sameWord(a.word, b.word)
 
 /** Aggregate genuine subword timing; use no word timings if the sequence is incomplete or invalid. */
 internal fun timedWords(tokens: List<Word>, sentencePiece: Boolean, allowPoints: Boolean = false): List<Word> {
