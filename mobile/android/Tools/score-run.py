@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 import sys
 
@@ -22,6 +23,33 @@ def timed_text(segments, start, end):
         elif start <= (segment['start'] + segment['end']) / 2 < end:
             selected.append(segment['text'])
     return ' '.join(selected)
+
+
+def score_utterances(document, sha, reference, segments):
+    if document.get('sha256') != sha:
+        raise ValueError('utterance reference SHA-256 missing or different from audio')
+    rows = document['utterances']
+    if words(' '.join(row['text'] for row in rows)) != words(reference):
+        raise ValueError('utterance texts do not match the whole reference in order')
+    scored, totals, previous_end = [], {}, 0
+    for cue in rows:
+        start, end = cue['start'], cue['end']
+        if not (math.isfinite(start) and math.isfinite(end) and previous_end <= start < end):
+            raise ValueError('utterances must be finite, ordered, positive and non-overlapping')
+        if not cue['language'].strip() or not words(cue['text']):
+            raise ValueError('each utterance needs a language and reference words')
+        previous_end = end
+        heard = timed_text(segments, start, end)
+        metrics = score(cue['text'], heard)
+        scored.append(dict(cue, heard=heard, no_recognized_words=not words(heard), **metrics))
+        lang = totals.setdefault(cue['language'], dict(reference_words=0, word_edits=0, empty_utterances=0, utterances=0))
+        lang['reference_words'] += metrics['reference_words']
+        lang['word_edits'] += metrics['word_edits']
+        lang['empty_utterances'] += not words(heard)
+        lang['utterances'] += 1
+    for lang in totals.values():
+        lang['wer'] = lang['word_edits'] / lang['reference_words']
+    return scored, totals
 
 
 def repetition_candidates(segments, windows):
@@ -45,6 +73,7 @@ def main():
     parser.add_argument('--manifest', type=Path, help='Shared iOS synthetic manifest with seam cues')
     parser.add_argument('--utterances', type=Path, help='JSON object with utterances [{start,end,text,language}], e.g. VoxPopuli sidecar')
     parser.add_argument('--partial', action='store_true', help='Permit an incomplete run, for recovery inspection, not model ranking')
+    parser.add_argument('--require-uninterrupted', action='store_true', help='Reject completed runs with more than one attempt')
     parser.add_argument('--before-resume', type=Path, help='Partial same-run Include text export taken after the stop')
     parser.add_argument('--baseline', type=Path, help='Uninterrupted Include text export of the same model revision and audio')
     args = parser.parse_args()
@@ -64,14 +93,24 @@ def main():
         parser.error('checkpoint segment IDs do not match transcript')
     attempts = run['attempts']
     uninterrupted = run['complete'] and len(attempts) == 1 and attempts[0]['status'] == 'complete' and attempts[0]['fromWindow'] == 0
-    health = attempts[-1].get('health', {}) if attempts else {}
+    if args.require_uninterrupted and not uninterrupted:
+        parser.error('comparison requires one uninterrupted complete attempt starting at window zero')
+    last = attempts[-1] if attempts else {}
+    health = last.get('health', {})
+    reference = args.reference.read_text(encoding='utf-8')
     result = dict(
         audio_sha256=sha, model=run['model']['id'], revision=run['runRevision'], complete=run['complete'],
         uninterrupted=uninterrupted, platform=run['platform'], windows=len(windows),
-        wall_seconds=attempts[0]['wallSeconds'] if uninterrupted else None,
-        wall_rtf=attempts[0]['wallSeconds'] / run['duration'] if uninterrupted else None,
+        window_languages=[{k: w.get(k) for k in ('ordinal', 'ownedStart', 'ownedEnd', 'language')} for w in windows],
+        duration_seconds=run['duration'],
+        wall_seconds=last['wallSeconds'] if uninterrupted else None,
+        wall_rtf=last['wallSeconds'] / run['duration'] if uninterrupted else None,
+        first_text_seconds=last.get('firstTextSeconds') if uninterrupted else None,
+        first_commit_seconds=last.get('firstCommitSeconds') if uninterrupted else None,
+        last_attempt_status=last.get('status'),
         last_attempt_peak_rss_bytes=health.get('peakRssBytes'), last_attempt_thermal_highest=health.get('thermalHighest'),
-        **score(args.reference.read_text(encoding='utf-8'), ' '.join(s['text'] for s in segments)),
+        last_attempt_initial_battery=health.get('initialBattery'), last_attempt_final_battery=health.get('finalBattery'),
+        **score(reference, ' '.join(s['text'] for s in segments)),
         seam_repetition_review=repetition_candidates(segments, windows),
     )
     for path, is_prefix in ((args.before_resume, True), (args.baseline, False)):
@@ -100,19 +139,13 @@ def main():
             parser.error('no matching audio/reference in synthetic manifest')
         result['boundary_cues'] = inspect_cues(segments, fixture)
     if args.utterances:
-        utterances = read_json(args.utterances)
-        if utterances.get('sha256', sha) != sha:
-            parser.error('utterance reference SHA-256 differs from audio')
-        result['utterances'] = []
-        totals = {}
-        for cue in utterances['utterances']:
-            heard = timed_text(segments, cue['start'], cue['end'])
-            metrics = score(cue['text'], heard)
-            result['utterances'].append(dict(cue, heard=heard, no_recognized_words=not words(heard), **metrics))
-            lang = totals.setdefault(cue['language'], [0, 0])
-            lang[0] += metrics['reference_words']
-            lang[1] += metrics['word_edits']
-        result['timed_utterance_wer_by_language'] = {k: (v[1] / v[0] if v[0] else None) for k, v in totals.items()}
+        try:
+            scored, totals = score_utterances(read_json(args.utterances), sha, reference, segments)
+        except (ValueError, KeyError, TypeError) as error:
+            parser.error(f'invalid --utterances: {error}')
+        result['utterances'] = scored
+        result['timed_utterance_totals_by_language'] = totals
+        result['timed_utterance_wer_by_language'] = {k: v['wer'] for k, v in totals.items()}
     print(json.dumps(result, indent=2, ensure_ascii=False))
 
 
