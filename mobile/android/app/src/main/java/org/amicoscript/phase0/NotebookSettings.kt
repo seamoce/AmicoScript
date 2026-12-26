@@ -37,7 +37,7 @@ internal enum class Appearance(@get:StringRes val title: Int) {
 
 internal enum class SettingsPage(@get:StringRes val title: Int) {
     Home(R.string.settings), Welcome(R.string.welcome), About(R.string.about), Licenses(R.string.licenses),
-    License(R.string.licenses), Diagnostics(R.string.diagnostics)
+    License(R.string.licenses), Diagnostics(R.string.diagnostics), VoiceProfiles(R.string.identity_profiles)
 }
 
 @Composable
@@ -63,6 +63,10 @@ internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Un
             SettingsLink(stringResource(R.string.diagnostics), { go(SettingsPage.Diagnostics) })
             SettingsRule()
             SettingsLink(stringResource(R.string.notification_controls), notifications)
+            if (BuildConfig.VOICE_IDENTITY_PROTOTYPE) {
+                SettingsRule()
+                SettingsLink(stringResource(R.string.identity_profiles), { go(SettingsPage.VoiceProfiles) })
+            }
         }
         SettingsGroup(stringResource(R.string.app_name)) {
             SettingsLink(stringResource(R.string.welcome), { go(SettingsPage.Welcome) })

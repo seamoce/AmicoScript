@@ -1,0 +1,24 @@
+<resources>
+    <string name="identity_profiles">Voice profiles · experiment</string>
+    <string name="identity_profiles_detail">Profiles stay on this device and are never backed up or exported. Renaming or forgetting a profile does not change names already confirmed in recordings.</string>
+    <string name="identity_profiles_empty">No profiles. Name a voice in “Who’s speaking?” to create one.</string>
+    <string name="identity_review_hint">Experimental comparison, never automatic. Listen and verify every suggestion.</string>
+    <string name="identity_compare">Check remembered voices</string>
+    <string name="identity_remember">Remember this voice</string>
+    <string name="identity_enroll_consent">Only with the speaker’s explicit consent: create the biometric voice profile “%1$s” from several excerpts of this recording. It stays here without audio copies, backups or exports. The profile is separate from the recording’s labels and can be forgotten in Settings.</string>
+    <string name="identity_compare_consent">Only with the speaker’s explicit consent: compare several excerpts of this voice with profiles on this device. The result is experimental; it will not write a name or store a new voiceprint.</string>
+    <string name="identity_confirm_enroll">I have consent, remember</string>
+    <string name="identity_confirm_compare">I have consent, compare</string>
+    <string name="identity_working">Checking voice locally…</string>
+    <string name="identity_failed">Voice profile operation failed. Do not rely on the suggestion.</string>
+    <string name="identity_no_match">No reliable match or not enough clean excerpts. You can still choose a name yourself.</string>
+    <string name="identity_remembered">Profile remembered on this device only.</string>
+    <string name="identity_suggestion">This could be %1$s. Listen to verify.</string>
+    <string name="identity_accept">Use this name in review</string>
+    <string name="identity_ignore">Ignore</string>
+    <string name="identity_rename">Rename profile</string>
+    <string name="identity_forget">Forget profile</string>
+    <string name="identity_confirm_forget">Forget this voice</string>
+    <string name="identity_forget_confirm">Forget the profile “%1$s”? Names already confirmed in recordings will remain.</string>
+    <string name="identity_incompatible">Profile from another version: excluded from comparisons.</string>
+</resources>

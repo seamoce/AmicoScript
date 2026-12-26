@@ -68,6 +68,7 @@ internal class PhaseApp : Application() {
         }
     }
     val journal by lazy { Journal(File(noBackupFilesDir, "jobs.sqlite")) }
+    val voiceIdentity by lazy { LocalVoiceIdentity(this) }
     val drafts by lazy {
         Drafts(File(noBackupFilesDir, "drafts"), clips).also { store ->
             // Run before exposing the store to capture or the library. Hidden drafts stay hidden if cleanup fails.

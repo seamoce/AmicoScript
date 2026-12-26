@@ -166,6 +166,15 @@ internal class Models(private val context: Context, private val root: File) {
         return model.diarize(directory(model), clip, count)
     }
 
+    fun identityEvidence(clip: Clip, labels: SpeakerLabels, voice: String): IdentityEvidence? {
+        val ranges = identityExcerpts(labels, voice, clip.frames)
+        if (ranges.isEmpty()) return null
+        val model = get(SPEAKER_MODEL)
+        if (!ready(model)) return null
+        val weights = File(directory(model), model.files[1].name)
+        return IdentityEvidence.from(SpeakerNative.embed(weights.path, clip.pcm.path, clip.frames, ranges))
+    }
+
     fun load(model: Model): Decoder {
         check(!model.speakers && ready(model))
         return openDecoder(model, directory(model))

@@ -13,6 +13,7 @@ plugins {
 // Play uploads: Tools/build-play-bundle.sh reads the password from the macOS keychain.
 val uploadStore = providers.environmentVariable("AMICO_UPLOAD_STORE").orNull
 val uploadPassword = providers.environmentVariable("AMICO_UPLOAD_PASSWORD").orNull
+val voiceIdentityPrototype = providers.gradleProperty("voiceIdentityPrototype").orNull == "true"
 
 android {
     // Keep the source namespace stable for the native Whisper JNI bindings.
@@ -28,6 +29,7 @@ android {
         versionCode = 17
         versionName = "0.17-beta"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("boolean", "VOICE_IDENTITY_PROTOTYPE", "false")
         ndk { abiFilters.add("arm64-v8a") }
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static" } }
     }
@@ -42,7 +44,11 @@ android {
     buildTypes {
         debug {
             // Connected test cleanup must not uninstall the sideload app or its private audio.
-            applicationIdSuffix = ".debug"
+            applicationIdSuffix = if (voiceIdentityPrototype) ".voiceidentity" else ".debug"
+            if (voiceIdentityPrototype) {
+                versionNameSuffix = "-voice-identity"
+                buildConfigField("boolean", "VOICE_IDENTITY_PROTOTYPE", "true")
+            }
             // Unoptimized whisper.cpp is too slow to test on a real phone.
             externalNativeBuild { cmake { arguments += "-DCMAKE_BUILD_TYPE=Release" } }
         }
@@ -53,7 +59,7 @@ android {
         }
     }
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     sourceSets["androidTest"].assets.srcDir("../../ios/Fixtures")
 }

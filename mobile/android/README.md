@@ -46,6 +46,8 @@ In **Models**, download the optional **Speaker labels** pack (35.3 MB), or insta
 
 Tap **Review** to hear a sample, name or merge voices, then **Use these names**. Press and hold a line to choose another voice or correct its text. TXT, Markdown and SRT include the names shown in the chosen version. Removing the pack does not remove existing labels. Overlapping speech and larger groups can be misidentified. See [emulator results and hardware follow-up](BENCHMARKS.md#speaker-labels-app-validation).
 
+The [local voice-identity prototype](VOICE_IDENTITY.md) is only available in a separately installed, explicitly enabled debug build. It is not part of the release.
+
 ## Experimental summaries and titles
 
 On an eligible phone, open **Models → Experimental reader model** and tap **Download** (2,481,831,936 bytes, plus about 790 MB of prepared weights in the app’s cache; use Wi-Fi and keep the app open, since an interrupted download starts over). To use a copy you already have, get the raw [`gemma-4-E2B-it.litertlm`](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/ee5aff3ceb300961612fa38b314dd4ff8dfabea0/gemma-4-E2B-it.litertlm) file and choose **Install from Files**. Both verify the pinned SHA-256 and run a local response test before installing. When installing from Files, allow room for the original file and the private copy. This trial requires 5 GiB of RAM reported by Android and checks available memory again at generation time. Gemma 4 E2B is not bundled, downloaded without asking, or a transcription-model choice.
