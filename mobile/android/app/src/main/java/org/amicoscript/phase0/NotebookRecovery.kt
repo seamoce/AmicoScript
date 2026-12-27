@@ -4,13 +4,13 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import java.util.Date
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DraftCard(draft: PendingDraft, enabled: Boolean, resume: () -> Unit, save: () -> Unit, discard: () -> Unit) {
     val colors = MaterialTheme.colorScheme
@@ -30,17 +30,17 @@ internal fun DraftCard(draft: PendingDraft, enabled: Boolean, resume: () -> Unit
                     Text(if (duration != null) stringResource(R.string.draft_details, notebookTime(duration)) else stringResource(R.string.draft_incomplete),
                         style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (draft.canResume) Button(onClick = resume, enabled = enabled, colors = cobaltButton(), modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.resume))
+                CompositionLocalProvider(LocalContentColor provides colors.error) {
+                    // The touch area reaches past the glyph, which lines up with the title and the buttons.
+                    Box(Modifier.offset(x = 12.dp, y = (-12).dp)) { NotebookIconButton(Glyph.Trash, R.string.discard, enabled, discard) }
                 }
+            }
+            if (draft.canResume || duration != null) SideBySide {
                 if (duration != null) FilledTonalButton(onClick = save, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.save_draft))
                 }
-                TextButton(onClick = discard, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp),
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) {
-                    Text(stringResource(R.string.discard))
+                if (draft.canResume) Button(onClick = resume, enabled = enabled, colors = cobaltButton(), modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.resume))
                 }
             }
         }

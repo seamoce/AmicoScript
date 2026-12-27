@@ -76,6 +76,8 @@ class MainActivity : ComponentActivity() {
     /** The first screen has its content. */
     internal var ready = false
     internal var recordButton: Rect? = null
+    /** Where Record was tapped; a draft resumed from its card has none. */
+    internal var recordFrom: Rect? = null
     internal var splashShown by mutableStateOf(false)
     internal var splashOnTop by mutableStateOf(false)
 
@@ -157,12 +159,15 @@ private data class Snapshot(val selection: Selection = Selection(), val models: 
 
 /** Reads the animation on its own, so changing the icons never recomposes the screen halfway through it. */
 @Composable
-private fun MainActivity.StatusBarIcons(dark: Boolean, onBlue: () -> Boolean) {
+private fun MainActivity.StatusBarIcons(dark: Boolean, blueBelow: () -> Boolean, onBlue: () -> Boolean) {
     val view = androidx.compose.ui.platform.LocalView.current
     val blue by rememberUpdatedState(onBlue)
     val darkTop by remember { derivedStateOf { blue() } }
-    val lightBottom = !dark && !splashShown
-    val lightTop = !dark && !darkTop // Read while composing: a read inside the effect alone would never run it again.
+    val below by rememberUpdatedState(blueBelow)
+    val darkBottom by remember { derivedStateOf { below() } }
+    // Read both while composing, even in dark: the launch screen leaves the light theme's icons behind, and only its end runs the effect again.
+    val lightBottom = !darkBottom && !dark
+    val lightTop = !darkTop && !dark
     SideEffect {
         WindowCompat.getInsetsController(window, view).apply {
             isAppearanceLightStatusBars = lightTop
@@ -354,7 +359,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         library -> Screen(Place.Library, if (searching && review == null) "search" else null, if (searching && review == null) 1 else 0)
         else -> Screen(Place.Loading)
     }
-    val motion = rememberScreenMotion(screen)
+    val motion = rememberScreenMotion(screen) { recordFrom.also { if (screen.place == Place.Recorder) recordFrom = null } }
     val uncovered by remember { derivedStateOf { motion.cover <= 0f } }
     val kept = remember { arrayOfNulls<ReaderView>(1) }
     val keptSaved = remember { arrayOfNulls<Snapshot>(1) }
@@ -471,7 +476,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         onDispose { view.keepScreenOn = false }
     }
     SideEffect { if (state.loaded || state.loadFailed) ready = true }
-    StatusBarIcons(dark) { splashOnTop || motion.cover > .1f || motion.listening > .5f || (screen.place == Place.Saved && savedBlue) }
+    StatusBarIcons(dark, blueBelow = { splashShown || motion.blueAtBottom }) { splashOnTop || motion.blueAtTop || motion.cover > .1f || motion.listening > .5f || (screen.place == Place.Saved && savedBlue) }
 
     MaterialTheme(theme, typography = notebookType) {
         if (welcome || page == SettingsPage.Welcome) {
@@ -499,7 +504,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     AnimatedVisibility(showRecord, enter = fadeIn(tween(180)) + scaleIn(tween(220), .8f), exit = fadeOut(tween(100)) + scaleOut(tween(100), .9f)) {
                         DisposableEffect(Unit) { onDispose { recordButton = null } }
                         // Its own entrance scales it around the centre, so take the size from the layout.
-                        ExtendedFloatingActionButton(onClick = { if (showRecord) capture(null) }, Modifier.onGloballyPositioned {
+                        ExtendedFloatingActionButton(onClick = { if (showRecord) { recordFrom = recordButton; capture(null) } }, Modifier.onGloballyPositioned {
                             val size = it.size.toSize()
                             recordButton = Rect(it.boundsInRoot().center - size.center, size)
                         }, shape = CircleShape, containerColor = cobalt, contentColor = Color.White) {
@@ -542,18 +547,20 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     }
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     // The library waits under the reader, so going back has nothing to build. A search stays out: its back button would answer first.
-                    if (screen.place == Place.Library || (screen.place == Place.Reader && !searching)) Column(motion.entrance(Modifier.widthIn(max = 680.dp).fillMaxSize())
+                    if (screen.place == Place.Library || motion.spreadingOverLibrary || (screen.place == Place.Reader && !searching)) Column(motion.entrance(Modifier.widthIn(max = 680.dp).fillMaxSize())
                         .graphicsLayer { alpha = if (motion.cover >= 1f) 0f else 1f }
-                        .then(if (screen.place == Place.Reader) Modifier.clearAndSetSemantics { } else Modifier)) {
+                        .then(if (screen.place != Place.Library) Modifier.clearAndSetSemantics { } else Modifier)) {
                         NotebookLibrary(app, visible, entries, libraryList, state.drafts, added, { added = null }, busy || review != null, asrControls && micControls,
                             searching && review == null, query, onSearch = { searching = it; if (!it) query = "" }, onQuery = { query = it },
                             onOpen = { app.selection.value = it },
                             onImport = { importPicker.launch(arrayOf("audio/*", "application/ogg")) }, onModels = { setup = true },
                             onSettings = { page = SettingsPage.Home }, onNotifications = ::notifications,
-                            resumeDraft = ::capture, saveDraft = ::saveDraft, discardDraft = { discardDraftID = it },
+                            resumeDraft = { recordFrom = null; capture(it) }, saveDraft = ::saveDraft, discardDraft = { discardDraftID = it },
                             organization = state.organization, filter = shown, onFilter = { filtering = true }, clearFilter = { filter = null },
                             onOrganize = { organizing = it }, picked = marked, onPick = { picked = it }, onRename = { renameID = it }, onDelete = { deleteIDs = it })
-                    } else if (screen.place != Place.Reader) Column(motion.entrance(Modifier
+                    }
+                    if (screen.place != Place.Library && screen.place != Place.Reader) Column(motion.entrance(Modifier
+                        .graphicsLayer { alpha = if (motion.spreadingOverLibrary) 0f else 1f }
                         .widthIn(max = if (screen.place == Place.Recorder || screen.place == Place.Saved || screen.place == Place.Transcribing) Dp.Unspecified else 680.dp).fillMaxSize())) {
                     when {
                         recorder -> {
@@ -722,6 +729,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 }
             }
         }
+        Spacer(Modifier.fillMaxSize().drawBehind { with(motion) { drawSpread(reading.field) } })
         if (clip != null && review != null && !busy && !modelsOpen && page == null && (review != Review.Recorded || raisedClip == clip.id)) {
             val close = { app.selection.value = Selection(); searching = false; query = "" }
             val continuing = run?.takeIf { resumable && it.model == preferredReady?.id }
@@ -933,12 +941,12 @@ private fun SaveReviewSheet(app: PhaseApp, clip: Clip, organization: LibraryOrga
     }
 }
 
-/** Two equal buttons in a row, or stacked with the main (second) one on top when a label would not fit its half. */
+/** One wide button, two equal ones in a row, or stacked with the main (second) one on top when a label would not fit its half. */
 @Composable
-private fun SideBySide(content: @Composable () -> Unit) = Layout(content, Modifier.fillMaxWidth()) { buttons, constraints ->
+internal fun SideBySide(content: @Composable () -> Unit) = Layout(content, Modifier.fillMaxWidth()) { buttons, constraints ->
     val gap = 8.dp.roundToPx()
     val width = constraints.maxWidth
-    val half = (width - gap) / 2
+    val half = if (buttons.size == 1) width else (width - gap) / 2
     val row = buttons.all { it.maxIntrinsicWidth(Constraints.Infinity) <= half }
     val each = if (row) half else width
     val placed = buttons.map { it.measure(Constraints(minWidth = each, maxWidth = each)) }

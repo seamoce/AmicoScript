@@ -5,7 +5,12 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 
@@ -15,10 +20,12 @@ internal enum class Place { Library, Reader, Recorder, Saved, Transcribing, Mode
 internal data class Screen(val place: Place, val detail: String? = null, val depth: Int = 0)
 
 private val settle = CubicBezierEasing(.2f, 0f, 0f, 1f)
+private val spreadOut = CubicBezierEasing(.4f, 0f, .2f, 1f)
 private val leave = CubicBezierEasing(.4f, 0f, .8f, .6f) // No slow tail: it would leave a blue strip at the top.
 
 /**
  * The player comes down from the top and the transcript up from the bottom, closing over the library; going back parts them.
+ * Record spreads its blue over the library, which then clears from the recorder: the launch screen in reverse.
  * Every other screen makes one short entrance.
  */
 internal class ScreenMotion {
@@ -28,11 +35,24 @@ internal class ScreenMotion {
     private var entrance by mutableStateOf(Animatable(1f))
     private var started = false
 
-    fun enter(screen: Screen) {
+    /** The Record button the blue spreads from, until the recorder is clear of it. */
+    var record by mutableStateOf<Rect?>(null)
+        private set
+    /** The blue hides the library, so the recorder can take its place. */
+    var spread by mutableStateOf(false)
+        private set
+    private var spreading by mutableStateOf(Animatable(0f))
+    private var clearing by mutableStateOf(Animatable(0f))
+
+    fun enter(screen: Screen, button: Rect?) {
         from = current
         current = screen
+        record = button.takeIf { screen.place == Place.Recorder && from?.place == Place.Library }
+        spread = false
+        spreading = Animatable(0f)
+        clearing = Animatable(0f)
         // The launch screen uncovers the first one, which stands still.
-        entrance = Animatable(if (!started || screen.place == Place.Saved || opening || closing || sameField) 1f else 0f)
+        entrance = Animatable(if (!started || screen.place == Place.Saved || record != null || opening || closing || sameField) 1f else 0f)
         if (screen.place != Place.Loading) started = true
     }
     val opening get() = current?.place == Place.Reader && from?.place == Place.Library
@@ -52,7 +72,26 @@ internal class ScreenMotion {
     val leavingSaved get() = from?.place == Place.Saved && current?.place != Place.Saved && entrance.value < 1f
     fun departing(modifier: Modifier): Modifier = entrance.let { shown -> modifier.graphicsLayer { alpha = 1 - shown.value } }
 
+    /** The library stays in view while the blue spreads over it. */
+    val spreadingOverLibrary get() = record != null && !spread
+    val blueAtTop get() = record != null && spreading.value > .85f && clearing.value < .5f
+    val blueAtBottom get() = record != null && spreading.value > .1f && clearing.value < .5f
+
+    /** Drawn over the whole window, in the coordinates of [record]. */
+    fun DrawScope.drawSpread(end: Color) {
+        val button = record ?: return
+        val shape = splashShape(size.width, size.height, button, 1 - spreading.value)
+        drawRoundRect(lerp(cobalt, end, spreading.value), shape.topLeft, shape.size, CornerRadius(shape.minDimension / 2), alpha = 1 - clearing.value)
+    }
+
     suspend fun run() {
+        if (record != null) {
+            repeat(2) { withFrameNanos { } } // Build the recorder first, then move.
+            spreading.animateTo(1f, tween(320, easing = spreadOut))
+            spread = true
+            clearing.animateTo(1f, tween(220))
+            record = null
+        }
         when {
             opening -> {
                 repeat(2) { withFrameNanos { } } // Build the reader first, then move it.
@@ -80,9 +119,9 @@ internal class ScreenMotion {
 internal fun phoneLandscape(): Boolean = LocalConfiguration.current.run { screenWidthDp > screenHeightDp && screenHeightDp < 480 }
 
 @Composable
-internal fun rememberScreenMotion(screen: Screen): ScreenMotion {
+internal fun rememberScreenMotion(screen: Screen, recordButton: () -> Rect?): ScreenMotion {
     val motion = remember { ScreenMotion() }
-    remember(screen) { motion.enter(screen); screen }
+    remember(screen) { motion.enter(screen, recordButton()); screen }
     LaunchedEffect(screen) { motion.run() }
     return motion
 }
