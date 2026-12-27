@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.TextStyle
@@ -93,9 +94,10 @@ private fun DrawScope.liveBars(levels: LiveLevels, shown: Float, nib: Float, ste
     }
 }
 
-/** The seconds left on the recorder zoom out into the whole recording. Then the save sheet can rise below it. */
+/** The seconds left on the recorder zoom out into the whole recording while the player's blue opens behind them. Then the save sheet can rise. */
 @Composable
-internal fun RecordedWave(levels: LiveLevels, clip: Clip?, waveform: List<Float>, from: Rect?, raised: Boolean, raise: () -> Unit) {
+internal fun RecordedWave(levels: LiveLevels, clip: Clip?, waveform: List<Float>, from: Rect?, palette: ReadingPalette, raised: Boolean,
+                          onBlue: (Boolean) -> Unit = {}, raise: () -> Unit = {}) {
     val colors = MaterialTheme.colorScheme
     val zoom = remember { Animatable(if (raised) 1f else 0f) }
     LaunchedEffect(clip?.id) {
@@ -104,6 +106,8 @@ internal fun RecordedWave(levels: LiveLevels, clip: Clip?, waveform: List<Float>
         if (waveform.isNotEmpty()) zoom.animateTo(1f, tween(650, easing = FastOutSlowInEasing))
         raise()
     }
+    val blue by remember { derivedStateOf { zoom.value > .55f } }
+    LaunchedEffect(blue) { onBlue(blue) }
     var origin by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.fillMaxSize()) {
         Canvas(Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
@@ -113,6 +117,13 @@ internal fun RecordedWave(levels: LiveLevels, clip: Clip?, waveform: List<Float>
             val right = lerp(start.left + start.width * NIB, size.width - edge, z)
             val middle = lerp(start.center.y, 72.dp.toPx(), z)
             val reach = lerp(start.height, 64.dp.toPx(), z) / 2
+            // Past the edges of this column: under the status bar and, on wide screens, to both sides.
+            val field = ramp(z / .75f)
+            val side = origin.x * field
+            val bottom = lerp(middle, size.height * 1.2f, field)
+            val top = lerp(middle, -origin.y, field)
+            if (field > 0f) drawRect(palette.field, Offset(-side, top), Size(size.width + side * 2, bottom - top))
+            val ink = lerp(colors.primary, Color.White, (z * 2.5f).coerceAtMost(1f))
             val seconds = (clip?.duration ?: 1.0).toFloat().coerceAtLeast(.1f)
             val near = liveStep.toPx() * LEVELS_PER_SECOND
             val far = (size.width - edge * 2) / seconds
@@ -120,20 +131,20 @@ internal fun RecordedWave(levels: LiveLevels, clip: Clip?, waveform: List<Float>
             val old = 1 - ramp(z / .6f)
             if (old > 0f && (clip == null || levels.draft == clip.id)) {
                 val step = scale / LEVELS_PER_SECOND
-                if (step >= 1f) liveBars(levels, levels.count.toFloat(), right, step, middle, reach, colors.primary.copy(alpha = old))
+                if (step >= 1f) liveBars(levels, levels.count.toFloat(), right, step, middle, reach, ink.copy(alpha = old))
             }
             val fresh = ramp((z - .2f) / .5f)
             if (fresh > 0f) {
                 val bars = waveBars(waveform, ((size.width - edge * 2) / 6.dp.toPx()).toInt())
                 bars.forEachIndexed { i, level ->
                     val x = right - (1 - (i + .5f) / bars.size) * seconds * scale
-                    if (x >= 0) bar(x, middle, level * reach, colors.primary.copy(alpha = fresh))
+                    if (x >= 0) bar(x, middle, level * reach, ink.copy(alpha = fresh))
                 }
             }
             if (z < 1f) drawCircle(colors.error.copy(alpha = 1 - z), 4.dp.toPx() * (1 - z), Offset(right, middle))
         }
         if (clip != null) Text(notebookTime(clip.duration), Modifier.align(Alignment.TopCenter).padding(top = 116.dp).graphicsLayer { alpha = ramp((zoom.value - .8f) / .2f) },
-            fontFamily = plexMono, color = colors.onSurfaceVariant)
+            fontFamily = plexMono, color = palette.onFieldMuted)
     }
 }
 
@@ -143,9 +154,9 @@ internal fun RecordedWave(levels: LiveLevels, clip: Clip?, waveform: List<Float>
  */
 @Composable
 internal fun PlaybackWave(waveform: List<Float>, color: Color, progress: () -> Float, modifier: Modifier,
-                          voice: () -> Float = { 0f }, held: Boolean = false, heldLabel: () -> String = { "" }) {
+                          voice: () -> Float = { 0f }, ready: Boolean = true, held: Boolean = false, heldLabel: () -> String = { "" }) {
     val rise = remember { Animatable(0f) }
-    LaunchedEffect(waveform.isNotEmpty()) { if (waveform.isNotEmpty()) rise.animateTo(1f, tween(500, easing = LinearEasing)) }
+    LaunchedEffect(waveform.isNotEmpty(), ready) { if (waveform.isNotEmpty() && ready) rise.animateTo(1f, tween(500, easing = LinearEasing)) }
     val lens by animateFloatAsState(if (held) 1f else 0f, tween(180), label = "wave held")
     val measurer = rememberTextMeasurer()
     val label = TextStyle(color = cobalt, fontFamily = plexMono, fontWeight = FontWeight.Medium, fontSize = 14.sp)

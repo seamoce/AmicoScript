@@ -14,6 +14,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -116,6 +125,23 @@ private data class Snapshot(val selection: Selection = Selection(), val models: 
                             val notes: ReaderNotes = ReaderNotes(), val people: List<String>? = null,
                             val speakers: SpeakerLabels? = null, val moments: List<Moment> = emptyList(), val waveform: List<Float> = emptyList(),
                             val loaded: Boolean = false, val loadFailed: Boolean = false)
+
+/** Reads the animation on its own, so changing the icons never recomposes the screen halfway through it. */
+@Composable
+private fun MainActivity.StatusBarIcons(dark: Boolean, onBlue: () -> Boolean) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val blue by rememberUpdatedState(onBlue)
+    val darkTop by remember { derivedStateOf { blue() } }
+    SideEffect {
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = !dark && !darkTop
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
+}
+
+/** What the open reader shows, kept while it shrinks back into the library. */
+private class ReaderView(val state: Snapshot, val clip: Clip, val run: Run?, val line: Int?)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -282,13 +308,29 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val marked = picked.filter { id -> visible.any { it.id == id } }
     val showRecord = library && !recorder && !modelsOpen && page == null && !searching && !busy && wanted.review == null && marked.isEmpty()
     val run = state.run?.takeIf { it.clip == clip?.id && (selected.run == null || it.id == selected.run) }
+    val screen = when {
+        recorder -> Screen(Place.Recorder, depth = 1)
+        modelsOpen && (state.loaded || state.loadFailed) -> Screen(Place.Models, if (preparation != null) "preparation" else null, if (preparation != null) 3 else 2)
+        page != null -> Screen(Place.Settings, page?.name, when (page) { SettingsPage.Home -> 1; SettingsPage.License -> 4; SettingsPage.Licenses -> 3; else -> 2 })
+        activeASR && clip != null -> Screen(Place.Transcribing, depth = 1)
+        // Also while the saved recording loads, so the library never flashes in between.
+        wanted.review == Review.Recorded && !state.loadFailed -> Screen(Place.Saved, depth = 1)
+        reader -> Screen(Place.Reader, depth = 1)
+        library -> Screen(Place.Library, if (searching && review == null) "search" else null, if (searching && review == null) 1 else 0)
+        else -> Screen(Place.Loading)
+    }
+    val motion = rememberScreenMotion(screen)
+    val uncovered by remember { derivedStateOf { motion.cover <= 0f } }
+    val kept = remember { arrayOfNulls<ReaderView>(1) }
+    val keptSaved = remember { arrayOfNulls<Snapshot>(1) }
+    if (screen.place == Place.Reader && clip != null) kept[0] = ReaderView(state, clip, run, selected.line)
+    val readerView = kept[0].takeIf { screen.place == Place.Reader || (motion.closing && !uncovered) }
     val modelChoices = remember(state.models) { state.models.inGuideOrder() }
     val transcriptionModels = remember(modelChoices) { modelChoices.filterNot(Model::speakers) }
     val preferred = transcriptionModels.firstOrNull { it.id == preferredModel }
     val preferredReady = preferred?.takeIf { it.id in state.ready }
     val runModel = state.models.firstOrNull { it.id == run?.model }
     val resumable = run != null && !run.done && run.revision == runModel?.revision && run.version == CHECKPOINT_VERSION
-    val resumeModel = runModel?.takeIf { resumable && it.id in state.ready }
     fun rememberModel(key: String) {
         preferredModel = key
         preferences.edit { putString("model", key) }
@@ -370,6 +412,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     BackHandler((clip != null || modelsOpen || page != null) && !activeASR && !recorder) {
         if (!busy || readerWork || preparation is Preparation.Working) back()
     }
+    var savedBlue by remember { mutableStateOf(false) }
     var raisedClip by rememberSaveable { mutableStateOf<String?>(null) }
     var recorderWave by remember { mutableStateOf<Rect?>(null) }
     val snackbar = remember { SnackbarHostState() }
@@ -387,12 +430,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         view.keepScreenOn = activeASR || settingUpModel
         onDispose { view.keepScreenOn = false }
     }
-    SideEffect {
-        WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = !dark && !reader
-            isAppearanceLightNavigationBars = !dark
-        }
-    }
+    StatusBarIcons(dark) { motion.cover > .1f || (screen.place == Place.Saved && savedBlue) }
 
     MaterialTheme(theme, typography = notebookType) {
         if (welcome || page == SettingsPage.Welcome) {
@@ -415,11 +453,13 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             },
             floatingActionButtonPosition = FabPosition.Center,
             floatingActionButton = {
-                if (showRecord) Box(Modifier.widthIn(max = 680.dp).fillMaxWidth().padding(end = 16.dp), contentAlignment = Alignment.CenterEnd) {
-                    ExtendedFloatingActionButton(onClick = { capture(null) }, shape = CircleShape, containerColor = cobalt, contentColor = Color.White) {
-                        NotebookIcon(Glyph.Mic)
-                        Spacer(Modifier.width(12.dp))
-                        Text(stringResource(R.string.record))
+                Box(Modifier.widthIn(max = 680.dp).fillMaxWidth().padding(end = 16.dp), contentAlignment = Alignment.CenterEnd) {
+                    AnimatedVisibility(showRecord, enter = fadeIn(tween(180)) + scaleIn(tween(220), .8f), exit = fadeOut(tween(100)) + scaleOut(tween(100), .9f)) {
+                        ExtendedFloatingActionButton(onClick = { if (showRecord) capture(null) }, shape = CircleShape, containerColor = cobalt, contentColor = Color.White) {
+                            NotebookIcon(Glyph.Mic)
+                            Spacer(Modifier.width(12.dp))
+                            Text(stringResource(R.string.record))
+                        }
                     }
                 }
             },
@@ -432,9 +472,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 }
                 if (title != null) TopAppBar(title = { Text(title) }, navigationIcon = {
                     NotebookIconButton(Glyph.Back, R.string.back, !busy || readerWork || preparation is Preparation.Working, back)
-                }) else if (reader) {
-                    Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(reading.field))
-                }
+                }) else Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).drawBehind {
+                    drawRect(reading.field, size = size.copy(height = size.height * (motion.cover / .12f).coerceIn(0f, 1f))) // The player follows it down.
+                })
             }
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).padding(bottom = controlsSpace), contentAlignment = Alignment.TopCenter) {
@@ -452,6 +492,20 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             }
                         }
                     }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                    // The library waits under the reader, so going back has nothing to build. A search stays out: its back button would answer first.
+                    if (screen.place == Place.Library || (screen.place == Place.Reader && !searching)) Column(motion.entrance(Modifier.fillMaxSize())
+                        .graphicsLayer { alpha = if (motion.cover >= 1f) 0f else 1f }
+                        .then(if (screen.place == Place.Reader) Modifier.clearAndSetSemantics { } else Modifier)) {
+                        NotebookLibrary(app, visible, entries, libraryList, state.drafts, added, { added = null }, busy || review != null, asrControls && micControls,
+                            searching && review == null, query, onSearch = { searching = it; if (!it) query = "" }, onQuery = { query = it },
+                            onOpen = { app.selection.value = it },
+                            onImport = { importPicker.launch(arrayOf("audio/*", "application/ogg")) }, onModels = { setup = true },
+                            onSettings = { page = SettingsPage.Home }, onNotifications = ::notifications,
+                            resumeDraft = ::capture, saveDraft = ::saveDraft, discardDraft = { discardDraftID = it },
+                            organization = state.organization, filter = shown, onFilter = { filtering = true }, clearFilter = { filter = null },
+                            onOrganize = { organizing = it }, picked = marked, onPick = { picked = it }, onRename = { renameID = it }, onDelete = { deleteIDs = it })
+                    } else if (screen.place != Place.Reader) Column(motion.entrance(Modifier.fillMaxSize())) {
                     when {
                         recorder -> {
                             val recorded = app.recordedFrames.collectAsStateWithLifecycle()
@@ -514,10 +568,28 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             preparing = op?.fraction == null, pausing = op?.pausing == true, backgroundControls = asrControls, palette = reading,
                             pause = { op?.let { app.command(TranscribeService::class.java, it.id, PAUSE) } })
                         }
-                        // Also while the saved recording loads, so the library never flashes in between.
                         wanted.review == Review.Recorded && !state.loadFailed -> RecordedWave(app.levels, state.clip?.takeIf { it.id == wanted.clip },
-                            state.waveform.takeIf { state.clip?.id == wanted.clip }.orEmpty(), recorderWave, raised = raisedClip == wanted.clip) { raisedClip = wanted.clip }
-                        reader -> key(clip.id, run?.id) {
+                            state.waveform.takeIf { state.clip?.id == wanted.clip }.orEmpty(), recorderWave, reading, raised = raisedClip == wanted.clip,
+                            onBlue = { savedBlue = it }) { raisedClip = wanted.clip }
+                        state.loadFailed -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                            Text(stringResource(R.string.library_load_failed))
+                        }
+                        else -> SlowLoading()
+                    }
+                    }
+                    if (screen.place == Place.Saved && state.clip?.id == wanted.clip) keptSaved[0] = state
+                    val leavingSaved by remember { derivedStateOf { motion.leavingSaved } }
+                    keptSaved[0]?.takeIf { leavingSaved }?.let { saved ->
+                        Box(motion.departing(Modifier.fillMaxSize())) { RecordedWave(app.levels, saved.clip, saved.waveform, null, reading, raised = true) }
+                    }
+                    if (readerView != null) Column(Modifier.fillMaxSize()) {
+                        key(readerView.clip.id, readerView.run?.id) {
+                            val state = readerView.state
+                            val clip = readerView.clip
+                            val run = readerView.run
+                            val runModel = state.models.firstOrNull { it.id == run?.model }
+                            val resumable = run != null && !run.done && run.revision == runModel?.revision && run.version == CHECKPOINT_VERSION
+                            val resumeModel = runModel?.takeIf { resumable && it.id in state.ready }
                             val lines = state.lines.takeIf { run != null }.orEmpty()
                             val notes = state.notes
                             val hasSpeech = remember(lines) { lines.any { it.text.isNotBlank() } }
@@ -550,7 +622,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         }
                                     })
                             }
-                            NotebookReader(app, clip, state.waveform, run?.id, lines, state.moments, selected.line, !busy && deleteIDs.isEmpty(), reading, back,
+                            NotebookReader(app, clip, state.waveform, motion.closing, { motion.cover }, run?.id, lines, state.moments, readerView.line, !busy && deleteIDs.isEmpty(), reading, back,
                                 noteActions = noteActions, speakerActions = speakerActions,
                                 onExport = if (run != null && lines.isNotEmpty()) ({ transcriptRunID = run.id; transcriptOptions = true }) else null,
                                 reportError = { app.notices.value = getString(R.string.playback_failed) }, menuItems = { dismiss ->
@@ -594,18 +666,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     if (state.runs.size > 1) RunMenu(run, state.runs, state.models) { r -> app.selection.value = Selection(clip.id, r.id) }
                                 }))
                         }
-                        library -> NotebookLibrary(app, visible, entries, libraryList, state.drafts, added, { added = null }, busy || review != null, asrControls && micControls,
-                            searching && review == null, query, onSearch = { searching = it; if (!it) query = "" }, onQuery = { query = it },
-                            onOpen = { app.selection.value = it },
-                            onImport = { importPicker.launch(arrayOf("audio/*", "application/ogg")) }, onModels = { setup = true },
-                            onSettings = { page = SettingsPage.Home }, onNotifications = ::notifications,
-                            resumeDraft = ::capture, saveDraft = ::saveDraft, discardDraft = { discardDraftID = it },
-                            organization = state.organization, filter = shown, onFilter = { filtering = true }, clearFilter = { filter = null },
-                            onOrganize = { organizing = it }, picked = marked, onPick = { picked = it }, onRename = { renameID = it }, onDelete = { deleteIDs = it })
-                        state.loadFailed -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                            Text(stringResource(R.string.library_load_failed))
-                        }
-                        else -> SlowLoading()
+                    }
                     }
                 }
             }

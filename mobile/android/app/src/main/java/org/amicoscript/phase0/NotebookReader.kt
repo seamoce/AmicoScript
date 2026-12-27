@@ -5,6 +5,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -26,6 +29,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -94,7 +99,7 @@ internal fun TranscribingScreen(clip: Clip, run: Run?, lines: List<Line>, prepar
                 else LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(), color = palette.accent, trackColor = palette.surfaceAlt)
             }
             itemsIndexed(lines, key = { _, line -> line.id }) { _, line ->
-                Text(line.text, fontSize = 18.sp, lineHeight = 27.sp, color = palette.ink)
+                Text(line.text, Modifier.animateItem(), fontSize = 18.sp, lineHeight = 27.sp, color = palette.ink)
             }
             if (run?.done != true) item {
                 Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -116,7 +121,7 @@ internal data class ReaderNoteActions(val notes: ReaderNotes, val summarize: (()
                                       val acceptTitle: (String) -> Unit, val editTitle: (String) -> Unit, val dismissTitle: () -> Unit)
 
 @Composable
-internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, run: String?, lines: List<Line>, moments: List<Moment>, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
+internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, arrival: () -> Float, run: String?, lines: List<Line>, moments: List<Moment>, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
                             onBack: () -> Unit, onExport: (() -> Unit)?, reportError: () -> Unit,
                             menuItems: @Composable (close: () -> Unit) -> Unit, controls: (@Composable () -> Unit)?,
                             noteActions: ReaderNoteActions?, speakerActions: ReaderSpeakerActions?) {
@@ -225,13 +230,19 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, ru
     }
     LaunchedEffect(activeIndex, following, skip, marked) {
         if (!marked && activeIndex >= 0 && following && list.layoutInfo.visibleItemsInfo.none { it.index == activeIndex + skip }) {
-            list.scrollToItem(activeIndex + skip)
+            val next = activeIndex + skip
+            // Glide to a nearby line; jump when the listener skipped far away.
+            if (abs(next - list.firstVisibleItemIndex) <= 12) list.animateScrollToItem(next) else list.scrollToItem(next)
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().background(palette.field)) {
+    // Touches must not reach the library underneath.
+    BoxWithConstraints(Modifier.fillMaxSize().pointerInput(Unit) { }) {
         val compact = maxHeight < 430.dp
         Column(Modifier.fillMaxSize()) {
-            ReaderPlayer(app, clip, waveform, request, position, enabled, compact, expanded, palette, speedIndex, { speedIndex = it }, onPosition = { position = it },
+            val arrived by remember { derivedStateOf { arrival() > .6f } }
+            Box(Modifier.graphicsLayer { translationY = (arrival() - 1) * (size.height + 28.dp.toPx()) }
+                // Reaches behind the rounded corners of the transcript.
+                .drawBehind { drawRect(palette.field, size = size.copy(height = size.height + 28.dp.toPx())) }) { ReaderPlayer(app, clip, waveform, closing, arrived, request, position, enabled, compact, expanded, palette, speedIndex, { speedIndex = it }, onPosition = { position = it },
                 reportError = { sampleVoice = null; reportError() }, onSampleEnd = { sampleVoice = null }, onBack = onBack, onExport = onExport, menu = {
                     var actions by remember { mutableStateOf(false) }
                     Box {
@@ -259,8 +270,8 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, ru
                             menuItems { actions = false }
                         }
                     }
-                })
-            Surface(Modifier.fillMaxWidth().weight(1f), color = palette.canvas, contentColor = palette.ink,
+                }) }
+            Surface(Modifier.fillMaxWidth().weight(1f).graphicsLayer { translationY = (1 - arrival()) * size.height }, color = palette.canvas, contentColor = palette.ink,
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
                 Column(Modifier.fillMaxSize()) {
                     DrawerHandle(expanded, palette) { expanded = it }
@@ -419,7 +430,8 @@ private fun TranscriptRow(line: Line, palette: ReadingPalette, highlight: Boolea
             hasNote -> stringResource(R.string.line_has_note)
             else -> null
         }).joinToString(", ")
-    Row(Modifier.fillMaxWidth().background(if (highlight) palette.highlight else Color.Transparent, RoundedCornerShape(14.dp))
+    val ground by animateColorAsState(if (highlight) palette.highlight else palette.highlight.copy(alpha = 0f), tween(220), label = "line")
+    Row(Modifier.fillMaxWidth().background(ground, RoundedCornerShape(14.dp))
         .then(if (state.isNotEmpty()) Modifier.semantics { stateDescription = state } else Modifier)
         .then(if (play != null) Modifier.combinedClickable(onClickLabel = label,
             onLongClickLabel = stringResource(R.string.line_actions), onLongClick = longPress, onClick = play) else Modifier)
@@ -494,7 +506,7 @@ private fun FindBar(term: String, change: (String) -> Unit, number: Int, total: 
 private data class SeekRequest(val position: Long, val play: Boolean, val serial: Int, val end: Long? = null)
 
 @Composable
-private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, request: SeekRequest?, initialPosition: Long, enabled: Boolean, compact: Boolean, collapsed: Boolean,
+private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, arrived: Boolean, request: SeekRequest?, initialPosition: Long, enabled: Boolean, compact: Boolean, collapsed: Boolean,
                          palette: ReadingPalette, speedIndex: Int, onSpeed: (Int) -> Unit,
                          onPosition: (Long) -> Unit, reportError: () -> Unit, onSampleEnd: () -> Unit, onBack: () -> Unit,
                          onExport: (() -> Unit)?, menu: @Composable () -> Unit) {
@@ -557,7 +569,7 @@ private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, reque
             }
         }
     }
-    LaunchedEffect(player, enabled) { if (!enabled) player.pause() }
+    LaunchedEffect(player, enabled, closing) { if (!enabled || closing) player.pause() }
     LaunchedEffect(player, speedIndex) { player.setPlaybackSpeed(speeds[speedIndex]) }
     LaunchedEffect(player) {
         while (true) {
@@ -587,7 +599,7 @@ private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, reque
     val positionText = stringResource(R.string.playback_position, notebookTime(offset / 1000.0), notebookTime(clip.duration))
     val progress = (offset.toFloat() / duration).coerceIn(0f, 1f)
     CompositionLocalProvider(LocalContentColor provides Color.White) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (compact) 2.dp else 10.dp)) {
+        Column(Modifier.fillMaxWidth().animateContentSize(tween(260)).padding(horizontal = 8.dp, vertical = if (compact) 2.dp else 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 NotebookIconButton(Glyph.Back, R.string.back, enabled, onBack)
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -619,7 +631,7 @@ private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, reque
                     // Seek once, when the finger lifts: the audio keeps playing while you look for a place.
                     if (canPlay) detectHorizontalDragGestures(onDragStart = { held = true; move(it.x) },
                         onDragEnd = { seek(head); held = false }, onDragCancel = { held = false }) { change, _ -> move(change.position.x) }
-                }, voice = { voice }, held = held, heldLabel = { notebookTime(head / 1000.0) }) }
+                }, voice = { voice }, ready = arrived, held = held, heldLabel = { notebookTime(head / 1000.0) }) }
             val playButton: @Composable () -> Unit = {
                 PlayButton(started, canPlay, if (small) 48.dp else 64.dp) {
                     if (started) player.pause() else { if (player.playbackState == Player.STATE_ENDED) seek(0); player.play() }
