@@ -109,10 +109,10 @@ internal class IdentityEvidence private constructor(val centroid: VoicePrint, va
 internal data class VoiceProfile(val id: String, val name: String, val model: String)
 internal class IdentityCandidate(val profile: VoiceProfile, val print: VoicePrint)
 
-/** Trial policy, not validated; unrelated to the diarizer's clustering threshold. */
+/** Trial policy, not validated for release; unrelated to the diarizer's clustering threshold. */
 internal data class IdentityPolicy(val minimum: Double, val margin: Double) {
     init { require(minimum in -1.0..1.0 && margin in 0.0..2.0) }
-    companion object { val experimental = IdentityPolicy(minimum = 0.80, margin = 0.15) }
+    companion object { val experimental = IdentityPolicy(minimum = 0.70, margin = 0.15) }
 }
 
 /** A result is only a pending suggestion. The centroid and every excerpt must agree on the winner. */

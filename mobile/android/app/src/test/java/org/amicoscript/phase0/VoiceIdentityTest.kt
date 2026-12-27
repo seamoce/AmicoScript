@@ -38,6 +38,22 @@ class VoiceIdentityTest {
         assertNull(IdentityEvidence.from(arrayOf(floatArrayOf(Float.NaN, 0f), floatArrayOf(1f, 0f))))
     }
 
+    @Test fun experimentalPolicyAcceptsModerateSimilarityOnlyWithConsistentEvidenceAndMargin() {
+        val target = profile("id-a", "Test A", 1f, 0f, 0f)
+        val runnerUp = profile("id-b", "Test B", 0f, 1f, 0f)
+        val moderate = floatArrayOf(0.75f, 0.6614378f, 0f)
+        val weak = floatArrayOf(0.69f, 0.7238094f, 0f)
+        val policy = IdentityPolicy.experimental
+
+        assertEquals(0.70, policy.minimum, 0.0)
+        assertEquals(0.15, policy.margin, 0.0)
+        assertEquals(target.profile, suggestIdentity(evidence(*moderate), listOf(target), "pin", policy))
+        assertNull(suggestIdentity(evidence(*moderate), listOf(target, runnerUp), "pin", policy))
+        assertNull(suggestIdentity(evidence(*weak), listOf(target), "pin", policy))
+        val mixed = IdentityEvidence.from(arrayOf(moderate, weak))
+        assertNull(suggestIdentity(mixed, listOf(target), "pin", policy))
+    }
+
     @Test fun acceptingNeverRenamesOrSwapsAnExistingSpeaker() {
         val profile = VoiceProfile("id", "Example", "pin")
         val labels = SpeakerLabels(voices = listOf("a", "b"), names = mapOf("a" to "Manual"), confirmed = true)
