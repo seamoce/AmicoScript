@@ -132,6 +132,24 @@ It is not on the App Store yet: build it with Xcode 26 or newer, following the
 
 ---
 
+## 🤖 Android app (closed beta)
+
+<p align="center"><img src="images/amicoscript-android.gif" width="300" alt="AmicoScript for Android: record a note, transcribe it on-device, tap a line, browse bookmarks and notes, and search every transcript" /></p>
+
+On Android 10 and later (ARM64), download one transcription model and use it
+on the phone, even in airplane mode.
+
+- Record or import audio, then transcribe with Whisper Base, Whisper Small or Parakeet
+- Tap a line to hear it, and correct the text
+- Bookmarks and notes per recording, with on-device summaries where supported
+- Optional speaker labels, separated locally with sherpa-onnx
+- Search every transcript, and export as text, Markdown or subtitles
+
+Google Play access is limited to enrolled testers. For local builds, see the
+[Android instructions](mobile/android/README.md).
+
+---
+
 ## ⛔️ Disclaimer
 AmicoScript is a personal project and not affiliated with OpenAI or NVIDIA. It uses OpenAI's Whisper models and NVIDIA's Parakeet models, which are open-source, but AmicoScript itself is independently developed. Use at your own risk. I cannot guarantee the security, privacy, or performance of the application. Always review the code and understand how it works before running it on your machine.
 
