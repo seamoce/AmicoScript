@@ -43,6 +43,10 @@ internal data class Operation(val id: String, val kind: String, val message: Str
 internal enum class Review { Imported, Shared, Recorded }
 internal data class Selection(val clip: String? = null, val run: String? = null, val review: Review? = null, val line: Int? = null)
 
+/** What to show while [wanted] is still loading: the screen already [loaded], never a blank one. Leaving a recording needs no data. */
+internal fun settled(wanted: Selection, loaded: Selection, clip: String?, run: String?): Selection =
+    if (wanted.clip == null || (wanted.clip == clip && (wanted.run == null || wanted.run == run))) wanted else loaded
+
 internal class PhaseApp : Application() {
     val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)

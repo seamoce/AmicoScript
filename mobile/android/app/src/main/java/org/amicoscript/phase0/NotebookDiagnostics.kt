@@ -55,7 +55,7 @@ internal fun NotebookDiagnostics(app: PhaseApp, runId: String?, choice: String, 
                 val setup = attempts.firstOrNull()?.optJSONObject("modelPreparation")
                     ?: model?.takeIf { run == null || it.revision == run.revision }?.let(app.models::receipt)
                 Measurement(run, model?.label.orEmpty(), setup, attempts.lastOrNull())
-            }.getOrNull()
+            }.getOrElse { Measurement(null, "", null, null) }
         }
     }
     val context = LocalContext.current
@@ -92,7 +92,7 @@ internal fun NotebookDiagnostics(app: PhaseApp, runId: String?, choice: String, 
             )
             rows.forEachIndexed { index, (label, value) ->
                 if (index > 0) SettingsRule()
-                ListItem(headlineContent = { Text(stringResource(label)) }, supportingContent = { Text(value ?: unavailable) },
+                ListItem(headlineContent = { Text(stringResource(label)) }, supportingContent = { Text(value ?: if (data == null) "" else unavailable) },
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow))
             }
         }

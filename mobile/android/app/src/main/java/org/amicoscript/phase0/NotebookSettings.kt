@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 internal enum class Appearance(@get:StringRes val title: Int) {
@@ -172,6 +173,14 @@ internal fun NotebookLicenses(open: (License) -> Unit) {
     }
 }
 
+/** Most loads finish before a spinner would help; show one only when they don't. */
+@Composable
+internal fun SlowLoading() {
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(400); slow = true }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { if (slow) CircularProgressIndicator() }
+}
+
 @Composable
 internal fun NotebookLicense(item: License) {
     val assets = LocalContext.current.assets
@@ -184,7 +193,7 @@ internal fun NotebookLicense(item: License) {
         }
     }
     val text = blocks
-    if (text == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+    if (text == null) SlowLoading()
     else SelectionContainer {
         LazyColumn(contentPadding = PaddingValues(16.dp)) {
             items(text) { block -> Text(block, fontFamily = plexMono, style = MaterialTheme.typography.bodyMedium) }

@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -104,7 +105,7 @@ private fun PhaseApp.startRun(clip: Clip, model: Model, run: Run?) {
     }
 }
 
-private data class Snapshot(val models: List<Model> = emptyList(), val ready: Set<String> = emptySet(),
+private data class Snapshot(val selection: Selection = Selection(), val models: List<Model> = emptyList(), val ready: Set<String> = emptySet(),
                             val packs: Map<String, PackStorage> = emptyMap(), val freeModelSpace: Long? = null,
                             val paces: Map<String, TranscriptionPace> = emptyMap(),
                             val clips: List<Clip> = emptyList(), val drafts: List<PendingDraft> = emptyList(),
@@ -133,7 +134,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val rev by app.revision.collectAsStateWithLifecycle()
-    val selected by app.selection.collectAsStateWithLifecycle()
+    val wanted by app.selection.collectAsStateWithLifecycle()
     val op by app.operation.collectAsStateWithLifecycle()
     val pausedDraft by app.pausedCapture.collectAsStateWithLifecycle()
     val message by app.notices.collectAsStateWithLifecycle()
@@ -152,7 +153,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var transcriptOptions by rememberSaveable { mutableStateOf(false) }
     var retranscribeClip by rememberSaveable { mutableStateOf<String?>(null) }
     var retranscribeModel by rememberSaveable { mutableStateOf<String?>(null) }
-    val repeatOpen = retranscribeClip != null && retranscribeClip == selected.clip && selected.review == null
+    val repeatOpen = retranscribeClip != null && retranscribeClip == wanted.clip && wanted.review == null
     val modelsOpen = setup || (repeatOpen && preparation != null)
     var transcriptRunID by rememberSaveable { mutableStateOf("") }
     var formatName by rememberSaveable { mutableStateOf(TranscriptFormat.TXT.name) }
@@ -227,19 +228,20 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             app.exportTranscript(transcriptRunID, uri, format, includeTimes)
         }
     }
-    val state by produceState(Snapshot(), rev, selected, setup) {
+    val state by produceState(Snapshot(), rev, wanted, setup) {
         value = withContext(Dispatchers.IO) {
             try {
                 val clips = app.clips.list().sortedWith(compareByDescending<Clip> { it.createdAt != null }.thenByDescending { it.createdAt })
-                val clip = clips.firstOrNull { it.id == selected.clip }
+                val clip = clips.firstOrNull { it.id == wanted.clip }
                 val runs = clip?.let { app.journal.runsFor(it.id) }.orEmpty()
-                val run = if (selected.run != null) runs.firstOrNull { it.id == selected.run } else runs.firstOrNull()
+                val run = if (wanted.run != null) runs.firstOrNull { it.id == wanted.run } else runs.firstOrNull()
                 val models = app.models
-                val packs = if (setup) models.items.associate { it.id to models.storage(it) } else emptyMap()
+                // Always loaded, so Models opens complete; opening it only refreshes these.
+                val packs = models.items.associate { it.id to models.storage(it) }
                 val paces = if (clip == null || op?.kind == "asr") emptyMap() else models.items.filterNot(Model::speakers)
                     .mapNotNull { model -> app.journal.transcriptionPace(model)?.let { model.id to it } }.toMap()
-                Snapshot(models = models.items, ready = models.items.filter(models::ready).map(Model::id).toSet(),
-                    packs = packs, freeModelSpace = if (setup) models.freeBytes() else null, paces = paces,
+                Snapshot(wanted, models = models.items, ready = packs.filterValues(PackStorage::ready).keys,
+                    packs = packs, freeModelSpace = models.freeBytes(), paces = paces,
                     clips = clips, drafts = app.drafts.pending(), organization = app.journal.organization.snapshot(), clip = clip, runs = runs, run = run,
                     lines = run?.let { app.journal.lines(it.id) }.orEmpty(),
                     people = clip?.let { app.journal.people(it.id) }, speakers = run?.let { app.journal.speakers(it.id) },
@@ -253,6 +255,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             }
         }
     }
+    val selected = if (state.loaded) settled(wanted, state.selection, state.clip?.id, state.run?.id) else wanted
     val busy = op != null
     val readerWork = op?.kind == "reader-generate" || op?.kind == "reader-install"
     // No service owns model setup, so a sleeping screen could stall a long download.
@@ -272,6 +275,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val library = state.loaded && (selected.clip == null || review != null)
     val shown = filter?.takeIf(state.organization::offers)
     val visible = remember(state.clips, state.organization, shown) { state.clips.filter { state.organization.includes(shown, it.id) } }
+    val entries = rememberLibraryEntries(app, state.clips, rev, library)
+    val libraryList = rememberLazyListState()
     val marked = picked.filter { id -> visible.any { it.id == id } }
     val showRecord = library && !recorder && !modelsOpen && page == null && !searching && !busy && review == null && marked.isEmpty()
     val run = state.run?.takeIf { it.clip == clip?.id && (selected.run == null || it.id == selected.run) }
@@ -458,7 +463,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     else pausedDraft?.let { saveDraft(it.id) }
                                 })
                         }
-                        modelsOpen -> {
+                        modelsOpen && (state.loaded || state.loadFailed) -> {
                             val attempt = preparation
                             val candidate = state.models.firstOrNull { it.id == attempt?.key }
                             if (candidate != null && attempt != null) ModelPreparationScreen(candidate, attempt,
@@ -497,9 +502,13 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 else -> Unit
                             }
                         }
-                        activeASR && clip != null -> TranscribingScreen(clip, run, state.lines.takeIf { run != null }.orEmpty(),
+                        activeASR && clip != null -> {
+                            // Never show the previous version's text while the new run loads.
+                            val current = run?.takeIf { wanted.run == null || it.id == wanted.run }
+                            TranscribingScreen(clip, current, state.lines.takeIf { current != null }.orEmpty(),
                             preparing = op?.fraction == null, pausing = op?.pausing == true, backgroundControls = asrControls, palette = reading,
                             pause = { op?.let { app.command(TranscribeService::class.java, it.id, PAUSE) } })
+                        }
                         reader -> key(clip.id, run?.id) {
                             val lines = state.lines.takeIf { run != null }.orEmpty()
                             val notes = state.notes
@@ -577,7 +586,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     if (state.runs.size > 1) RunMenu(run, state.runs, state.models) { r -> app.selection.value = Selection(clip.id, r.id) }
                                 }))
                         }
-                        library -> NotebookLibrary(app, visible, state.drafts, rev, busy || review != null, asrControls && micControls,
+                        library -> NotebookLibrary(app, visible, entries, libraryList, state.drafts, review != null, busy || review != null, asrControls && micControls,
                             searching && review == null, query, onSearch = { searching = it; if (!it) query = "" }, onQuery = { query = it },
                             onOpen = { app.selection.value = it },
                             onImport = { importPicker.launch(arrayOf("audio/*", "application/ogg")) }, onModels = { setup = true },
@@ -588,7 +597,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                         state.loadFailed -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                             Text(stringResource(R.string.library_load_failed))
                         }
-                        else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                        else -> SlowLoading()
                     }
                 }
             }
