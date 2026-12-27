@@ -26,11 +26,14 @@ internal class ScreenMotion {
     private var current by mutableStateOf<Screen?>(null)
     private val open = Animatable(0f)
     private var entrance by mutableStateOf(Animatable(1f))
+    private var started = false
 
     fun enter(screen: Screen) {
         from = current
         current = screen
-        entrance = Animatable(if (from == null || screen.place == Place.Saved || opening || closing || sameField) 1f else 0f)
+        // The launch screen uncovers the first one, which stands still.
+        entrance = Animatable(if (!started || screen.place == Place.Saved || opening || closing || sameField) 1f else 0f)
+        if (screen.place != Place.Loading) started = true
     }
     val opening get() = current?.place == Place.Reader && from?.place == Place.Library
     val closing get() = current?.place == Place.Library && from?.place == Place.Reader

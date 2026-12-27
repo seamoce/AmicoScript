@@ -1,0 +1,3 @@
+<!-- 160 of Android's 288 dp splash icon, inside the circle it always shows. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_amico_mark" android:inset="22.2%" />

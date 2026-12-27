@@ -1,0 +1,4 @@
+<resources>
+    <!-- The dark reading field in NotebookTheme.kt. -->
+    <color name="splash_field">#12294F</color>
+</resources>

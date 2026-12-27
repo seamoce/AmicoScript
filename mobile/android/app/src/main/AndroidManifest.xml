@@ -12,7 +12,7 @@
         android:theme="@style/AppTheme" android:usesCleartextTraffic="false" android:allowBackup="false" android:fullBackupContent="@xml/backup"
         android:dataExtractionRules="@xml/extraction" android:localeConfig="@xml/locales">
         <!-- Turning the phone keeps the screen, and the audio playing on it. -->
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
+        <activity android:name=".MainActivity" android:exported="true" android:theme="@style/AppTheme.Splash" android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

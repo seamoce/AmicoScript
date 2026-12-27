@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -37,8 +38,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -52,8 +56,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.core.content.edit
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -65,8 +73,25 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as PhaseApp
+    /** The first screen has its content. */
+    internal var ready = false
+    internal var recordButton: Rect? = null
+    internal var splashShown by mutableStateOf(false)
+    internal var splashOnTop by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) {
+            val limit = SystemClock.uptimeMillis() + 2_000 // A slow library must not look like a frozen app.
+            splash.setKeepOnScreenCondition { !ready && SystemClock.uptimeMillis() < limit }
+            splash.setOnExitAnimationListener { launch ->
+                splashShown = true
+                splashOnTop = true
+                val statusBar = ViewCompat.getRootWindowInsets(window.decorView)?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0
+                launch.close(recordButton, statusBar, covering = { splashOnTop = it }, removed = { splashShown = false })
+            }
+        }
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false // Our surfaces extend behind the system bars.
         receive(intent)
@@ -136,11 +161,12 @@ private fun MainActivity.StatusBarIcons(dark: Boolean, onBlue: () -> Boolean) {
     val view = androidx.compose.ui.platform.LocalView.current
     val blue by rememberUpdatedState(onBlue)
     val darkTop by remember { derivedStateOf { blue() } }
+    val lightBottom = !dark && !splashShown
     val lightTop = !dark && !darkTop // Read while composing: a read inside the effect alone would never run it again.
     SideEffect {
         WindowCompat.getInsetsController(window, view).apply {
             isAppearanceLightStatusBars = lightTop
-            isAppearanceLightNavigationBars = !dark
+            isAppearanceLightNavigationBars = lightBottom
         }
     }
 }
@@ -444,7 +470,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         view.keepScreenOn = activeASR || settingUpModel
         onDispose { view.keepScreenOn = false }
     }
-    StatusBarIcons(dark) { motion.cover > .1f || motion.listening > .5f || (screen.place == Place.Saved && savedBlue) }
+    SideEffect { if (state.loaded || state.loadFailed) ready = true }
+    StatusBarIcons(dark) { splashOnTop || motion.cover > .1f || motion.listening > .5f || (screen.place == Place.Saved && savedBlue) }
 
     MaterialTheme(theme, typography = notebookType) {
         if (welcome || page == SettingsPage.Welcome) {
@@ -470,7 +497,12 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             floatingActionButton = {
                 Box(Modifier.widthIn(max = 680.dp).fillMaxWidth().padding(end = 16.dp), contentAlignment = Alignment.CenterEnd) {
                     AnimatedVisibility(showRecord, enter = fadeIn(tween(180)) + scaleIn(tween(220), .8f), exit = fadeOut(tween(100)) + scaleOut(tween(100), .9f)) {
-                        ExtendedFloatingActionButton(onClick = { if (showRecord) capture(null) }, shape = CircleShape, containerColor = cobalt, contentColor = Color.White) {
+                        DisposableEffect(Unit) { onDispose { recordButton = null } }
+                        // Its own entrance scales it around the centre, so take the size from the layout.
+                        ExtendedFloatingActionButton(onClick = { if (showRecord) capture(null) }, Modifier.onGloballyPositioned {
+                            val size = it.size.toSize()
+                            recordButton = Rect(it.boundsInRoot().center - size.center, size)
+                        }, shape = CircleShape, containerColor = cobalt, contentColor = Color.White) {
                             NotebookIcon(Glyph.Mic)
                             Spacer(Modifier.width(12.dp))
                             Text(stringResource(R.string.record))
