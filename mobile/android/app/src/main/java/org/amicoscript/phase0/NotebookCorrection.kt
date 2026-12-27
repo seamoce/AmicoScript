@@ -132,13 +132,13 @@ private fun LinePlayer(clip: Clip, line: Line, reportError: () -> Unit) {
         }
         val label = stringResource(R.string.playback_seek)
         val state = stringResource(R.string.playback_position, notebookTime(position / 1000.0), notebookTime(end / 1000.0))
-        NotebookWave(bars, Color.White, progress, Modifier.weight(1f).height(48.dp).semantics {
+        PlaybackWave(bars, Color.White, { progress }, Modifier.weight(1f).height(48.dp).semantics {
             contentDescription = label
             stateDescription = state
             progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
             if (canPlay) setProgress { seek(start + (it * (end - start)).toLong()); true } else disabled()
         }.pointerInput(player, canPlay, start, end) {
             if (canPlay) detectTapGestures { seek(start + (it.x / size.width * (end - start)).toLong()) }
-        }, 3.dp)
+        })
     }
 }

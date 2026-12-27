@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
@@ -59,6 +60,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.RandomAccessFile
 import kotlin.math.abs
+import kotlin.math.exp
 
 @Composable
 internal fun TranscribingScreen(clip: Clip, run: Run?, lines: List<Line>, preparing: Boolean, pausing: Boolean,
@@ -114,7 +116,7 @@ internal data class ReaderNoteActions(val notes: ReaderNotes, val summarize: (()
                                       val acceptTitle: (String) -> Unit, val editTitle: (String) -> Unit, val dismissTitle: () -> Unit)
 
 @Composable
-internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List<Line>, moments: List<Moment>, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
+internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, run: String?, lines: List<Line>, moments: List<Moment>, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
                             onBack: () -> Unit, onExport: (() -> Unit)?, reportError: () -> Unit,
                             menuItems: @Composable (close: () -> Unit) -> Unit, controls: (@Composable () -> Unit)?,
                             noteActions: ReaderNoteActions?, speakerActions: ReaderSpeakerActions?) {
@@ -229,7 +231,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
     BoxWithConstraints(Modifier.fillMaxSize().background(palette.field)) {
         val compact = maxHeight < 430.dp
         Column(Modifier.fillMaxSize()) {
-            ReaderPlayer(app.session, clip, request, position, enabled, compact, expanded, palette, speedIndex, { speedIndex = it }, onPosition = { position = it },
+            ReaderPlayer(app, clip, waveform, request, position, enabled, compact, expanded, palette, speedIndex, { speedIndex = it }, onPosition = { position = it },
                 reportError = { sampleVoice = null; reportError() }, onSampleEnd = { sampleVoice = null }, onBack = onBack, onExport = onExport, menu = {
                     var actions by remember { mutableStateOf(false) }
                     Box {
@@ -492,11 +494,12 @@ private fun FindBar(term: String, change: (String) -> Unit, number: Int, total: 
 private data class SeekRequest(val position: Long, val play: Boolean, val serial: Int, val end: Long? = null)
 
 @Composable
-private fun ReaderPlayer(session: SessionDiagnostics, clip: Clip, request: SeekRequest?, initialPosition: Long, enabled: Boolean, compact: Boolean, collapsed: Boolean,
+private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, request: SeekRequest?, initialPosition: Long, enabled: Boolean, compact: Boolean, collapsed: Boolean,
                          palette: ReadingPalette, speedIndex: Int, onSpeed: (Int) -> Unit,
                          onPosition: (Long) -> Unit, reportError: () -> Unit, onSampleEnd: () -> Unit, onBack: () -> Unit,
                          onExport: (() -> Unit)?, menu: @Composable () -> Unit) {
     val context = LocalContext.current
+    val session = app.session
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val player = remember(clip.id) { ExoPlayer.Builder(context).build() }
     val onError by rememberUpdatedState(reportError)
@@ -508,14 +511,22 @@ private fun ReaderPlayer(session: SessionDiagnostics, clip: Clip, request: SeekR
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val speedLabel = remember(speedIndex, locale) { java.text.NumberFormat.getNumberInstance(locale).format(speeds[speedIndex]) + "×" }
     val duration = (clip.duration * 1000).toLong().coerceAtLeast(1L)
-    val bars by produceState(emptyList<Float>(), clip.id) {
-        value = withContext(Dispatchers.IO) { runCatching { audioPeaks(clip, 0, clip.frames) }.getOrDefault(emptyList()) }
+    val bars by produceState(waveform, clip.id) {
+        if (value.isEmpty()) value = withContext(Dispatchers.IO) { runCatching { app.clips.measureWaveform(clip) }.getOrDefault(emptyList()) }
     }
+    var head by remember { mutableLongStateOf(offset) } // Drawn every frame; the labels follow [offset].
+    var held by remember { mutableStateOf(false) }
+    var started by remember { mutableStateOf(false) } // Stays true while a seek buffers, so the button does not flicker.
+    var voice by remember { mutableFloatStateOf(0f) }
+    var heard by remember { mutableFloatStateOf(0f) }
     DisposableEffect(player, lifecycle) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
                 session.note(if (isPlaying) SessionEvent.PlaybackStarted else SessionEvent.PlaybackPaused)
+            }
+            override fun onEvents(source: Player, events: Player.Events) {
+                started = source.playWhenReady && source.playbackState != Player.STATE_ENDED && source.playbackState != Player.STATE_IDLE
             }
             override fun onPlayerError(error: PlaybackException) { failed = true; session.note(SessionEvent.PlaybackFailed); onError() }
         }
@@ -531,6 +542,7 @@ private fun ReaderPlayer(session: SessionDiagnostics, clip: Clip, request: SeekR
         val clamped = target.coerceIn(0L, duration)
         player.seekTo(clamped)
         offset = clamped
+        head = clamped
         positionChanged(clamped)
     }
     LaunchedEffect(player, request) {
@@ -547,7 +559,31 @@ private fun ReaderPlayer(session: SessionDiagnostics, clip: Clip, request: SeekR
     }
     LaunchedEffect(player, enabled) { if (!enabled) player.pause() }
     LaunchedEffect(player, speedIndex) { player.setPlaybackSpeed(speeds[speedIndex]) }
-    LaunchedEffect(player) { while (true) { offset = player.currentPosition; positionChanged(offset); delay(200) } }
+    LaunchedEffect(player) {
+        while (true) {
+            if (!held) { offset = player.currentPosition; if (!playing) head = offset; positionChanged(offset) }
+            delay(200)
+        }
+    }
+    LaunchedEffect(player, playing) {
+        if (playing) withContext(Dispatchers.IO) {
+            runCatching { RandomAccessFile(clip.pcm, "r").use { pcm ->
+                val buffer = ByteArray(SAMPLE_RATE / 20 * 2)
+                while (true) { heard = levelAt(pcm, head * SAMPLE_RATE / 1000, buffer); delay(50) }
+            } }
+        }
+    }
+    LaunchedEffect(player, playing) {
+        val still = motionOff()
+        var last = 0L
+        while (playing || voice > .01f) withFrameNanos { now ->
+            val seconds = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(.1f)
+            last = now
+            if (playing && !held) head = player.currentPosition
+            voice += ((if (playing && !still) heard else 0f) - voice) * (1 - exp(-seconds * 12))
+        }
+        voice = 0f
+    }
     val positionText = stringResource(R.string.playback_position, notebookTime(offset / 1000.0), notebookTime(clip.duration))
     val progress = (offset.toFloat() / duration).coerceIn(0f, 1f)
     CompositionLocalProvider(LocalContentColor provides Color.White) {
@@ -569,14 +605,24 @@ private fun ReaderPlayer(session: SessionDiagnostics, clip: Clip, request: SeekR
                 if (canPlay) setProgress { seek((it * duration).toLong()); true } else disabled()
             }
             val small = compact || collapsed
-            val wave: @Composable (Modifier) -> Unit = { modifier -> NotebookWave(bars, Color.White, progress, modifier
+            val wave: @Composable (Modifier) -> Unit = { modifier -> PlaybackWave(bars, Color.White, { head.toFloat() / duration }, modifier
                 .height(if (small) 48.dp else 64.dp).then(waveAccessibility)
                 .pointerInput(player, canPlay, duration) {
                     if (canPlay) detectTapGestures { seek((it.x / size.width * duration).toLong()) }
-                }, 3.dp) }
+                }
+                .pointerInput(player, canPlay, duration) {
+                    fun move(x: Float) {
+                        head = (x / size.width * duration).toLong().coerceIn(0L, duration)
+                        offset = head
+                        positionChanged(head)
+                    }
+                    // Seek once, when the finger lifts: the audio keeps playing while you look for a place.
+                    if (canPlay) detectHorizontalDragGestures(onDragStart = { held = true; move(it.x) },
+                        onDragEnd = { seek(head); held = false }, onDragCancel = { held = false }) { change, _ -> move(change.position.x) }
+                }, voice = { voice }, held = held, heldLabel = { notebookTime(head / 1000.0) }) }
             val playButton: @Composable () -> Unit = {
-                PlayButton(playing, canPlay, if (small) 48.dp else 64.dp) {
-                    if (playing) player.pause() else { if (player.playbackState == Player.STATE_ENDED) seek(0); player.play() }
+                PlayButton(started, canPlay, if (small) 48.dp else 64.dp) {
+                    if (started) player.pause() else { if (player.playbackState == Player.STATE_ENDED) seek(0); player.play() }
                 }
             }
             val exportButton: @Composable () -> Unit = {

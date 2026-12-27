@@ -61,7 +61,7 @@ internal class PhaseApp : Application() {
     val selection = MutableStateFlow(Selection())
     val pausedCapture = MutableStateFlow<PendingDraft?>(null)
     val micLive = MutableStateFlow(false)
-    val level = MutableStateFlow(0f)
+    val levels = LiveLevels()
     val recordedFrames = MutableStateFlow(0L)
     @Volatile var visible = false
     var onHidden: (() -> Unit)? = null // main thread only; bound to current service instance

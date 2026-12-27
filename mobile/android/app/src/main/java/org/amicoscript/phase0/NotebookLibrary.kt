@@ -123,7 +123,7 @@ internal fun rememberLibraryEntries(app: PhaseApp, clips: List<Clip>, revision: 
 
 @Composable
 internal fun NotebookLibrary(
-    app: PhaseApp, clips: List<Clip>, loaded: List<LibraryEntry>?, list: LazyListState, drafts: List<PendingDraft>, added: Boolean, busy: Boolean, notificationControls: Boolean,
+    app: PhaseApp, clips: List<Clip>, loaded: List<LibraryEntry>?, list: LazyListState, drafts: List<PendingDraft>, added: String?, revealed: () -> Unit, busy: Boolean, notificationControls: Boolean,
     search: Boolean, query: String, onSearch: (Boolean) -> Unit, onQuery: (String) -> Unit,
     onOpen: (Selection) -> Unit, onImport: () -> Unit, onModels: () -> Unit, onSettings: () -> Unit, onNotifications: () -> Unit,
     resumeDraft: (String) -> Unit, saveDraft: (String) -> Unit, discardDraft: (String) -> Unit,
@@ -138,8 +138,9 @@ internal fun NotebookLibrary(
         val known = loaded.orEmpty().associateBy { it.clip.id }
         clips.mapNotNull { clip -> known[clip.id]?.copy(clip = clip) }
     }
-    // The list keeps its place, so bring a recording that was just added into view.
-    LaunchedEffect(added, entries.firstOrNull()?.clip?.id) { if (added) list.scrollToItem(0) }
+    // The list keeps its place, so bring a recording that was just added into view, once it has a row.
+    val reveal = added != null && entries.any { it.clip.id == added }
+    LaunchedEffect(added, reveal) { if (reveal) { list.scrollToItem(0); revealed() } }
     if (search) {
         FullSearch(app, entries, filter?.let { filterName(it, organization) }, query, onQuery, onBack = { onSearch(false) }, onOpen = onOpen, enabled = !busy)
         return

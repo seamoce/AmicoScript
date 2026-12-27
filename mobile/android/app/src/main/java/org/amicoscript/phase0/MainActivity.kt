@@ -27,6 +27,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -113,7 +114,7 @@ private data class Snapshot(val selection: Selection = Selection(), val models: 
                             val clip: Clip? = null, val runs: List<Run> = emptyList(), val run: Run? = null, val lines: List<Line> = emptyList(),
                             val readerModelReady: Boolean = false, val readerModelSupported: Boolean = false,
                             val notes: ReaderNotes = ReaderNotes(), val people: List<String>? = null,
-                            val speakers: SpeakerLabels? = null, val moments: List<Moment> = emptyList(),
+                            val speakers: SpeakerLabels? = null, val moments: List<Moment> = emptyList(), val waveform: List<Float> = emptyList(),
                             val loaded: Boolean = false, val loadFailed: Boolean = false)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -245,7 +246,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     clips = clips, drafts = app.drafts.pending(), organization = app.journal.organization.snapshot(), clip = clip, runs = runs, run = run,
                     lines = run?.let { app.journal.lines(it.id) }.orEmpty(),
                     people = clip?.let { app.journal.people(it.id) }, speakers = run?.let { app.journal.speakers(it.id) },
-                    moments = clip?.let { app.journal.moments(it.id) }.orEmpty(),
+                    moments = clip?.let { app.journal.moments(it.id) }.orEmpty(), waveform = clip?.let(app.clips::waveform).orEmpty(),
                     readerModelReady = app.readerModel.ready, readerModelSupported = app.readerModel.supported,
                     notes = run?.takeIf(Run::done)?.let { app.journal.readerNotes(it.id) } ?: ReaderNotes(), loaded = true)
             } catch (cancelled: CancellationException) {
@@ -264,7 +265,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val clip = state.clip?.takeIf { it.id == selected.clip }
     val review = selected.review
     // A filter or selection must not hide the recording that was just added.
-    LaunchedEffect(review) { if (review != null) { filter = null; picked = emptyList() } }
+    var added by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(wanted) { if (wanted.review != null) { filter = null; picked = emptyList(); added = wanted.clip } }
     LaunchedEffect(state) { if (state.loaded && filter?.let(state.organization::offers) == false) filter = null }
     val activeASR = op?.kind == "asr"
     val activeMic = op?.kind == "mic"
@@ -278,7 +280,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val entries = rememberLibraryEntries(app, state.clips, rev, library)
     val libraryList = rememberLazyListState()
     val marked = picked.filter { id -> visible.any { it.id == id } }
-    val showRecord = library && !recorder && !modelsOpen && page == null && !searching && !busy && review == null && marked.isEmpty()
+    val showRecord = library && !recorder && !modelsOpen && page == null && !searching && !busy && wanted.review == null && marked.isEmpty()
     val run = state.run?.takeIf { it.clip == clip?.id && (selected.run == null || it.id == selected.run) }
     val modelChoices = remember(state.models) { state.models.inGuideOrder() }
     val transcriptionModels = remember(modelChoices) { modelChoices.filterNot(Model::speakers) }
@@ -340,6 +342,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     fun leavePaused() { app.pausedCapture.value = null }
     fun saveDraft(draft: String) {
         app.local("save", getString(R.string.saving_draft), getString(R.string.save_draft_failed)) {
+            app.levels.forget() // Paused bars have already settled; there is nothing to zoom out from.
             val saved = app.drafts.save(draft)
             clearPaused(draft)
             app.notifications.cancel(MIC_NOTIFICATION)
@@ -367,6 +370,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     BackHandler((clip != null || modelsOpen || page != null) && !activeASR && !recorder) {
         if (!busy || readerWork || preparation is Preparation.Working) back()
     }
+    var raisedClip by rememberSaveable { mutableStateOf<String?>(null) }
+    var recorderWave by remember { mutableStateOf<Rect?>(null) }
     val snackbar = remember { SnackbarHostState() }
     var snackbarHeight by remember { mutableIntStateOf(0) }
     val canShowNotice = LocalWindowInfo.current.isWindowFocused && page != SettingsPage.Welcome
@@ -449,15 +454,15 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     }
                     when {
                         recorder -> {
-                            val frames by app.recordedFrames.collectAsStateWithLifecycle()
-                            val level by app.level.collectAsStateWithLifecycle()
+                            val recorded = app.recordedFrames.collectAsStateWithLifecycle()
+                            val frames = { if (activeMic) recorded.value else pausedDraft?.frames ?: 0L }
                             val live by app.micLive.collectAsStateWithLifecycle()
-                            BackHandler { if (activeMic) discardMic(frames) else if (!busy) leavePaused() }
+                            BackHandler { if (activeMic) discardMic(frames()) else if (!busy) leavePaused() }
                             Recorder(activeMic, live && activeMic, op?.pausing == true, busy && !activeMic,
-                                if (activeMic) frames else pausedDraft?.frames ?: 0L, level, pausedDraft?.canResume ?: true,
+                                frames, app.levels, { recorderWave = it }, pausedDraft?.canResume ?: true,
                                 back = if (!activeMic) ({ leavePaused() }) else null,
                                 pause = { op?.let { app.command(CaptureService::class.java, it.id, PAUSE) } },
-                                resume = { pausedDraft?.let { capture(it.id) } }, discard = { discardMic(frames) },
+                                resume = { pausedDraft?.let { capture(it.id) } }, discard = { discardMic(frames()) },
                                 save = {
                                     if (activeMic) op?.let { app.command(CaptureService::class.java, it.id, SAVE) }
                                     else pausedDraft?.let { saveDraft(it.id) }
@@ -509,6 +514,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             preparing = op?.fraction == null, pausing = op?.pausing == true, backgroundControls = asrControls, palette = reading,
                             pause = { op?.let { app.command(TranscribeService::class.java, it.id, PAUSE) } })
                         }
+                        // Also while the saved recording loads, so the library never flashes in between.
+                        wanted.review == Review.Recorded && !state.loadFailed -> RecordedWave(app.levels, state.clip?.takeIf { it.id == wanted.clip },
+                            state.waveform.takeIf { state.clip?.id == wanted.clip }.orEmpty(), recorderWave, raised = raisedClip == wanted.clip) { raisedClip = wanted.clip }
                         reader -> key(clip.id, run?.id) {
                             val lines = state.lines.takeIf { run != null }.orEmpty()
                             val notes = state.notes
@@ -542,7 +550,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         }
                                     })
                             }
-                            NotebookReader(app, clip, run?.id, lines, state.moments, selected.line, !busy && deleteIDs.isEmpty(), reading, back,
+                            NotebookReader(app, clip, state.waveform, run?.id, lines, state.moments, selected.line, !busy && deleteIDs.isEmpty(), reading, back,
                                 noteActions = noteActions, speakerActions = speakerActions,
                                 onExport = if (run != null && lines.isNotEmpty()) ({ transcriptRunID = run.id; transcriptOptions = true }) else null,
                                 reportError = { app.notices.value = getString(R.string.playback_failed) }, menuItems = { dismiss ->
@@ -586,7 +594,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     if (state.runs.size > 1) RunMenu(run, state.runs, state.models) { r -> app.selection.value = Selection(clip.id, r.id) }
                                 }))
                         }
-                        library -> NotebookLibrary(app, visible, entries, libraryList, state.drafts, review != null, busy || review != null, asrControls && micControls,
+                        library -> NotebookLibrary(app, visible, entries, libraryList, state.drafts, added, { added = null }, busy || review != null, asrControls && micControls,
                             searching && review == null, query, onSearch = { searching = it; if (!it) query = "" }, onQuery = { query = it },
                             onOpen = { app.selection.value = it },
                             onImport = { importPicker.launch(arrayOf("audio/*", "application/ogg")) }, onModels = { setup = true },
@@ -602,7 +610,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 }
             }
         }
-        if (clip != null && review != null && !busy && !modelsOpen && page == null) {
+        if (clip != null && review != null && !busy && !modelsOpen && page == null && (review != Review.Recorded || raisedClip == clip.id)) {
             val close = { app.selection.value = Selection(); searching = false; query = "" }
             val continuing = run?.takeIf { resumable && it.model == preferredReady?.id }
             SaveReviewSheet(app, clip, state.organization, state.people, review, close, ready = preferredReady != null,
@@ -730,7 +738,7 @@ private fun SaveReviewSheet(app: PhaseApp, clip: Clip, organization: LibraryOrga
             if (peopleOk && titleOk) next() else failed = true
         }
     }
-    ModalBottomSheet(onDismissRequest = { saveThen(close, dismissing = true) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface, scrimColor = colors.scrim.copy(alpha = .32f),
+    ModalBottomSheet(onDismissRequest = { saveThen(close, dismissing = true) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface, scrimColor = if (review == Review.Recorded) Color.Transparent else colors.scrim.copy(alpha = .32f),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {

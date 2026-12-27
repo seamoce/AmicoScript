@@ -32,7 +32,6 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
         token = id
         val recovered = intent?.getStringExtra("draft")
         app.recordedFrames.value = 0L
-        app.level.value = 0f
         try {
             check(checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED)
             // Android 10 predates the microphone FGS type; its foreground recorder still uses RECORD_AUDIO.
@@ -74,7 +73,6 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
                 val paused = runCatching { draft?.let(app.drafts::getPending)?.takeIf { it.frames != null } }.getOrNull()
                 withContext(Dispatchers.Main.immediate) {
                     app.micLive.value = false
-                    app.level.value = 0f
                     app.pausedCapture.value = paused
                     finish(id)
                     if (paused != null) show(note(getString(R.string.recording_paused), getString(R.string.mic_paused_open), active = false))
@@ -98,6 +96,7 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
         var ordinal = app.drafts.next(draft)
         var savedFrames = previousFrames
         app.recordedFrames.value = savedFrames
+        app.levels.begin(draft)
         val input = ShortArray(SAMPLE_RATE / 10)
         val part = ByteArray(SAMPLE_RATE * 2)
         var buffered = 0
@@ -136,7 +135,7 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
                         buffered = 0
                     }
                 }
-                app.level.value = peak / 32768f
+                app.levels.add(peak / 32768f)
                 app.recordedFrames.value = savedFrames + buffered / 2
             }
         } finally {
