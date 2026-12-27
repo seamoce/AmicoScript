@@ -8,7 +8,8 @@ internal enum class ModelGuide(
 ) {
     Base("whisper-base-q5_1", "Whisper Base", R.string.guide_base, R.string.guide_base_detail),
     Small("whisper-small-q5_1", "Whisper Small", R.string.guide_small, R.string.guide_small_detail),
-    Parakeet("parakeet-v3-int8", "Parakeet", R.string.guide_parakeet, R.string.guide_parakeet_detail);
+    Parakeet("parakeet-v3-int8", "Parakeet", R.string.guide_parakeet, R.string.guide_parakeet_detail),
+    Cohere("cohere-transcribe-2-nano-q4", "Cohere Transcribe 2 Nano", R.string.guide_cohere, R.string.guide_cohere_detail);
 
     companion object {
         fun forId(id: String) = entries.firstOrNull { it.id == id }

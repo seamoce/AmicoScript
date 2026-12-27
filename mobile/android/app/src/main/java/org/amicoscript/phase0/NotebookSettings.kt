@@ -123,6 +123,8 @@ internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, linkFailed
             ExternalLink("OpenAI Whisper", "https://github.com/openai/whisper", linkFailed)
             SettingsRule()
             ExternalLink("NVIDIA Parakeet", "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3", linkFailed)
+            SettingsRule()
+            ExternalLink("Cohere Transcribe 2 Nano", "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano", linkFailed)
         }
         models.firstOrNull(Model::speakers)?.let { model ->
             SettingsGroup(stringResource(R.string.speaker_model)) {

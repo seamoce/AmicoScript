@@ -17,3 +17,8 @@ add_library(amico_speakers SHARED speakers_jni.cpp)
 target_include_directories(amico_speakers PRIVATE ../../../vendor/sherpa)
 # The pinned AAR already packages the C API and ONNX Runtime. Do not package a second copy.
 target_link_libraries(amico_speakers PRIVATE dl)
+
+add_library(amico_cohere SHARED cohere_jni.cpp)
+target_include_directories(amico_cohere PRIVATE ../../../vendor/onnxruntime)
+# As above: the AAR's own libonnxruntime.so is loaded at run time.
+target_link_libraries(amico_cohere PRIVATE dl)

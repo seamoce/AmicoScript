@@ -7,6 +7,12 @@ Whisper: OpenAI, https://github.com/openai/whisper (MIT).
 Multilingual Base and Small Q5_1 conversions distributed separately without further changes:
 https://huggingface.co/ggerganov/whisper.cpp/tree/5359861c739e955e79d9a303bcbc70fb988958b1
 
+Cohere Transcribe 2 Nano: Cohere and Cohere Labs, https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano (Apache-2.0).
+Q4 ONNX conversion by onnx-community, downloaded separately without further changes:
+https://huggingface.co/onnx-community/cohere-transcribe-2.0-nano-ONNX/tree/772ddbc4c50b683b944afd58dc48e1bbc9040797
+The app's audio frontend and word alignment are a Kotlin port of Hugging Face Transformers (Copyright 2026 Cohere and
+the HuggingFace Inc. team, Apache-2.0). The Apache License is included under sherpa-onnx in Licences.
+
 Gemma 4 E2B: Google DeepMind, https://huggingface.co/google/gemma-4-E2B-it (Apache-2.0).
 Optional LiteRT-LM conversion by litert-community, downloaded separately without modification:
 https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/tree/ee5aff3ceb300961612fa38b314dd4ff8dfabea0

@@ -36,6 +36,7 @@ def main():
         with zipfile.ZipFile(temp, 'w', compression=zipfile.ZIP_STORED) as archive:
             for entry in model['files']:
                 path = cache / entry['name']
+                path.parent.mkdir(parents=True, exist_ok=True)
                 if not verify(path, entry):
                     pending = path.with_suffix(path.suffix + '.partial')
                     repo = entry.get('repo', model['repo'])

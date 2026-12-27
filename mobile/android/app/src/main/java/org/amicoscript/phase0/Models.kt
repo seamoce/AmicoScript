@@ -37,6 +37,7 @@ internal class Model(val pin: JSONObject) {
     // Bump for changes to adapter interpretation, silence policy, PCM pipeline, or native decode settings.
     val revision = "adapter-v1:" + MessageDigest.getInstance("SHA-256").digest(pin.toString().encodeToByteArray()).hex()
     val sherpa = id.startsWith("parakeet")
+    val cohere = id.startsWith("cohere")
 }
 
 internal data class PackStorage(val ready: Boolean, val bytes: Long, val hasFiles: Boolean, val removalPending: Boolean)
@@ -124,7 +125,9 @@ internal class Models(private val context: Context, private val root: File) {
             transfer { expected, input ->
                 val hash = MessageDigest.getInstance("SHA-256")
                 var size = 0L
-                FileOutputStream(File(stage, expected.name)).use { file ->
+                val target = File(stage, expected.name) // catalog names only; some keep the source's folder
+                check(target.parentFile!!.isDirectory || target.parentFile!!.mkdirs())
+                FileOutputStream(target).use { file ->
                     while (true) {
                         active()
                         val count = input.read(buffer)
@@ -153,6 +156,7 @@ internal class Models(private val context: Context, private val root: File) {
                 .put(if (online) "downloadAndVerifySeconds" else "verifiedCopySeconds", (copied - start) / 1000.0)
                 .put("firstLoadAndProbeSeconds", (SystemClock.elapsedRealtime() - copied) / 1000.0)
             FileOutputStream(File(stage, "receipt.json")).use { it.write(receipt.toString().encodeToByteArray()); it.fd.sync() }
+            model.files.mapNotNull { File(stage, it.name).parentFile }.distinct().filter { it != stage }.forEach(::syncDir)
             syncDir(stage)
             active()
             check(directory(model).deleteRecursively())
@@ -186,7 +190,18 @@ internal interface Decoder : AutoCloseable {
     fun cancel() {} // Sherpa's blocking offline decode has no abort API; discard its uncommitted output.
 }
 
-private fun openDecoder(model: Model, dir: File): Decoder = if (model.sherpa) SherpaDecoder(dir) else WhisperDecoder(File(dir, model.files.single().name))
+private fun openDecoder(model: Model, dir: File): Decoder = when {
+    model.sherpa -> SherpaDecoder(dir)
+    model.cohere -> CohereDecoder(dir, THREADS)
+    else -> WhisperDecoder(File(dir, model.files.single().name))
+}
+
+/** Short readable lines when the timed words account for the whole text. */
+internal fun timedLines(text: String, words: List<Word>): List<Line> {
+    val grouped = words.chunked(9)
+    return if (grouped.size == 1 || words.joinToString(" ") { it.word } != text) listOf(Line(words.first().start, words.maxOf(Word::end), text, words))
+    else grouped.map { Line(it.first().start, it.maxOf(Word::end), it.joinToString(" ") { w -> w.word }, it) }
+}
 
 private class SherpaDecoder(dir: File) : Decoder {
     private val recognizer = OfflineRecognizer(config = OfflineRecognizerConfig(
@@ -218,10 +233,7 @@ private class SherpaDecoder(dir: File) : Decoder {
                 check(tokens.isNotEmpty())
                 return Decoded(listOf(Line(tokens.first().start, tokens.maxOf(Word::end), text)), language)
             }
-            val grouped = words.chunked(9)
-            return if (grouped.size == 1 || words.joinToString(" ") { it.word } != text) {
-                Decoded(listOf(Line(words.first().start, words.maxOf(Word::end), text, words)), language)
-            } else Decoded(grouped.map { Line(it.first().start, it.maxOf(Word::end), it.joinToString(" ") { w -> w.word }, it) }, language)
+            return Decoded(timedLines(text, words), language)
         } finally { stream.release() }
     }
     override fun close() = recognizer.release()

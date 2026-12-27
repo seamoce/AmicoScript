@@ -92,6 +92,8 @@
     <string name="guide_small_detail">If Whisper Base gets some words wrong, try Small on the same recording. It may take longer.</string>
     <string name="guide_parakeet">For multilingual conversations</string>
     <string name="guide_parakeet_detail">Try it if you switch between English and Italian in the same meeting. It needs more storage and memory.</string>
+    <string name="guide_cohere">For recordings in one language</string>
+    <string name="guide_cohere_detail">New and experimental. If two languages alternate in the recording, it can skip whole sentences. It uses more memory than Whisper.</string>
     <string name="model_download">Download</string>
     <string name="download_model_named">Download %1$s</string>
     <string name="model_preparation">Model setup</string>
@@ -111,7 +113,7 @@
     <string name="model_pack_failed">Could not read the model pack. Check the selected file and free space.</string>
     <string name="download_canceling">Canceling model setup…</string>
     <string name="model_now_ready">%1$s is ready offline.</string>
-    <string name="models_attribution">Parakeet: NVIDIA / csukuangfj, INT8 conversion, CC BY 4.0. Whisper: OpenAI / whisper.cpp, MIT.</string>
+    <string name="models_attribution">Parakeet: NVIDIA / csukuangfj, INT8 conversion, CC BY 4.0. Whisper: OpenAI / whisper.cpp, MIT. Cohere Transcribe 2 Nano: Cohere Labs / onnx-community, Q4 conversion, Apache 2.0.</string>
     <string name="shared_audio_missing">No audio was shared.</string>
     <string name="imported_audio_name">Imported audio</string>
     <string name="transcript_filename">transcript</string>

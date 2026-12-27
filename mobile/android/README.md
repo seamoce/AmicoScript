@@ -21,13 +21,13 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 ## Try it
 
-On first launch, **Start** opens Models; later, use **More options → Models** or **Settings → Models**. You only need one transcription model. The first screen shows Whisper Base (smallest download), Whisper Small (try again on difficult passages; may take longer) and Parakeet (try for mixed-language conversations; needs more memory and storage). These are starting points, not an accuracy ranking. No model is preselected or downloaded automatically. Pick one and tap **Download**. Optional speaker labels and summaries are available when you reopen **Models**. You can see its size, bytes downloaded and local setup; cancel anytime, or retry after a connection problem. Downloads use the pinned Hugging Face model revisions and their HTTPS delivery endpoints. The app checks every file’s size and SHA-256, then runs a local decode test before publishing the pack. Incomplete downloads are discarded, and the next attempt starts over. A killed app does not continue downloading. Once a model is ready, it can transcribe in airplane mode.
+On first launch, **Start** opens Models; later, use **More options → Models** or **Settings → Models**. You only need one transcription model. The first screen shows Whisper Base (smallest download), Whisper Small (try again on difficult passages; may take longer), Parakeet (try for mixed-language conversations; needs more memory and storage) and Cohere Transcribe 2 Nano (new; for recordings in one language, since it can skip sentences when languages alternate). These are starting points, not an accuracy ranking. No model is preselected or downloaded automatically. Pick one and tap **Download**. Optional speaker labels and summaries are available when you reopen **Models**. You can see its size, bytes downloaded and local setup; cancel anytime, or retry after a connection problem. Downloads use the pinned Hugging Face model revisions and their HTTPS delivery endpoints. The app checks every file’s size and SHA-256, then runs a local decode test before publishing the pack. Incomplete downloads are discarded, and the next attempt starts over. A killed app does not continue downloading. Once a model is ready, it can transcribe in airplane mode.
 
 **Offline setup alternative:** from `mobile/android/`, use Python 3.11+ to create one or more verified packs on the Mac (downloads only public model weights):
 
 ```sh
 PACKS="$HOME/dev/agents/scratch/amico-android/packs"
-python3 Tools/make-model-packs.py "$PACKS" parakeet-v3-int8 whisper-base-q5_1 whisper-small-q5_1
+python3 Tools/make-model-packs.py "$PACKS" parakeet-v3-int8 whisper-base-q5_1 whisper-small-q5_1 cohere-transcribe-2-nano-q4
 adb shell mkdir -p /sdcard/Download/AmicoPhase0
 adb push "$PACKS"/*.zip /sdcard/Download/AmicoPhase0/
 ```

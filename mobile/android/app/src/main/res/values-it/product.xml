@@ -90,6 +90,8 @@
     <string name="guide_small_detail">Se Whisper Base sbaglia alcune parole, riprova con Small sullo stesso audio. Può metterci più tempo.</string>
     <string name="guide_parakeet">Per conversazioni in più lingue</string>
     <string name="guide_parakeet_detail">Provalo se passi dall’italiano all’inglese nella stessa riunione. Richiede più spazio e usa più memoria.</string>
+    <string name="guide_cohere">Per registrazioni in una sola lingua</string>
+    <string name="guide_cohere_detail">Nuovo e sperimentale. Se nella registrazione si alternano due lingue, può saltare intere frasi. Usa più memoria di Whisper.</string>
     <string name="model_download">Scarica</string>
     <string name="download_model_named">Scarica %1$s</string>
     <string name="model_preparation">Preparazione del modello</string>
@@ -109,7 +111,7 @@
     <string name="model_pack_failed">Impossibile leggere il pacchetto del modello. Controlla il file selezionato e lo spazio libero.</string>
     <string name="download_canceling">Annullamento della preparazione…</string>
     <string name="model_now_ready">%1$s è pronto offline.</string>
-    <string name="models_attribution">Parakeet: NVIDIA / csukuangfj, conversione INT8, CC BY 4.0. Whisper: OpenAI / whisper.cpp, MIT.</string>
+    <string name="models_attribution">Parakeet: NVIDIA / csukuangfj, conversione INT8, CC BY 4.0. Whisper: OpenAI / whisper.cpp, MIT. Cohere Transcribe 2 Nano: Cohere Labs / onnx-community, conversione Q4, Apache 2.0.</string>
     <string name="shared_audio_missing">Non è stato condiviso alcun audio.</string>
     <string name="imported_audio_name">Audio importato</string>
     <string name="transcript_filename">trascrizione</string>
