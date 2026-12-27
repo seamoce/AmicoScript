@@ -275,7 +275,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val marked = picked.filter { id -> visible.any { it.id == id } }
     val showRecord = library && !recorder && !modelsOpen && page == null && !searching && !busy && review == null && marked.isEmpty()
     val run = state.run?.takeIf { it.clip == clip?.id && (selected.run == null || it.id == selected.run) }
-    val transcriptionModels = state.models.filterNot(Model::speakers)
+    val modelChoices = remember(state.models) { state.models.inGuideOrder() }
+    val transcriptionModels = remember(modelChoices) { modelChoices.filterNot(Model::speakers) }
     val preferred = transcriptionModels.firstOrNull { it.id == preferredModel }
     val preferredReady = preferred?.takeIf { it.id in state.ready }
     val runModel = state.models.firstOrNull { it.id == run?.model }
@@ -309,7 +310,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             app.preparation.clear()
             // The drawer already marks its downloaded model ready when it reopens.
             if (!repeatOpen) state.models.firstOrNull { model -> model.id == it.key }?.let { model ->
-                app.notices.value = getString(R.string.model_now_ready, if (model.speakers) getString(R.string.speaker_model) else model.label)
+                app.notices.value = getString(R.string.model_now_ready, if (model.speakers) getString(R.string.speaker_model) else model.displayName)
             }
         }
     }
@@ -464,7 +465,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 cancel = app.preparation::cancel,
                                 retry = { if ((attempt as? Preparation.Failed)?.online == true) app.preparation.start(candidate.id) else pickPack(candidate.id) },
                                 later = back)
-                            else NotebookModels(state.models, state.packs, state.freeModelSpace, !busy && state.freeModelSpace != null, preferredModel,
+                            else NotebookModels(if (onboardingModels) transcriptionModels else modelChoices,
+                                state.packs, state.freeModelSpace, !busy && state.freeModelSpace != null, preferredModel,
                                 download = { app.preparation.start(it.id) }, install = { pickPack(it.id) }, select = { selectPrepared(it.id) },
                                 remove = { removeModelID = it.id }, later = if (onboardingModels && !busy) ::leaveModels else null,
                                 readerModel = if (setup && !onboardingModels) ({
@@ -565,7 +567,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                             }
                                         }
                                         resumable -> {
-                                            Text(stringResource(R.string.model_reinstall_to_resume, runModel.label))
+                                            Text(stringResource(R.string.model_reinstall_to_resume, runModel.displayName))
                                             TextButton(onClick = { setup = true }, enabled = !busy) { Text(stringResource(R.string.prepare_model)) }
                                         }
                                         !run.done || lines.isEmpty() -> TextButton(onClick = { openRetranscribe(clip, run) }, enabled = !busy) {
@@ -619,7 +621,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         }
         val packToRemove = state.models.firstOrNull { it.id == removeModelID }
         if (packToRemove != null && setup) AlertDialog(onDismissRequest = { removeModelID = null },
-            title = { Text(if (packToRemove.speakers) stringResource(R.string.speaker_remove_model) else stringResource(R.string.model_remove_title, packToRemove.label)) },
+            title = { Text(if (packToRemove.speakers) stringResource(R.string.speaker_remove_model) else stringResource(R.string.model_remove_title, packToRemove.displayName)) },
             text = { Text(stringResource(if (packToRemove.speakers) R.string.speaker_kept else R.string.model_remove_detail)) },
             confirmButton = {
                 TextButton(enabled = !busy, onClick = {
@@ -760,7 +762,7 @@ private fun SaveReviewSheet(app: PhaseApp, clip: Clip, organization: LibraryOrga
         TextButton(onClick = { open = true }) { Text(stringResource(R.string.dropdown_label, stringResource(R.string.versions))) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             runs.forEachIndexed { index, run ->
-                val name = models.firstOrNull { it.id == run.model }?.label ?: run.model
+                val name = models.firstOrNull { it.id == run.model }?.displayName ?: run.model
                 val status = if (run.done) stringResource(R.string.version_complete) else stringResource(R.string.saved_through, notebookTime(run.completedSeconds))
                 DropdownMenuItem(text = { Text(stringResource(R.string.version_item, runs.size - index, name, status)) },
                     trailingIcon = if (run.id == current?.id) ({ NotebookIcon(Glyph.Check) }) else null,

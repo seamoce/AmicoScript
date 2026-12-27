@@ -24,7 +24,7 @@
     <string name="speaker_review">Controlla</string>
     <string name="speaker_on_phone">Separate su questo telefono</string>
     <string name="speaker_model">Etichette delle voci</string>
-    <string name="speaker_optional">Facoltativo · Separa le voci su questo telefono</string>
+    <string name="speaker_optional">Facoltativo. In un’intervista o in una riunione distingue le voci, così puoi dare un nome a chi parla. Da solo non trascrive.</string>
     <string name="speaker_download">Scarica il modello delle voci</string>
     <string name="speaker_separate">Separa le voci</string>
     <string name="speaker_separating">Separo le voci su questo dispositivo</string>

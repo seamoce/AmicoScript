@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="reader_model_group">Modello di lettura sperimentale</string>
+    <string name="reader_model_group">Riassunti e titoli · Sperimentale</string>
     <string name="reader_model_detail">Facoltativo. Genera riassunti e suggerisce titoli su questo telefono. Occupa circa 3,3 GB: scaricalo con il Wi-Fi e tieni aperta l’app. Le trascrizioni non vengono inviate.</string>
     <string name="reader_model_ram">Per riassunti e titoli suggeriti servono almeno 5 GiB di RAM rilevati da Android e memoria libera sufficiente. Questo non influisce sulla trascrizione.</string>
     <string name="reader_model_ram_unsupported">Android rileva meno dei 5 GiB di RAM necessari per riassunti e titoli suggeriti. Puoi comunque trascrivere l’audio.</string>

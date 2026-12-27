@@ -20,7 +20,7 @@
     <string name="model_removal_pending">Storage cleanup pending</string>
     <string name="model_storage_size">%1$s stored</string>
     <string name="model_pack_size">%1$s required</string>
-    <string name="model_install">Install model pack</string>
+    <string name="model_install">Install from ZIP</string>
     <string name="model_select">Select model</string>
     <string name="model_remove">Remove pack</string>
     <string name="model_remove_title">Remove %1$s?</string>

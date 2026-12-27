@@ -20,7 +20,7 @@
     <string name="model_removal_pending">Pulizia dello spazio in sospeso</string>
     <string name="model_storage_size">%1$s occupati</string>
     <string name="model_pack_size">%1$s richiesti</string>
-    <string name="model_install">Installa il pacchetto</string>
+    <string name="model_install">Installa da ZIP</string>
     <string name="model_select">Seleziona il modello</string>
     <string name="model_remove">Rimuovi il pacchetto</string>
     <string name="model_remove_title">Rimuovere %1$s?</string>

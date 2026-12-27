@@ -46,7 +46,8 @@ internal fun RetranscribeSheet(clip: Clip, models: List<Model>, candidate: Model
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         RadioButton(selected, onClick = null, enabled = enabled)
                         Column(Modifier.weight(1f)) {
-                            Text(model.label, style = MaterialTheme.typography.titleMedium)
+                            Text(model.displayName, style = MaterialTheme.typography.titleMedium)
+                            model.guide?.let { Text(stringResource(it.detail), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
                             Text(stringResource(if (isReady) R.string.model_ready else R.string.model_missing),
                                 style = MaterialTheme.typography.bodyMedium, color = if (isReady) colors.primary else colors.onSurfaceVariant)
                             if (!isReady) Text(stringResource(R.string.model_pack_size, Formatter.formatFileSize(context, model.bytes)),
@@ -61,7 +62,7 @@ internal fun RetranscribeSheet(clip: Clip, models: List<Model>, candidate: Model
             }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), colors = cobaltButton()) {
                 Text(when {
                     installed -> stringResource(R.string.transcribe)
-                    candidate != null -> stringResource(R.string.download_model_named, candidate.label)
+                    candidate != null -> stringResource(R.string.download_model_named, candidate.displayName)
                     else -> stringResource(R.string.choose_model)
                 })
             }
