@@ -431,7 +431,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         view.keepScreenOn = activeASR || settingUpModel
         onDispose { view.keepScreenOn = false }
     }
-    StatusBarIcons(dark) { motion.cover > .1f || (screen.place == Place.Saved && savedBlue) }
+    StatusBarIcons(dark) { motion.cover > .1f || motion.listening > .5f || (screen.place == Place.Saved && savedBlue) }
 
     MaterialTheme(theme, typography = notebookType) {
         if (welcome || page == SettingsPage.Welcome) {
@@ -475,6 +475,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 if (title != null) TopAppBar(title = { Text(title) }, navigationIcon = {
                     NotebookIconButton(Glyph.Back, R.string.back, !busy || readerWork || preparation is Preparation.Working, back)
                 }) else Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).drawBehind {
+                    drawRect(reading.field, alpha = motion.listening)
                     drawRect(reading.field, size = size.copy(height = size.height * (motion.cover / .12f).coerceIn(0f, 1f))) // The player follows it down.
                 })
             }
@@ -508,7 +509,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             organization = state.organization, filter = shown, onFilter = { filtering = true }, clearFilter = { filter = null },
                             onOrganize = { organizing = it }, picked = marked, onPick = { picked = it }, onRename = { renameID = it }, onDelete = { deleteIDs = it })
                     } else if (screen.place != Place.Reader) Column(motion.entrance(Modifier
-                        .widthIn(max = if (screen.place == Place.Recorder || screen.place == Place.Saved) Dp.Unspecified else 680.dp).fillMaxSize())) {
+                        .widthIn(max = if (screen.place == Place.Recorder || screen.place == Place.Saved || screen.place == Place.Transcribing) Dp.Unspecified else 680.dp).fillMaxSize())) {
                     when {
                         recorder -> {
                             val recorded = app.recordedFrames.collectAsStateWithLifecycle()
@@ -567,7 +568,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                         activeASR && clip != null -> {
                             // Never show the previous version's text while the new run loads.
                             val current = run?.takeIf { wanted.run == null || it.id == wanted.run }
-                            TranscribingScreen(clip, current, state.lines.takeIf { current != null }.orEmpty(),
+                            TranscribingScreen(clip, state.waveform, { app.clips.measureWaveform(clip) }, current, state.lines.takeIf { current != null }.orEmpty(),
                             preparing = op?.fraction == null, pausing = op?.pausing == true, backgroundControls = asrControls, palette = reading,
                             pause = { op?.let { app.command(TranscribeService::class.java, it.id, PAUSE) } })
                         }
@@ -625,7 +626,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         }
                                     })
                             }
-                            NotebookReader(app, clip, state.waveform, motion.closing, { motion.cover }, run?.id, lines, state.moments, readerView.line, !busy && deleteIDs.isEmpty(), reading, back,
+                            NotebookReader(app, clip, state.waveform, motion.closing, motion.continued, { motion.cover }, run?.id, lines, state.moments, readerView.line, !busy && deleteIDs.isEmpty(), reading, back,
                                 noteActions = noteActions, speakerActions = speakerActions,
                                 onExport = if (run != null && lines.isNotEmpty()) ({ transcriptRunID = run.id; transcriptOptions = true }) else null,
                                 reportError = { app.notices.value = getString(R.string.playback_failed) }, menuItems = { dismiss ->

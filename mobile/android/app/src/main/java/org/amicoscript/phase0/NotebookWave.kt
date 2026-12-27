@@ -154,8 +154,8 @@ internal fun RecordedWave(levels: LiveLevels, clip: Clip?, waveform: List<Float>
  */
 @Composable
 internal fun PlaybackWave(waveform: List<Float>, color: Color, progress: () -> Float, modifier: Modifier,
-                          voice: () -> Float = { 0f }, ready: Boolean = true, held: Boolean = false, heldLabel: () -> String = { "" }) {
-    val rise = remember { Animatable(0f) }
+                          voice: () -> Float = { 0f }, ready: Boolean = true, risen: Boolean = false, held: Boolean = false, heldLabel: () -> String = { "" }) {
+    val rise = remember { Animatable(if (risen) 1f else 0f) } // Already up when the transcription screen showed it.
     LaunchedEffect(waveform.isNotEmpty(), ready) { if (waveform.isNotEmpty() && ready) rise.animateTo(1f, tween(500, easing = LinearEasing)) }
     val lens by animateFloatAsState(if (held) 1f else 0f, tween(180), label = "wave held")
     val measurer = rememberTextMeasurer()
@@ -184,6 +184,30 @@ internal fun PlaybackWave(waveform: List<Float>, color: Color, progress: () -> F
                 val top = -pill.height - 2.dp.toPx() // Above the finger.
                 drawRoundRect(color, Offset(left, top), pill, CornerRadius(pill.height / 2), alpha = lens)
                 drawText(text, topLeft = Offset(left + 10.dp.toPx(), top + (pill.height - text.size.height) / 2), alpha = lens)
+            }
+        }
+    })
+}
+
+/** Bars turn solid once they are [heard]. A glow passes over [part], the stretch being listened to, on every [beat]. */
+@Composable
+internal fun ListeningWave(waveform: List<Float>, color: Color, heard: () -> Float, part: ClosedFloatingPointRange<Float>, beat: () -> Float?,
+                           active: Boolean, modifier: Modifier) {
+    val glow by animateFloatAsState(if (active) 1f else 0f, tween(400), label = "listening")
+    Spacer(modifier.drawWithCache {
+        val bars = waveBars(waveform, floor(size.width / 6.dp.toPx()).toInt())
+        // In a long recording one part is thinner than a bar; keep the glow wide enough to see.
+        val span = maxOf(part.endInclusive - part.start, 7f / bars.size.coerceAtLeast(1))
+        onDrawBehind {
+            val done = heard()
+            val at = beat()
+            bars.forEachIndexed { i, level ->
+                val x = (i + .5f) / bars.size
+                val solid = ramp((done - x) * bars.size + .5f)
+                val inside = x >= part.start && x <= part.start + span
+                val near = if (at == null) 1f else (x - part.start - span * (at * 1.6f - .3f)) / (span * .16f)
+                val lit = if (inside) glow * exp(-near * near) else 0f
+                bar(x * size.width, center.y, level * size.height / 2 * .8f * (1 + .25f * lit), color.copy(alpha = lerp(lerp(.38f, 1f, solid), 1f, lit)))
             }
         }
     })

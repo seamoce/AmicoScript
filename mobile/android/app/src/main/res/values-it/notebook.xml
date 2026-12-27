@@ -45,7 +45,7 @@
     <string name="transcribe">Trascrivi</string>
     <string name="prepare_model">Prepara un modello</string>
     <string name="choose_model">Scegli un modello</string>
-    <string name="transcribing_progress">Scrivo: %1$d%%, %2$s di %3$s</string>
+    <string name="transcribing_now">Scrivo…</string>
     <string name="loading_model">Preparo il modello…</string>
     <string name="transcription_background">Puoi uscire dall’app. Ogni riga scritta è già salvata.</string>
     <string name="transcription_foreground">Tieni l’app aperta. Senza i controlli nelle notifiche, la trascrizione si mette in pausa quando esci.</string>

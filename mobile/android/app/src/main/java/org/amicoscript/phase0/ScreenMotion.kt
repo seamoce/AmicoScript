@@ -30,10 +30,15 @@ internal class ScreenMotion {
     fun enter(screen: Screen) {
         from = current
         current = screen
-        entrance = Animatable(if (from == null || screen.place == Place.Saved || opening || closing) 1f else 0f)
+        entrance = Animatable(if (from == null || screen.place == Place.Saved || opening || closing || sameField) 1f else 0f)
     }
     val opening get() = current?.place == Place.Reader && from?.place == Place.Library
     val closing get() = current?.place == Place.Library && from?.place == Place.Reader
+    /** The reader and the transcription screen share their blue field, so one replaces the other in place. */
+    private val sameField get() = setOf(current?.place, from?.place) == setOf(Place.Reader, Place.Transcribing)
+    val continued get() = current?.place == Place.Reader && from?.place == Place.Transcribing
+    /** The transcription screen's blue behind the status bar. */
+    val listening get() = if (current?.place == Place.Transcribing) entrance.value else 0f
     /** How far the reader covers the library. */
     val cover get() = when {
         opening || closing -> open.value

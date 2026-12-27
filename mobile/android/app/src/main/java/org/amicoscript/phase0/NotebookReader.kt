@@ -72,61 +72,11 @@ import java.io.RandomAccessFile
 import kotlin.math.abs
 import kotlin.math.exp
 
-@Composable
-internal fun TranscribingScreen(clip: Clip, run: Run?, lines: List<Line>, preparing: Boolean, pausing: Boolean,
-                               backgroundControls: Boolean, palette: ReadingPalette, pause: () -> Unit) {
-    val list = rememberLazyListState()
-    var following by remember { mutableStateOf(true) }
-    val userScroll = remember { stopFollowing { following = false } }
-    LaunchedEffect(lines.size) {
-        if (following && lines.isNotEmpty() && list.layoutInfo.visibleItemsInfo.none { it.index == lines.size }) {
-            list.scrollToItem(lines.size)
-        }
-    }
-    Column(Modifier.fillMaxSize().background(palette.canvas).padding(horizontal = 24.dp)) {
-        LazyColumn(Modifier.weight(1f).nestedScroll(userScroll), state = list,
-            contentPadding = PaddingValues(top = 24.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            item {
-                Text(recordingTitle(clip), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium,
-                    color = palette.ink)
-                Spacer(Modifier.height(16.dp))
-                val committed = run?.completedSeconds ?: 0.0
-                val fraction = (committed / clip.duration).toFloat().coerceIn(0f, 1f)
-                val status = when {
-                    pausing -> stringResource(R.string.pausing)
-                    run?.done == true -> stringResource(R.string.speaker_separating)
-                    preparing -> stringResource(R.string.loading_model)
-                    else -> stringResource(R.string.transcribing_progress, (100 * fraction).toInt(), notebookTime(committed), notebookTime(clip.duration))
-                }
-                Text(status, fontWeight = FontWeight.Medium, color = palette.accent)
-                Spacer(Modifier.height(8.dp))
-                if (preparing) LinearProgressIndicator(Modifier.fillMaxWidth(), color = palette.accent, trackColor = palette.surfaceAlt)
-                else LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(), color = palette.accent, trackColor = palette.surfaceAlt)
-            }
-            itemsIndexed(lines, key = { _, line -> line.id }) { _, line ->
-                Text(line.text, Modifier.animateItem(), fontSize = 18.sp, lineHeight = 27.sp, color = palette.ink)
-            }
-            if (run?.done != true) item {
-                Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    listOf(1f, .94f, 1f, .88f, .56f).forEach { width ->
-                        Box(Modifier.fillMaxWidth(width).height(14.dp).background(palette.surfaceAlt, CircleShape))
-                    }
-                }
-            }
-        }
-        Text(stringResource(if (backgroundControls) R.string.transcription_background else R.string.transcription_foreground), color = palette.muted)
-        Button(onClick = pause, enabled = !pausing, modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp).heightIn(min = 52.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = palette.surfaceAlt, contentColor = palette.ink)) {
-            Text(stringResource(if (pausing) R.string.pausing else if (run?.done == true) R.string.cancel else R.string.pause))
-        }
-    }
-}
-
 internal data class ReaderNoteActions(val notes: ReaderNotes, val summarize: (() -> Unit)?, val suggestTitle: (() -> Unit)?,
                                       val acceptTitle: (String) -> Unit, val editTitle: (String) -> Unit, val dismissTitle: () -> Unit)
 
 @Composable
-internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, arrival: () -> Float, run: String?, lines: List<Line>, moments: List<Moment>, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
+internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, continued: Boolean, arrival: () -> Float, run: String?, lines: List<Line>, moments: List<Moment>, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
                             onBack: () -> Unit, onExport: (() -> Unit)?, reportError: () -> Unit,
                             menuItems: @Composable (close: () -> Unit) -> Unit, controls: (@Composable () -> Unit)?,
                             noteActions: ReaderNoteActions?, speakerActions: ReaderSpeakerActions?) {
@@ -254,7 +204,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                 val corner = 28.dp.toPx()
                 val reach = if (wide) fieldReach.toPx() else 0f
                 drawRect(palette.field, Offset(-reach, 0f), Size(size.width + reach + if (wide) corner else 0f, size.height + maxOf(corner, reach)))
-            }, contentAlignment = Alignment.Center) { ReaderPlayer(app, clip, waveform, closing, arrived, request, position, enabled, compact, expanded && !wide, wide, palette, speedIndex, { speedIndex = it }, onPosition = { position = it },
+            }, contentAlignment = Alignment.Center) { ReaderPlayer(app, clip, waveform, closing, continued, arrived, request, position, enabled, compact, expanded && !wide, wide, palette, speedIndex, { speedIndex = it }, onPosition = { position = it },
                 reportError = { sampleVoice = null; reportError() }, onSampleEnd = { sampleVoice = null }, onBack = onBack, onExport = onExport, menu = {
                     var actions by remember { mutableStateOf(false) }
                     Box {
@@ -426,7 +376,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
     }
 }
 
-private fun stopFollowing(stop: () -> Unit) = object : NestedScrollConnection {
+internal fun stopFollowing(stop: () -> Unit) = object : NestedScrollConnection {
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         if (source == NestedScrollSource.UserInput && available.y != 0f) stop()
         return Offset.Zero
@@ -482,11 +432,11 @@ private fun TranscriptRow(line: Line, palette: ReadingPalette, highlight: Boolea
 }
 
 /** Tap or drag to give the transcript the player's space. */
-private val fieldReach = 200.dp
+internal val fieldReach = 200.dp
 
 /** Player above transcript, or beside it. One layout for both, so turning the phone keeps the player and its audio. */
 @Composable
-private fun ReaderLayout(wide: Boolean, content: @Composable () -> Unit) = Layout(content, Modifier.fillMaxSize()) { (player, transcript), box ->
+internal fun ReaderLayout(wide: Boolean, content: @Composable () -> Unit) = Layout(content, Modifier.fillMaxSize()) { (player, transcript), box ->
     val width = if (wide) (box.maxWidth * .44f).toInt() else box.maxWidth
     val first = player.measure(Constraints(minWidth = width, maxWidth = width, minHeight = if (wide) box.maxHeight else 0, maxHeight = box.maxHeight))
     val x = if (wide) width else 0
@@ -537,7 +487,7 @@ private fun FindBar(term: String, change: (String) -> Unit, number: Int, total: 
 private data class SeekRequest(val position: Long, val play: Boolean, val serial: Int, val end: Long? = null)
 
 @Composable
-private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, arrived: Boolean, request: SeekRequest?, initialPosition: Long, enabled: Boolean, compact: Boolean, collapsed: Boolean, wide: Boolean,
+private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, continued: Boolean, arrived: Boolean, request: SeekRequest?, initialPosition: Long, enabled: Boolean, compact: Boolean, collapsed: Boolean, wide: Boolean,
                          palette: ReadingPalette, speedIndex: Int, onSpeed: (Int) -> Unit,
                          onPosition: (Long) -> Unit, reportError: () -> Unit, onSampleEnd: () -> Unit, onBack: () -> Unit,
                          onExport: (() -> Unit)?, menu: @Composable () -> Unit) {
@@ -662,7 +612,7 @@ private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closi
                     // Seek once, when the finger lifts: the audio keeps playing while you look for a place.
                     if (canPlay) detectHorizontalDragGestures(onDragStart = { held = true; move(it.x) },
                         onDragEnd = { seek(head); held = false }, onDragCancel = { held = false }) { change, _ -> move(change.position.x) }
-                }, voice = { voice }, ready = arrived, held = held, heldLabel = { notebookTime(head / 1000.0) }) }
+                }, voice = { voice }, ready = arrived, risen = continued, held = held, heldLabel = { notebookTime(head / 1000.0) }) }
             val playButton: @Composable () -> Unit = {
                 PlayButton(started, canPlay, if (small) 48.dp else 64.dp) {
                     if (started) player.pause() else { if (player.playbackState == Player.STATE_ENDED) seek(0); player.play() }
