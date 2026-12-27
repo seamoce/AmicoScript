@@ -25,6 +25,7 @@ import kotlin.math.roundToLong
 internal const val DISK_RESERVE = 32L * 1024 * 1024
 private const val MAX_INPUT = 2L * 1024 * 1024 * 1024
 internal const val MAX_FRAMES = SAMPLE_RATE * 60L * 60 * 4
+private const val WAVE_FILE = "wave-v1"
 internal fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
 
 internal fun syncDir(dir: File) {
@@ -101,6 +102,23 @@ internal class Clips(private val root: File) {
         dir.setLastModified(modified) // Undated recordings are ordered by this.
         return requireNotNull(get(id))
     }
+    /** The saved wave, or an empty list for a recording made before waves were kept. */
+    fun waveform(clip: Clip): List<Float> = runCatching { waveLevels(File(clip.pcm.parentFile, WAVE_FILE).readBytes()) }.getOrDefault(emptyList())
+
+    /** Measure an older recording once. A wave that cannot be saved is still shown. */
+    fun measureWaveform(clip: Clip): List<Float> {
+        val bytes = waveBytes(clip.pcm, clip.frames)
+        synchronized(this) {
+            val dir = File(root, clip.id)
+            if (dir.isDirectory) runCatching {
+                val modified = dir.lastModified()
+                val stage = File(root, ".import-${UUID.randomUUID()}")
+                try { stage.writeBytes(bytes); stage.publish(File(dir, WAVE_FILE)) } finally { stage.delete() }
+                dir.setLastModified(modified) // Undated recordings are ordered by this.
+            }
+        }
+        return waveLevels(bytes)
+    }
     fun list(): List<Clip> = root.listFiles().orEmpty().sortedByDescending(File::lastModified).mapNotNull { get(it.name) }
 
     fun importUri(resolver: ContentResolver, uri: Uri, fallbackName: String): Clip {
@@ -139,6 +157,7 @@ internal class Clips(private val root: File) {
             val digest = hash.digest().hex()
             if (id == null) list().firstOrNull { it.sha == digest }?.let { return it }
             val frames = normalize(source, File(stage, "mono16.pcm"))
+            runCatching { File(stage, WAVE_FILE).writeBytes(waveBytes(File(stage, "mono16.pcm"), frames)) }
             val manifest = JSONObject().put("name", name).put("sha256", digest).put("bytes", bytes).put("frames", frames)
                 .put("importSeconds", (SystemClock.elapsedRealtime() - start) / 1000.0).put("pipeline", "pts-pcm16-box-v1")
                 .put("createdAt", createdAt)

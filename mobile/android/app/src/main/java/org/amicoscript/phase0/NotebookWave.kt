@@ -1,0 +1,190 @@
+package org.amicoscript.phase0
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.currentCoroutineContext
+import kotlin.math.ceil
+import kotlin.math.exp
+import kotlin.math.floor
+import kotlin.math.pow
+
+private val barWidth = 3.dp
+private val liveStep = 7.5.dp // One bar for each measured level.
+private const val NIB = .8f
+
+private fun DrawScope.bar(x: Float, middle: Float, half: Float, color: Color) {
+    val stroke = barWidth.toPx()
+    val reach = (half - stroke / 2).coerceAtLeast(.1f)
+    drawLine(color, Offset(x, middle - reach), Offset(x, middle + reach), strokeWidth = stroke, cap = StrokeCap.Round)
+}
+private fun ramp(value: Float) = value.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+
+/** True when the person turned animations off in Android settings. */
+internal suspend fun motionOff() = currentCoroutineContext()[MotionDurationScale]?.scaleFactor == 0f
+
+/** Bars grow out of the red dot and glide left. Pausing settles them to a line; resuming brings them back. */
+@Composable
+internal fun RecordingWave(levels: LiveLevels, live: Boolean, active: Boolean, modifier: Modifier, placed: (Rect) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    var shown by remember { mutableFloatStateOf(levels.count.toFloat()) }
+    val ink by animateColorAsState(if (active) colors.primary else colors.outline, tween(400), label = "wave ink")
+    val dot by animateColorAsState(if (live || (active && levels.count > 0)) colors.error else colors.outline, tween(400), label = "wave dot")
+    val height by animateFloatAsState(if (active) 1f else 0f, tween(450), label = "wave height")
+    var pulse by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(live) {
+        val still = motionOff()
+        var last = 0L
+        while (live) withFrameNanos { now ->
+            val seconds = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(.1f)
+            last = now
+            shown = if (still) levels.count.toFloat() else glide(minOf(shown, levels.count.toFloat()), levels.count, seconds)
+            pulse += (loudness(levels[levels.count - 1] ?: 0f) - pulse) * (1 - exp(-seconds * 14))
+        }
+        pulse = 0f
+    }
+    Canvas(modifier.onGloballyPositioned { placed(it.boundsInRoot()) }) {
+        val nib = size.width * NIB
+        drawLine(colors.outlineVariant, Offset(nib, center.y), Offset(size.width, center.y), 2.dp.toPx(), StrokeCap.Round)
+        liveBars(levels, shown, nib, liveStep.toPx(), center.y, size.height / 2 * height, ink)
+        drawCircle(dot, (4 + pulse * 5).dp.toPx(), Offset(nib, center.y))
+    }
+}
+
+private fun DrawScope.liveBars(levels: LiveLevels, shown: Float, nib: Float, step: Float, middle: Float, reach: Float, color: Color) {
+    var index = ceil(shown).toInt() - 1
+    while (index >= 0) {
+        val x = nib - (shown - index) * step
+        if (x < 0) break
+        val level = levels[index] ?: break
+        val grown = ramp((shown - index) / 2.2f) * ramp(x / 64.dp.toPx())
+        bar(x, middle, loudness(level) * reach * grown, color)
+        index--
+    }
+}
+
+/** The seconds left on the recorder zoom out into the whole recording while the player's blue opens behind them. Then the save sheet can rise. */
+@Composable
+internal fun RecordedWave(levels: LiveLevels, clip: Clip?, waveform: List<Float>, from: Rect?, palette: ReadingPalette, raised: Boolean,
+                          onBlue: (Boolean) -> Unit = {}, raise: () -> Unit = {}) {
+    val colors = MaterialTheme.colorScheme
+    val zoom = remember { Animatable(if (raised) 1f else 0f) }
+    LaunchedEffect(clip?.id) {
+        if (clip == null) return@LaunchedEffect
+        // Building the sheet takes a moment on slower phones, so it waits for the wave to arrive.
+        if (waveform.isNotEmpty()) zoom.animateTo(1f, tween(650, easing = FastOutSlowInEasing))
+        raise()
+    }
+    val blue by remember { derivedStateOf { zoom.value > .55f } }
+    LaunchedEffect(blue) { onBlue(blue) }
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    Box(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
+            val z = zoom.value
+            val edge = 24.dp.toPx()
+            val start = from?.translate(-origin) ?: Rect(0f, 40.dp.toPx(), size.width, 104.dp.toPx())
+            val right = lerp(start.left + start.width * NIB, size.width - edge, z)
+            val middle = lerp(start.center.y, 72.dp.toPx(), z)
+            val reach = lerp(start.height, 64.dp.toPx(), z) / 2
+            // Past the edges of this column: under the status bar and, on wide screens, to both sides.
+            val field = ramp(z / .75f)
+            val side = origin.x * field
+            val bottom = lerp(middle, size.height * 1.2f, field)
+            val top = lerp(middle, -origin.y, field)
+            if (field > 0f) drawRect(palette.field, Offset(-side, top), Size(size.width + side * 2, bottom - top))
+            val ink = lerp(colors.primary, Color.White, (z * 2.5f).coerceAtMost(1f))
+            val seconds = (clip?.duration ?: 1.0).toFloat().coerceAtLeast(.1f)
+            val near = liveStep.toPx() * LEVELS_PER_SECOND
+            val far = (size.width - edge * 2) / seconds
+            val scale = near * (far / near).pow(z) // Even zoom, whatever the length.
+            val old = 1 - ramp(z / .6f)
+            if (old > 0f && (clip == null || levels.draft == clip.id)) {
+                val step = scale / LEVELS_PER_SECOND
+                if (step >= 1f) liveBars(levels, levels.count.toFloat(), right, step, middle, reach, ink.copy(alpha = old))
+            }
+            val fresh = ramp((z - .2f) / .5f)
+            if (fresh > 0f) {
+                val bars = waveBars(waveform, ((size.width - edge * 2) / 6.dp.toPx()).toInt())
+                bars.forEachIndexed { i, level ->
+                    val x = right - (1 - (i + .5f) / bars.size) * seconds * scale
+                    if (x >= 0) bar(x, middle, level * reach, ink.copy(alpha = fresh))
+                }
+            }
+            if (z < 1f) drawCircle(colors.error.copy(alpha = 1 - z), 4.dp.toPx() * (1 - z), Offset(right, middle))
+        }
+        if (clip != null) Text(notebookTime(clip.duration), Modifier.align(Alignment.TopCenter).padding(top = 116.dp).graphicsLayer { alpha = ramp((zoom.value - .8f) / .2f) },
+            fontFamily = plexMono, color = palette.onFieldMuted)
+    }
+}
+
+/**
+ * Bars fill with [progress], swell around the playhead with [voice], and grow while [held].
+ * Lambdas are read only while drawing, so playback redraws the wave without recomposing the screen.
+ */
+@Composable
+internal fun PlaybackWave(waveform: List<Float>, color: Color, progress: () -> Float, modifier: Modifier,
+                          voice: () -> Float = { 0f }, ready: Boolean = true, held: Boolean = false, heldLabel: () -> String = { "" }) {
+    val rise = remember { Animatable(0f) }
+    LaunchedEffect(waveform.isNotEmpty(), ready) { if (waveform.isNotEmpty() && ready) rise.animateTo(1f, tween(500, easing = LinearEasing)) }
+    val lens by animateFloatAsState(if (held) 1f else 0f, tween(180), label = "wave held")
+    val measurer = rememberTextMeasurer()
+    val label = TextStyle(color = cobalt, fontFamily = plexMono, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+    Spacer(modifier.drawWithCache {
+        val bars = waveBars(waveform, floor(size.width / 6.dp.toPx()).toInt())
+        onDrawBehind {
+            val head = progress().coerceIn(0f, 1f) * size.width
+            val swell = voice()
+            fun bars(alpha: Float) = bars.forEachIndexed { i, level ->
+                val x = (i + .5f) / bars.size * size.width
+                val near = (x - head) / 20.dp.toPx()
+                val up = ramp(rise.value * 1.6f - .6f * i / bars.size)
+                bar(x, center.y, level * size.height / 2 * .8f * up * (1 + .2f * lens + swell * .5f * exp(-near * near)), color.copy(alpha = alpha))
+            }
+            clipRect(right = head, top = -size.height, bottom = size.height * 2) { bars(1f) }
+            clipRect(left = head, top = -size.height, bottom = size.height * 2) { bars(.38f) }
+            if (bars.isNotEmpty()) {
+                val reach = size.height / 2 * lerp(.62f, 1f, lens)
+                drawRoundRect(color, Offset(head - 1.25.dp.toPx(), center.y - reach), Size(2.5.dp.toPx(), reach * 2), CornerRadius(2.dp.toPx()))
+            }
+            if (lens > .01f) {
+                val text = measurer.measure(heldLabel(), label)
+                val pill = Size(text.size.width + 20.dp.toPx(), 26.dp.toPx())
+                val left = (head - pill.width / 2).coerceIn(0f, maxOf(0f, size.width - pill.width))
+                val top = -pill.height - 2.dp.toPx() // Above the finger.
+                drawRoundRect(color, Offset(left, top), pill, CornerRadius(pill.height / 2), alpha = lens)
+                drawText(text, topLeft = Offset(left + 10.dp.toPx(), top + (pill.height - text.size.height) / 2), alpha = lens)
+            }
+        }
+    })
+}

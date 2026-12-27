@@ -37,6 +37,7 @@ internal fun ExportSheet(app: PhaseApp, run: Run, format: TranscriptFormat, incl
     }
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+        SheetBars()
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.export_transcript), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)

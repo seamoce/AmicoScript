@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -93,7 +94,7 @@ private fun WelcomeRow(glyph: Glyph, @StringRes label: Int) {
     }
 }
 
-private data class LibraryEntry(val clip: Clip, val run: Run?, val first: Line?)
+internal data class LibraryEntry(val clip: Clip, val run: Run?, val first: Line?)
 private data class LibraryHit(val entry: LibraryEntry, val line: Line?)
 private data class SearchResult(val query: String, val hits: List<LibraryHit>?)
 
@@ -104,9 +105,25 @@ internal fun Clip.displayTitle(context: Context, locale: Locale): String = title
 
 @Composable internal fun recordingTitle(clip: Clip): String = clip.displayTitle(LocalContext.current, LocalConfiguration.current.locales[0])
 
+/** Rows outlive the library screen, so coming back shows them at once. Null until first read. */
+@Composable
+internal fun rememberLibraryEntries(app: PhaseApp, clips: List<Clip>, revision: Int, shown: Boolean): List<LibraryEntry>? {
+    val entries by produceState<List<LibraryEntry>?>(null, clips, revision, shown) {
+        if (!shown) return@produceState
+        value = withContext(Dispatchers.IO) {
+            clips.map { clip ->
+                ensureActive()
+                val run = runCatching { app.journal.runsFor(clip.id).firstOrNull() }.getOrNull()
+                LibraryEntry(clip, run, run?.let { runCatching { app.journal.firstLine(it.id) }.getOrNull() })
+            }
+        }
+    }
+    return entries
+}
+
 @Composable
 internal fun NotebookLibrary(
-    app: PhaseApp, clips: List<Clip>, drafts: List<PendingDraft>, revision: Int, busy: Boolean, notificationControls: Boolean,
+    app: PhaseApp, clips: List<Clip>, loaded: List<LibraryEntry>?, list: LazyListState, drafts: List<PendingDraft>, added: String?, revealed: () -> Unit, busy: Boolean, notificationControls: Boolean,
     search: Boolean, query: String, onSearch: (Boolean) -> Unit, onQuery: (String) -> Unit,
     onOpen: (Selection) -> Unit, onImport: () -> Unit, onModels: () -> Unit, onSettings: () -> Unit, onNotifications: () -> Unit,
     resumeDraft: (String) -> Unit, saveDraft: (String) -> Unit, discardDraft: (String) -> Unit,
@@ -117,15 +134,13 @@ internal fun NotebookLibrary(
     val locale = LocalConfiguration.current.locales[0]
     val today = LocalDate.now()
     val colors = MaterialTheme.colorScheme
-    val entries by produceState(emptyList<LibraryEntry>(), clips, revision) {
-        value = withContext(Dispatchers.IO) {
-            clips.map { clip ->
-                ensureActive()
-                val run = runCatching { app.journal.runsFor(clip.id).firstOrNull() }.getOrNull()
-                LibraryEntry(clip, run, run?.let { runCatching { app.journal.firstLine(it.id) }.getOrNull() })
-            }
-        }
+    val entries = remember(loaded, clips) {
+        val known = loaded.orEmpty().associateBy { it.clip.id }
+        clips.mapNotNull { clip -> known[clip.id]?.copy(clip = clip) }
     }
+    // The list keeps its place, so bring a recording that was just added into view, once it has a row.
+    val reveal = added != null && entries.any { it.clip.id == added }
+    LaunchedEffect(added, reveal) { if (reveal) { list.scrollToItem(0); revealed() } }
     if (search) {
         FullSearch(app, entries, filter?.let { filterName(it, organization) }, query, onQuery, onBack = { onSearch(false) }, onOpen = onOpen, enabled = !busy)
         return
@@ -166,9 +181,9 @@ internal fun NotebookLibrary(
             if (filter != null) EmptyLibraryMessage(stringResource(R.string.empty_filter))
             else EmptyLibraryMessage(stringResource(R.string.empty_library), stringResource(R.string.empty_library_hint), onImport, !busy)
         }
-    } else {
+    } else if (loaded != null) {
         val grouped = remember(entries, today) { entries.groupBy { groupDate(it.clip, today) } }
-        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp)) {
+        LazyColumn(state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp)) {
             if (drafts.isNotEmpty()) item(key = "recovery") {
                 Text(stringResource(R.string.recording_drafts), Modifier.padding(start = 12.dp, top = 12.dp, bottom = 10.dp).semantics { heading() },
                     color = colors.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)

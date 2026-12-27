@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
 import androidx.annotation.StringRes
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,6 +29,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 internal enum class Appearance(@get:StringRes val title: Int) {
@@ -172,6 +177,14 @@ internal fun NotebookLicenses(open: (License) -> Unit) {
     }
 }
 
+/** Most loads finish before a spinner would help; show one only when they don't. */
+@Composable
+internal fun SlowLoading() {
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(400); slow = true }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { if (slow) CircularProgressIndicator() }
+}
+
 @Composable
 internal fun NotebookLicense(item: License) {
     val assets = LocalContext.current.assets
@@ -184,7 +197,7 @@ internal fun NotebookLicense(item: License) {
         }
     }
     val text = blocks
-    if (text == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+    if (text == null) SlowLoading()
     else SelectionContainer {
         LazyColumn(contentPadding = PaddingValues(16.dp)) {
             items(text) { block -> Text(block, fontFamily = plexMono, style = MaterialTheme.typography.bodyMedium) }
@@ -223,4 +236,18 @@ private fun SettingsLink(title: String, open: () -> Unit, external: Boolean = fa
 internal fun ExternalLink(title: String, url: String, failed: () -> Unit) {
     val context = LocalContext.current
     SettingsLink(title, { if (!runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }.isSuccess) failed() }, external = true)
+}
+
+/** A sheet has its own window, which follows the phone's theme. Its system bars must follow the app's. */
+@Composable
+internal fun SheetBars(blueTop: Boolean = false) {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
+    val dark = MaterialTheme.colorScheme.surface.luminance() < .5f
+    SideEffect {
+        window.isNavigationBarContrastEnforced = false
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark && !blueTop
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
 }
