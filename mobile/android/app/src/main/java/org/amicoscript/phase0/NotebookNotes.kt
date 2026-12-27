@@ -28,24 +28,18 @@ internal fun ReaderModelCard(supported: Boolean, ready: Boolean, enabled: Boolea
             Text(stringResource(R.string.reader_model_ram_unsupported), Modifier.padding(16.dp), color = colors.onSurfaceVariant)
             return@SettingsGroup
         }
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Gemma 4 E2B · LiteRT-LM", style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Gemma 4 E2B · LiteRT-LM", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            ModelMenu(enabled, R.string.reader_model_install, install.takeIf { !ready }, remove.takeIf { ready })
+        }
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.reader_model_detail), color = colors.onSurfaceVariant)
             Text(stringResource(R.string.reader_model_ram), color = colors.onSurfaceVariant)
             val size = Formatter.formatFileSize(LocalContext.current, ReaderModel.BYTES)
             Text(stringResource(if (ready) R.string.reader_model_ready else R.string.model_pack_size, size),
                 color = if (ready) colors.primary else colors.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (ready) TextButton(onClick = remove, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp),
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) { Text(stringResource(R.string.model_remove)) }
-                else {
-                    Button(onClick = download, enabled = enabled, colors = cobaltButton(), modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.model_download))
-                    }
-                    TextButton(onClick = install, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.reader_model_install))
-                    }
-                }
+            if (!ready) FilledTonalButton(onClick = download, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.model_download))
             }
         }
         SettingsRule()

@@ -31,6 +31,7 @@ internal fun RetranscribeSheet(clip: Clip, models: List<Model>, candidate: Model
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surface, scrimColor = colors.scrim.copy(alpha = .32f),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+        SheetBars()
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.transcribe_again), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)

@@ -118,6 +118,7 @@ internal fun ReviewSpeakers(initial: SpeakerLabels, people: List<String>, lines:
     val scope = rememberCoroutineScope()
     ModalBottomSheet(onDismissRequest = { if (!saving && !comparing) close() }, containerColor = colors.surface,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+        SheetBars()
         LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {

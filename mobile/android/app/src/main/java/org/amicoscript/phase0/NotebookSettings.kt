@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
 import androidx.annotation.StringRes
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -232,4 +236,18 @@ private fun SettingsLink(title: String, open: () -> Unit, external: Boolean = fa
 internal fun ExternalLink(title: String, url: String, failed: () -> Unit) {
     val context = LocalContext.current
     SettingsLink(title, { if (!runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }.isSuccess) failed() }, external = true)
+}
+
+/** A sheet has its own window, which follows the phone's theme. Its system bars must follow the app's. */
+@Composable
+internal fun SheetBars(blueTop: Boolean = false) {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
+    val dark = MaterialTheme.colorScheme.surface.luminance() < .5f
+    SideEffect {
+        window.isNavigationBarContrastEnforced = false
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark && !blueTop
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
 }

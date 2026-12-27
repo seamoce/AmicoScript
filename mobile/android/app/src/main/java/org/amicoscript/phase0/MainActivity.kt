@@ -804,6 +804,7 @@ private fun SaveReviewSheet(app: PhaseApp, clip: Clip, organization: LibraryOrga
     }
     ModalBottomSheet(onDismissRequest = { saveThen(close, dismissing = true) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface, scrimColor = if (review == Review.Recorded) Color.Transparent else colors.scrim.copy(alpha = .32f),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+        SheetBars(blueTop = review == Review.Recorded)
         val details: @Composable () -> Unit = {
             val heading = when (review) {
                 Review.Imported -> R.string.new_transcription

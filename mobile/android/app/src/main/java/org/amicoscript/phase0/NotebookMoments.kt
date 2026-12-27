@@ -134,6 +134,7 @@ internal fun MomentActionsSheet(caption: String, text: String?, close: () -> Uni
     val colors = MaterialTheme.colorScheme
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surface, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+        SheetBars()
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Text(caption, Modifier.padding(horizontal = 24.dp).semantics { heading() }, fontFamily = plexMono, fontSize = 14.sp, color = colors.primary)
             if (text != null) Text(text, Modifier.padding(horizontal = 24.dp, vertical = 4.dp), maxLines = 3, overflow = TextOverflow.Ellipsis,
@@ -155,6 +156,7 @@ internal fun MomentTextSheet(title: String, caption: String, initial: String, la
     LaunchedEffect(Unit) { delay(300); focus.requestFocus() }
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surface, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+        SheetBars()
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column {

@@ -1,20 +1,24 @@
 package org.amicoscript.phase0
 
 import android.text.format.Formatter
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun NotebookModels(models: List<Model>, packs: Map<String, PackStorage>, free: Long?, enabled: Boolean, chosen: String,
                             download: (Model) -> Unit, install: (Model) -> Unit, select: (Model) -> Unit, remove: (Model) -> Unit,
@@ -22,68 +26,107 @@ internal fun NotebookModels(models: List<Model>, packs: Map<String, PackStorage>
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val firstDownload = models.none { !it.speakers && packs[it.id]?.ready == true }
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
+    val (installed, missing) = models.partition { packs[it.id]?.ready == true }
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        if (firstDownload) item(key = "choice") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(if (firstDownload) R.string.models_first_choice else R.string.models_offline),
-                    Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.models_first_choice), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
                 Text(stringResource(R.string.models_download_hint), color = colors.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    free?.let {
-                        Text(stringResource(R.string.models_free, Formatter.formatFileSize(context, it)),
-                            Modifier.align(Alignment.CenterVertically),
-                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                later?.let { TextButton(onClick = it) { Text(stringResource(R.string.later)) } }
+            }
+        }
+        if (installed.isNotEmpty()) item(key = "installed") {
+            SettingsGroup(stringResource(R.string.models_on_phone)) {
+                Column(Modifier.selectableGroup()) {
+                    installed.forEachIndexed { index, model ->
+                        if (index > 0) SettingsRule()
+                        InstalledModel(model, packs[model.id]?.bytes ?: model.bytes, model.id == chosen, enabled, { select(model) }) { remove(model) }
                     }
-                    later?.let { TextButton(onClick = it) { Text(stringResource(R.string.later)) } }
                 }
             }
         }
-        items(models, key = { it.id }) { model ->
-            val pack = packs[model.id]
-            val ready = pack?.ready == true
-            val stored = pack?.hasFiles == true
-            val guide = model.guide
-            val highlight = firstDownload && guide == ModelGuide.Base
-            Card(Modifier.fillMaxWidth(), shape = cardShape, colors = CardDefaults.cardColors(
-                containerColor = if (highlight) colors.primaryContainer else colors.surfaceContainerLow,
-                contentColor = colors.onSurface)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (guide != null) Text(stringResource(guide.useCase), style = MaterialTheme.typography.titleSmall, color = colors.primary)
-                    val name = if (model.speakers) stringResource(R.string.speaker_model) else model.displayName
-                    Text(if (ready) name else stringResource(R.string.model_with_size, name, Formatter.formatFileSize(context, model.bytes)),
-                        Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                    if (guide != null) Text(stringResource(guide.detail), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                    if (model.speakers) Text(stringResource(R.string.speaker_optional), color = colors.onSurfaceVariant)
-                    val status = when {
-                        ready && model.id == chosen -> R.string.model_selected_ready
-                        ready -> R.string.model_ready
-                        pack?.removalPending == true -> R.string.model_removal_pending
-                        stored -> R.string.model_needs_install
-                        else -> null
-                    }
-                    if (status != null) Text(stringResource(status), color = if (ready) colors.primary else colors.onSurfaceVariant)
-                    if (pack != null && stored) Text(stringResource(R.string.model_storage_size, Formatter.formatFileSize(context, pack.bytes)), style = MaterialTheme.typography.bodyMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (ready && !model.speakers) {
-                            TextButton(onClick = { select(model) }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                                Text(stringResource(R.string.model_select))
-                            }
-                        } else if (!ready) {
-                            Button(onClick = { download(model) }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp), colors = cobaltButton()) {
-                                Text(stringResource(R.string.model_download))
-                            }
-                            TextButton(onClick = { install(model) }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                                Text(stringResource(R.string.model_install))
-                            }
-                        }
-                        if (stored) TextButton(onClick = { remove(model) }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp),
-                            colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) { Text(stringResource(R.string.model_remove)) }
-                    }
+        if (missing.isNotEmpty()) item(key = "missing") {
+            SettingsGroup(stringResource(R.string.models_to_download)) {
+                missing.forEachIndexed { index, model ->
+                    if (index > 0) SettingsRule()
+                    MissingModel(model, packs[model.id], firstDownload && model.guide == ModelGuide.Base, enabled,
+                        { download(model) }, { install(model) }) { remove(model) }
                 }
             }
         }
         if (readerModel != null) item(key = "reader-model") { readerModel() }
-        item { Text(stringResource(R.string.models_attribution), style = MaterialTheme.typography.bodySmall) }
+        item(key = "notes") {
+            Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                free?.let { Text(stringResource(R.string.models_free, Formatter.formatFileSize(context, it)), style = MaterialTheme.typography.bodySmall) }
+                Text(stringResource(R.string.models_attribution), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Model.title() = if (speakers) stringResource(R.string.speaker_model) else displayName
+
+/** Speaker labels work alongside the transcription model, so they are never the one chosen. */
+@Composable
+private fun InstalledModel(model: Model, bytes: Long, chosen: Boolean, enabled: Boolean, select: () -> Unit, remove: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val size = Formatter.formatFileSize(LocalContext.current, bytes)
+    Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).then(if (model.speakers) Modifier else Modifier.selectable(chosen, enabled = enabled, role = Role.RadioButton, onClick = select))
+            .heightIn(min = 64.dp).padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (model.speakers) Box(Modifier.width(20.dp), contentAlignment = Alignment.Center) { NotebookIcon(Glyph.Check, Modifier.size(20.dp)) }
+            else RadioButton(selected = chosen, onClick = null, enabled = enabled)
+            Column(Modifier.weight(1f)) {
+                Text(model.title(), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.model_with_size, stringResource(R.string.model_ready), size),
+                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            }
+        }
+        ModelMenu(enabled, remove = remove)
+    }
+}
+
+@Composable
+private fun MissingModel(model: Model, pack: PackStorage?, highlight: Boolean, enabled: Boolean, download: () -> Unit, install: () -> Unit, remove: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val guide = model.guide
+    val stored = pack?.hasFiles == true
+    Column(Modifier.fillMaxWidth().background(if (highlight) colors.primaryContainer else Color.Transparent)
+        .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                if (guide != null) Text(stringResource(guide.useCase), style = MaterialTheme.typography.titleSmall, color = colors.primary)
+                Text(stringResource(R.string.model_with_size, model.title(), Formatter.formatFileSize(context, model.bytes)),
+                    Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            }
+            ModelMenu(enabled, install = install, remove = if (stored) remove else null)
+        }
+        Column(Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(guide?.detail ?: R.string.speaker_optional), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            if (pack != null && stored) Text(stringResource(R.string.model_with_size,
+                stringResource(if (pack.removalPending) R.string.model_removal_pending else R.string.model_needs_install),
+                stringResource(R.string.model_storage_size, Formatter.formatFileSize(context, pack.bytes))), style = MaterialTheme.typography.bodyMedium)
+            if (highlight) Button(onClick = download, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp), colors = cobaltButton()) { Text(stringResource(R.string.model_download)) }
+            else FilledTonalButton(onClick = download, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.model_download)) }
+        }
+    }
+}
+
+/** The actions rarely needed: installing from a file and removing. */
+@Composable
+internal fun ModelMenu(enabled: Boolean, @StringRes installLabel: Int = R.string.model_install, install: (() -> Unit)? = null, remove: (() -> Unit)? = null) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        NotebookIconButton(Glyph.More, R.string.more, enabled) { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            install?.let { DropdownMenuItem(text = { Text(stringResource(installLabel)) }, onClick = { open = false; it() }) }
+            remove?.let {
+                DropdownMenuItem(text = { Text(stringResource(R.string.model_remove), color = MaterialTheme.colorScheme.error) }, onClick = { open = false; it() })
+            }
+        }
     }
 }
 
