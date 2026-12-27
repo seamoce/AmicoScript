@@ -66,6 +66,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.animation.ExitTransition
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -80,6 +84,9 @@ class MainActivity : ComponentActivity() {
     internal var recordFrom: Rect? = null
     internal var splashShown by mutableStateOf(false)
     internal var splashOnTop by mutableStateOf(false)
+    /** The introduction continues from the launch screen, once that is gone. */
+    internal var introducing = false
+    internal var launched by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
@@ -91,7 +98,7 @@ class MainActivity : ComponentActivity() {
                 splashShown = true
                 splashOnTop = true
                 val statusBar = ViewCompat.getRootWindowInsets(window.decorView)?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0
-                launch.close(recordButton, statusBar, covering = { splashOnTop = it }, removed = { splashShown = false })
+                launch.close(recordButton.takeUnless { introducing }, statusBar, covering = { splashOnTop = it }, removed = { splashShown = false; launched = true })
             }
         }
         enableEdgeToEdge()
@@ -168,6 +175,7 @@ private fun MainActivity.StatusBarIcons(dark: Boolean, blueBelow: () -> Boolean,
     // Read both while composing, even in dark: the launch screen leaves the light theme's icons behind, and only its end runs the effect again.
     val lightBottom = !darkBottom && !dark
     val lightTop = !darkTop && !dark
+    splashShown // The introduction is blue too, so there only the launch screen's end tells.
     SideEffect {
         WindowCompat.getInsetsController(window, view).apply {
             isAppearanceLightStatusBars = lightTop
@@ -194,6 +202,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var diagnosticRun by rememberSaveable { mutableStateOf<String?>(null) }
     var wordTimings by rememberSaveable { mutableStateOf(preferences.getBoolean("benchmarkWordTimings", true)) }
     var onboardingModels by rememberSaveable { mutableStateOf(false) }
+    var introduced by rememberSaveable { mutableStateOf(false) }
+    var introModelReady by rememberSaveable { mutableStateOf(false) }
+    val intro = rememberSaveable(saver = Introduction.Saver) { Introduction() }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val rev by app.revision.collectAsStateWithLifecycle()
@@ -340,6 +351,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val reader = clip != null && review == null && !modelsOpen && page == null && !activeASR && !recorder
     val welcome = !welcomed && state.loaded && state.clips.isEmpty() && state.drafts.isEmpty() && state.ready.isEmpty() &&
         !modelsOpen && page == null && !recorder && !busy && message == null
+    // Its own download makes the app busy, so the introduction stays until it is left. Audio shared meanwhile goes first.
+    val introducing = (welcome || introduced) && wanted.clip == null && (op == null || op?.kind == "model")
+    val introShown = introducing && !modelsOpen
+    SideEffect { introduced = introducing; this@Workbench.introducing = introShown }
     val library = state.loaded && (selected.clip == null || review != null)
     val shown = filter?.takeIf(state.organization::offers)
     val visible = remember(state.clips, state.organization, shown) { state.clips.filter { state.organization.includes(shown, it.id) } }
@@ -380,6 +395,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         setup = false
         onboardingModels = false
     }
+    fun finishIntroduction() {
+        welcomed = true
+        preferences.edit { putBoolean("welcomed", true) }
+    }
     fun openRetranscribe(clip: Clip, run: Run) {
         retranscribeClip = clip.id
         retranscribeModel = preferredReady?.id ?: run.model
@@ -396,9 +415,12 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             if (it.key != SPEAKER_MODEL) {
                 if (repeatOpen && !setup) retranscribeModel = it.key else selectPrepared(it.key)
             }
+            val introModel = introduced && !setup
+            if (introModel) introModelReady = true
+            else if (introduced) { finishIntroduction(); introduced = false }
             app.preparation.clear()
             // The drawer already marks its downloaded model ready when it reopens.
-            if (!repeatOpen) state.models.firstOrNull { model -> model.id == it.key }?.let { model ->
+            if (!repeatOpen && !introModel) state.models.firstOrNull { model -> model.id == it.key }?.let { model ->
                 app.notices.value = getString(R.string.model_now_ready, if (model.speakers) getString(R.string.speaker_model) else model.displayName)
             }
         }
@@ -462,7 +484,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var recorderWave by remember { mutableStateOf<Rect?>(null) }
     val snackbar = remember { SnackbarHostState() }
     var snackbarHeight by remember { mutableIntStateOf(0) }
-    val canShowNotice = LocalWindowInfo.current.isWindowFocused && page != SettingsPage.Welcome
+    val canShowNotice = LocalWindowInfo.current.isWindowFocused && page != SettingsPage.Welcome && !introShown
     LaunchedEffect(message, canShowNotice) {
         // Match the notice stream: a newer message replaces the current one. Wait while a dialog has focus.
         val current = message ?: return@LaunchedEffect
@@ -476,22 +498,11 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         onDispose { view.keepScreenOn = false }
     }
     SideEffect { if (state.loaded || state.loadFailed) ready = true }
-    StatusBarIcons(dark, blueBelow = { splashShown || motion.blueAtBottom }) { splashOnTop || motion.blueAtTop || motion.cover > .1f || motion.listening > .5f || (screen.place == Place.Saved && savedBlue) }
+    StatusBarIcons(dark, blueBelow = { splashShown || motion.blueAtBottom || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .1f) }) { splashOnTop || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .85f) || motion.blueAtTop || motion.cover > .1f || motion.listening > .5f || (screen.place == Place.Saved && savedBlue) }
 
     MaterialTheme(theme, typography = notebookType) {
-        if (welcome || page == SettingsPage.Welcome) {
-            WelcomeScreen(revisit = !welcome) {
-                if (welcome) {
-                    welcomed = true
-                    preferences.edit { putBoolean("welcomed", true) }
-                    onboardingModels = true
-                    setup = true
-                } else back()
-            }
-            return@MaterialTheme
-        }
         val wide = phoneLandscape()
-        Scaffold(modifier = Modifier.imePadding(), contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout), containerColor = theme.surface, contentColor = theme.onSurface,
+        Scaffold(modifier = Modifier.imePadding().then(if (introShown || page == SettingsPage.Welcome) Modifier.clearAndSetSemantics { } else Modifier), contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout), containerColor = theme.surface, contentColor = theme.onSurface,
             snackbarHost = {
                 SnackbarHost(snackbar, Modifier.widthIn(max = 680.dp).fillMaxWidth().onSizeChanged { snackbarHeight = it.height }) { data ->
                     Snackbar(data, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), shape = cardShape,
@@ -588,7 +599,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             else NotebookModels(if (onboardingModels) transcriptionModels else modelChoices,
                                 state.packs, state.freeModelSpace, !busy && state.freeModelSpace != null, preferredModel,
                                 download = { app.preparation.start(it.id) }, install = { pickPack(it.id) }, select = { selectPrepared(it.id) },
-                                remove = { removeModelID = it.id }, later = if (onboardingModels && !busy) ::leaveModels else null,
+                                remove = { removeModelID = it.id }, later = if (onboardingModels && !busy) ({ if (introduced) { finishIntroduction(); introduced = false }; leaveModels() }) else null,
                                 readerModel = if (setup && !onboardingModels) ({
                                     ReaderModelCard(state.readerModelUnsupported, state.readerModelInstalled, !busy, download = app.readerGeneration::download, install = { readerModelPicker.launch(arrayOf("*/*")) },
                                         remove = { removeReaderModel = true }, linkFailed = { app.notices.value = getString(R.string.external_link_failed) })
@@ -730,6 +741,48 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             }
         }
         Spacer(Modifier.fillMaxSize().drawBehind { with(motion) { drawSpread(reading.field) } })
+        // The library is ready underneath, so the blue can close onto its Record button.
+        AnimatedVisibility(introShown, enter = fadeIn(tween(180)), exit = if (intro.step == Step.Leave) ExitTransition.None else fadeOut(tween(180))) {
+            val model = transcriptionModels.firstOrNull { it.guide == ModelGuide.Base }
+            LaunchedEffect(Unit) { intro.run() }
+            LaunchedEffect(Unit) {
+                if (intro.step != Step.Launch) return@LaunchedEffect
+                withTimeoutOrNull(900) { snapshotFlow { launched }.first { it } } // Android may open the app without a launch screen.
+                intro.go(Step.Welcome)
+            }
+            var leaving by remember { mutableStateOf(false) }
+            LaunchedEffect(preparation, introModelReady) {
+                val current = preparation
+                when {
+                    introModelReady -> { intro.downloaded(1f); intro.settled(); delay(300); leaving = true }
+                    current is Preparation.Working -> {
+                        if (intro.step == Step.Model) { intro.go(Step.Download); intro.settled() }
+                        intro.downloaded(if (model == null) 0f else (current.bytes.toDouble() / model.bytes).toFloat().coerceIn(0f, 1f))
+                    }
+                    // Without a connection it fails before the download ever shows.
+                    current is Preparation.Failed && intro.step == Step.Model -> intro.go(Step.Download)
+                    current == null && intro.step == Step.Download -> intro.go(Step.Model) // Canceled, or Android closed the app meanwhile.
+                }
+            }
+            LaunchedEffect(leaving) {
+                if (!leaving) return@LaunchedEffect
+                finishIntroduction()
+                app.preparation.clear() // Later, after a failed download.
+                intro.leave { recordButton != null }
+                introduced = false
+                introModelReady = false
+            }
+            Onboarding(intro, reading, revisit = false, model, preparation, downloadable = model != null && !busy && state.freeModelSpace != null,
+                record = { recordButton }, download = { model?.let { app.preparation.start(it.id) } }, cancel = app.preparation::cancel, dismiss = app.preparation::clear,
+                others = { onboardingModels = true; setup = true }, leave = { leaving = true })
+        }
+        AnimatedVisibility(page == SettingsPage.Welcome, enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
+            val again = rememberSaveable(saver = Introduction.Saver) { Introduction() }
+            LaunchedEffect(Unit) { again.run() }
+            LaunchedEffect(Unit) { if (again.step == Step.Launch) { delay(200); again.go(Step.Welcome) } }
+            Onboarding(again, reading, revisit = true, model = null, preparation = null, downloadable = false, record = { null },
+                download = { }, cancel = { }, dismiss = { }, others = { }, leave = { if (page == SettingsPage.Welcome) page = SettingsPage.Home })
+        }
         if (clip != null && review != null && !busy && !modelsOpen && page == null && (review != Review.Recorded || raisedClip == clip.id)) {
             val close = { app.selection.value = Selection(); searching = false; query = "" }
             val continuing = run?.takeIf { resumable && it.model == preferredReady?.id }

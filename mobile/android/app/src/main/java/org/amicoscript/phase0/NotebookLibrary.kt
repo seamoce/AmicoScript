@@ -57,43 +57,6 @@ import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 
-@Composable
-internal fun WelcomeScreen(revisit: Boolean, start: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    BoxWithConstraints(Modifier.fillMaxSize().background(colors.surface).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-        val minimumHeight = maxHeight
-        Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = minimumHeight).padding(24.dp)) {
-            Spacer(Modifier.height(if (minimumHeight >= 660.dp) 48.dp else 12.dp))
-            Icon(painterResource(R.drawable.ic_amico_mark), contentDescription = null, Modifier.size(94.dp), tint = colors.primary)
-            Spacer(Modifier.height(18.dp))
-            Text(stringResource(R.string.welcome_title), Modifier.semantics { heading() }, color = colors.onSurface,
-                style = MaterialTheme.typography.displayLarge, letterSpacing = (-.75).sp)
-            Spacer(Modifier.height(18.dp))
-            Text(stringResource(R.string.welcome_subtitle), color = colors.onSurfaceVariant, fontSize = 19.sp, lineHeight = 27.sp)
-            Spacer(Modifier.weight(1f).heightIn(min = 26.dp))
-            Column(Modifier.fillMaxWidth().background(colors.surfaceContainerLow, cardShape).padding(horizontal = 16.dp)) {
-                WelcomeRow(Glyph.Lock, R.string.welcome_private)
-                HorizontalDivider(color = colors.outlineVariant)
-                WelcomeRow(Glyph.Offline, R.string.welcome_offline)
-                HorizontalDivider(color = colors.outlineVariant)
-                WelcomeRow(Glyph.Check, R.string.welcome_no_account)
-            }
-            Spacer(Modifier.height(18.dp))
-            Button(onClick = start, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), colors = cobaltButton()) {
-                Text(stringResource(if (revisit) R.string.done else R.string.start))
-            }
-        }
-    }
-}
-
-@Composable
-private fun WelcomeRow(glyph: Glyph, @StringRes label: Int) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) { NotebookIcon(glyph, Modifier.size(22.dp)) }
-        Text(stringResource(label), fontWeight = FontWeight.Medium)
-    }
-}
-
 internal data class LibraryEntry(val clip: Clip, val run: Run?, val first: Line?)
 private data class LibraryHit(val entry: LibraryEntry, val line: Line?)
 private data class SearchResult(val query: String, val hits: List<LibraryHit>?)

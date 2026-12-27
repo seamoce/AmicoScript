@@ -1,0 +1,22 @@
+<resources>
+    <string name="intro_welcome">Record, transcribe, read back.</string>
+    <string name="intro_welcome_detail">Everything happens on this phone. Your voice is never sent to a server, and you don’t need an account.</string>
+    <string name="intro_record">Tap Record and speak</string>
+    <string name="intro_record_detail">Already have audio? Import it, or share a voice message with AmicoScript from another app.</string>
+    <string name="intro_write">Your phone writes it down</string>
+    <string name="intro_write_detail">It works offline too. Each line is saved as soon as it appears.</string>
+    <string name="intro_reread">Tap a line to hear it again</string>
+    <string name="intro_reread_detail">Press and hold it to add a bookmark or write a note.</string>
+    <string name="intro_model">You only need a model</string>
+    <string name="intro_model_detail">It’s the part that turns speech into text. Download it once, then transcribe without internet.</string>
+    <string name="intro_model_size">Smaller than the others. You can switch at any time.</string>
+    <string name="intro_other_models">See the other models</string>
+    <string name="intro_downloading">Downloading %1$s</string>
+    <string name="intro_downloading_detail">Keep the app open. Only the model’s files come in: nothing of yours leaves the phone.</string>
+    <string name="intro_bytes">%1$s of %2$s</string>
+    <string name="intro_skip">Skip</string>
+    <string name="intro_next">Next</string>
+    <string name="intro_line_1">So, we’re meeting on Thursday at ten.</string>
+    <string name="intro_line_2">I’ll bring the site photos.</string>
+    <string name="intro_line_3">You handle the quotes.</string>
+</resources>

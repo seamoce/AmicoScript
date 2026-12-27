@@ -1,0 +1,22 @@
+<resources>
+    <string name="intro_welcome">Registra, trascrivi, rileggi.</string>
+    <string name="intro_welcome_detail">Tutto succede su questo telefono. La voce non viene mai inviata a un server e non serve un account.</string>
+    <string name="intro_record">Tocca Registra e parla</string>
+    <string name="intro_record_detail">Hai già un audio? Importalo, oppure condividi un messaggio vocale con AmicoScript da un’altra app.</string>
+    <string name="intro_write">Il telefono scrive per te</string>
+    <string name="intro_write_detail">Funziona anche senza rete. Ogni riga è salvata appena compare.</string>
+    <string name="intro_reread">Tocca una riga per riascoltarla</string>
+    <string name="intro_reread_detail">Tienila premuta per aggiungere un segno o scrivere una nota.</string>
+    <string name="intro_model">Manca solo il modello</string>
+    <string name="intro_model_detail">È la parte che trasforma la voce in testo. Lo scarichi una volta, poi trascrivi anche senza internet.</string>
+    <string name="intro_model_size">Occupa meno spazio degli altri. Puoi cambiarlo quando vuoi.</string>
+    <string name="intro_other_models">Vedi gli altri modelli</string>
+    <string name="intro_downloading">Scarico %1$s</string>
+    <string name="intro_downloading_detail">Tieni l’app aperta. Arrivano solo i file del modello: dal telefono non esce nulla di tuo.</string>
+    <string name="intro_bytes">%1$s di %2$s</string>
+    <string name="intro_skip">Salta</string>
+    <string name="intro_next">Avanti</string>
+    <string name="intro_line_1">Allora, ci vediamo giovedì alle dieci.</string>
+    <string name="intro_line_2">Io porto le foto del cantiere.</string>
+    <string name="intro_line_3">Tu pensa ai preventivi.</string>
+</resources>

@@ -44,12 +44,12 @@ private val barWidth = 3.dp
 private val liveStep = 7.5.dp // One bar for each measured level.
 private const val NIB = .8f
 
-private fun DrawScope.bar(x: Float, middle: Float, half: Float, color: Color) {
+internal fun DrawScope.bar(x: Float, middle: Float, half: Float, color: Color) {
     val stroke = barWidth.toPx()
     val reach = (half - stroke / 2).coerceAtLeast(.1f)
     drawLine(color, Offset(x, middle - reach), Offset(x, middle + reach), strokeWidth = stroke, cap = StrokeCap.Round)
 }
-private fun ramp(value: Float) = value.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+internal fun ramp(value: Float) = value.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
 
 /** True when the person turned animations off in Android settings. */
 internal suspend fun motionOff() = currentCoroutineContext()[MotionDurationScale]?.scaleFactor == 0f
