@@ -125,7 +125,7 @@ private data class Snapshot(val selection: Selection = Selection(), val models: 
                             val clips: List<Clip> = emptyList(), val drafts: List<PendingDraft> = emptyList(),
                             val organization: LibraryOrganization = LibraryOrganization(),
                             val clip: Clip? = null, val runs: List<Run> = emptyList(), val run: Run? = null, val lines: List<Line> = emptyList(),
-                            val readerModelReady: Boolean = false, val readerModelSupported: Boolean = false,
+                            val readerModelReady: Boolean = false, val readerModelInstalled: Boolean = false, val readerModelUnsupported: Int? = null,
                             val notes: ReaderNotes = ReaderNotes(), val people: List<String>? = null,
                             val speakers: SpeakerLabels? = null, val moments: List<Moment> = emptyList(), val waveform: List<Float> = emptyList(),
                             val loaded: Boolean = false, val loadFailed: Boolean = false)
@@ -282,7 +282,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     lines = run?.let { app.journal.lines(it.id) }.orEmpty(),
                     people = clip?.let { app.journal.people(it.id) }, speakers = run?.let { app.journal.speakers(it.id) },
                     moments = clip?.let { app.journal.moments(it.id) }.orEmpty(), waveform = clip?.let(app.clips::waveform).orEmpty(),
-                    readerModelReady = app.readerModel.ready, readerModelSupported = app.readerModel.supported,
+                    readerModelReady = app.readerModel.ready, readerModelInstalled = app.readerModel.installed, readerModelUnsupported = app.readerModel.unsupportedReason,
                     notes = run?.takeIf(Run::done)?.let { app.journal.readerNotes(it.id) } ?: ReaderNotes(), loaded = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -551,7 +551,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 download = { app.preparation.start(it.id) }, install = { pickPack(it.id) }, select = { selectPrepared(it.id) },
                                 remove = { removeModelID = it.id }, later = if (onboardingModels && !busy) ::leaveModels else null,
                                 readerModel = if (setup && !onboardingModels) ({
-                                    ReaderModelCard(state.readerModelSupported, state.readerModelReady, !busy, download = app.readerGeneration::download, install = { readerModelPicker.launch(arrayOf("*/*")) },
+                                    ReaderModelCard(state.readerModelUnsupported, state.readerModelInstalled, !busy, download = app.readerGeneration::download, install = { readerModelPicker.launch(arrayOf("*/*")) },
                                         remove = { removeReaderModel = true }, linkFailed = { app.notices.value = getString(R.string.external_link_failed) })
                                 }) else null)
                         }
@@ -612,8 +612,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             val hasSpeech = remember(lines) { lines.any { it.text.isNotBlank() } }
                             val noteActions = run?.takeIf { it.done && hasSpeech }?.let { finished ->
                                 val modelReady = state.readerModelReady
-                                ReaderNoteActions(notes.copy(title = notes.title.takeIf { modelReady && clip.title == null },
-                                    summaryDeclined = notes.summaryDeclined && modelReady),
+                                ReaderNoteActions(notes.copy(title = notes.title.takeIf { modelReady && clip.title == null }),
+                                    modelReady = modelReady, modelUnsupported = state.readerModelUnsupported,
+                                    download = app.readerGeneration::download, install = { readerModelPicker.launch(arrayOf("*/*")) },
                                     summarize = if (modelReady && !notes.summaryDeclined) ({ app.readerGeneration.generate(finished, notes.edit, summary = true) }) else null,
                                     suggestTitle = if (modelReady && clip.title == null) ({ app.readerGeneration.generate(finished, notes.edit, summary = false) }) else null,
                                     acceptTitle = { title ->

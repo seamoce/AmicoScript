@@ -4,7 +4,6 @@
     <string name="reader_model_detail">Optional. Generates summaries and suggests titles on this phone. It needs about 3.3 GB of storage, so use Wi-Fi to download it and keep the app open. Your transcripts are not sent anywhere.</string>
     <string name="reader_model_ram">Summaries and suggested titles need at least 5 GiB of RAM reported by Android and enough free memory. This does not affect transcription.</string>
     <string name="reader_model_ram_unsupported">Android reports less than the 5 GiB of RAM needed for summaries and suggested titles. You can still transcribe audio.</string>
-    <string name="summary_estimate_unavailable">Summary generation time is not estimated on this device.</string>
     <string name="reader_model_source">Open model source</string>
     <string name="reader_model_install">Install from Files</string>
     <string name="reader_model_offline">No internet connection. Connect and try again.</string>
@@ -13,8 +12,8 @@
     <string name="reader_model_testing">Testing the reader model on this phone…</string>
     <string name="reader_model_ready">Ready offline · %1$s</string>
     <string name="reader_model_failed">Could not prepare the reader model on this phone.</string>
-    <string name="reader_model_wrong_file">This file does not match the pinned reader model.</string>
-    <string name="reader_model_space">Not enough free space to install the reader model.</string>
+    <string name="reader_model_wrong_file">This file does not match Gemma 4 E2B. Choose the exact model file or tap Download.</string>
+    <string name="reader_model_space">Free up storage, then try installing the model again.</string>
     <string name="reader_model_memory">Not enough memory available for the reader model. Try closing other apps.</string>
     <string name="reader_model_remove_title">Remove the reader model?</string>
     <string name="reader_model_remove_detail">Recordings, transcripts and saved summaries stay on this phone.</string>
@@ -33,7 +32,7 @@
     <string name="summary_play_source">Play source at %1$s</string>
     <string name="summary_local_hint">Written on this phone by a small model, so it can be wrong. Tap a point to hear the moment it comes from.</string>
     <string name="reader_generation_failed">Could not generate a grounded summary on this phone.</string>
-    <string name="reader_generation_timeout">The on-device model took too long to finish.</string>
+    <string name="reader_generation_timeout">The on-device model took too long. You can try again.</string>
     <string name="title_suggest">Suggest a title</string>
     <string name="title_suggested">Suggested title</string>
     <string name="title_generating">Looking for a title on this phone…</string>
@@ -51,4 +50,7 @@
     <string name="report_detail">Your email app opens with a message to %1$s. Nothing is sent until you send it.</string>
     <string name="report_open_email">Open email</string>
     <string name="report_failed">No email app found. Write to %1$s.</string>
+    <string name="summary_generate_hint">Create a summary on this phone. Each point links to the transcript and audio.</string>
+    <string name="summary_model_setup">Download %1$s over Wi-Fi or install the model from Files. Allow %2$s of free space for the model and prepared weights. Keep the app open during setup.</string>
+    <string name="reader_model_cpu_unsupported">This device reports CPU features that are incompatible with the local summary model. You can still transcribe audio.</string>
 </resources>

@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PreflightTest {
+    @Test fun readerRejectsSve2ReportedWithoutBaseSve() {
+        assertFalse(supportsReaderCpu(sequenceOf("processor : 0", "Features : asimd sve2 svei8mm")))
+        assertTrue(supportsReaderCpu(sequenceOf("Features : asimd sve sve2")))
+        assertTrue(supportsReaderCpu(sequenceOf("Features : asimd asimddp")))
+    }
+
     @Test fun estimatesOnlyRemainingSpeechProcessingFromAVerifiedDuration() {
         val measured = TranscriptionPace(audioSeconds = 32.0, processingSeconds = 22.0)
         assertEquals(25.0, measured.estimate(32.0)!!, 0.0)

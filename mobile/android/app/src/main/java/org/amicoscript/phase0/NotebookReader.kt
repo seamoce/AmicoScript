@@ -70,9 +70,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.RandomAccessFile
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.exp
 
-internal data class ReaderNoteActions(val notes: ReaderNotes, val summarize: (() -> Unit)?, val suggestTitle: (() -> Unit)?,
+internal data class ReaderNoteActions(val notes: ReaderNotes, val summarize: (() -> Unit)?, val modelReady: Boolean,
+                                      val modelUnsupported: Int?, val download: () -> Unit, val install: () -> Unit, val suggestTitle: (() -> Unit)?,
                                       val acceptTitle: (String) -> Unit, val editTitle: (String) -> Unit, val dismissTitle: () -> Unit)
 
 @Composable
@@ -82,22 +84,30 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                             noteActions: ReaderNoteActions?, speakerActions: ReaderSpeakerActions?) {
     val context = LocalContext.current
     val labels = speakerActions?.labels
-    // Setup or a local pass is offered in a banner; review of unconfirmed names is a chip in the filter row.
+    // The transcript shows either speaker setup or a chip to review names.
     val showSpeakers = speakerActions != null && labels == null
-    val voicesToConfirm = labels?.takeIf { speakerActions != null && it.voices.size > 1 && !it.confirmed }?.voices?.size
-    var marked by rememberSaveable { mutableStateOf(false) }
-    var summaryOpen by rememberSaveable { mutableStateOf(false) }
+    val voicesToConfirm = labels?.takeIf { it.voices.size > 1 && !it.confirmed }?.voices?.size
+    var selectedTab by rememberSaveable { mutableStateOf(ReaderTab.Transcript) }
+    val tab = if (selectedTab == ReaderTab.Summary && noteActions == null) ReaderTab.Transcript else selectedTab
     var acting by rememberSaveable { mutableStateOf<Int?>(null) }
     var actingMoment by rememberSaveable { mutableStateOf<String?>(null) }
     var editingNote by remember { mutableStateOf<Moment?>(null) }
     var naming by remember { mutableStateOf<Moment?>(null) }
     var jumpTo by remember { mutableStateOf<Int?>(null) }
     val marks = remember(moments, lines) { momentsByLine(moments, lines) }
-    val showFilter = run != null && lines.isNotEmpty()
+    val showTabs = run != null && lines.isNotEmpty()
     var reviewing by rememberSaveable { mutableStateOf(false) }
     var choosing by rememberSaveable { mutableStateOf<Int?>(null) }
     var sampleVoice by remember { mutableStateOf<String?>(null) }
     val list = rememberLazyListState()
+    val momentsList = rememberLazyListState()
+    val summaryList = rememberLazyListState()
+    val savedSummary = noteActions?.notes?.summary
+    var shownSummary by rememberSaveable { mutableIntStateOf(savedSummary.hashCode()) }
+    LaunchedEffect(savedSummary) {
+        // Only new notes start from the top; a recreated screen keeps its place.
+        if (savedSummary.hashCode() != shownSummary) { shownSummary = savedSummary.hashCode(); summaryList.requestScrollToItem(0) }
+    }
     val scope = rememberCoroutineScope()
     var following by rememberSaveable { mutableStateOf(true) }
     val userScroll = remember { stopFollowing { following = false } }
@@ -112,20 +122,17 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
         }
     }
     val title = noteActions?.notes?.title
-    val summary = noteActions?.notes?.summary
-    val summaryDeclined = noteActions?.notes?.summaryDeclined == true
-    val showNotes = summary != null || summaryDeclined || noteActions?.summarize != null
-    val titleIndex = if (showSpeakers) 1 else 0
-    val summaryIndex = titleIndex + if (title != null) 1 else 0
-    val skip = summaryIndex + (if (showNotes) 1 else 0) + (if (controls != null) 1 else 0)
-    fun showHeader(index: Int) { following = false; scope.launch { list.scrollToItem(index) } }
+    val titleIndex = if (showSpeakers || voicesToConfirm != null) 1 else 0
+    val skip = titleIndex + (if (title != null) 1 else 0) + (if (controls != null) 1 else 0)
     var revealSuggestion by remember { mutableStateOf(false) }
     LaunchedEffect(title) {
         // The operation slot can clear before the updated journal snapshot arrives.
         if (title != null && revealSuggestion) {
             revealSuggestion = false
-            following = false
-            list.requestScrollToItem(titleIndex)
+            if (tab == ReaderTab.Transcript) {
+                following = false
+                list.requestScrollToItem(titleIndex)
+            }
         }
     }
     var speed by rememberSaveable { mutableFloatStateOf(1f) }
@@ -133,6 +140,18 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
     var correcting by rememberSaveable { mutableStateOf<Int?>(null) }
     var finding by rememberSaveable { mutableStateOf(false) }
     var term by rememberSaveable { mutableStateOf("") }
+    fun closeFind() { finding = false; term = "" }
+    fun selectTab(next: ReaderTab) {
+        if (next != ReaderTab.Transcript) closeFind()
+        selectedTab = next
+    }
+    fun playSource(at: Double, index: Int?) {
+        closeFind()
+        selectedTab = ReaderTab.Transcript
+        following = true
+        jumpTo = index
+        request = SeekRequest(ceil(at * 1000).toLong(), true, ++serial)
+    }
     var current by rememberSaveable { mutableIntStateOf(0) }
     val matches by produceState(emptyList<TextMatch>(), lines, term, finding) {
         if (!finding || term.isBlank()) { value = emptyList(); return@produceState }
@@ -141,8 +160,8 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
     }
     val inLine = remember(matches) { matches.groupBy(TextMatch::line) }
     val match = matches.getOrNull(current) ?: matches.firstOrNull()
-    LaunchedEffect(match, skip) {
-        if (match != null) { following = false; list.animateScrollToItem(match.line + skip) }
+    LaunchedEffect(match, skip, tab, finding) {
+        if (tab == ReaderTab.Transcript && finding && match != null) { following = false; list.animateScrollToItem(match.line + skip) }
     }
     fun correct(line: Line) { request = null; following = false; correcting = line.id } // An old seek must not replay on return.
     fun preview(turn: VoiceTurn?) {
@@ -166,25 +185,37 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
             return
         }
     }
-    BackHandler(finding) { finding = false; term = "" }
-    BackHandler(marked && !finding) { marked = false }
-    LaunchedEffect(finding) { if (finding) marked = false }
-    LaunchedEffect(marked, jumpTo, skip) {
+    fun backWithinReader() {
+        when {
+            finding -> closeFind()
+            tab != ReaderTab.Transcript -> selectTab(ReaderTab.Transcript)
+            else -> onBack()
+        }
+    }
+    BackHandler(finding) { closeFind() }
+    BackHandler(tab != ReaderTab.Transcript && !finding) { selectTab(ReaderTab.Transcript) }
+    LaunchedEffect(tab, jumpTo, skip) {
         val index = jumpTo
-        if (!marked && index != null) { jumpTo = null; list.scrollToItem(index + skip) }
+        if (tab == ReaderTab.Transcript && index != null) {
+            list.scrollToItem(index + skip)
+            jumpTo = null
+        }
     }
     LaunchedEffect(initialLine, lines) {
         if (initialLine != null && initialLine != handledSearchLine) {
             val index = lines.indexOfFirst { it.id == initialLine }
             if (index >= 0) {
-                list.scrollToItem(index + skip)
+                closeFind()
+                selectTab(ReaderTab.Transcript)
+                jumpTo = index
                 request = SeekRequest((lines[index].start * 1000).toLong(), false, ++serial)
                 handledSearchLine = initialLine
             }
         }
     }
-    LaunchedEffect(activeIndex, following, skip, marked) {
-        if (!marked && activeIndex >= 0 && following && list.layoutInfo.visibleItemsInfo.none { it.index == activeIndex + skip }) {
+    LaunchedEffect(activeIndex, following, skip, tab, jumpTo) {
+        if (tab == ReaderTab.Transcript && jumpTo == null && activeIndex >= 0 && following &&
+            list.layoutInfo.visibleItemsInfo.none { it.index == activeIndex + skip }) {
             val next = activeIndex + skip
             // Glide to a nearby line; jump when the listener skipped far away.
             if (abs(next - list.firstVisibleItemIndex) <= 12) list.animateScrollToItem(next) else list.scrollToItem(next)
@@ -205,13 +236,13 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                 val reach = if (wide) fieldReach.toPx() else 0f
                 drawRect(palette.field, Offset(-reach, 0f), Size(size.width + reach + if (wide) corner else 0f, size.height + maxOf(corner, reach)))
             }, contentAlignment = Alignment.Center) { ReaderPlayer(app, clip, waveform, closing, continued, arrived, request, position, enabled, compact, expanded && !wide, wide, palette, speed, { speed = it }, onPosition = { position = it },
-                reportError = { sampleVoice = null; reportError() }, onSampleEnd = { sampleVoice = null }, onBack = onBack, onExport = onExport, menu = {
+                reportError = { sampleVoice = null; reportError() }, onSampleEnd = { sampleVoice = null }, onBack = ::backWithinReader, onExport = onExport, menu = {
                     var actions by remember { mutableStateOf(false) }
                     Box {
                         NotebookIconButton(Glyph.More, R.string.more, enabled) { actions = true }
                         DropdownMenu(expanded = actions, onDismissRequest = { actions = false }) {
                             if (lines.isNotEmpty() && run != null) {
-                                DropdownMenuItem(text = { Text(stringResource(R.string.find_in_text)) }, onClick = { actions = false; finding = true })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.find_in_text)) }, onClick = { actions = false; selectTab(ReaderTab.Transcript); finding = true })
                                 DropdownMenuItem(text = { Text(stringResource(R.string.correct_current_line)) },
                                     onClick = { actions = false; correct(lines[activeIndex.coerceAtLeast(0)]) })
                             }
@@ -220,15 +251,15 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                             noteActions?.suggestTitle?.let { suggest ->
                                 DropdownMenuItem(text = { Text(stringResource(if (title == null) R.string.title_suggest else R.string.title_suggested)) }, onClick = {
                                     actions = false
-                                    if (title == null) { revealSuggestion = true; suggest() } else showHeader(titleIndex)
+                                    closeFind()
+                                    selectTab(ReaderTab.Transcript)
+                                    if (title == null) { revealSuggestion = true; suggest() }
+                                    else { following = false; list.requestScrollToItem(titleIndex) }
                                 })
                             }
-                            if (showNotes) DropdownMenuItem(text = { Text(stringResource(if (summary != null || summaryDeclined) R.string.summary_read else R.string.summary_generate)) },
-                                onClick = {
-                                    actions = false
-                                    showHeader(summaryIndex)
-                                    if (summary == null && !summaryDeclined) noteActions.summarize?.invoke()
-                                })
+                            if (noteActions != null) DropdownMenuItem(
+                                text = { Text(stringResource(if (noteActions.notes.summary != null) R.string.summary_read else R.string.summary_heading)) },
+                                onClick = { actions = false; selectTab(ReaderTab.Summary) })
                             menuItems { actions = false }
                         }
                     }
@@ -240,22 +271,19 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = if (wide) 0.dp else 28.dp)) {
                 Column(Modifier.fillMaxSize()) {
                     if (wide) Spacer(Modifier.height(12.dp)) else DrawerHandle(expanded, palette) { expanded = it }
-                    if (showFilter) ReaderFilterRow(marked, { marked = it }, moments.size, voicesToConfirm, enabled, ::review)
-                    if (finding) FindBar(term, { term = it; current = 0 }, if (match == null) 0 else matches.indexOf(match) + 1, matches.size, palette,
-                        move = { step -> if (matches.isNotEmpty()) current = (current + step).mod(matches.size) }) { finding = false; term = "" }
+                    if (showTabs) ReaderTabs(tab, noteActions != null, ::selectTab)
+                    if (finding && tab == ReaderTab.Transcript) FindBar(term, { term = it; current = 0 }, if (match == null) 0 else matches.indexOf(match) + 1, matches.size, palette,
+                        move = { step -> if (matches.isNotEmpty()) current = (current + step).mod(matches.size) }, close = ::closeFind)
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        if (marked && showFilter) {
-                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+                        if (tab == ReaderTab.Moments && showTabs) {
+                            LazyColumn(Modifier.fillMaxSize(), state = momentsList, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (moments.isEmpty()) item(key = "empty") { MomentsEmpty(palette) }
                                 items(moments.size, key = { moments[it].id }) { i ->
                                     val moment = moments[i]
                                     val line = momentLine(moment.at, lines)
                                     MomentCard(moment, line, speakerOf(line), palette, enabled, open = {
-                                        marked = false
-                                        following = true
-                                        request = SeekRequest(((line?.start ?: moment.at) * 1000).toLong(), true, ++serial)
-                                        jumpTo = line?.let(lines::indexOf)?.takeIf { it >= 0 }
+                                        playSource(line?.start ?: moment.at, line?.let(lines::indexOf)?.takeIf { it >= 0 })
                                     }, edit = { actingMoment = moment.id })
                                 }
                             }
@@ -266,37 +294,35 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                                         app.notices.value = app.getString(R.string.moments_share_failed)
                                 }
                             }
-                        } else {
-                        LazyColumn(Modifier.fillMaxSize().nestedScroll(userScroll), state = list,
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 60.dp)) {
-                            if (showSpeakers) item(key = "speakers") { SpeakerBanner(speakerActions, enabled, ::review) }
-                            if (title != null) item(key = "suggested-title") {
-                                Box(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
-                                    SuggestedTitleCard(title, enabled, { noteActions.acceptTitle(title) }, { noteActions.editTitle(title) }, noteActions.dismissTitle)
-                                }
+                        } else if (tab == ReaderTab.Summary && noteActions != null) {
+                            ReaderSummary(noteActions, summaryList, enabled) { point ->
+                                val index = lines.indexOfFirst { it.id == point.line }
+                                playSource(point.start, index.takeIf { it >= 0 })
                             }
-                            if (showNotes) item(key = "summary") {
-                                Box(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
-                                    ReaderSummaryCard(summary, summaryDeclined, noteActions.summarize, enabled, summaryOpen, { summaryOpen = it }) { point ->
-                                        following = true
-                                        request = SeekRequest((point.start * 1000).toLong(), true, ++serial)
+                        } else {
+                            LazyColumn(Modifier.fillMaxSize().nestedScroll(userScroll), state = list,
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 60.dp)) {
+                                if (showSpeakers) item(key = "speakers") { SpeakerBanner(speakerActions, enabled, ::review) }
+                                if (voicesToConfirm != null) item(key = "voices") { ReaderVoicesChip(voicesToConfirm, enabled, ::review) }
+                                if (title != null) item(key = "suggested-title") {
+                                    Box(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
+                                        SuggestedTitleCard(title, enabled, { noteActions.acceptTitle(title) }, { noteActions.editTitle(title) }, noteActions.dismissTitle)
                                     }
                                 }
-                            }
-                            if (controls != null) item(key = "controls") { Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) { controls() } }
-                            itemsIndexed(lines, key = { _, line -> line.id }) { index, line ->
-                                val voice = labels?.assignments?.get(line.id)
-                                val here = marks[line.id].orEmpty()
-                                TranscriptRow(line, palette, index == activeIndex, inLine[index].orEmpty(), match,
-                                    speaker = voice?.let { labels.displayName(context, it) }, me = labels?.names?.get(voice) == "",
-                                    bookmark = here.firstOrNull(Moment::bookmarked), hasNote = here.any(Moment::hasNote), play = if (enabled) ({
-                                        following = true
-                                        request = SeekRequest((line.start * 1000).toLong(), true, ++serial)
-                                    }) else null, longPress = if (enabled && run != null) ({ acting = line.id }) else null)
+                                if (controls != null) item(key = "controls") { Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) { controls() } }
+                                itemsIndexed(lines, key = { _, line -> line.id }) { index, line ->
+                                    val voice = labels?.assignments?.get(line.id)
+                                    val here = marks[line.id].orEmpty()
+                                    TranscriptRow(line, palette, index == activeIndex, inLine[index].orEmpty(), match,
+                                        speaker = voice?.let { labels.displayName(context, it) }, me = labels?.names?.get(voice) == "",
+                                        bookmark = here.firstOrNull(Moment::bookmarked), hasNote = here.any(Moment::hasNote), play = if (enabled) ({
+                                            following = true
+                                            request = SeekRequest((line.start * 1000).toLong(), true, ++serial)
+                                        }) else null, longPress = if (enabled && run != null) ({ acting = line.id }) else null)
+                                }
                             }
                         }
-                        }
-                        if (!marked && !following && activeIndex >= 0) FilledTonalButton(onClick = { following = true },
+                        if (tab == ReaderTab.Transcript && !finding && !following && activeIndex >= 0) FilledTonalButton(onClick = { following = true },
                             modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp).heightIn(min = 48.dp)) {
                             Text(stringResource(R.string.back_to_line))
                         }

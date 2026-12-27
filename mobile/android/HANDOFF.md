@@ -2,6 +2,18 @@
 
 **Status:** Phase 0 workbench is runnable. Product work has started on the same native app. The offline beta is **not** approved: no mid-range or flagship phone measurements and no consented, naturally bilingual reference meeting have been collected. No shipping model is selected.
 
+## Transcript summaries · 27 December 2026
+
+Transcript, Bookmarks and notes, and Summary share the reader’s player. Transcript opens first. Summary appears for every completed transcript with speech and offers the existing Gemma download or file installer in place. The full saved notes appear first, with source times that open the corresponding transcript line and start playback. At large font sizes the tabs can wrap onto two rows. Suggested titles and speaker review remain accessible from the reader. See [Android usage](README.md#experimental-summaries-and-titles).
+
+Keep Gemma 4 E2B as the local engine. The ML Kit Prompt SDK is now generally available. Its disclosed usage telemetry conflicts with the published Android privacy promise. The task-specific Summarization SDK also lacks Italian. See the [dated Gemini Nano decision](FEASIBILITY.md#gemini-nano-for-transcript-summaries--2026-12-27).
+
+The release and debug builds, 51 JVM tests, release lint and release APK alignment passed. Synthetic ARM64 emulator tests covered the tab shortcut, the file picker return, offline saved notes, source playback, bookmarks, correction invalidation, and canceling a regeneration after progress with a controlled engine. The Italian layout was exercised at 320 dp and 200% font scale. One emulator advertised SVE2 without SVE and hit an illegal SVE instruction in LiteRT’s installation probe. The app now detects that combination before offering the download, explains the device limitation, and clears abandoned staged files and prepared weights on restart.
+
+A clean Google APIs ARM64 emulator at API 36.1 passed seven focused instrumentation tests in airplane mode, including the offline download error and reading saved notes. It also installed the pinned 2.48 GB Gemma file offline, generated grounded summaries for two multi-section synthetic transcripts (English and Italian), and preserved the Italian summary when regeneration was canceled. The final build also passed the English and narrow Italian reader tests on separate ARM64 emulators. Validate setup, memory use, sustained inference and summary quality on an eligible retail phone before treating emulator results as device coverage.
+
+On a Redmi 10 (Android 13, 3.6 GiB reported), the tabs, find, bookmark playback, Back, landscape and 200% text were checked by hand. That phone is below the RAM limit, so Summary only explains why it is unavailable. MIUI refused the test APK, so the instrumented reader tests ran on an emulator only. A model already on disk can be removed even when the phone no longer qualifies to run it.
+
 ## Pick up here
 
 | Item | Location |

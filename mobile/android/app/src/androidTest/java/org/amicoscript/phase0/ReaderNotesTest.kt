@@ -2,11 +2,15 @@ package org.amicoscript.phase0
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -15,6 +19,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.util.Locale
+import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class ReaderNotesTest {
@@ -47,6 +52,37 @@ class ReaderNotesTest {
             job.cancelAndJoin()
             assertTrue(dir.listFiles().orEmpty().isEmpty())
         } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun cancelingAfterProgressKeepsTheSavedSummary() = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val app = instrumentation.targetContext.applicationContext as PhaseApp
+        val clip = UUID.randomUUID().toString()
+        val line = Line(.4, 1.8, "The delivery is on Friday.", id = 0)
+        val run = app.journal.create(clip, 2.0, "test-model", "test-revision")
+            .let { app.journal.commit(it, Stitched(listOf(line), emptyList()), Decoded(listOf(line)), Window.at(0, 2.0), 1.0) }
+        val saved = SummaryNotes(listOf(SummaryPoint(line.text, line.id, line.start, excerpt = true)), partial = false)
+        assertTrue(app.journal.saveSummary(run.id, 0, saved))
+        val entered = CompletableDeferred<Unit>()
+        val generation = ReaderGeneration(app) { lines, progress ->
+            assertEquals(listOf(line), lines)
+            progress(1, 2)
+            entered.complete(Unit)
+            awaitCancellation()
+        }
+        val wasVisible = app.visible
+        try {
+            instrumentation.runOnMainSync { app.visible = true; generation.generate(run, 0, summary = true) }
+            withTimeout(5_000) { entered.await() }
+            assertEquals(app.getString(R.string.summary_pass, 1, 2), app.operation.value?.message)
+            instrumentation.runOnMainSync(generation::cancel)
+            withTimeout(5_000) { app.operation.first { it == null } }
+            assertEquals(saved, app.journal.readerNotes(run.id).summary)
+        } finally {
+            instrumentation.runOnMainSync { generation.cancel(); app.visible = wasVisible }
+            app.journal.removeClip(clip)
+            app.changed()
+        }
     }
 
     @Test fun numbersAreSpelledOutAsSpeechModelsWriteThem() {

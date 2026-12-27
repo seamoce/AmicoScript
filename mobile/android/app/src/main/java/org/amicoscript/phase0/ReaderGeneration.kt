@@ -40,6 +40,15 @@ internal object ReaderMemory {
         supported(totalBytes) && !lowMemory && availableBytes >= 2 * GIB
 }
 
+// The bundled LiteRT can select an SVE kernel when Android advertises SVE2 even though
+// the process cannot execute base SVE instructions. This can happen in ARM64 virtual devices.
+internal fun supportsReaderCpu(cpuInfo: Sequence<String>): Boolean = cpuInfo
+    .filter { it.substringBefore(':').trim() == "Features" }
+    .none { line ->
+        val features = line.substringAfter(':').trim().split(Regex("\\s+"))
+        "sve2" in features && "sve" !in features
+    }
+
 /** Optional, pinned pack. Only the user's explicit download uses the network; inference has no network client or tools. */
 internal class ReaderModel(private val app: PhaseApp, private val dir: File = File(app.noBackupFilesDir, "reader-model"),
                            private val source: ModelSource = PinnedHttps) {
@@ -48,11 +57,22 @@ internal class ReaderModel(private val app: PhaseApp, private val dir: File = Fi
     private val prepared = File(app.cacheDir, dir.name)
     private val staging = File(dir, ".staging.litertlm")
     private val memory get() = ActivityManager.MemoryInfo().also { app.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
-    val supported get() = ReaderMemory.supported(memory.totalMem)
-    val ready get() = supported && weights.isFile && weights.length() == BYTES
+    private val cpuSupported by lazy {
+        runCatching { File("/proc/cpuinfo").useLines { supportsReaderCpu(it) } }.getOrDefault(true)
+    }
+    val unsupportedReason: Int? get() = when {
+        !ReaderMemory.supported(memory.totalMem) -> R.string.reader_model_ram_unsupported
+        !cpuSupported -> R.string.reader_model_cpu_unsupported
+        else -> null
+    }
+    val supported get() = unsupportedReason == null
+    /** On disk, even if this phone can no longer run it: it must stay removable. */
+    val installed get() = weights.isFile && weights.length() == BYTES
+    val ready get() = supported && installed
 
     init {
-        staging.delete()
+        // An interrupted install can leave prepared weights for the staged model.
+        if (staging.delete()) prepared.deleteRecursively()
         File(dir, "qwen3-1.7b-2a72330b.litertlm").delete() // Up to 0.13; nothing can use it now.
     }
 
@@ -62,7 +82,7 @@ internal class ReaderModel(private val app: PhaseApp, private val dir: File = Fi
         check(supported && !ready)
         val context = currentCoroutineContext()
         check(dir.isDirectory || dir.mkdirs())
-        if (dir.usableSpace < BYTES + 1024L * 1024 * 1024) throw ReaderGenerationError(R.string.reader_model_space)
+        if (dir.usableSpace < INSTALL_BYTES) throw ReaderGenerationError(R.string.reader_model_space)
         val invalid = if (uri == null) R.string.download_integrity else R.string.reader_model_wrong_file
         try {
             val copy: (InputStream) -> Unit = { input ->
@@ -150,6 +170,7 @@ internal class ReaderModel(private val app: PhaseApp, private val dir: File = Fi
 
     companion object {
         const val BYTES = 2_481_831_936L
+        const val INSTALL_BYTES = BYTES + 1024L * 1024 * 1024
         private const val REVISION = "ee5aff3ceb300961612fa38b314dd4ff8dfabea0"
         const val SOURCE = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/tree/$REVISION"
         const val URL = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/$REVISION/gemma-4-E2B-it.litertlm"
@@ -162,7 +183,12 @@ internal fun spellOut(number: Long, locale: Locale): String = MessageFormat("{0,
 internal class ReaderGenerationError(val messageId: Int) : Exception()
 
 /** Owns the app's operation slot until native resources have been released. Nothing runs in a service. */
-internal class ReaderGeneration(private val app: PhaseApp) {
+internal class ReaderGeneration(
+    private val app: PhaseApp,
+    private val summarize: suspend (List<Line>, (Int, Int) -> Unit) -> SummaryNotes = { lines, progress ->
+        app.readerModel.useInstalled { TranscriptNotes.summarize(lines, progress, ::spellOut, it) }
+    }
+) {
     private var active: Job? = null // main thread only
 
     fun cancel() {
@@ -191,10 +217,7 @@ internal class ReaderGeneration(private val app: PhaseApp) {
         if (summary) {
             try {
                 val notes = withTimeoutOrNull(30 * 60_000L) {
-                    app.readerModel.useInstalled { generate ->
-                        TranscriptNotes.summarize(lines, { pass, total -> app.update(id, app.getString(R.string.summary_pass, pass, total)) },
-                            ::spellOut, generate)
-                    }
+                    summarize(lines) { pass, total -> app.update(id, app.getString(R.string.summary_pass, pass, total)) }
                 } ?: throw ReaderGenerationError(R.string.reader_generation_timeout)
                 currentCoroutineContext().ensureActive()
                 check(app.journal.saveSummary(run.id, edit, notes))

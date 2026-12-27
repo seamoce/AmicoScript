@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -18,47 +19,84 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-/** All, Bookmarks and notes ‹N›, and the voices chip while names are still to confirm. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun ReaderFilterRow(marked: Boolean, choose: (Boolean) -> Unit, count: Int, voices: Int?, enabled: Boolean, review: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterOption(!marked, stringResource(R.string.moments_filter_all)) { choose(false) }
-            FilterOption(marked, stringResource(R.string.moments_filter_count, stringResource(R.string.moments_title), count)) { choose(true) }
-        }
-        if (voices != null) {
-            Spacer(Modifier.weight(1f))
-            AssistChip(onClick = review, enabled = enabled,
-                label = { Text(pluralStringResource(R.plurals.voices_count, voices, voices), maxLines = 1) },
-                leadingIcon = { NotebookIcon(Glyph.Person, Modifier.size(18.dp)) }, shape = RoundedCornerShape(8.dp),
-                colors = AssistChipDefaults.assistChipColors(labelColor = colors.onSurface, leadingIconContentColor = colors.primary),
-                border = AssistChipDefaults.assistChipBorder(enabled, borderColor = colors.outline))
-        }
-    }
+internal enum class ReaderTab(val label: Int) {
+    Transcript(R.string.transcript), Moments(R.string.moments_title), Summary(R.string.summary_heading)
 }
 
 @Composable
-private fun FilterOption(selected: Boolean, label: String, click: () -> Unit) {
+internal fun ReaderTabs(tab: ReaderTab, hasSummary: Boolean, choose: (ReaderTab) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    FilterChip(selected = selected, onClick = click, label = { Text(label, maxLines = 1) },
-        leadingIcon = if (selected) ({ NotebookIcon(Glyph.Check, Modifier.size(18.dp)) }) else null,
-        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.primaryContainer, selectedLabelColor = colors.onSurface,
-            selectedLeadingIconColor = colors.onSurface, labelColor = colors.onSurface),
-        border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = colors.outline))
+    val style = MaterialTheme.typography.labelMedium
+    val tabs = if (hasSummary) ReaderTab.entries else listOf(ReaderTab.Transcript, ReaderTab.Moments)
+    val labels = tabs.map { stringResource(it.label) }
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    // Keep individual words intact at large font scales, using a second row when needed.
+    val minimums = labels.map { label ->
+        with(density) {
+            val wordWidth = label.split(' ').maxOf { measurer.measure(it, style, maxLines = 1).size.width }
+            maxOf(48.dp, wordWidth.toDp() + 10.dp)
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
+        val width = maxWidth.value
+        val minimumTotal = minimums.sumOf { it.value.toDouble() }.toFloat()
+        val rows = if (minimumTotal <= width) listOf(tabs.indices) else listOf(0..1, 2..tabs.lastIndex)
+        Column {
+            for (row in rows.filterNot { it.isEmpty() }) {
+                val extra = (width - row.sumOf { minimums[it].value.toDouble() }.toFloat()).coerceAtLeast(0f) / row.count()
+                val equal = width / row.count()
+                val useEqual = row.all { minimums[it].value <= equal }
+                val weights = row.map { if (useEqual) equal else minimums[it].value + extra }
+                Box {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        row.forEachIndexed { column, i ->
+                            val option = tabs[i]
+                            val selected = option == tab
+                            Box(Modifier.weight(weights[column]).heightIn(min = 48.dp)
+                                .selectable(selected, role = Role.Tab, onClick = { choose(option) }), contentAlignment = Alignment.Center) {
+                                Text(labels[i], Modifier.padding(horizontal = 4.dp, vertical = 10.dp), style = style,
+                                    textAlign = TextAlign.Center, color = if (selected) colors.primary else colors.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                        row.forEachIndexed { column, i ->
+                            Box(Modifier.weight(weights[column]).height(3.dp), contentAlignment = Alignment.Center) {
+                                if (tabs[i] == tab) Spacer(Modifier.fillMaxWidth(.7f).fillMaxHeight()
+                                    .background(colors.primary, RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    HorizontalDivider()
+}
+
+@Composable
+internal fun ReaderVoicesChip(voices: Int, enabled: Boolean, review: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    AssistChip(onClick = review, enabled = enabled,
+        label = { Text(pluralStringResource(R.plurals.voices_count, voices, voices)) },
+        leadingIcon = { NotebookIcon(Glyph.Person, Modifier.size(18.dp)) }, shape = RoundedCornerShape(8.dp),
+        colors = AssistChipDefaults.assistChipColors(labelColor = colors.onSurface, leadingIconContentColor = colors.primary),
+        border = AssistChipDefaults.assistChipBorder(enabled, borderColor = colors.outline))
 }
 
 /** One bookmark or note in the filtered list. Tap plays from its line; long press edits it. */

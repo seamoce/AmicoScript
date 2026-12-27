@@ -73,6 +73,24 @@ class TranscriptNotesTest {
         }
     }
 
+    @Test fun longItalianTranscriptsKeepGroundedSectionsThroughTheEnd() = runBlocking {
+        val lines = (1..360).map { id ->
+            line(id, "Il comitato ha approvato il progetto $id del quartiere e ha fissato la consegna per lunedì.")
+        }
+        val sections = mutableListOf<Int>()
+        val notes = TranscriptNotes.summarize(lines, { section, _ -> sections += section }) { prompt, _ ->
+            assertTrue(prompt.startsWith("Riassumi"))
+            val project = Regex("progetto (\\d+)").find(prompt)!!.groupValues[1]
+            "- Il comitato ha approvato il progetto $project."
+        }
+        assertTrue(sections.size > 1)
+        assertEquals(sections.size, notes.points.size)
+        assertEquals(1, notes.points.first().line)
+        assertTrue(notes.points.last().line >= 300)
+        assertTrue(notes.points.all { !it.excerpt && it.start == it.line.toDouble() })
+        assertFalse(notes.partial)
+    }
+
     @Test fun titleIsOptionalAndNotCopiedFromTranscript() = runBlocking {
         val lines = listOf(line(4, "Dobbiamo rivedere il contratto di affitto."))
         assertEquals("Revisione del contratto", TranscriptNotes.suggestTitle(lines) { _, _ -> "«Revisione del contratto»" })
