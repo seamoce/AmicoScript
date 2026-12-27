@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -33,39 +34,51 @@ internal fun Recorder(active: Boolean, live: Boolean, pausing: Boolean, working:
     // Read here, not in the caller: ten updates a second should only touch the clock.
     val time by remember { derivedStateOf { notebookTime((frames() / SAMPLE_RATE).toDouble()) } }
     val started by remember { derivedStateOf { frames() > 0L } }
+    val wave: @Composable (Dp) -> Unit = { height ->
+        RecordingWave(levels, live && !pausing, active, Modifier.fillMaxWidth().height(height), placed)
+        Text(time, fontFamily = plexMono, fontWeight = FontWeight.Medium,
+            fontSize = 68.sp, lineHeight = 76.sp, maxLines = 1)
+        val ink = if (live && !pausing) colors.error else if (active) colors.onSurfaceVariant else colors.tertiary
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (live && !pausing) Box(Modifier.size(14.dp).background(ink, CircleShape))
+            Text(stringResource(status), color = ink, fontWeight = FontWeight.Medium)
+        }
+    }
+    val controls: @Composable (Modifier) -> Unit = { modifier ->
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            val enabled = !pausing && !working
+            RecorderAction(Glyph.Trash, R.string.discard, Modifier.weight(1f), colors.secondaryContainer,
+                colors.onSurfaceVariant, enabled, discard)
+            val stopLabel = stringResource(R.string.stop_and_save)
+            Button(onClick = save, enabled = enabled && started && (!active || live),
+                modifier = Modifier.size(88.dp).semantics { contentDescription = stopLabel }, shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(containerColor = recordingRed, contentColor = Color.White), contentPadding = PaddingValues(0.dp)) {
+                NotebookIcon(Glyph.Stop, Modifier.size(32.dp))
+            }
+            RecorderAction(if (active) Glyph.Pause else Glyph.Play, if (active) R.string.pause else R.string.resume,
+                Modifier.weight(1f), colors.secondaryContainer, colors.onSecondaryContainer, enabled && (if (active) live else canResume),
+                if (active) pause else resume)
+        }
+    }
+    val wide = phoneLandscape()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val minimumHeight = maxHeight
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = minimumHeight).padding(16.dp),
+        if (wide) {
+            Row(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = minimumHeight).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1.3f).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) { wave(120.dp) }
+                controls(Modifier.weight(1f))
+            }
+            if (back != null) NotebookIconButton(Glyph.Back, R.string.back, !working, back)
+        } else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = minimumHeight).padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (back != null) NotebookIconButton(Glyph.Back, R.string.back, !working, back)
             }
             Column(Modifier.weight(1f).padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically)) {
-                RecordingWave(levels, live && !pausing, active,
-                    Modifier.fillMaxWidth().height(if (minimumHeight >= 560.dp) 170.dp else 75.dp), placed)
-                Text(time, fontFamily = plexMono, fontWeight = FontWeight.Medium,
-                    fontSize = 68.sp, lineHeight = 76.sp, maxLines = 1)
-                val ink = if (live && !pausing) colors.error else if (active) colors.onSurfaceVariant else colors.tertiary
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (live && !pausing) Box(Modifier.size(14.dp).background(ink, CircleShape))
-                    Text(stringResource(status), color = ink, fontWeight = FontWeight.Medium)
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                val enabled = !pausing && !working
-                RecorderAction(Glyph.Trash, R.string.discard, Modifier.weight(1f), colors.secondaryContainer,
-                    colors.onSurfaceVariant, enabled, discard)
-                val stopLabel = stringResource(R.string.stop_and_save)
-                Button(onClick = save, enabled = enabled && started && (!active || live),
-                    modifier = Modifier.size(88.dp).semantics { contentDescription = stopLabel }, shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = recordingRed, contentColor = Color.White), contentPadding = PaddingValues(0.dp)) {
-                    NotebookIcon(Glyph.Stop, Modifier.size(32.dp))
-                }
-                RecorderAction(if (active) Glyph.Pause else Glyph.Play, if (active) R.string.pause else R.string.resume,
-                    Modifier.weight(1f), colors.secondaryContainer, colors.onSecondaryContainer, enabled && (if (active) live else canResume),
-                    if (active) pause else resume)
-            }
+                verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically)) { wave(if (minimumHeight >= 560.dp) 170.dp else 75.dp) }
+            controls(Modifier.fillMaxWidth().padding(bottom = 20.dp))
         }
     }
 }

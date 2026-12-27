@@ -11,7 +11,9 @@
     <application android:name=".PhaseApp" android:label="@string/app_name" android:icon="@mipmap/ic_launcher"
         android:theme="@style/AppTheme" android:usesCleartextTraffic="false" android:allowBackup="false" android:fullBackupContent="@xml/backup"
         android:dataExtractionRules="@xml/extraction" android:localeConfig="@xml/locales">
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
+        <!-- Turning the phone keeps the screen, and the audio playing on it. -->
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

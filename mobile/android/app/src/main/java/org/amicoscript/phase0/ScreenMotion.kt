@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 
 internal enum class Place { Library, Reader, Recorder, Saved, Transcribing, Models, Settings, Loading }
@@ -65,6 +66,10 @@ internal class ScreenMotion {
         }
     }
 }
+
+/** A phone on its side: little height, so the player and the recorder put their parts next to each other. */
+@Composable
+internal fun phoneLandscape(): Boolean = LocalConfiguration.current.run { screenWidthDp > screenHeightDp && screenHeightDp < 480 }
 
 @Composable
 internal fun rememberScreenMotion(screen: Screen): ScreenMotion {

@@ -30,6 +30,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -237,12 +242,19 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
     }
     // Touches must not reach the library underneath.
     BoxWithConstraints(Modifier.fillMaxSize().pointerInput(Unit) { }) {
-        val compact = maxHeight < 430.dp
-        Column(Modifier.fillMaxSize()) {
+        val wide = phoneLandscape()
+        val compact = maxHeight < 430.dp && !wide
+        ReaderLayout(wide) {
             val arrived by remember { derivedStateOf { arrival() > .6f } }
-            Box(Modifier.graphicsLayer { translationY = (arrival() - 1) * (size.height + 28.dp.toPx()) }
-                // Reaches behind the rounded corners of the transcript.
-                .drawBehind { drawRect(palette.field, size = size.copy(height = size.height + 28.dp.toPx())) }) { ReaderPlayer(app, clip, waveform, closing, arrived, request, position, enabled, compact, expanded, palette, speedIndex, { speedIndex = it }, onPosition = { position = it },
+            Box(Modifier.graphicsLayer {
+                val away = arrival() - 1
+                if (wide) translationX = away * (size.width + fieldReach.toPx()) else translationY = away * (size.height + 28.dp.toPx())
+            }.drawBehind {
+                // Reaches behind the rounded corners of the transcript and, on its side, behind the camera and the system bars.
+                val corner = 28.dp.toPx()
+                val reach = if (wide) fieldReach.toPx() else 0f
+                drawRect(palette.field, Offset(-reach, 0f), Size(size.width + reach + if (wide) corner else 0f, size.height + maxOf(corner, reach)))
+            }, contentAlignment = Alignment.Center) { ReaderPlayer(app, clip, waveform, closing, arrived, request, position, enabled, compact, expanded && !wide, wide, palette, speedIndex, { speedIndex = it }, onPosition = { position = it },
                 reportError = { sampleVoice = null; reportError() }, onSampleEnd = { sampleVoice = null }, onBack = onBack, onExport = onExport, menu = {
                     var actions by remember { mutableStateOf(false) }
                     Box {
@@ -271,10 +283,13 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                         }
                     }
                 }) }
-            Surface(Modifier.fillMaxWidth().weight(1f).graphicsLayer { translationY = (1 - arrival()) * size.height }, color = palette.canvas, contentColor = palette.ink,
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+            Surface(Modifier.graphicsLayer {
+                val away = 1 - arrival()
+                if (wide) translationX = away * (size.width + fieldReach.toPx()) else translationY = away * size.height
+            }, color = palette.canvas, contentColor = palette.ink,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = if (wide) 0.dp else 28.dp)) {
                 Column(Modifier.fillMaxSize()) {
-                    DrawerHandle(expanded, palette) { expanded = it }
+                    if (wide) Spacer(Modifier.height(12.dp)) else DrawerHandle(expanded, palette) { expanded = it }
                     if (showFilter) ReaderFilterRow(marked, { marked = it }, moments.size, voicesToConfirm, enabled, ::review)
                     if (finding) FindBar(term, { term = it; current = 0 }, if (match == null) 0 else matches.indexOf(match) + 1, matches.size, palette,
                         move = { step -> if (matches.isNotEmpty()) current = (current + step).mod(matches.size) }) { finding = false; term = "" }
@@ -467,6 +482,22 @@ private fun TranscriptRow(line: Line, palette: ReadingPalette, highlight: Boolea
 }
 
 /** Tap or drag to give the transcript the player's space. */
+private val fieldReach = 200.dp
+
+/** Player above transcript, or beside it. One layout for both, so turning the phone keeps the player and its audio. */
+@Composable
+private fun ReaderLayout(wide: Boolean, content: @Composable () -> Unit) = Layout(content, Modifier.fillMaxSize()) { (player, transcript), box ->
+    val width = if (wide) (box.maxWidth * .44f).toInt() else box.maxWidth
+    val first = player.measure(Constraints(minWidth = width, maxWidth = width, minHeight = if (wide) box.maxHeight else 0, maxHeight = box.maxHeight))
+    val x = if (wide) width else 0
+    val y = if (wide) 0 else first.height
+    val second = transcript.measure(Constraints.fixed(box.maxWidth - x, box.maxHeight - y))
+    layout(box.maxWidth, box.maxHeight) {
+        first.placeRelative(0, 0)
+        second.placeRelative(x, y)
+    }
+}
+
 @Composable
 private fun DrawerHandle(expanded: Boolean, palette: ReadingPalette, change: (Boolean) -> Unit) {
     val label = stringResource(if (expanded) R.string.collapse_transcript else R.string.expand_transcript)
@@ -506,7 +537,7 @@ private fun FindBar(term: String, change: (String) -> Unit, number: Int, total: 
 private data class SeekRequest(val position: Long, val play: Boolean, val serial: Int, val end: Long? = null)
 
 @Composable
-private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, arrived: Boolean, request: SeekRequest?, initialPosition: Long, enabled: Boolean, compact: Boolean, collapsed: Boolean,
+private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, arrived: Boolean, request: SeekRequest?, initialPosition: Long, enabled: Boolean, compact: Boolean, collapsed: Boolean, wide: Boolean,
                          palette: ReadingPalette, speedIndex: Int, onSpeed: (Int) -> Unit,
                          onPosition: (Long) -> Unit, reportError: () -> Unit, onSampleEnd: () -> Unit, onBack: () -> Unit,
                          onExport: (() -> Unit)?, menu: @Composable () -> Unit) {
@@ -599,7 +630,7 @@ private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closi
     val positionText = stringResource(R.string.playback_position, notebookTime(offset / 1000.0), notebookTime(clip.duration))
     val progress = (offset.toFloat() / duration).coerceIn(0f, 1f)
     CompositionLocalProvider(LocalContentColor provides Color.White) {
-        Column(Modifier.fillMaxWidth().animateContentSize(tween(260)).padding(horizontal = 8.dp, vertical = if (compact) 2.dp else 10.dp)) {
+        Column(Modifier.fillMaxWidth().then(if (wide) Modifier.verticalScroll(rememberScrollState()) else Modifier).animateContentSize(tween(260)).padding(horizontal = 8.dp, vertical = if (compact) 2.dp else 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 NotebookIconButton(Glyph.Back, R.string.back, enabled, onBack)
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {

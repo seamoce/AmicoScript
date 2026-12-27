@@ -47,6 +47,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.core.view.WindowCompat
@@ -444,7 +445,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             }
             return@MaterialTheme
         }
-        Scaffold(modifier = Modifier.imePadding(), containerColor = theme.surface, contentColor = theme.onSurface,
+        val wide = phoneLandscape()
+        Scaffold(modifier = Modifier.imePadding(), contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout), containerColor = theme.surface, contentColor = theme.onSurface,
             snackbarHost = {
                 SnackbarHost(snackbar, Modifier.widthIn(max = 680.dp).fillMaxWidth().onSizeChanged { snackbarHeight = it.height }) { data ->
                     Snackbar(data, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), shape = cardShape,
@@ -478,7 +480,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             }
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).padding(bottom = controlsSpace), contentAlignment = Alignment.TopCenter) {
-                Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
+                Column(Modifier.widthIn(max = if (wide) Dp.Unspecified else 680.dp).fillMaxSize()) {
                     if (op != null && !activeASR && !activeMic && op?.kind != "model") {
                         Surface(color = theme.surface, contentColor = theme.onSurface) {
                             Column(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -492,9 +494,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             }
                         }
                     }
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     // The library waits under the reader, so going back has nothing to build. A search stays out: its back button would answer first.
-                    if (screen.place == Place.Library || (screen.place == Place.Reader && !searching)) Column(motion.entrance(Modifier.fillMaxSize())
+                    if (screen.place == Place.Library || (screen.place == Place.Reader && !searching)) Column(motion.entrance(Modifier.widthIn(max = 680.dp).fillMaxSize())
                         .graphicsLayer { alpha = if (motion.cover >= 1f) 0f else 1f }
                         .then(if (screen.place == Place.Reader) Modifier.clearAndSetSemantics { } else Modifier)) {
                         NotebookLibrary(app, visible, entries, libraryList, state.drafts, added, { added = null }, busy || review != null, asrControls && micControls,
@@ -505,7 +507,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             resumeDraft = ::capture, saveDraft = ::saveDraft, discardDraft = { discardDraftID = it },
                             organization = state.organization, filter = shown, onFilter = { filtering = true }, clearFilter = { filter = null },
                             onOrganize = { organizing = it }, picked = marked, onPick = { picked = it }, onRename = { renameID = it }, onDelete = { deleteIDs = it })
-                    } else if (screen.place != Place.Reader) Column(motion.entrance(Modifier.fillMaxSize())) {
+                    } else if (screen.place != Place.Reader) Column(motion.entrance(Modifier
+                        .widthIn(max = if (screen.place == Place.Recorder || screen.place == Place.Saved) Dp.Unspecified else 680.dp).fillMaxSize())) {
                     when {
                         recorder -> {
                             val recorded = app.recordedFrames.collectAsStateWithLifecycle()
@@ -801,8 +804,7 @@ private fun SaveReviewSheet(app: PhaseApp, clip: Clip, organization: LibraryOrga
     }
     ModalBottomSheet(onDismissRequest = { saveThen(close, dismissing = true) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface, scrimColor = if (review == Review.Recorded) Color.Transparent else colors.scrim.copy(alpha = .32f),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        val details: @Composable () -> Unit = {
             val heading = when (review) {
                 Review.Imported -> R.string.new_transcription
                 Review.Shared -> R.string.shared_audio
@@ -823,13 +825,24 @@ private fun SaveReviewSheet(app: PhaseApp, clip: Clip, organization: LibraryOrga
             FolderMenu(app, clip, organization)
             PeopleChips(people, { people = ArrayList(it); peopleEdited = true }, enabled = !saving)
             if (review != Review.Recorded) Text(stringResource(R.string.saved_on_phone), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        }
+        val actions: @Composable (Modifier) -> Unit = { modifier ->
+            Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (ready) TranscriptionEstimate(pace, remaining)
                 Button(onClick = { saveThen(transcribe) }, enabled = canSave(), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), colors = cobaltButton()) {
                     Text(stringResource(if (ready) R.string.transcribe else R.string.choose_model))
                 }
                 FilledTonalButton(onClick = { saveThen(close) }, enabled = canSave(), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(stringResource(R.string.not_now)) }
             }
+        }
+        // On its side the phone is too short for one column: the buttons would start below the edge.
+        if (phoneLandscape()) Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Column(Modifier.weight(1.2f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { details() }
+            actions(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp))
+        } else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            details()
+            actions(Modifier)
         }
     }
 }
