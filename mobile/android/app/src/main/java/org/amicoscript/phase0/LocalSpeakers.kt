@@ -9,6 +9,7 @@ internal const val SPEAKER_MODEL = "speaker-labels"
 internal object SpeakerNative {
     init { System.loadLibrary("amico_speakers") }
     external fun process(segmentation: String, embedding: String, pcm: String?, frames: Long, count: Int): FloatArray
+    external fun embed(model: String, pcm: String, frames: Long, ranges: LongArray): Array<FloatArray?>
 }
 
 internal fun Model.diarize(dir: File, clip: Clip?, count: Int? = null): List<VoiceTurn> {

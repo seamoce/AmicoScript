@@ -1,0 +1,24 @@
+<resources>
+    <string name="identity_profiles">Profili vocali · esperimento</string>
+    <string name="identity_profiles_detail">I profili restano su questo dispositivo e non entrano in backup o esportazioni. Rinominare o dimenticare un profilo non cambia i nomi già confermati nelle registrazioni.</string>
+    <string name="identity_profiles_empty">Nessun profilo. Puoi crearne uno da «Chi parla?» dopo aver dato un nome alla voce.</string>
+    <string name="identity_review_hint">Confronto sperimentale, mai automatico. Ascolta e verifica ogni suggerimento.</string>
+    <string name="identity_compare">Cerca tra le voci ricordate</string>
+    <string name="identity_remember">Ricorda questa voce</string>
+    <string name="identity_enroll_consent">Solo con il consenso esplicito di chi parla: crea il profilo vocale biometrico «%1$s» da più tratti di questa registrazione. Resta qui, senza copie dell’audio, backup o esportazioni. Il profilo è separato dai nomi della registrazione e puoi dimenticarlo nelle Impostazioni.</string>
+    <string name="identity_compare_consent">Solo con il consenso esplicito di chi parla: confronta più tratti di questa voce con i profili sul dispositivo. Il risultato è sperimentale; non scrive nomi né salva una nuova impronta.</string>
+    <string name="identity_confirm_enroll">Ho il consenso, ricorda</string>
+    <string name="identity_confirm_compare">Ho il consenso, confronta</string>
+    <string name="identity_working">Analisi locale della voce…</string>
+    <string name="identity_failed">Operazione sul profilo non riuscita. Non usare il suggerimento.</string>
+    <string name="identity_no_match">Nessun abbinamento affidabile o tratti puliti insufficienti. Puoi scegliere il nome a mano.</string>
+    <string name="identity_remembered">Profilo ricordato solo su questo dispositivo.</string>
+    <string name="identity_suggestion">Potrebbe essere %1$s. Ascolta per verificare.</string>
+    <string name="identity_accept">Usa questo nome nel riepilogo</string>
+    <string name="identity_ignore">Ignora</string>
+    <string name="identity_rename">Rinomina profilo</string>
+    <string name="identity_forget">Dimentica profilo</string>
+    <string name="identity_confirm_forget">Dimentica questa voce</string>
+    <string name="identity_forget_confirm">Dimenticare il profilo «%1$s»? I nomi già confermati resteranno nelle registrazioni.</string>
+    <string name="identity_incompatible">Profilo di un’altra versione: escluso dai confronti.</string>
+</resources>

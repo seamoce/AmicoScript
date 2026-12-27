@@ -482,6 +482,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     linkFailed = { app.notices.value = getString(R.string.external_link_failed) })
                                 SettingsPage.Licenses -> NotebookLicenses { license = it; page = SettingsPage.License }
                                 SettingsPage.License -> NotebookLicense(license)
+                                SettingsPage.VoiceProfiles -> NotebookVoiceProfiles(app.voiceIdentity)
                                 SettingsPage.Diagnostics -> NotebookDiagnostics(app, diagnosticRun, preferredModel, rev, !busy, wordTimings,
                                     changeTimings = { wordTimings = it; preferences.edit { putBoolean("benchmarkWordTimings", it) } },
                                     export = { exportID = it; exportDialog = true }, session = {

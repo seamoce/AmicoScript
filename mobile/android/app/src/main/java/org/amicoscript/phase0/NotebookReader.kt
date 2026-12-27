@@ -328,8 +328,10 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, run: String?, lines: List
         }
     }
     if (reviewing && labels != null && run != null) {
+        val identity = if (BuildConfig.VOICE_IDENTITY_PROTOTYPE && speakerActions.modelReady) app.voiceIdentity else null
         ReviewSpeakers(labels, speakerActions.people, lines, close = { preview(null); reviewing = false },
-            playing = sampleVoice, sample = ::preview, save = { app.saveSpeakers(run, it) })
+            playing = sampleVoice, sample = ::preview, save = { app.saveSpeakers(run, it) },
+            identity = identity, clip = clip, enabled = enabled)
     }
     lines.firstOrNull { it.id == acting }?.takeIf { enabled && run != null }?.let { line ->
         val here = marks[line.id].orEmpty()
