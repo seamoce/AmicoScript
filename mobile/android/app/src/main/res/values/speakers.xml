@@ -25,7 +25,7 @@
     <string name="speaker_on_phone">Separated on this phone</string>
     <string name="speaker_model">Speaker labels</string>
     <string name="speaker_optional">Optional. Separates voices in an interview or meeting so you can name each speaker. It cannot transcribe on its own.</string>
-    <string name="speaker_download">Download speaker model</string>
+    <string name="speaker_download">Download the model · %1$s</string>
     <string name="speaker_separate">Separate voices</string>
     <string name="speaker_separating">Separating voices on this device</string>
     <string name="speaker_failed">Couldn’t separate the voices. The transcript is saved.</string>
@@ -41,4 +41,5 @@
         <item quantity="one">This phone separated %d voice. Listen to a sample and pick a name.</item>
         <item quantity="other">This phone separated %d voices. Listen to a sample of each and pick a name.</item>
     </plurals>
+    <string name="speaker_banner_hint">Tells speakers apart. Optional.</string>
 </resources>

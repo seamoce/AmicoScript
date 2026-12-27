@@ -1,6 +1,7 @@
 package org.amicoscript.phase0
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,6 +44,18 @@ class WaveformTest {
         assertNull(levels[200]); assertNull(levels[10])
         levels.begin("a"); assertEquals(200, levels.count)
         levels.begin("b"); assertEquals(0, levels.count)
+    }
+
+    @Test fun onlyADeadMicrophoneCountsAsSilent() {
+        val levels = LiveLevels()
+        levels.begin("a")
+        repeat(49) { levels.add(0f) }
+        assertFalse(levels.silent)
+        levels.add(0f); assertTrue(levels.silent)
+        levels.add(.006f); assertFalse(levels.silent) // A quiet room.
+        repeat(100) { levels.add(.006f) }; assertFalse(levels.silent)
+        repeat(60) { levels.add(.0005f) }; assertTrue(levels.silent)
+        levels.begin("a"); assertFalse(levels.silent)
     }
 
     @Test fun glideIsEvenWithBurstyReadsAndNeverPassesTheMicrophone() {

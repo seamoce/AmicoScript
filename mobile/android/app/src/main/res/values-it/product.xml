@@ -129,7 +129,7 @@
     <string name="microphone_start_failed">Impossibile avviare la registrazione. Apri AmicoScript e controlla l’accesso al microfono.</string>
     <string name="mic_off_saving">Microfono spento · salvataggio sul telefono</string>
     <string name="draft_discarded">Bozza scartata.</string>
-    <string name="mic_paused">Registrazione in pausa. Il microfono è spento.</string>
+    <string name="mic_paused">Microfono spento. L’audio è salvato come bozza.</string>
     <string name="record_locked_title">Registrare a schermo spento?</string>
     <string name="record_locked_detail">Consenti le notifiche per continuare a registrare quando blocchi lo schermo o esci dall’app. La notifica mostra solo il tempo, Pausa e Stop. Senza, la registrazione va in pausa.</string>
     <string name="record_locked_allow">Consenti notifiche</string>
@@ -155,4 +155,8 @@
     <string name="asr_notification_title">Trascrizione su questo telefono</string>
     <string name="asr_pausing">Messa in pausa della trascrizione…</string>
     <string name="asr_saved">Il testo scritto è salvato</string>
+    <string name="asr_estimate_short">Circa %1$s per trascrivere</string>
+    <string name="mic_blocked_title">Il microfono è bloccato</string>
+    <string name="mic_blocked_detail">Per registrare, apri le impostazioni e consenti il microfono ad AmicoScript. Senza, puoi comunque importare un file audio.</string>
+    <string name="mic_blocked_settings">Apri impostazioni</string>
 </resources>

@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -47,6 +48,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
@@ -133,9 +136,10 @@ private fun MainActivity.StatusBarIcons(dark: Boolean, onBlue: () -> Boolean) {
     val view = androidx.compose.ui.platform.LocalView.current
     val blue by rememberUpdatedState(onBlue)
     val darkTop by remember { derivedStateOf { blue() } }
+    val lightTop = !dark && !darkTop // Read while composing: a read inside the effect alone would never run it again.
     SideEffect {
         WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = !dark && !darkTop
+            isAppearanceLightStatusBars = lightTop
             isAppearanceLightNavigationBars = !dark
         }
     }
@@ -175,6 +179,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var removeModelID by rememberSaveable { mutableStateOf<String?>(null) }
     var captureID by rememberSaveable { mutableStateOf<String?>(null) }
     var askControls by rememberSaveable { mutableStateOf(false) }
+    var micBlocked by rememberSaveable { mutableStateOf(false) }
     var exportID by rememberSaveable { mutableStateOf("") }
     var exportText by rememberSaveable { mutableStateOf(false) }
     var exportDialog by rememberSaveable { mutableStateOf(false) }
@@ -205,6 +210,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 notificationRefresh++
                 // Back from system settings with controls enabled: let the user press Record again.
                 if (app.controls(MIC_CHANNEL)) askControls = false
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) micBlocked = false
             }
         }
         lifecycle.addObserver(watcher)
@@ -223,6 +229,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) captureOrAsk(captureID)
+        // Android no longer asks, so only its settings can turn the microphone back on.
+        else if (!shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) micBlocked = true
         else app.notices.value = getString(R.string.microphone_permission_denied)
     }
     fun capture(draft: String?) {
@@ -410,6 +418,11 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         else if (mic != null) discardCaptureToken = mic.id
         else if (!busy) discardDraftID = pausedDraft?.id
     }
+    /** Leaving never costs a recording: only Discard does. Before the microphone opens there is nothing to keep. */
+    fun leaveMic() {
+        val mic = op?.takeIf { it.kind == "mic" && !it.pausing } ?: return
+        app.command(CaptureService::class.java, mic.id, if (app.micLive.value || captureID != null) PAUSE else DISCARD)
+    }
     BackHandler((clip != null || modelsOpen || page != null) && !activeASR && !recorder) {
         if (!busy || readerWork || preparation is Preparation.Working) back()
     }
@@ -515,7 +528,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             val recorded = app.recordedFrames.collectAsStateWithLifecycle()
                             val frames = { if (activeMic) recorded.value else pausedDraft?.frames ?: 0L }
                             val live by app.micLive.collectAsStateWithLifecycle()
-                            BackHandler { if (activeMic) discardMic(frames()) else if (!busy) leavePaused() }
+                            BackHandler { if (activeMic) leaveMic() else if (!busy) leavePaused() }
                             Recorder(activeMic, live && activeMic, op?.pausing == true, busy && !activeMic,
                                 frames, app.levels, { recorderWave = it }, pausedDraft?.canResume ?: true,
                                 back = if (!activeMic) ({ leavePaused() }) else null,
@@ -618,6 +631,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             }
                             val speakerActions = run?.takeIf { it.done && hasSpeech }?.let { completed ->
                                 ReaderSpeakerActions(state.speakers, state.people.orEmpty(), SPEAKER_MODEL in state.ready,
+                                    state.models.firstOrNull(Model::speakers)?.bytes ?: 0L,
                                     download = { setup = true; app.preparation.start(SPEAKER_MODEL) },
                                     separate = {
                                         app.serviceStart(TranscribeService::class.java, "asr", getString(R.string.speaker_separating)) {
@@ -729,6 +743,14 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             text = { Text(stringResource(R.string.record_locked_detail)) },
             confirmButton = { TextButton(onClick = ::notifications) { Text(stringResource(R.string.record_locked_allow)) } },
             dismissButton = { TextButton(onClick = { askControls = false; captureNow(captureID) }) { Text(stringResource(R.string.record_locked_skip)) } })
+        if (micBlocked) AlertDialog(onDismissRequest = { micBlocked = false },
+            title = { Text(stringResource(R.string.mic_blocked_title)) },
+            text = { Text(stringResource(R.string.mic_blocked_detail)) },
+            confirmButton = { TextButton(onClick = {
+                micBlocked = false
+                startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+            }) { Text(stringResource(R.string.mic_blocked_settings)) } },
+            dismissButton = { TextButton(onClick = { micBlocked = false }) { Text(stringResource(R.string.not_now)) } })
         if (removeReaderModel && setup) AlertDialog(onDismissRequest = { removeReaderModel = false },
             title = { Text(stringResource(R.string.reader_model_remove_title)) }, text = { Text(stringResource(R.string.reader_model_remove_detail)) },
             confirmButton = { TextButton(enabled = !busy, onClick = {
@@ -803,9 +825,13 @@ private fun SaveReviewSheet(app: PhaseApp, clip: Clip, organization: LibraryOrga
             if (peopleOk && titleOk) next() else failed = true
         }
     }
-    ModalBottomSheet(onDismissRequest = { saveThen(close, dismissing = true) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface, scrimColor = if (review == Review.Recorded) Color.Transparent else colors.scrim.copy(alpha = .32f),
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = { saveThen(close, dismissing = true) }, sheetState = sheet, containerColor = colors.surface, scrimColor = if (review == Review.Recorded) Color.Transparent else colors.scrim.copy(alpha = .32f),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
-        SheetBars(blueTop = review == Review.Recorded)
+        val barHeight = WindowInsets.statusBars.getTop(LocalDensity.current)
+        // A tall sheet, or one lifted by the keyboard, covers the blue behind the status bar.
+        val covered by remember(barHeight) { derivedStateOf { runCatching { sheet.requireOffset() }.getOrDefault(Float.MAX_VALUE) < barHeight / 2f } }
+        SheetBars(blueTop = review == Review.Recorded && !covered)
         val details: @Composable () -> Unit = {
             val heading = when (review) {
                 Review.Imported -> R.string.new_transcription
@@ -830,21 +856,30 @@ private fun SaveReviewSheet(app: PhaseApp, clip: Clip, organization: LibraryOrga
         }
         val actions: @Composable (Modifier) -> Unit = { modifier ->
             Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (ready) TranscriptionEstimate(pace, remaining)
-                Button(onClick = { saveThen(transcribe) }, enabled = canSave(), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), colors = cobaltButton()) {
-                    Text(stringResource(if (ready) R.string.transcribe else R.string.choose_model))
+                if (ready) pace?.estimate(remaining)?.let {
+                    Text(stringResource(R.string.asr_estimate_short, notebookTime(it)), Modifier.fillMaxWidth(), color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
                 }
-                FilledTonalButton(onClick = { saveThen(close) }, enabled = canSave(), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(stringResource(R.string.not_now)) }
+                SideBySide {
+                    FilledTonalButton(onClick = { saveThen(close) }, enabled = canSave(), modifier = Modifier.heightIn(min = 52.dp)) {
+                        Text(stringResource(R.string.not_now))
+                    }
+                    Button(onClick = { saveThen(transcribe) }, enabled = canSave(), modifier = Modifier.heightIn(min = 52.dp), colors = cobaltButton()) {
+                        Text(stringResource(if (ready) R.string.transcribe else R.string.choose_model))
+                    }
+                }
             }
         }
         // On its side the phone is too short for one column: the buttons would start below the edge.
-        if (phoneLandscape()) Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        if (phoneLandscape()) Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(Modifier.weight(1.2f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { details() }
             actions(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp))
-        } else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            details()
-            actions(Modifier)
+        } else Column(Modifier.fillMaxWidth()) {
+            // The buttons stay in reach; only the details scroll.
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)) { details() }
+            HorizontalDivider(color = colors.outlineVariant)
+            actions(Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 16.dp))
         }
     }
 }
@@ -862,5 +897,21 @@ private fun SaveReviewSheet(app: PhaseApp, clip: Clip, organization: LibraryOrga
                     onClick = { open = false; select(run) })
             }
         }
+    }
+}
+
+/** Two equal buttons in a row, or stacked with the main (second) one on top when a label would not fit its half. */
+@Composable
+private fun SideBySide(content: @Composable () -> Unit) = Layout(content, Modifier.fillMaxWidth()) { buttons, constraints ->
+    val gap = 8.dp.roundToPx()
+    val width = constraints.maxWidth
+    val half = (width - gap) / 2
+    val row = buttons.all { it.maxIntrinsicWidth(Constraints.Infinity) <= half }
+    val each = if (row) half else width
+    val placed = buttons.map { it.measure(Constraints(minWidth = each, maxWidth = each)) }
+    if (row) layout(width, placed.maxOf { it.height }) { placed.forEachIndexed { i, it -> it.placeRelative(i * (half + gap), 0) } }
+    else layout(width, placed.sumOf { it.height } + gap * (placed.size - 1)) {
+        var y = 0
+        placed.asReversed().forEach { it.placeRelative(0, y); y += it.height + gap }
     }
 }

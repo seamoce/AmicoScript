@@ -10,15 +10,20 @@ internal const val LEVELS_PER_SECOND = 10
 private const val WAVE_BINS = 512
 
 /** The latest microphone levels, one every tenth of a second. The capture thread writes; the recorder draws. */
+private const val DEAD_LEVEL = .002f // Quiet rooms peak near .006 on the Redmi; a covered or muted microphone stays near zero.
+
 internal class LiveLevels {
     private val ring = FloatArray(128)
     @Volatile var draft: String? = null; private set
     @Volatile var count = 0; private set
+    @Volatile private var quiet = 0
 
     /** Resuming the same draft keeps its wave. */
-    fun begin(id: String) { if (id != draft) { forget(); draft = id } }
-    fun forget() { draft = null; count = 0 }
-    fun add(level: Float) { ring[count % ring.size] = level; count++ }
+    fun begin(id: String) { quiet = 0; if (id != draft) { forget(); draft = id } }
+    fun forget() { draft = null; count = 0; quiet = 0 }
+    fun add(level: Float) { ring[count % ring.size] = level; count++; quiet = if (level < DEAD_LEVEL) quiet + 1 else 0 }
+    /** Five seconds with nothing reaching the microphone. A quiet room is louder than this. */
+    val silent get() = quiet >= 50
     /** Null when the level is not measured yet or no longer kept. */
     operator fun get(index: Int): Float? = if (index < 0 || index >= count || index < count - ring.size) null else ring[index % ring.size]
 }

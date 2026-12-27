@@ -98,9 +98,10 @@ internal data class LibraryEntry(val clip: Clip, val run: Run?, val first: Line?
 private data class LibraryHit(val entry: LibraryEntry, val line: Line?)
 private data class SearchResult(val query: String, val hits: List<LibraryHit>?)
 
-internal fun Clip.displayTitle(context: Context, locale: Locale): String = title ?: createdAt?.let {
+internal fun Clip.displayTitle(context: Context, locale: Locale): String = title ?: fileTitle ?: createdAt?.let {
     val date = android.text.format.DateFormat.getBestDateTimePattern(locale, "MMMMd")
-    context.getString(R.string.audio_from_date, java.text.SimpleDateFormat(date, locale).format(Date(it)).replace(' ', '\u00A0'))
+    context.getString(R.string.audio_from_date, java.text.SimpleDateFormat(date, locale).format(Date(it)).replace(' ', '\u00A0'),
+        android.text.format.DateFormat.getTimeFormat(context).format(Date(it)))
 } ?: name
 
 @Composable internal fun recordingTitle(clip: Clip): String = clip.displayTitle(LocalContext.current, LocalConfiguration.current.locales[0])
@@ -141,6 +142,14 @@ internal fun NotebookLibrary(
     // The list keeps its place, so bring a recording that was just added into view, once it has a row.
     val reveal = added != null && entries.any { it.clip.id == added }
     LaunchedEffect(added, reveal) { if (reveal) { list.scrollToItem(0); revealed() } }
+    // A recording left in pause sits above the rows, so show it rather than keep the old place below it.
+    var newestDraft by rememberSaveable { mutableStateOf<String?>(null) }
+    val draft = drafts.firstOrNull()?.id
+    LaunchedEffect(draft, loaded != null) {
+        if (loaded == null) return@LaunchedEffect
+        if (draft != null && draft != newestDraft) list.scrollToItem(0)
+        newestDraft = draft
+    }
     if (search) {
         FullSearch(app, entries, filter?.let { filterName(it, organization) }, query, onQuery, onBack = { onSearch(false) }, onOpen = onOpen, enabled = !busy)
         return
@@ -260,13 +269,15 @@ private fun LibraryRow(entry: LibraryEntry, title: String, folder: String?, tags
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Text(title, Modifier.weight(1f).alignByBaseline(), style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    maxLines = 3, overflow = TextOverflow.Ellipsis) // Very large text needs the third line to show the time.
                 Text(notebookTime(entry.clip.duration), Modifier.alignByBaseline(), fontFamily = plexMono, color = colors.onSurfaceVariant, fontSize = 15.sp)
             }
             Text(excerpt, style = MaterialTheme.typography.bodyMedium, color = if (unfinished) colors.tertiary else colors.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                entryDate(entry.clip, today, locale)?.let {
+            // An automatic title already says when it was recorded.
+            val date = entryDate(entry.clip, today, locale).takeIf { entry.clip.title != null || entry.clip.fileTitle != null }
+            if (date != null || folder != null || tags.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                date?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1)
                 }
                 if (folder != null) Row(Modifier.weight(1f, fill = false).background(colors.secondaryContainer, RoundedCornerShape(8.dp)).heightIn(min = 24.dp)

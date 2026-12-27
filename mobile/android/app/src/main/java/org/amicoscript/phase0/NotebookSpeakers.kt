@@ -1,5 +1,6 @@
 package org.amicoscript.phase0
 
+import android.text.format.Formatter
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -71,7 +72,7 @@ internal fun SpeakerNameDialog(title: Int, initial: String, close: () -> Unit, s
         dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.cancel)) } })
 }
 
-internal data class ReaderSpeakerActions(val labels: SpeakerLabels?, val people: List<String>, val modelReady: Boolean,
+internal data class ReaderSpeakerActions(val labels: SpeakerLabels?, val people: List<String>, val modelReady: Boolean, val modelBytes: Long,
                                          val download: () -> Unit, val separate: () -> Unit)
 
 @Composable
@@ -82,15 +83,19 @@ internal fun SpeakerBanner(actions: ReaderSpeakerActions, enabled: Boolean, revi
     val action = if (labels != null) review else if (actions.modelReady) actions.separate else actions.download
     Card(Modifier.fillMaxWidth().padding(4.dp), shape = cardShape,
         colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(if (labels == null) stringResource(R.string.speaker_model) else pluralStringResource(R.plurals.speaker_confirm_count, count, count),
-                    style = MaterialTheme.typography.titleSmall)
-                if (labels != null) Text(stringResource(R.string.speaker_on_phone), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            }
-            TextButton(onClick = action, enabled = enabled) {
-                Text(stringResource(if (labels != null) R.string.speaker_review else if (actions.modelReady) R.string.speaker_separate else R.string.speaker_download))
+        // One column: beside a long button the label had no room left on a narrow phone or with large text.
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
+            Text(if (labels == null) stringResource(R.string.speaker_model) else pluralStringResource(R.plurals.speaker_confirm_count, count, count),
+                style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(if (labels == null) R.string.speaker_banner_hint else R.string.speaker_on_phone),
+                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            TextButton(onClick = action, enabled = enabled, modifier = Modifier.offset(x = (-12).dp).heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp)) {
+                Text(when {
+                    labels != null -> stringResource(R.string.speaker_review)
+                    actions.modelReady -> stringResource(R.string.speaker_separate)
+                    else -> stringResource(R.string.speaker_download, Formatter.formatShortFileSize(LocalContext.current, actions.modelBytes))
+                })
             }
         }
     }

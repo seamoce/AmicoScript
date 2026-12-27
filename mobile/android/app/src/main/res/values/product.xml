@@ -131,7 +131,7 @@
     <string name="microphone_start_failed">Could not start recording. Open AmicoScript and check microphone permission.</string>
     <string name="mic_off_saving">Microphone off · saving on this phone</string>
     <string name="draft_discarded">Draft discarded.</string>
-    <string name="mic_paused">Recording paused. The microphone is off.</string>
+    <string name="mic_paused">Microphone off. The audio is saved as a draft.</string>
     <string name="record_locked_title">Record with the screen locked?</string>
     <string name="record_locked_detail">Allow notifications so recording can continue when you lock the screen or leave the app. The notification only shows the timer, Pause and Stop. Without it, recording pauses.</string>
     <string name="record_locked_allow">Allow notifications</string>
@@ -157,4 +157,8 @@
     <string name="asr_notification_title">Transcribing on this phone</string>
     <string name="asr_pausing">Pausing transcription…</string>
     <string name="asr_saved">Committed text is saved</string>
+    <string name="asr_estimate_short">About %1$s to transcribe</string>
+    <string name="mic_blocked_title">The microphone is blocked</string>
+    <string name="mic_blocked_detail">To record, open settings and allow the microphone for AmicoScript. Without it, you can still import an audio file.</string>
+    <string name="mic_blocked_settings">Open settings</string>
 </resources>

@@ -20,7 +20,7 @@
     <string name="today">Oggi</string>
     <string name="yesterday">Ieri</string>
     <string name="undated">Senza data</string>
-    <string name="audio_from_date">Audio del %1$s</string>
+    <string name="audio_from_date">Audio del %1$s, %2$s</string>
     <string name="not_transcribed">Non trascritta</string>
     <string name="no_speech">Non è stato trascritto alcun parlato.</string>
     <string name="saved_through">Salvata fino a %1$s</string>
@@ -59,4 +59,6 @@
     <string name="export_transcript">Esporta trascrizione</string>
     <string name="current_line">Riga corrente</string>
     <string name="back_to_line">Torna alla riga corrente</string>
+    <string name="mic_silent">Non sento nulla</string>
+    <string name="mic_silent_detail">Controlla che il microfono non sia coperto. La registrazione continua.</string>
 </resources>

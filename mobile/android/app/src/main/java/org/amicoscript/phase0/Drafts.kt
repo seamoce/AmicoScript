@@ -78,7 +78,7 @@ internal class Drafts(private val root: File, private val clips: Clips) {
             val parts = parts(id)
             val total = requireNotNull(validLength(parts))
             val start = startedAt(directory(id)) ?: System.currentTimeMillis()
-            val name = "Recording · ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(start))}"
+            val name = "$RECORDING_NAME${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(start))}"
             clips.import(name, id, createdAt = start) {
                 val sources = sequence<() -> InputStream> {
                     yield { ByteArrayInputStream(wavHeader(total)) }

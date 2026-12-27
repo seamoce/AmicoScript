@@ -25,7 +25,7 @@
     <string name="speaker_on_phone">Separate su questo telefono</string>
     <string name="speaker_model">Etichette delle voci</string>
     <string name="speaker_optional">Facoltativo. In un’intervista o in una riunione distingue le voci, così puoi dare un nome a chi parla. Da solo non trascrive.</string>
-    <string name="speaker_download">Scarica il modello delle voci</string>
+    <string name="speaker_download">Scarica il modello · %1$s</string>
     <string name="speaker_separate">Separa le voci</string>
     <string name="speaker_separating">Separo le voci su questo dispositivo</string>
     <string name="speaker_failed">Non sono riuscito a separare le voci. La trascrizione è salvata.</string>
@@ -41,4 +41,5 @@
         <item quantity="one">Il telefono ha separato %d voce. Ascolta un esempio e scegli il nome.</item>
         <item quantity="other">Il telefono ha separato %d voci. Ascolta un esempio di ciascuna e scegli il nome.</item>
     </plurals>
+    <string name="speaker_banner_hint">Distingue chi parla. Facoltativo.</string>
 </resources>

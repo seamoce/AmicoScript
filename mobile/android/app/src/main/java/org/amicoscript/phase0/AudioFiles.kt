@@ -41,7 +41,13 @@ internal data class Clip(val id: String, val name: String, val sha: String, val 
                          val bytes: Long, val source: File, val pcm: File, val createdAt: Long? = null,
                          val title: String? = null) {
     val duration get() = frames.toDouble() / SAMPLE_RATE
+    /** The imported file's own name without its extension. Null for a recording made here. */
+    val fileTitle get() = name.takeUnless { it.startsWith(RECORDING_NAME) }
+        ?.let { it.replace(fileExtension, "").trim().ifEmpty { it } }
 }
+
+internal const val RECORDING_NAME = "Recording · "
+private val fileExtension = Regex("\\.[A-Za-z0-9]{1,5}$")
 
 /** A published directory is the import receipt. No URI grants or content provider are needed after publication. */
 internal class Clips(private val root: File) {

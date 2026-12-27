@@ -1,6 +1,7 @@
 package org.amicoscript.phase0
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -13,7 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -34,6 +37,7 @@ internal fun Recorder(active: Boolean, live: Boolean, pausing: Boolean, working:
     // Read here, not in the caller: ten updates a second should only touch the clock.
     val time by remember { derivedStateOf { notebookTime((frames() / SAMPLE_RATE).toDouble()) } }
     val started by remember { derivedStateOf { frames() > 0L } }
+    val silent by remember { derivedStateOf { frames() > 0L && levels.silent } } // Frames arrive after their level.
     val wave: @Composable (Dp) -> Unit = { height ->
         RecordingWave(levels, live && !pausing, active, Modifier.fillMaxWidth().height(height), placed)
         Text(time, fontFamily = plexMono, fontWeight = FontWeight.Medium,
@@ -42,6 +46,16 @@ internal fun Recorder(active: Boolean, live: Boolean, pausing: Boolean, working:
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (live && !pausing) Box(Modifier.size(14.dp).background(ink, CircleShape))
             Text(stringResource(status), color = ink, fontWeight = FontWeight.Medium)
+        }
+        AnimatedVisibility(live && !pausing && silent) {
+            Row(Modifier.widthIn(max = 420.dp).fillMaxWidth().background(colors.surfaceContainerLow, cardShape).padding(16.dp)
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CompositionLocalProvider(LocalContentColor provides colors.tertiary) { NotebookIcon(Glyph.MicOff) }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.mic_silent), style = MaterialTheme.typography.titleMedium, color = colors.tertiary)
+                    Text(stringResource(R.string.mic_silent_detail), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                }
+            }
         }
     }
     val controls: @Composable (Modifier) -> Unit = { modifier ->
@@ -66,20 +80,21 @@ internal fun Recorder(active: Boolean, live: Boolean, pausing: Boolean, working:
         if (wide) {
             Row(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = minimumHeight).padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1.3f).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                Column(Modifier.weight(1f).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)) { wave(120.dp) }
                 controls(Modifier.weight(1f))
             }
-            if (back != null) NotebookIconButton(Glyph.Back, R.string.back, !working, back)
-        } else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = minimumHeight).padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (back != null) NotebookIconButton(Glyph.Back, R.string.back, !working, back)
+        } else Column(Modifier.fillMaxSize().padding(16.dp)) {
+            val short = minimumHeight < 560.dp
+            // Only this part gives way to large text or a warning: the buttons never move from under the thumb.
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(vertical = if (short) 8.dp else 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(if (short) 12.dp else 18.dp, Alignment.CenterVertically)) { wave(if (short) 75.dp else 170.dp) }
             }
-            Column(Modifier.weight(1f).padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically)) { wave(if (minimumHeight >= 560.dp) 170.dp else 75.dp) }
-            controls(Modifier.fillMaxWidth().padding(bottom = 20.dp))
+            controls(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 20.dp))
         }
+        if (back != null) Box(if (wide) Modifier else Modifier.padding(16.dp)) { NotebookIconButton(Glyph.Back, R.string.back, !working, back) }
     }
 }
 
