@@ -128,7 +128,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
             list.requestScrollToItem(titleIndex)
         }
     }
-    var speedIndex by rememberSaveable { mutableIntStateOf(0) }
+    var speed by rememberSaveable { mutableFloatStateOf(1f) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var correcting by rememberSaveable { mutableStateOf<Int?>(null) }
     var finding by rememberSaveable { mutableStateOf(false) }
@@ -204,7 +204,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                 val corner = 28.dp.toPx()
                 val reach = if (wide) fieldReach.toPx() else 0f
                 drawRect(palette.field, Offset(-reach, 0f), Size(size.width + reach + if (wide) corner else 0f, size.height + maxOf(corner, reach)))
-            }, contentAlignment = Alignment.Center) { ReaderPlayer(app, clip, waveform, closing, continued, arrived, request, position, enabled, compact, expanded && !wide, wide, palette, speedIndex, { speedIndex = it }, onPosition = { position = it },
+            }, contentAlignment = Alignment.Center) { ReaderPlayer(app, clip, waveform, closing, continued, arrived, request, position, enabled, compact, expanded && !wide, wide, palette, speed, { speed = it }, onPosition = { position = it },
                 reportError = { sampleVoice = null; reportError() }, onSampleEnd = { sampleVoice = null }, onBack = onBack, onExport = onExport, menu = {
                     var actions by remember { mutableStateOf(false) }
                     Box {
@@ -486,9 +486,11 @@ private fun FindBar(term: String, change: (String) -> Unit, number: Int, total: 
 
 private data class SeekRequest(val position: Long, val play: Boolean, val serial: Int, val end: Long? = null)
 
+private val playbackSpeeds = listOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f)
+
 @Composable
 private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, continued: Boolean, arrived: Boolean, request: SeekRequest?, initialPosition: Long, enabled: Boolean, compact: Boolean, collapsed: Boolean, wide: Boolean,
-                         palette: ReadingPalette, speedIndex: Int, onSpeed: (Int) -> Unit,
+                         palette: ReadingPalette, speed: Float, onSpeed: (Float) -> Unit,
                          onPosition: (Long) -> Unit, reportError: () -> Unit, onSampleEnd: () -> Unit, onBack: () -> Unit,
                          onExport: (() -> Unit)?, menu: @Composable () -> Unit) {
     val context = LocalContext.current
@@ -500,9 +502,9 @@ private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closi
     var playing by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var offset by remember { mutableLongStateOf(initialPosition.coerceAtLeast(0L)) }
-    val speeds = listOf(1f, 1.25f, 1.5f, 2f)
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-    val speedLabel = remember(speedIndex, locale) { java.text.NumberFormat.getNumberInstance(locale).format(speeds[speedIndex]) + "×" }
+    val speedFormat = remember(locale) { java.text.NumberFormat.getNumberInstance(locale) }
+    fun speedLabel(speed: Float) = speedFormat.format(speed) + "×"
     val duration = (clip.duration * 1000).toLong().coerceAtLeast(1L)
     val bars by produceState(waveform, clip.id) {
         if (value.isEmpty()) value = withContext(Dispatchers.IO) { runCatching { app.clips.measureWaveform(clip) }.getOrDefault(emptyList()) }
@@ -551,7 +553,7 @@ private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closi
         }
     }
     LaunchedEffect(player, enabled, closing) { if (!enabled || closing) player.pause() }
-    LaunchedEffect(player, speedIndex) { player.setPlaybackSpeed(speeds[speedIndex]) }
+    LaunchedEffect(player, speed) { player.setPlaybackSpeed(speed) }
     LaunchedEffect(player) {
         while (true) {
             if (!held) { offset = player.currentPosition; if (!playing) head = offset; positionChanged(offset) }
@@ -628,8 +630,18 @@ private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closi
             } else {
                 wave(Modifier.padding(horizontal = 14.dp, vertical = if (compact) 0.dp else 10.dp).fillMaxWidth())
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    val speedAction = stringResource(R.string.playback_speed, speedLabel)
-                    PlayerTextButton(speedLabel, speedAction, canPlay) { onSpeed((speedIndex + 1) % speeds.size) }
+                    var choosing by remember { mutableStateOf(false) }
+                    Box {
+                        PlayerTextButton(speedLabel(speed), stringResource(R.string.playback_speed, speedLabel(speed)), canPlay) { choosing = true }
+                        DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+                            playbackSpeeds.forEach { choice ->
+                                DropdownMenuItem(text = { Text(speedLabel(choice), fontWeight = if (choice == speed) FontWeight.Bold else null) },
+                                    modifier = Modifier.semantics { selected = choice == speed },
+                                    trailingIcon = if (choice == speed) ({ NotebookIcon(Glyph.Check) }) else null,
+                                    onClick = { choosing = false; onSpeed(choice) })
+                            }
+                        }
+                    }
                     PlayerTextButton("−15", stringResource(R.string.skip_back), canPlay) { seek(offset - 15_000) }
                     playButton()
                     PlayerTextButton("+15", stringResource(R.string.skip_ahead), canPlay) { seek(offset + 15_000) }
