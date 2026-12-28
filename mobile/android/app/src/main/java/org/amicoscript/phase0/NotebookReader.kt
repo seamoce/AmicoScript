@@ -1,6 +1,5 @@
 package org.amicoscript.phase0
 
-import android.net.Uri
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,23 +57,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.RandomAccessFile
 import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.exp
 
 internal data class ReaderNoteActions(val notes: ReaderNotes, val summarize: (() -> Unit)?, val modelReady: Boolean,
                                       val modelUnsupported: Int?, val download: () -> Unit, val install: () -> Unit, val suggestTitle: (() -> Unit)?,
@@ -365,7 +355,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             if (tab == ReaderTab.Moments && moments.isNotEmpty()) MomentsExportButton(Modifier.weight(1f, fill = false), enabled, ::exportMoments)
                             if (returnToLine) BackToLine(Modifier.weight(1f, fill = false)) { following = true }
-                            FloatingPlayback(playback, showPlayback)
+                            FloatingPlayback(playback, enabled, showPlayback)
                         } else if (returnToLine) BackToLine(Modifier.align(Alignment.BottomCenter).padding(6.dp)) { following = true }
                     }
                 }
@@ -539,8 +529,6 @@ private fun FindBar(term: String, change: (String) -> Unit, number: Int, total: 
     }
 }
 
-private data class SeekRequest(val position: Long, val play: Boolean, val serial: Int, val end: Long? = null)
-
 private val playbackSpeeds = listOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f)
 
 @Composable
@@ -549,98 +537,18 @@ private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closi
                          onPosition: (Long) -> Unit, reportError: () -> Unit, onSampleEnd: () -> Unit, onBack: () -> Unit,
                          onExport: (() -> Unit)?, menu: @Composable () -> Unit,
                          content: @Composable (ReaderPlayback, @Composable (Boolean) -> Unit) -> Unit) {
-    val context = LocalContext.current
-    val session = app.session
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val player = remember(clip.id) { ExoPlayer.Builder(context).build() }
-    val onError by rememberUpdatedState(reportError)
-    val positionChanged by rememberUpdatedState(onPosition)
-    var playing by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    var offset by remember { mutableLongStateOf(initialPosition.coerceAtLeast(0L)) }
+    val playback = rememberReaderPlayback(app, clip, initialPosition, speed, request, enabled, closing, onPosition, onSpeed, reportError, onSampleEnd)
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val speedFormat = remember(locale) { java.text.NumberFormat.getNumberInstance(locale) }
     fun speedLabel(speed: Float) = speedFormat.format(speed) + "×"
-    val duration = (clip.duration * 1000).toLong().coerceAtLeast(1L)
     val bars by produceState(waveform, clip.id) {
         if (value.isEmpty()) value = withContext(Dispatchers.IO) { runCatching { app.clips.measureWaveform(clip) }.getOrDefault(emptyList()) }
     }
-    var head by remember { mutableLongStateOf(offset) } // Drawn every frame; the labels follow [offset].
-    var held by remember { mutableStateOf(false) }
-    var started by remember { mutableStateOf(false) } // Stays true while a seek buffers, so the button does not flicker.
-    var voice by remember { mutableFloatStateOf(0f) }
-    var heard by remember { mutableFloatStateOf(0f) }
-    DisposableEffect(player, lifecycle) {
-        val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                playing = isPlaying
-                session.note(if (isPlaying) SessionEvent.PlaybackStarted else SessionEvent.PlaybackPaused)
-            }
-            override fun onEvents(source: Player, events: Player.Events) {
-                started = source.playWhenReady && source.playbackState != Player.STATE_ENDED && source.playbackState != Player.STATE_IDLE
-            }
-            override fun onPlayerError(error: PlaybackException) { failed = true; session.note(SessionEvent.PlaybackFailed); onError() }
-        }
-        val watcher = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) player.pause() }
-        lifecycle.addObserver(watcher)
-        player.addListener(listener)
-        player.setMediaItem(MediaItem.fromUri(Uri.fromFile(clip.source)), initialPosition.coerceAtLeast(0L))
-        player.prepare()
-        onDispose { lifecycle.removeObserver(watcher); player.removeListener(listener); player.release() }
-    }
-    val canPlay = enabled && !failed
-    fun seek(target: Long) {
-        val clamped = target.coerceIn(0L, duration)
-        player.seekTo(clamped)
-        offset = clamped
-        head = clamped
-        positionChanged(clamped)
-    }
-    LaunchedEffect(player, request) {
-        if (request != null && canPlay) {
-            seek(request.position)
-            if (request.play) player.play() else player.pause()
-            val end = request.end?.coerceAtMost(duration)
-            if (end != null) {
-                while (player.currentPosition < end && player.playWhenReady && player.playbackState != Player.STATE_ENDED) delay(30)
-                player.pause()
-                onSampleEnd()
-            }
-        }
-    }
-    LaunchedEffect(player, enabled, closing) { if (!enabled || closing) player.pause() }
-    LaunchedEffect(player, speed) { player.setPlaybackSpeed(speed) }
-    LaunchedEffect(player) {
-        while (true) {
-            if (!held) { offset = player.currentPosition; if (!playing) head = offset; positionChanged(offset) }
-            delay(200)
-        }
-    }
-    LaunchedEffect(player, playing) {
-        if (playing) withContext(Dispatchers.IO) {
-            runCatching { RandomAccessFile(clip.pcm, "r").use { pcm ->
-                val buffer = ByteArray(SAMPLE_RATE / 20 * 2)
-                while (true) { heard = levelAt(pcm, head * SAMPLE_RATE / 1000, buffer); delay(50) }
-            } }
-        }
-    }
-    LaunchedEffect(player, playing) {
-        val still = motionOff()
-        var last = 0L
-        while (playing || voice > .01f) withFrameNanos { now ->
-            val seconds = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(.1f)
-            last = now
-            if (playing && !held) head = player.currentPosition
-            voice += ((if (playing && !still) heard else 0f) - voice) * (1 - exp(-seconds * 12))
-        }
-        voice = 0f
-    }
-    val positionText = stringResource(R.string.playback_position, notebookTime(offset / 1000.0), notebookTime(clip.duration))
-    val progress = (offset.toFloat() / duration).coerceIn(0f, 1f)
-    val playback = ReaderPlayback(started, canPlay) {
-        if (started) player.pause() else { if (player.playbackState == Player.STATE_ENDED) seek(0); player.play() }
-    }
     content(playback) { collapsed ->
+        val canPlay = playback.canPlay(enabled)
+        val duration = playback.duration
+        val positionText = stringResource(R.string.playback_position, notebookTime(playback.position / 1000.0), notebookTime(clip.duration))
+        val progress = (playback.position.toFloat() / duration).coerceIn(0f, 1f)
         Column(Modifier.fillMaxWidth().then(if (wide) Modifier.verticalScroll(rememberScrollState()).animateContentSize(tween(260)) else Modifier).padding(horizontal = 8.dp, vertical = if (compact) 2.dp else 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 NotebookIconButton(Glyph.Back, R.string.back, enabled, onBack)
@@ -656,26 +564,21 @@ private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closi
                 contentDescription = seekLabel
                 stateDescription = positionText
                 progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
-                if (canPlay) setProgress { seek((it * duration).toLong()); true } else disabled()
+                if (canPlay) setProgress { playback.seek((it * duration).toLong()); true } else disabled()
             }
             val small = compact || collapsed
-            val wave: @Composable (Modifier) -> Unit = { modifier -> PlaybackWave(bars, Color.White, { head.toFloat() / duration }, modifier
+            val wave: @Composable (Modifier) -> Unit = { modifier -> PlaybackWave(bars, Color.White, { playback.head.toFloat() / duration }, modifier
                 .height(if (small) 48.dp else 64.dp).then(waveAccessibility)
-                .pointerInput(player, canPlay, duration) {
-                    if (canPlay) detectTapGestures { seek((it.x / size.width * duration).toLong()) }
+                .pointerInput(playback, canPlay, duration) {
+                    if (canPlay) detectTapGestures { playback.seek((it.x / size.width * duration).toLong()) }
                 }
-                .pointerInput(player, canPlay, duration) {
-                    fun move(x: Float) {
-                        head = (x / size.width * duration).toLong().coerceIn(0L, duration)
-                        offset = head
-                        positionChanged(head)
-                    }
-                    // Seek once, when the finger lifts: the audio keeps playing while you look for a place.
-                    if (canPlay) detectHorizontalDragGestures(onDragStart = { held = true; move(it.x) },
-                        onDragEnd = { seek(head); held = false }, onDragCancel = { held = false }) { change, _ -> move(change.position.x) }
-                }, voice = { voice }, ready = arrived, risen = continued, held = held, heldLabel = { notebookTime(head / 1000.0) }) }
+                .pointerInput(playback, canPlay, duration) {
+                    fun target(x: Float) = (x / size.width * duration).toLong()
+                    if (canPlay) detectHorizontalDragGestures(onDragStart = { playback.startScrub(target(it.x)) },
+                        onDragEnd = playback::finishScrub, onDragCancel = playback::cancelScrub) { change, _ -> playback.scrubTo(target(change.position.x)) }
+                }, voice = { playback.voice }, ready = arrived, risen = continued, held = playback.held, heldLabel = { notebookTime(playback.head / 1000.0) }) }
             val playButton: @Composable () -> Unit = {
-                PlayButton(playback.playing, playback.enabled, if (small) 48.dp else 64.dp, playback.toggle)
+                PlayButton(playback.playing, canPlay, if (small) 48.dp else 64.dp, playback::toggle)
             }
             val exportButton: @Composable () -> Unit = {
                 NotebookIconButton(Glyph.Export, R.string.export_transcript, onExport != null && enabled) { onExport?.invoke() }
@@ -688,20 +591,21 @@ private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closi
                 wave(Modifier.padding(horizontal = 14.dp, vertical = if (compact) 0.dp else 10.dp).fillMaxWidth())
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                     var choosing by remember { mutableStateOf(false) }
+                    val speed = playback.speed
                     Box {
                         PlayerTextButton(speedLabel(speed), stringResource(R.string.playback_speed, speedLabel(speed)), canPlay) { choosing = true }
                         NotebookMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
                             playbackSpeeds.forEach { choice ->
                                 NotebookMenuItem(speedLabel(choice), bold = choice == speed,
-                                    onClick = { choosing = false; onSpeed(choice) },
+                                    onClick = { choosing = false; playback.changeSpeed(choice) },
                                     modifier = Modifier.semantics { selected = choice == speed },
                                     trailingIcon = if (choice == speed) ({ NotebookIcon(Glyph.Check) }) else null)
                             }
                         }
                     }
-                    PlayerTextButton("−15", stringResource(R.string.skip_back), canPlay) { seek(offset - 15_000) }
+                    PlayerTextButton("−15", stringResource(R.string.skip_back), canPlay) { playback.skipBy(-15_000) }
                     playButton()
-                    PlayerTextButton("+15", stringResource(R.string.skip_ahead), canPlay) { seek(offset + 15_000) }
+                    PlayerTextButton("+15", stringResource(R.string.skip_ahead), canPlay) { playback.skipBy(15_000) }
                     exportButton()
                 }
             }
@@ -714,15 +618,13 @@ private fun BackToLine(modifier: Modifier, onClick: () -> Unit) {
     FilledTonalButton(onClick, modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.back_to_line)) }
 }
 
-private data class ReaderPlayback(val playing: Boolean, val enabled: Boolean, val toggle: () -> Unit)
-
 @Composable
-private fun FloatingPlayback(playback: ReaderPlayback, shown: Boolean) {
+private fun FloatingPlayback(playback: ReaderPlayback, enabled: Boolean, shown: Boolean) {
     Box(Modifier.size(readerPlaybackSize)) {
         AnimatedVisibility(shown, enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) {
             val touch = remember { MutableInteractionSource() }
             val label = stringResource(if (playback.playing) R.string.pause else R.string.play)
-            Button(onClick = playback.toggle, enabled = playback.enabled, interactionSource = touch,
+            Button(onClick = playback::toggle, enabled = playback.canPlay(enabled), interactionSource = touch,
                 modifier = Modifier.fillMaxSize().semantics { contentDescription = label }, shape = CircleShape, colors = cobaltButton(),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp), contentPadding = PaddingValues(0.dp)) {
                 NotebookIcon(if (playback.playing) Glyph.Pause else Glyph.Play, Modifier.iconTouch(Glyph.Play, touch).size(24.dp))
@@ -747,24 +649,5 @@ private fun PlayerTextButton(text: String, description: String, enabled: Boolean
         .clearAndSetSemantics { contentDescription = description; role = Role.Button; if (enabled) onClick { click(); true } else disabled() },
         colors = ButtonDefaults.textButtonColors(contentColor = Color.White), contentPadding = PaddingValues(horizontal = 4.dp)) {
         Text(text)
-    }
-}
-
-/** Sample several positions per bin rather than reading or allocating a clip-sized waveform. */
-internal fun audioPeaks(clip: Clip, from: Long, to: Long): List<Float> = RandomAccessFile(clip.pcm, "r").use { pcm ->
-    val bins = 64
-    val sample = ByteArray(160 * 2)
-    List(bins) { bin ->
-        val first = from + bin * (to - from) / bins
-        val end = from + (bin + 1) * (to - from) / bins
-        var peak = 0
-        repeat(6) { chunk ->
-            val start = first + chunk * (end - first) / 6
-            val bytes = (minOf(160L, end - start) * 2).toInt()
-            pcm.seek(start * 2)
-            pcm.readFully(sample, 0, bytes)
-            for (i in 0 until bytes step 2) peak = maxOf(peak, abs(sample[i + 1].toInt() shl 8 or (sample[i].toInt() and 255)))
-        }
-        peak / 32768f
     }
 }

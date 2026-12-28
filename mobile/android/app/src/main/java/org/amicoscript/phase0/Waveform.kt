@@ -79,6 +79,25 @@ internal fun levelAt(pcm: RandomAccessFile, frame: Long, buffer: ByteArray): Flo
     return loudness(peak / 32768f)
 }
 
+/** Sample several positions per bin rather than reading or allocating a clip-sized waveform. */
+internal fun audioPeaks(clip: Clip, from: Long, to: Long): List<Float> = RandomAccessFile(clip.pcm, "r").use { pcm ->
+    val bins = 64
+    val sample = ByteArray(160 * 2)
+    List(bins) { bin ->
+        val first = from + bin * (to - from) / bins
+        val end = from + (bin + 1) * (to - from) / bins
+        var peak = 0
+        repeat(6) { chunk ->
+            val start = first + chunk * (end - first) / 6
+            val bytes = (minOf(160L, end - start) * 2).toInt()
+            pcm.seek(start * 2)
+            pcm.readFully(sample, 0, bytes)
+            for (i in 0 until bytes step 2) peak = maxOf(peak, abs(sample[i + 1].toInt() shl 8 or (sample[i].toInt() and 255)))
+        }
+        peak / 32768f
+    }
+}
+
 /** Moves the drawn position towards the measured one at an even pace, so uneven microphone reads do not show. */
 internal fun glide(shown: Float, measured: Int, seconds: Float): Float {
     val behind = measured - shown
