@@ -244,25 +244,26 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                     var actions by remember { mutableStateOf(false) }
                     Box {
                         NotebookIconButton(Glyph.More, R.string.more, enabled) { actions = true }
-                        DropdownMenu(expanded = actions, onDismissRequest = { actions = false }) {
+                        NotebookMenu(expanded = actions, onDismissRequest = { actions = false }) {
                             if (lines.isNotEmpty() && run != null) {
-                                DropdownMenuItem(text = { Text(stringResource(R.string.find_in_text)) }, onClick = { actions = false; selectTab(ReaderTab.Transcript); finding = true })
-                                DropdownMenuItem(text = { Text(stringResource(R.string.correct_current_line)) },
-                                    onClick = { actions = false; correct(lines[activeIndex.coerceAtLeast(0)]) })
+                                NotebookMenuItem(stringResource(R.string.find_in_text)) { actions = false; selectTab(ReaderTab.Transcript); finding = true }
+                                NotebookMenuItem(stringResource(R.string.correct_current_line)) {
+                                    actions = false; correct(lines[activeIndex.coerceAtLeast(0)])
+                                }
                             }
-                            if (labels?.voices?.isNotEmpty() == true) DropdownMenuItem(text = { Text(stringResource(R.string.speaker_who)) },
+                            if (labels?.voices?.isNotEmpty() == true) NotebookMenuItem(stringResource(R.string.speaker_who),
                                 onClick = { actions = false; review() })
                             noteActions?.suggestTitle?.let { suggest ->
-                                DropdownMenuItem(text = { Text(stringResource(if (title == null) R.string.title_suggest else R.string.title_suggested)) }, onClick = {
+                                NotebookMenuItem(stringResource(if (title == null) R.string.title_suggest else R.string.title_suggested)) {
                                     actions = false
                                     closeFind()
                                     selectTab(ReaderTab.Transcript)
                                     if (title == null) { revealSuggestion = true; suggest() }
                                     else { following = false; list.requestScrollToItem(titleIndex) }
-                                })
+                                }
                             }
-                            if (noteActions != null) DropdownMenuItem(
-                                text = { Text(stringResource(if (noteActions.notes.summary != null) R.string.summary_read else R.string.summary_heading)) },
+                            if (noteActions != null) NotebookMenuItem(
+                                stringResource(if (noteActions.notes.summary != null) R.string.summary_read else R.string.summary_heading),
                                 onClick = { actions = false; selectTab(ReaderTab.Summary) })
                             menuItems { actions = false }
                         }
@@ -677,12 +678,12 @@ private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closi
                     var choosing by remember { mutableStateOf(false) }
                     Box {
                         PlayerTextButton(speedLabel(speed), stringResource(R.string.playback_speed, speedLabel(speed)), canPlay) { choosing = true }
-                        DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+                        NotebookMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
                             playbackSpeeds.forEach { choice ->
-                                DropdownMenuItem(text = { Text(speedLabel(choice), fontWeight = if (choice == speed) FontWeight.Bold else null) },
+                                NotebookMenuItem(speedLabel(choice), bold = choice == speed,
+                                    onClick = { choosing = false; onSpeed(choice) },
                                     modifier = Modifier.semantics { selected = choice == speed },
-                                    trailingIcon = if (choice == speed) ({ NotebookIcon(Glyph.Check) }) else null,
-                                    onClick = { choosing = false; onSpeed(choice) })
+                                    trailingIcon = if (choice == speed) ({ NotebookIcon(Glyph.Check) }) else null)
                             }
                         }
                     }

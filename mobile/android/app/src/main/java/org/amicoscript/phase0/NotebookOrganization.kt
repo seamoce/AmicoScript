@@ -336,12 +336,12 @@ internal fun FolderMenu(app: PhaseApp, clip: Clip, organization: LibraryOrganiza
             Spacer(Modifier.width(8.dp))
             Text("${current?.name ?: stringResource(R.string.no_folder)} ▾")
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        NotebookMenu(expanded = open, onDismissRequest = { open = false }) {
             (listOf<Folder?>(null) + organization.folders).forEach { folder ->
-                DropdownMenuItem(text = { Text(folder?.name ?: stringResource(R.string.no_folder)) }, onClick = {
+                NotebookMenuItem(folder?.name ?: stringResource(R.string.no_folder)) {
                     open = false
                     app.main.launch { app.organize { move(listOf(clip.id), folder?.id) }?.let { app.notices.value = app.getString(it) } }
-                })
+                }
             }
         }
     }
