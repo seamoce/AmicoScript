@@ -4,12 +4,14 @@ import androidx.annotation.StringRes
 
 // Presentation order only. Editing models.json would invalidate installed packs and paused runs.
 internal enum class ModelGuide(
-    val id: String, val displayName: String, @StringRes val useCase: Int, @StringRes val detail: Int,
+    val id: String, val displayName: String, @StringRes val useCase: Int, @StringRes val limit: Int,
+    /** One minute of audio on the Redmi 10 in BENCHMARKS.md. */
+    @StringRes val time: Int,
 ) {
-    Base("whisper-base-q5_1", "Whisper Base", R.string.guide_base, R.string.guide_base_detail),
-    Small("whisper-small-q5_1", "Whisper Small", R.string.guide_small, R.string.guide_small_detail),
-    Parakeet("parakeet-v3-int8", "Parakeet", R.string.guide_parakeet, R.string.guide_parakeet_detail),
-    Cohere("cohere-transcribe-2-nano-q4", "Cohere Transcribe 2 Nano", R.string.guide_cohere, R.string.guide_cohere_detail);
+    Base("whisper-base-q5_1", "Whisper Base", R.string.guide_base, R.string.guide_base_limit, R.string.guide_base_time),
+    Small("whisper-small-q5_1", "Whisper Small", R.string.guide_small, R.string.guide_small_limit, R.string.guide_small_time),
+    Parakeet("parakeet-v3-int8", "Parakeet", R.string.guide_parakeet, R.string.guide_parakeet_limit, R.string.guide_parakeet_time),
+    Cohere("cohere-transcribe-2-nano-q4", "Cohere Transcribe 2 Nano", R.string.guide_cohere, R.string.guide_cohere_limit, R.string.guide_cohere_time);
 
     companion object {
         fun forId(id: String) = entries.firstOrNull { it.id == id }

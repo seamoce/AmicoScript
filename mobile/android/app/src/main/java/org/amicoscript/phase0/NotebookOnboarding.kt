@@ -329,7 +329,7 @@ private fun Message(time: Timeline, step: Int, own: Int, title: Int, detail: Str
 private fun ModelCard(model: Model, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     Column(modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.guide_base), style = MaterialTheme.typography.titleSmall, color = colors.primary)
+        Text(stringResource(R.string.guide_start), style = MaterialTheme.typography.titleSmall, color = colors.primary)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(model.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
             Text(Formatter.formatShortFileSize(LocalContext.current, model.bytes), fontFamily = plexMono, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = colors.onSurfaceVariant)

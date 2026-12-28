@@ -17,10 +17,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun NotebookModels(models: List<Model>, packs: Map<String, PackStorage>, free: Long?, enabled: Boolean, chosen: String,
+internal fun NotebookModels(models: List<Model>, packs: Map<String, PackStorage>, paces: Map<String, TranscriptionPace>, free: Long?, enabled: Boolean, chosen: String,
                             download: (Model) -> Unit, install: (Model) -> Unit, select: (Model) -> Unit, remove: (Model) -> Unit,
                             later: (() -> Unit)?, readerModel: (@Composable () -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
@@ -46,12 +48,16 @@ internal fun NotebookModels(models: List<Model>, packs: Map<String, PackStorage>
             }
         }
         if (missing.isNotEmpty()) item(key = "missing") {
-            SettingsGroup(stringResource(R.string.models_to_download)) {
-                missing.forEachIndexed { index, model ->
-                    if (index > 0) SettingsRule()
-                    MissingModel(model, packs[model.id], firstDownload && model.guide == ModelGuide.Base, enabled,
-                        { download(model) }, { install(model) }) { remove(model) }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingsGroup(stringResource(R.string.models_to_download)) {
+                    missing.forEachIndexed { index, model ->
+                        if (index > 0) SettingsRule()
+                        MissingModel(model, packs[model.id], paces[model.id], firstDownload && model.guide == ModelGuide.Base, enabled,
+                            { download(model) }, { install(model) }) { remove(model) }
+                    }
                 }
+                if (missing.any { it.guide != null && paces[it.id] == null }) Text(stringResource(R.string.guide_time_note),
+                    Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
         }
         if (readerModel != null) item(key = "reader-model") { readerModel() }
@@ -80,6 +86,7 @@ private fun InstalledModel(model: Model, bytes: Long, chosen: Boolean, enabled: 
             else RadioButton(selected = chosen, onClick = null, enabled = enabled)
             Column(Modifier.weight(1f)) {
                 Text(model.title(), style = MaterialTheme.typography.titleMedium)
+                model.guide?.let { Text(stringResource(it.useCase), style = MaterialTheme.typography.bodySmall) }
                 Text(stringResource(R.string.model_with_size, stringResource(R.string.model_ready), size),
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
@@ -89,7 +96,8 @@ private fun InstalledModel(model: Model, bytes: Long, chosen: Boolean, enabled: 
 }
 
 @Composable
-private fun MissingModel(model: Model, pack: PackStorage?, highlight: Boolean, enabled: Boolean, download: () -> Unit, install: () -> Unit, remove: () -> Unit) {
+private fun MissingModel(model: Model, pack: PackStorage?, pace: TranscriptionPace?, highlight: Boolean, enabled: Boolean,
+                         download: () -> Unit, install: () -> Unit, remove: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val guide = model.guide
@@ -98,14 +106,22 @@ private fun MissingModel(model: Model, pack: PackStorage?, highlight: Boolean, e
         .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                if (guide != null) Text(stringResource(guide.useCase), style = MaterialTheme.typography.titleSmall, color = colors.primary)
-                Text(stringResource(R.string.model_with_size, model.title(), Formatter.formatFileSize(context, model.bytes)),
-                    Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                if (highlight) Text(stringResource(R.string.guide_start), style = MaterialTheme.typography.titleSmall, color = colors.primary)
+                Text(model.title(), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             }
+            Text(Formatter.formatFileSize(context, model.bytes), Modifier.padding(start = 12.dp), fontFamily = plexMono, fontWeight = FontWeight.Medium,
+                fontSize = 14.sp, color = colors.onSurfaceVariant)
             ModelMenu(enabled, install = install, remove = if (stored) remove else null)
         }
         Column(Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(guide?.detail ?: R.string.speaker_optional), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            if (guide == null) Text(stringResource(R.string.speaker_optional), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            else {
+                val measured = pace?.estimate(60.0)
+                Text(stringResource(guide.useCase), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(guide.limit), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                Text(if (measured == null) stringResource(guide.time) else stringResource(R.string.guide_time_here, notebookTime(measured)),
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
             if (pack != null && stored) Text(stringResource(R.string.model_with_size,
                 stringResource(if (pack.removalPending) R.string.model_removal_pending else R.string.model_needs_install),
                 stringResource(R.string.model_storage_size, Formatter.formatFileSize(context, pack.bytes))), style = MaterialTheme.typography.bodyMedium)

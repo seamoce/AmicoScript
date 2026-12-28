@@ -320,7 +320,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 val models = app.models
                 // Always loaded, so Models opens complete; opening it only refreshes these.
                 val packs = models.items.associate { it.id to models.storage(it) }
-                val paces = if (clip == null || op?.kind == "asr") emptyMap() else models.items.filterNot(Model::speakers)
+                val paces = if ((clip == null && !setup) || op?.kind == "asr") emptyMap() else models.items.filterNot(Model::speakers)
                     .mapNotNull { model -> app.journal.transcriptionPace(model)?.let { model.id to it } }.toMap()
                 Snapshot(wanted, models = models.items, ready = packs.filterValues(PackStorage::ready).keys,
                     packs = packs, freeModelSpace = models.freeBytes(), paces = paces,
@@ -617,7 +617,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 retry = { if ((attempt as? Preparation.Failed)?.online == true) app.preparation.start(candidate.id) else pickPack(candidate.id) },
                                 later = back)
                             else NotebookModels(if (onboardingModels) transcriptionModels else modelChoices,
-                                state.packs, state.freeModelSpace, !busy && state.freeModelSpace != null, preferredModel,
+                                state.packs, state.paces, state.freeModelSpace, !busy && state.freeModelSpace != null, preferredModel,
                                 download = { app.preparation.start(it.id) }, install = { pickPack(it.id) }, select = { selectPrepared(it.id) },
                                 remove = { removeModelID = it.id }, later = if (onboardingModels && !busy) ({ if (introduced) { finishIntroduction(); introduced = false }; leaveModels() }) else null,
                                 readerModel = if (setup && !onboardingModels) ({
