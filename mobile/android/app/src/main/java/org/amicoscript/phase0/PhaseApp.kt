@@ -56,6 +56,8 @@ internal class PhaseApp : Application() {
     val queuedRecordings by lazy { recordingQueue() }
     val readerModel by lazy { ReaderModel(this) }
     val readerGeneration = ReaderGeneration(this)
+    fun pack(key: String): Model? = if (key == READER_MODEL) ReaderModel.PACK else models.items.firstOrNull { it.id == key }
+    fun store(key: String): PackStore = if (key == READER_MODEL) readerModel else models
     val session = SessionDiagnostics()
     val operation = MutableStateFlow<Operation?>(null)
     val notices = MutableStateFlow<String?>(null)

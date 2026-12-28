@@ -13,11 +13,6 @@ import javax.net.ssl.HttpsURLConnection
 internal class InvalidWeights : IOException()
 internal class ModelSpace : IOException()
 
-// The reader's separate, non-resumable download uses this interface.
-internal fun interface ModelSource {
-    fun read(url: String, active: () -> Unit, consume: (InputStream) -> Unit)
-}
-
 internal fun interface RangeSource {
     fun read(url: String, offset: Long, active: () -> Unit, consume: (TransferResponse) -> Unit)
 }
@@ -25,14 +20,7 @@ internal fun interface RangeSource {
 internal data class TransferResponse(val status: Int, val range: String?, val body: InputStream)
 
 /** Only catalog URLs and manual HTTPS redirects from the model hub/CDN. No credentials or uploads. */
-internal object PinnedHttps : ModelSource {
-    override fun read(url: String, active: () -> Unit, consume: (InputStream) -> Unit) {
-        open(null).read(url, 0, active) {
-            if (it.status != 200) throw IOException("Expected a full response")
-            consume(it.body)
-        }
-    }
-
+internal object PinnedHttps {
     fun open(network: Network?) = RangeSource { url, offset, active, consume ->
         var target = URL(url)
         repeat(8) {

@@ -114,7 +114,7 @@ private fun PhaseApp.downloadNote(ticket: DownloadTicket, state: Preparation? = 
 }
 
 private fun PhaseApp.watchDownload(ticket: DownloadTicket, show: (Notification) -> Unit): Job = main.launch {
-    val total = runCatching { models.get(ticket.key).bytes }.getOrDefault(0L)
+    val total = runCatching { pack(ticket.key)?.bytes }.getOrNull() ?: 0L
     preparation.state.collect { state ->
         if (state is Preparation.Working && state.key == ticket.key && controls(MODEL_CHANNEL)) show(downloadNote(ticket, state, total))
     }

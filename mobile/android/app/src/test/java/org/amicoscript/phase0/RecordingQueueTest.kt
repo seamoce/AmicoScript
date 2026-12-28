@@ -37,4 +37,10 @@ class RecordingQueueTest {
         assertNull(open().next({ true }, { false }, { true }, setOf("unsent")))
         assertEquals("unsent" to "cohere", open().next({ true }, { false }, { true }, emptySet()))
     }
+
+    @Test fun onlyTranscriptionModelsCanBeWaitedFor() {
+        assertTrue(transcribes("parakeet-v3-int8"))
+        assertFalse(transcribes(SPEAKER_MODEL))
+        assertFalse(transcribes(READER_MODEL))
+    }
 }

@@ -20,19 +20,19 @@ import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ReaderModelCard(unsupportedReason: Int?, installed: Boolean, enabled: Boolean, download: () -> Unit, install: () -> Unit, remove: () -> Unit, linkFailed: () -> Unit) {
+internal fun ReaderModelCard(unsupportedReason: Int?, installed: Boolean, removable: Boolean, enabled: Boolean, download: () -> Unit, install: () -> Unit, remove: () -> Unit, linkFailed: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     SettingsGroup(stringResource(R.string.reader_model_group)) {
         if (unsupportedReason != null) {
             Text(stringResource(unsupportedReason), Modifier.padding(16.dp), color = colors.onSurfaceVariant)
-            if (installed) TextButton(onClick = remove, enabled = enabled, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp).heightIn(min = 48.dp)) {
+            if (removable) TextButton(onClick = remove, enabled = enabled, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp).heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.model_remove), color = colors.error)
             }
             return@SettingsGroup
         }
         Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Gemma 4 E2B · LiteRT-LM", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            ModelMenu(enabled, R.string.reader_model_install, install.takeIf { !installed }, remove.takeIf { installed })
+            ModelMenu(enabled, R.string.reader_model_install, install.takeIf { !installed }, remove.takeIf { removable })
         }
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.reader_model_detail), color = colors.onSurfaceVariant)
@@ -128,11 +128,13 @@ internal fun ReaderSummary(actions: ReaderNoteActions, list: LazyListState, enab
                     val freeSpace = Formatter.formatFileSize(context, ReaderModel.INSTALL_BYTES)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Gemma 4 E2B", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(R.string.summary_model_setup, downloadSize, freeSpace), color = colors.onSurfaceVariant)
+                        Text(if (actions.downloading == null) stringResource(R.string.summary_model_setup, downloadSize, freeSpace)
+                            else stringResource(R.string.download_notice_progress, actions.downloading), color = colors.onSurfaceVariant)
+                        // While it arrives, this opens the download.
                         FilledTonalButton(onClick = actions.download, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(stringResource(R.string.model_download))
+                            Text(stringResource(if (actions.downloading == null) R.string.model_download else R.string.summary_model_arriving))
                         }
-                        OutlinedButton(onClick = actions.install, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                        if (actions.downloading == null) OutlinedButton(onClick = actions.install, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(stringResource(R.string.reader_model_install))
                         }
                     }

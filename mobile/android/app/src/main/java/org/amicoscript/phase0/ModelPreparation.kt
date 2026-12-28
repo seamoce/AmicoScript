@@ -95,16 +95,19 @@ internal class ModelPreparation(private val app: PhaseApp) {
     }
 
     fun start(key: String, uri: Uri? = null) {
-        if (state.value is Preparation.Working || ticket != null || app.operation.value?.kind in listOf("app-update", "remove-model")) return
+        if (state.value is Preparation.Working || ticket != null || app.operation.value?.kind in listOf("app-update", "remove-model", "reader-install", "reader-remove")) return
         if (uri != null) { importPack(key, uri); return }
-        val model = app.models.get(key)
-        if (app.models.ready(model)) { state.value = Preparation.Ready(key); return }
-        if (offline()) { state.value = Preparation.Failed(key, true, R.string.download_offline); return }
+        val model = checkNotNull(app.pack(key))
+        val store = app.store(key)
+        if (store.ready(model)) { state.value = Preparation.Ready(key); return }
+        val remaining = store.remaining(model)
+        if (remaining > 0 && offline()) { state.value = Preparation.Failed(key, true, R.string.download_offline); return }
         val next = DownloadTicket(UUID.randomUUID().toString(), key, model.revision,
             if (model.speakers) app.getString(R.string.speaker_model) else model.displayName, System.currentTimeMillis())
-        if (!save(next)) { state.value = Preparation.Failed(key, true, R.string.download_failed); return }
-        val remaining = app.models.remaining(model)
-        state.value = Preparation.Working(key, true, model.bytes - remaining, queued = true, waitingForWifi = needsWifi(next))
+        if (!save(next)) { state.value = downloadFailed(key); return }
+        state.value = Preparation.Working(key, true, model.bytes - remaining, queued = true, waitingForWifi = remaining > 0 && needsWifi(next))
+        // An earlier test failed, for instance for lack of memory. The files are here, so no connection is needed.
+        if (remaining == 0L) { ModelDownload.finishHere(app, next); return }
         if (!ModelDownload.start(app, next, remaining)) failStart(next)
     }
 
@@ -116,7 +119,7 @@ internal class ModelPreparation(private val app: PhaseApp) {
         if (!save(next)) { app.notices.value = app.getString(R.string.download_failed); return }
         restoring = false
         refreshWaiting()
-        if (!ModelDownload.start(app, next, app.models.remaining(app.models.get(next.key)))) failStart(next)
+        if (!ModelDownload.start(app, next, app.pack(next.key)?.let(app.store(next.key)::remaining) ?: 0L)) failStart(next)
     }
 
     fun refreshWaiting() {
@@ -132,16 +135,16 @@ internal class ModelPreparation(private val app: PhaseApp) {
         refreshWaiting()
         if (!restoring) return
         restoring = false
-        val model = app.models.items.firstOrNull { it.id == saved.key && it.revision == saved.revision }
+        val model = app.pack(saved.key)?.takeIf { it.revision == saved.revision }
         // Only the local test is left, and that needs no connection.
-        if (current == null && model != null && app.models.remaining(model) == 0L) { ModelDownload.finishHere(app, saved); return }
+        if (current == null && model != null && app.store(saved.key).remaining(model) == 0L) { ModelDownload.finishHere(app, saved); return }
         if (!ModelDownload.restore(app, saved)) {
             // A Task Manager stop removes the job. Do not silently schedule it again.
             app.io.launch {
-                val ready = runCatching { app.models.ready(app.models.get(saved.key)) }.getOrDefault(false)
+                val ready = runCatching { app.pack(saved.key)?.let(app.store(saved.key)::ready) == true }.getOrDefault(false)
                 withContext(Dispatchers.Main.immediate) {
                     if (ticket == saved && current == null && !canceling)
-                        finish(saved, if (ready) Preparation.Ready(saved.key) else Preparation.Failed(saved.key, true, R.string.download_failed))
+                        finish(saved, if (ready) Preparation.Ready(saved.key) else downloadFailed(saved.key))
                 }
             }
         }
@@ -175,12 +178,12 @@ internal class ModelPreparation(private val app: PhaseApp) {
         if (retry) {
             restoring = true
             state.update { if (it is Preparation.Working) it.copy(loading = false, waitingForSlot = false, queued = true, waitingForWifi = needsWifi(attempt.ticket)) else it }
-        } else finish(attempt.ticket, Preparation.Failed(attempt.ticket.key, true, R.string.download_failed))
+        } else finish(attempt.ticket, downloadFailed(attempt.ticket.key))
     }
 
     fun failStart(saved: DownloadTicket) {
         if (pending(saved.token) == null) return
-        val result = Preparation.Failed(saved.key, true, R.string.download_failed)
+        val result = downloadFailed(saved.key)
         finish(saved, result)
         app.finishDownload(saved, result)
     }
@@ -204,7 +207,7 @@ internal class ModelPreparation(private val app: PhaseApp) {
         cleaning = true
         app.io.launch {
             val cleaned = staging.withLock {
-                runCatching { app.models.items.firstOrNull { it.id == saved.key && it.revision == saved.revision }?.let(app.models::cancelDownload) }.isSuccess
+                runCatching { app.pack(saved.key)?.takeIf { it.revision == saved.revision }?.let(app.store(saved.key)::cancelDownload) }.isSuccess
             }
             withContext(Dispatchers.Main.immediate) {
                 ModelDownload.cancel(app)
@@ -229,7 +232,7 @@ internal class ModelPreparation(private val app: PhaseApp) {
             ticket = null
             canceling = false
         }
-        if (result is Preparation.Ready && saved.key != SPEAKER_MODEL && app.preferences.getString("model", null).isNullOrEmpty()) {
+        if (result is Preparation.Ready && transcribes(saved.key) && app.preferences.getString("model", null).isNullOrEmpty()) {
             // The first pack can become ready before any activity is created.
             app.preferences.edit().putString("model", saved.key).apply()
         }
@@ -245,15 +248,16 @@ internal class ModelPreparation(private val app: PhaseApp) {
         var probing = false
         return try {
             attempt.checkActive()
-            val model = app.models.get(key)
+            val model = checkNotNull(app.pack(key))
+            val store = app.store(key)
             check(model.revision == attempt.ticket.revision)
             val progress = modelProgress(model) { update { copy(bytes = it) } }
             // Short network failures can recover while the service is still active; a system stop is not a failure.
             var retries = 0
-            var left = app.models.remaining(model)
+            var left = store.remaining(model)
             while (true) {
                 try {
-                    app.models.download(model, progress, attempt::checkActive, source) { probe ->
+                    store.download(model, progress, attempt::checkActive, source) { probe ->
                         update { copy(waitingForSlot = true) }
                         val slot = awaitProbeSlot(app.operation, attempt) { app.claim("model", app.getString(R.string.prepare_model)) }
                         try {
@@ -267,7 +271,7 @@ internal class ModelPreparation(private val app: PhaseApp) {
                     attempt.checkActive()
                     if (probing || e is ModelSpace || e is InvalidWeights) throw e
                     // Only failures in a row count: a long download can meet many short ones.
-                    val now = app.models.remaining(model)
+                    val now = store.remaining(model)
                     if (now < left) retries = 0
                     left = now
                     if (retries == 5) throw e
@@ -278,7 +282,7 @@ internal class ModelPreparation(private val app: PhaseApp) {
         } catch (_: CancellationException) {
             null
         } catch (e: Exception) {
-            if (attempt.stopped.value) null else Preparation.Failed(key, true, reason(e, true, probing))
+            if (attempt.stopped.value) null else Preparation.Failed(key, true, reason(e, true, probing, key))
         } catch (_: LinkageError) {
             if (attempt.stopped.value) null else Preparation.Failed(key, true, R.string.native_unavailable)
         }
@@ -302,7 +306,7 @@ internal class ModelPreparation(private val app: PhaseApp) {
             } catch (_: CancellationException) {
                 null
             } catch (e: Exception) {
-                if (flag.get()) null else Preparation.Failed(key, false, reason(e, false, probing))
+                if (flag.get()) null else Preparation.Failed(key, false, reason(e, false, probing, key))
             } catch (_: LinkageError) {
                 if (flag.get()) null else Preparation.Failed(key, false, R.string.native_unavailable)
             }
@@ -322,14 +326,19 @@ internal class ModelPreparation(private val app: PhaseApp) {
         }
     }
 
+    /** Only transcription and speaker packs also come as a ZIP. */
+    private fun downloadFailed(key: String) =
+        Preparation.Failed(key, true, if (key == READER_MODEL) R.string.reader_model_download_failed else R.string.download_failed)
+
     private fun offline() = connectivity.activeNetwork == null
 
-    private fun reason(e: Exception, online: Boolean, probing: Boolean): Int = when {
+    private fun reason(e: Exception, online: Boolean, probing: Boolean, key: String): Int = when {
+        e is ReaderGenerationError -> e.messageId
         e is ModelSpace -> R.string.download_space
         e is InvalidWeights -> R.string.download_integrity
         probing -> R.string.model_probe_failed
         online && offline() -> R.string.download_offline
-        online -> R.string.download_failed
+        online -> downloadFailed(key).reason
         else -> R.string.model_pack_failed
     }
 

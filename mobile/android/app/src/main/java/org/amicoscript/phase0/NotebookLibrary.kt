@@ -390,7 +390,7 @@ private fun modelArriving(app: PhaseApp): Int? {
     val percent by remember(app) {
         app.preparation.state.map { state ->
             val working = (state as? Preparation.Working)?.takeIf { it.online && !it.canceling } ?: return@map null
-            app.models.items.firstOrNull { it.id == working.key }?.let { (working.fractionOf(it) * 100).toInt() }
+            app.pack(working.key)?.let { (working.fractionOf(it) * 100).toInt() }
         }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(null)
     return percent

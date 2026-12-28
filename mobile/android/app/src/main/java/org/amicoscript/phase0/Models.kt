@@ -44,16 +44,25 @@ internal data class PackStorage(val ready: Boolean, val bytes: Long, val hasFile
 
 internal fun hasModelSpace(freeBytes: Long, modelBytes: Long) = freeBytes > modelBytes + DISK_RESERVE
 
-internal class Models(private val context: Context, private val root: File) {
+/** Where a pack's files live. One download at a time serves every store. */
+internal interface PackStore {
+    fun ready(model: Model): Boolean
+    fun remaining(model: Model): Long
+    fun cancelDownload(model: Model)
+    suspend fun download(model: Model, progress: (Long) -> Unit, active: () -> Unit, source: RangeSource,
+                         withProbeSlot: suspend (suspend () -> Unit) -> Unit)
+}
+
+internal class Models(private val context: Context, private val root: File) : PackStore {
     val items = JSONArray(context.assets.open("models.json").bufferedReader().use { it.readText() }).list(::Model)
     init { check(root.mkdirs() || root.isDirectory) }
     fun get(id: String) = items.first { it.id == id }
     private fun directory(model: Model) = File(root, "${model.id}-${model.revision.substringAfter(':')}")
     private fun partial(model: Model) = File(root, partialName(model.id, model.revision))
-    fun remaining(model: Model): Long = model.files.sumOf { it.size - partialBytes(File(partial(model), it.name), it) }
-    fun cancelDownload(model: Model) { check(discardPartial(partial(model))); syncDir(root) }
+    override fun remaining(model: Model): Long = model.files.sumOf { it.size - partialBytes(File(partial(model), it.name), it) }
+    override fun cancelDownload(model: Model) { check(discardPartial(partial(model))); syncDir(root) }
     fun receipt(model: Model): JSONObject? = runCatching { JSONObject(File(directory(model), "receipt.json").readText()) }.getOrNull()
-    fun ready(model: Model): Boolean = receipt(model)?.optString("revision") == model.revision &&
+    override fun ready(model: Model): Boolean = receipt(model)?.optString("revision") == model.revision &&
         model.files.all { File(directory(model), it.name).length() == it.size }
     private fun packPattern(model: Model) = Regex("${Regex.escape(model.id)}-[0-9a-f]{64}")
     private fun copies(model: Model): List<File> {
@@ -110,8 +119,8 @@ internal class Models(private val context: Context, private val root: File) {
         }
     }
 
-    suspend fun download(model: Model, progress: (Long) -> Unit, active: () -> Unit, source: RangeSource,
-                         withProbeSlot: suspend (() -> Unit) -> Unit) {
+    override suspend fun download(model: Model, progress: (Long) -> Unit, active: () -> Unit, source: RangeSource,
+                                  withProbeSlot: suspend (suspend () -> Unit) -> Unit) {
         active()
         if (ready(model)) return
         copies(model).filter { it.name.startsWith(".remove-") }.forEach(::erase)

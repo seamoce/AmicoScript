@@ -3,9 +3,7 @@ package org.amicoscript.phase0
 import android.app.ActivityManager
 import android.content.ContentResolver
 import android.icu.text.MessageFormat
-import android.net.ConnectivityManager
 import android.net.Uri
-import android.text.format.Formatter
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
@@ -26,10 +24,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
-import java.io.IOException
-import java.io.InputStream
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -50,12 +48,12 @@ internal fun supportsReaderCpu(cpuInfo: Sequence<String>): Boolean = cpuInfo
     }
 
 /** Optional, pinned pack. Only the user's explicit download uses the network; inference has no network client or tools. */
-internal class ReaderModel(private val app: PhaseApp, private val dir: File = File(app.noBackupFilesDir, "reader-model"),
-                           private val source: ModelSource = PinnedHttps) {
+internal class ReaderModel(private val app: PhaseApp, private val dir: File = File(app.noBackupFilesDir, "reader-model")) : PackStore {
     private val weights = File(dir, "gemma-4-e2b-3bbd6af6.litertlm")
     // The engine's prepared weights, never transcript text. Mapping them from storage halves peak memory (3.9 to 1.95 GB).
     private val prepared = File(app.cacheDir, dir.name)
-    private val staging = File(dir, ".staging.litertlm")
+    private val staging = File(dir, ".staging.litertlm") // The user's own file; never resumed.
+    private val partial = File(dir, ".download-3bbd6af6.litertlm")
     private val memory get() = ActivityManager.MemoryInfo().also { app.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
     private val cpuSupported by lazy {
         runCatching { File("/proc/cpuinfo").useLines { supportsReaderCpu(it) } }.getOrDefault(true)
@@ -69,23 +67,45 @@ internal class ReaderModel(private val app: PhaseApp, private val dir: File = Fi
     /** On disk, even if this phone can no longer run it: it must stay removable. */
     val installed get() = weights.isFile && weights.length() == BYTES
     val ready get() = supported && installed
+    /** Also a download that stopped, so its space can be freed. */
+    val removable get() = installed || partial.length() > 0
 
     init {
-        // An interrupted install can leave prepared weights for the staged model.
-        if (staging.delete()) prepared.deleteRecursively()
+        // An interrupted test can leave prepared weights for a file that was never installed.
+        if (staging.delete() || !installed) prepared.deleteRecursively()
         File(dir, "qwen3-1.7b-2a72330b.litertlm").delete() // Up to 0.13; nothing can use it now.
     }
 
-    /** Downloads the pinned file, or copies the user's own when [uri] is given. Both get the same checks. */
-    suspend fun install(uri: Uri?, progress: (Long) -> Unit, testing: () -> Unit) {
-        require(uri == null || uri.scheme == ContentResolver.SCHEME_CONTENT)
+    override fun ready(model: Model) = ready
+    override fun remaining(model: Model) = model.bytes - partialBytes(partial, model.files.single())
+    override fun cancelDownload(model: Model) { check(!partial.exists() || partial.delete()); if (dir.isDirectory) syncDir(dir) }
+
+    override suspend fun download(model: Model, progress: (Long) -> Unit, active: () -> Unit, source: RangeSource,
+                                  withProbeSlot: suspend (suspend () -> Unit) -> Unit) {
+        active()
+        check(supported)
+        if (ready) return
+        check(dir.isDirectory || dir.mkdirs())
+        if (dir.usableSpace < remaining(model) + PREPARED_BYTES) throw ModelSpace()
+        val artifact = model.files.single()
+        receiveArtifact(partial, artifact, model.artifactUrl(artifact), source, active,
+            room = { if (dir.usableSpace <= DISK_RESERVE) throw ModelSpace() }, progress = progress)
+        withProbeSlot {
+            // Other files may have arrived in the meantime. The download stays, so there is only the test to repeat.
+            if (dir.usableSpace < PREPARED_BYTES) throw ModelSpace()
+            testAndPublish(partial, active)
+        }
+    }
+
+    /** Copies the user's own file, with the same checks as the download. */
+    suspend fun install(uri: Uri, progress: (Long) -> Unit, testing: () -> Unit) {
+        require(uri.scheme == ContentResolver.SCHEME_CONTENT)
         check(supported && !ready)
         val context = currentCoroutineContext()
         check(dir.isDirectory || dir.mkdirs())
         if (dir.usableSpace < INSTALL_BYTES) throw ReaderGenerationError(R.string.reader_model_space)
-        val invalid = if (uri == null) R.string.download_integrity else R.string.reader_model_wrong_file
         try {
-            val copy: (InputStream) -> Unit = { input ->
+            requireNotNull(app.contentResolver.openInputStream(uri)).buffered().use { input ->
                 val digest = MessageDigest.getInstance("SHA-256")
                 FileOutputStream(staging).use { output ->
                     val buffer = ByteArray(256 * 1024)
@@ -96,32 +116,32 @@ internal class ReaderModel(private val app: PhaseApp, private val dir: File = Fi
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
-                        if (total > BYTES) throw ReaderGenerationError(invalid)
+                        if (total > BYTES) throw ReaderGenerationError(R.string.reader_model_wrong_file)
                         digest.update(buffer, 0, count)
                         output.write(buffer, 0, count)
                         if (total - reported >= 8 * 1024 * 1024 || total == BYTES) { progress(total); reported = total }
                     }
-                    val sha = digest.digest().joinToString("") { "%02x".format(it) }
-                    if (total != BYTES || sha != SHA256) throw ReaderGenerationError(invalid)
+                    if (total != BYTES || digest.digest().hex() != SHA256) throw ReaderGenerationError(R.string.reader_model_wrong_file)
                     output.fd.sync()
                 }
             }
-            if (uri != null) requireNotNull(app.contentResolver.openInputStream(uri)).buffered().use(copy)
-            else try { source.read(URL, context::ensureActive, copy) } catch (_: IOException) {
-                context.ensureActive()
-                val offline = app.getSystemService(ConnectivityManager::class.java).activeNetwork == null
-                throw ReaderGenerationError(if (offline) R.string.reader_model_offline else R.string.reader_model_download_failed)
-            }
             testing()
-            useModel(staging) { generate ->
-                check(generate("Reply only with the word READY.", 16).trim().trimEnd('.').equals("READY", ignoreCase = true))
-            }
-            currentCoroutineContext().ensureActive()
-            staging.publish(weights)
-        } finally { staging.delete(); prepared.deleteRecursively() } // The test run prepared the staging file, not the final one.
+            testAndPublish(staging, context::ensureActive)
+            runCatching { cancelDownload(PACK) } // The installed file covers any download that had stopped.
+        } finally { staging.delete() }
     }
 
-    fun remove() { prepared.deleteRecursively(); if (weights.exists()) { check(weights.delete()); syncDir(dir) } }
+    private suspend fun testAndPublish(file: File, active: () -> Unit) {
+        try {
+            useModel(file) { generate ->
+                check(generate("Reply only with the word READY.", 16).trim().trimEnd('.').equals("READY", ignoreCase = true))
+            }
+            active()
+            file.publish(weights)
+        } finally { prepared.deleteRecursively() } // The test prepared this file, not the final one.
+    }
+
+    fun remove() { prepared.deleteRecursively(); cancelDownload(PACK); if (weights.exists()) { check(weights.delete()); syncDir(dir) } }
 
     suspend fun <T> useInstalled(action: suspend (suspend (String, Int) -> String) -> T): T {
         check(ready)
@@ -170,11 +190,17 @@ internal class ReaderModel(private val app: PhaseApp, private val dir: File = Fi
 
     companion object {
         const val BYTES = 2_481_831_936L
-        const val INSTALL_BYTES = BYTES + 1024L * 1024 * 1024
+        private const val PREPARED_BYTES = 1024L * 1024 * 1024
+        const val INSTALL_BYTES = BYTES + PREPARED_BYTES
+        private const val REPO = "litert-community/gemma-4-E2B-it-litert-lm"
         private const val REVISION = "ee5aff3ceb300961612fa38b314dd4ff8dfabea0"
-        const val SOURCE = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/tree/$REVISION"
-        const val URL = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/$REVISION/gemma-4-E2B-it.litertlm"
-        const val SHA256 = "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415"
+        const val SOURCE = "https://huggingface.co/$REPO/tree/$REVISION"
+        private const val SHA256 = "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415"
+        /** For the shared download. Not in models.json: it never transcribes, so the lists of models leave it out. */
+        val PACK by lazy {
+            Model(JSONObject().put("id", READER_MODEL).put("label", "Gemma 4 E2B").put("repo", REPO).put("revision", REVISION)
+                .put("files", JSONArray().put(JSONObject().put("name", "gemma-4-E2B-it.litertlm").put("bytes", BYTES).put("sha256", SHA256))))
+        }
     }
 }
 
@@ -197,16 +223,12 @@ internal class ReaderGeneration(
         job.cancel()
     }
 
-    fun download() = prepare(null, R.string.model_connecting)
-    fun install(uri: Uri) = prepare(uri, R.string.reader_model_copying)
-
-    private fun prepare(uri: Uri?, label: Int) = start("reader-install", label, R.string.reader_model_failed) { id ->
-        app.readerModel.install(uri, { bytes ->
-            val fraction = bytes.toFloat() / ReaderModel.BYTES
-            app.update(id, if (uri != null) app.getString(label) else app.getString(R.string.model_downloading, (fraction * 100).toInt(),
-                Formatter.formatFileSize(app, bytes), Formatter.formatFileSize(app, ReaderModel.BYTES)), fraction)
-        },
-            { app.update(id, app.getString(R.string.reader_model_testing)) })
+    fun install(uri: Uri) {
+        if (app.preparation.state.value is Preparation.Working) return
+        start("reader-install", R.string.reader_model_copying, R.string.reader_model_failed) { id ->
+            app.readerModel.install(uri, { bytes -> app.update(id, app.getString(R.string.reader_model_copying), bytes.toFloat() / ReaderModel.BYTES) },
+                { app.update(id, app.getString(R.string.reader_model_testing)) })
+        }
     }
 
     fun generate(run: Run, edit: Long, summary: Boolean) = start("reader-generate", if (summary) R.string.summary_preparing else R.string.title_generating,

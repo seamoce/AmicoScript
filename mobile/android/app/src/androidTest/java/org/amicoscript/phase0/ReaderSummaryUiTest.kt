@@ -58,7 +58,7 @@ class ReaderSummaryUiTest {
                 }
                 if (InstrumentationRegistry.getArguments().getString("summaryOffline") == "true") {
                     click(R.string.model_download)
-                    await("actionable offline error") { node(R.string.reader_model_offline) != null }
+                    await("actionable offline error") { node(R.string.download_offline) != null }
                     assertFalse(app.readerModel.ready)
                 }
             } else {

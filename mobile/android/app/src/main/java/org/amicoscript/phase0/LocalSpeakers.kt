@@ -5,6 +5,9 @@ import org.json.JSONObject
 import java.io.File
 
 internal const val SPEAKER_MODEL = "speaker-labels"
+internal const val READER_MODEL = "reader-notes"
+/** The other packs work on a finished transcript. */
+internal fun transcribes(key: String) = key != SPEAKER_MODEL && key != READER_MODEL
 
 internal object SpeakerNative {
     init { System.loadLibrary("amico_speakers") }

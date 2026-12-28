@@ -155,7 +155,7 @@ private data class Snapshot(val selection: Selection = Selection(), val models: 
                             val clips: List<Clip> = emptyList(), val drafts: List<PendingDraft> = emptyList(),
                             val organization: LibraryOrganization = LibraryOrganization(),
                             val clip: Clip? = null, val runs: List<Run> = emptyList(), val run: Run? = null, val lines: List<Line> = emptyList(),
-                            val readerModelReady: Boolean = false, val readerModelInstalled: Boolean = false, val readerModelUnsupported: Int? = null,
+                            val readerModelReady: Boolean = false, val readerModelInstalled: Boolean = false, val readerModelRemovable: Boolean = false, val readerModelUnsupported: Int? = null,
                             val notes: ReaderNotes = ReaderNotes(), val people: List<String>? = null,
                             val speakers: SpeakerLabels? = null, val moments: List<Moment> = emptyList(), val waveform: List<Float> = emptyList(),
                             val loaded: Boolean = false, val loadFailed: Boolean = false)
@@ -221,6 +221,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val modelDialogs = rememberModelDialogs()
     val repeat = rememberRetranscribeRequest()
     var repeatPreparation by rememberSaveable { mutableStateOf(false) }
+    // The recording whose Summary tab opened the download: Back returns to that tab.
+    var summaryClip by rememberSaveable { mutableStateOf<String?>(null) }
     val recording = rememberRecordingActions(this, app, rev) { libraryDialogs.filter.place?.folder }
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { uri -> importAudio(app, uri, Review.Imported) } }
     fun prepareModel(key: String, uri: Uri? = null) {
@@ -260,7 +262,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     lines = run?.let { app.journal.lines(it.id) }.orEmpty(),
                     people = clip?.let { app.journal.people(it.id) }, speakers = run?.let { app.journal.speakers(it.id) },
                     moments = clip?.let { app.journal.moments(it.id) }.orEmpty(), waveform = clip?.let(app.clips::waveform).orEmpty(),
-                    readerModelReady = app.readerModel.ready, readerModelInstalled = app.readerModel.installed, readerModelUnsupported = app.readerModel.unsupportedReason,
+                    readerModelReady = app.readerModel.ready, readerModelInstalled = app.readerModel.installed, readerModelRemovable = app.readerModel.removable, readerModelUnsupported = app.readerModel.unsupportedReason,
                     notes = run?.takeIf(Run::done)?.let { app.journal.readerNotes(it.id) } ?: ReaderNotes(), loaded = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -349,7 +351,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             parakeet else base
     }
     val smallestModelBytes = remember(transcriptionModels) { transcriptionModels.minOfOrNull(Model::bytes) }
-    val preparingModel = state.models.firstOrNull { it.id == preparation?.key }
+    val preparingModel = state.models.firstOrNull { it.id == preparation?.key } ?: ReaderModel.PACK.takeIf { preparation?.key == READER_MODEL }
     val introPreparation = preparation?.takeIf { it.key == introModelId }
     val modelScene = screen.place == Place.Models && preparingModel != null
     val preferred = transcriptionModels.firstOrNull { it.id == preferredModel }
@@ -405,6 +407,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         answerInvite()
         repeat.open(clip.id, recommendedModel?.id?.takeIf { it != run.model && recommendedModel.guide == ModelGuide.Parakeet })
     }
+    LaunchedEffect(wanted.clip) { if (wanted.clip != summaryClip) summaryClip = null }
     LaunchedEffect(selected.clip, review) {
         if (repeat.clip != null && !repeatOpen) {
             if (repeatPreparation) app.preparation.clear()
@@ -416,12 +419,14 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         (preparation as? Preparation.Ready)?.let {
             val introModel = introduced && !welcomed && it.key == introModelId
             if (introModel) completeIntroModel(it.key)
-            else if (it.key != SPEAKER_MODEL) {
+            else if (transcribes(it.key)) {
                 if (repeatOpen && repeatPreparation && !setup) repeat.model = it.key else selectPrepared(it.key)
             }
+            // Opened from a transcript: back to it, where the summary can now be generated.
+            if (it.key == READER_MODEL && wanted.clip != null) setup = false
             app.preparation.clear()
             // The drawer already marks its downloaded model ready when it reopens.
-            if (!repeatOpen && !introModel) state.models.firstOrNull { model -> model.id == it.key }?.let { model ->
+            if (!repeatOpen && !introModel) app.pack(it.key)?.let { model ->
                 app.notices.value = getString(R.string.model_now_ready, if (model.speakers) getString(R.string.speaker_model) else model.displayName)
             }
         }
@@ -636,7 +641,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 select = { if (onboardingModels && introduced) completeIntroModel(it.id) else selectPrepared(it.id) },
                                 remove = { modelDialogs.removeModelID = it.id }, later = if (onboardingModels && !busy) ({ if (introduced) finishIntroduction(); leaveModels() }) else null,
                                 readerModel = if (setup && !onboardingModels) ({
-                                    ReaderModelCard(state.readerModelUnsupported, state.readerModelInstalled, !busy, download = app.readerGeneration::download, install = { readerModelPicker.launch(arrayOf("*/*")) },
+                                    ReaderModelCard(state.readerModelUnsupported, state.readerModelInstalled, state.readerModelRemovable, !busy, download = { prepareModel(READER_MODEL) }, install = { readerModelPicker.launch(arrayOf("*/*")) },
                                         remove = { modelDialogs.removeReaderModel = true }, linkFailed = { app.notices.value = getString(R.string.external_link_failed) })
                                 }) else null)
                         }
@@ -700,7 +705,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 val modelReady = state.readerModelReady
                                 ReaderNoteActions(notes.copy(title = notes.title.takeIf { modelReady && clip.title == null }),
                                     modelReady = modelReady, modelUnsupported = state.readerModelUnsupported,
-                                    download = app.readerGeneration::download, install = { readerModelPicker.launch(arrayOf("*/*")) },
+                                    download = { summaryClip = clip.id; setup = true; prepareModel(READER_MODEL) },
+                                    downloading = working?.takeIf { it.key == READER_MODEL }?.let { (it.fractionOf(ReaderModel.PACK) * 100).toInt() }, install = { readerModelPicker.launch(arrayOf("*/*")) },
                                     summarize = if (modelReady && !notes.summaryDeclined) ({ app.readerGeneration.generate(finished, notes.edit, summary = true) }) else null,
                                     suggestTitle = if (modelReady && clip.title == null) ({ app.readerGeneration.generate(finished, notes.edit, summary = false) }) else null,
                                     acceptTitle = { title ->
@@ -732,6 +738,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 sheet = readerSheet, playbackBottom = playbackBottom, noteActions = noteActions, speakerActions = speakerActions,
                                 invite = if (run != null && showModelInvite(run, state.runs.size, hasSpeech, transcriptionModels.map(Model::id), inviteAnswered))
                                     ModelInvite({ tryAnotherModel(clip, run) }, ::answerInvite) else null,
+                                firstTab = if (summaryClip == clip.id) ReaderTab.Summary else ReaderTab.Transcript,
                                 onExport = if (run != null && lines.isNotEmpty()) ({ exports.transcript(run.id) }) else null,
                                 reportError = { app.notices.value = getString(R.string.playback_failed) }, menuItems = { dismiss ->
                                     NotebookMenuItem(stringResource(R.string.rename)) { dismiss(); libraryDialogs.rename(clip.id) }

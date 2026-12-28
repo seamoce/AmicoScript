@@ -121,7 +121,6 @@
     <string name="download_mobile_data">Usa i dati mobili</string>
     <string name="pack_privacy">Il pacchetto viene verificato e installato su questo telefono. Se lo ZIP è salvato qui, non serve una connessione.</string>
     <string name="model_connecting">Connessione alla fonte del modello…</string>
-    <string name="model_downloading">Scaricamento: %1$d%% · %2$s di %3$s</string>
     <string name="model_verifying_named">Verifico il pacchetto per %1$s</string>
     <string name="model_testing">Prova del modello su questo telefono…</string>
     <string name="model_testing_named">Provo %1$s</string>

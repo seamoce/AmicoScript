@@ -43,7 +43,7 @@ internal fun PhaseApp.recordingQueue(): RecordingQueue {
 
 /** Write the request before the clip receipt can be published. Never discover recordings by scanning the library. */
 internal fun PhaseApp.saveRecording(draft: String): Clip {
-    val downloading = (preparation.state.value as? Preparation.Working)?.takeIf { it.online && !it.canceling && it.key != SPEAKER_MODEL }
+    val downloading = (preparation.state.value as? Preparation.Working)?.takeIf { it.online && !it.canceling && transcribes(it.key) }
     if (downloading != null) runCatching {
         if (models.items.none { !it.speakers && models.ready(it) } && clips.get(draft) == null) {
             check(queuedRecordings.add(draft, downloading.key))

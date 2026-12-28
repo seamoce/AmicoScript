@@ -58,6 +58,7 @@ internal class ModelDialogs(
             title = { Text(stringResource(R.string.reader_model_remove_title)) }, text = { Text(stringResource(R.string.reader_model_remove_detail)) },
             confirmButton = { TextButton(enabled = !busy, onClick = {
                 removeReaderModel = false
+                if ((app.preparation.state.value as? Preparation.Working)?.key == READER_MODEL) return@TextButton
                 app.local("reader-remove", app.getString(R.string.model_removing), app.getString(R.string.model_remove_failed)) { app.readerModel.remove() }
             }) { Text(stringResource(R.string.model_remove), color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { removeReaderModel = false }) { Text(stringResource(R.string.model_keep)) } })

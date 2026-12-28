@@ -123,7 +123,6 @@
     <string name="download_mobile_data">Use mobile data</string>
     <string name="pack_privacy">The pack is checked and installed on this phone. No connection is needed if the ZIP is stored here.</string>
     <string name="model_connecting">Connecting to the model source…</string>
-    <string name="model_downloading">Downloading: %1$d%% · %2$s of %3$s</string>
     <string name="model_verifying_named">Checking the %1$s pack</string>
     <string name="model_testing">Testing the model on this phone…</string>
     <string name="model_testing_named">Trying out %1$s</string>

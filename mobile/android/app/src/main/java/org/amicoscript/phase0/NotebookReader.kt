@@ -67,20 +67,21 @@ import kotlin.math.abs
 import kotlin.math.ceil
 
 internal data class ReaderNoteActions(val notes: ReaderNotes, val summarize: (() -> Unit)?, val modelReady: Boolean,
-                                      val modelUnsupported: Int?, val download: () -> Unit, val install: () -> Unit, val suggestTitle: (() -> Unit)?,
+                                      val modelUnsupported: Int?, val download: () -> Unit,
+                                      /** Percent, while the model arrives. */ val downloading: Int?, val install: () -> Unit, val suggestTitle: (() -> Unit)?,
                                       val acceptTitle: (String) -> Unit, val editTitle: (String) -> Unit, val dismissTitle: () -> Unit)
 
 @Composable
 internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, continued: Boolean, arrival: () -> Float, run: String?, lines: List<Line>, moments: List<Moment>, tags: List<String>, editTags: () -> Unit, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
                             onBack: () -> Unit, sheet: ReaderSheet, playbackBottom: Dp, onExport: (() -> Unit)?, reportError: () -> Unit,
                             menuItems: @Composable (close: () -> Unit) -> Unit, controls: (@Composable () -> Unit)?,
-                            noteActions: ReaderNoteActions?, speakerActions: ReaderSpeakerActions?, invite: ModelInvite? = null) {
+                            noteActions: ReaderNoteActions?, speakerActions: ReaderSpeakerActions?, invite: ModelInvite? = null, firstTab: ReaderTab = ReaderTab.Transcript) {
     val context = LocalContext.current
     val labels = speakerActions?.labels
     // The transcript shows either speaker setup or a chip to review names.
     val showSpeakers = speakerActions != null && labels == null
     val voicesToConfirm = labels?.takeIf { it.voices.size > 1 && !it.confirmed }?.voices?.size
-    var selectedTab by rememberSaveable { mutableStateOf(ReaderTab.Transcript) }
+    var selectedTab by rememberSaveable { mutableStateOf(firstTab) }
     val tab = if (selectedTab == ReaderTab.Summary && noteActions == null) ReaderTab.Transcript else selectedTab
     var acting by rememberSaveable { mutableStateOf<Int?>(null) }
     var actingMoment by rememberSaveable { mutableStateOf<String?>(null) }
