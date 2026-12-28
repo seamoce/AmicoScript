@@ -78,6 +78,9 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as PhaseApp
+    internal val updateDialog = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        app.updates.dialogResult(it.resultCode)
+    }
     /** The first screen has its content. */
     internal var ready = false
     internal var recordButton: Rect? = null
@@ -113,8 +116,13 @@ class MainActivity : ComponentActivity() {
         if (!app.visible) app.session.note(SessionEvent.Opened)
         app.visible = true
     }
+    override fun onResume() {
+        super.onResume()
+        app.updates.foreground()
+    }
     override fun onStop() {
         super.onStop()
+        app.updates.stopListening()
         if (!isChangingConfigurations) {
             app.visible = false
             app.session.note(SessionEvent.Hidden)
@@ -198,6 +206,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val theme = if (dark) notebookDark else notebookLight
     val reading = remember(dark) { ReadingPalette(dark) }
     var welcomed by remember { mutableStateOf(preferences.getBoolean("welcomed", false)) }
+    var notesSeen by remember { mutableStateOf(preferences.getInt("notesSeen", 0).takeIf { it > 0 }) }
+    var whatsNew by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     var license by rememberSaveable { mutableStateOf(License.Project) }
     var diagnosticRun by rememberSaveable { mutableStateOf<String?>(null) }
@@ -394,6 +404,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         library -> if (searching && review == null) Screen(Place.Library, "search", 2) else Screen(Place.Library, shown.place?.let { "folder-${it.folder}" }, if (shown.place != null) 1 else 0)
         else -> Screen(Place.Loading)
     }
+    val showUpdate = screen.place == Place.Library && started && !splashShown && !introducing &&
+        !searching && review == null && shown.place == null
+    val update = if (showUpdate) app.updates.card(busy || pausedDraft != null) else null
+    val canOpenUpdate by rememberUpdatedState(showUpdate && marked == null)
     val motion = rememberScreenMotion(screen) { recordFrom.also { if (screen.place == Place.Recorder) recordFrom = null } }
     val uncovered by remember { derivedStateOf { motion.cover <= 0f } }
     val kept = remember { arrayOfNulls<ReaderView>(1) }
@@ -429,7 +443,12 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         setup = false
         onboardingModels = false
     }
+    fun markNotesSeen() {
+        notesSeen = BuildConfig.VERSION_CODE
+        preferences.edit { putInt("notesSeen", BuildConfig.VERSION_CODE) }
+    }
     fun finishIntroduction() {
+        markNotesSeen()
         welcomed = true
         introduced = false
         preferences.edit { putBoolean("welcomed", true) }
@@ -562,6 +581,17 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         snackbar.showSnackbar(current, withDismissAction = true, duration = SnackbarDuration.Long)
         app.notices.compareAndSet(current, null)
     }
+    val asking = filtering || organizing != null || renameID != null || deleteIDs.isNotEmpty() || askControls || micBlocked ||
+        discardDraftID != null || discardCaptureToken != null
+    val libraryFree = showRecord && uncovered && !introducing && !asking
+    // Menus and permission requests take the focus too.
+    val canShowNews = libraryFree && started && !splashShown && LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(canShowNews) {
+        if (!canShowNews) return@LaunchedEffect
+        if (unseenNotes(BuildConfig.VERSION_CODE, notesSeen, welcomed) != null) whatsNew = true
+        // Shared audio can come before the introduction, which then never shows: the next update must still find a version.
+        else if (notesSeen == null) markNotesSeen()
+    }
     DisposableEffect(view, activeASR || settingUpModel) {
         view.keepScreenOn = activeASR || settingUpModel
         onDispose { view.keepScreenOn = false }
@@ -616,7 +646,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = if (wide) Dp.Unspecified else 680.dp).fillMaxSize()) {
-                    if (op != null && !activeASR && !activeMic && op?.kind != "model") {
+                    if (op != null && !activeASR && !activeMic && op?.kind != "model" && op?.kind != "app-update") {
                         Surface(color = theme.surface, contentColor = theme.onSurface) {
                             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                                 Text(op?.message.orEmpty())
@@ -645,7 +675,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 if (foldersView && filter == LibraryFilter()) picked = null // Back among the folders, with nothing to select.
                             },
                             folders = foldersView, onFolders = { foldersView = it; preferences.edit { putBoolean("libraryFolders", it) } }, onPlace = { filter = LibraryFilter(it) },
-                            onOrganize = { organizing = it }, picked = marked, onPick = { picked = it }, onRename = { renameID = it }, onDelete = { deleteIDs = it }, inView = started && !splashShown && !introShown)
+                            onOrganize = { organizing = it }, picked = marked, onPick = { picked = it }, onRename = { renameID = it }, onDelete = { deleteIDs = it }, inView = started && !splashShown && !introShown,
+                            update = update, postponeUpdate = app.updates::postpone,
+                            downloadUpdate = { app.updates.download(updateDialog) { canOpenUpdate && hasWindowFocus() } },
+                            restartUpdate = { if (canOpenUpdate && hasWindowFocus()) app.updates.restart() })
                     }
                     if (screen.place != Place.Library && screen.place != Place.Reader) Column(motion.entrance(Modifier
                         .graphicsLayer { alpha = if (motion.spreadingOverLibrary) 0f else 1f }
@@ -689,7 +722,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     appearance = it
                                     preferences.edit { putString("appearance", it.name) }
                                 }, go = { diagnosticRun = null; page = it }, models = { setup = true }, notifications = ::notifications)
-                                SettingsPage.About -> NotebookAbout(state.models, { page = SettingsPage.Licenses },
+                                SettingsPage.About -> NotebookAbout(state.models, if (notesFor(BuildConfig.VERSION_CODE) != null) ({ whatsNew = true }) else null, { page = SettingsPage.Licenses },
                                     linkFailed = { app.notices.value = getString(R.string.external_link_failed) })
                                 SettingsPage.Licenses -> NotebookLicenses { license = it; page = SettingsPage.License }
                                 SettingsPage.License -> NotebookLicense(license)
@@ -885,6 +918,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     }
                 }) { Text(stringResource(R.string.model_remove), color = theme.error) }
             }, dismissButton = { TextButton(onClick = { removeModelID = null }) { Text(stringResource(R.string.model_keep)) } })
+        if (whatsNew && (libraryFree || page == SettingsPage.About)) notesFor(BuildConfig.VERSION_CODE)?.let { notes ->
+            WhatsNewSheet(notes) { whatsNew = false; markNotesSeen() }
+        }
         if (filtering) FilterSheet(state.clips, state.organization, shown, close = { filtering = false }) { filter = it; picked = null; filtering = false }
         organizing?.let { request ->
             OrganizationSheet(app, request, state.clips, state.organization) { changed -> organizing = null; if (changed) picked = null }

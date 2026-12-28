@@ -51,6 +51,7 @@ internal class PhaseApp : Application() {
     val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val preferences by lazy { getSharedPreferences("notebook", Context.MODE_PRIVATE) }
+    val updates by lazy { PlayUpdates(this) }
     val preparation = ModelPreparation(this)
     val readerModel by lazy { ReaderModel(this) }
     val readerGeneration = ReaderGeneration(this)

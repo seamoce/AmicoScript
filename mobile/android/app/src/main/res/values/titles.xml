@@ -7,7 +7,6 @@
     <string name="select">Select</string>
     <string name="select_all">Select all</string>
     <string name="clear_selection">Cancel selection</string>
-    <string name="none_selected">None selected</string>
     <plurals name="selected_count"><item quantity="one">%d selected</item><item quantity="other">%d selected</item></plurals>
     <string name="delete">Delete</string>
     <string name="delete_recording">Delete recording</string>

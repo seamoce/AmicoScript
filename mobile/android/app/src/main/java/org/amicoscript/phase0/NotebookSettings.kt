@@ -99,7 +99,7 @@ private const val PROJECT = "https://github.com/seamoce/AmicoScript"
 private const val WEBSITE = "https://seamoce.github.io/AmicoScript/"
 
 @Composable
-internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, linkFailed: () -> Unit) {
+internal fun NotebookAbout(models: List<Model>, whatsNew: (() -> Unit)?, licenses: () -> Unit, linkFailed: () -> Unit) {
     val context = LocalContext.current
     val info = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0) }
     val colors = MaterialTheme.colorScheme
@@ -114,6 +114,10 @@ internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, linkFailed
             }
         }
         SettingsGroup(stringResource(R.string.project)) {
+            if (whatsNew != null) {
+                SettingsLink(stringResource(R.string.whats_new), whatsNew)
+                SettingsRule()
+            }
             ExternalLink(stringResource(R.string.website), WEBSITE, linkFailed)
             SettingsRule()
             ExternalLink(stringResource(R.string.privacy_policy), "${WEBSITE}privacy-android.html", linkFailed)
@@ -176,7 +180,8 @@ internal enum class License(val file: String, val component: String = "", @get:S
     LiteRtLm("LiteRT-LM-LICENSE.txt", "LiteRT-LM"),
     LiteRtLmNotices("LiteRT-LM-THIRD_PARTY_NOTICE.txt", title = R.string.litert_lm_notices),
     LiteRt("LiteRT-LICENSE.txt", "LiteRT"),
-    LiteRtNotices("LiteRT-THIRD_PARTY_NOTICE.txt", title = R.string.litert_notices);
+    LiteRtNotices("LiteRT-THIRD_PARTY_NOTICE.txt", title = R.string.litert_notices),
+    PlayUpdate("Google-Play-LICENSE.txt", title = R.string.play_update_licence);
 
     @Composable fun label() = if (title == 0) component else stringResource(title)
 }

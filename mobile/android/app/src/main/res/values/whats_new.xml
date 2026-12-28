@@ -1,0 +1,12 @@
+<resources>
+    <string name="whats_new">What’s new in this version</string>
+    <string name="whats_new_title">What’s new in %1$s</string>
+    <string name="whats_new_subtitle">What changes from today.</string>
+    <string name="whats_new_close">Got it</string>
+    <string name="whats_new_23_models">Choose the right model</string>
+    <string name="whats_new_23_models_detail">Each model says where it works best and how long it takes.</string>
+    <string name="whats_new_23_selection">Calmer selection</string>
+    <string name="whats_new_23_selection_detail">Long press a recording: the list stays still.</string>
+    <string name="whats_new_23_recorder">Pause without jumps</string>
+    <string name="whats_new_23_recorder_detail">The recorder’s buttons no longer move.</string>
+</resources>

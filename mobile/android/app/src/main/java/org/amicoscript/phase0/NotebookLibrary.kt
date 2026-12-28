@@ -3,6 +3,11 @@ package org.amicoscript.phase0
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -112,6 +117,7 @@ internal fun NotebookLibrary(
     resumeDraft: (String) -> Unit, saveDraft: (String) -> Unit, discardDraft: (String) -> Unit,
     organization: LibraryOrganization, filter: LibraryFilter, onFilter: () -> Unit, onTag: (String) -> Unit, folders: Boolean, onFolders: (Boolean) -> Unit, onPlace: (LibraryPlace?) -> Unit, onOrganize: (Organize) -> Unit,
     picked: List<String>?, onPick: (List<String>?) -> Unit, onRename: (String) -> Unit, onDelete: (List<String>) -> Unit, inView: Boolean,
+    update: UpdateCard?, postponeUpdate: () -> Unit, downloadUpdate: () -> Unit, restartUpdate: () -> Unit,
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -208,7 +214,13 @@ internal fun NotebookLibrary(
             onFolders(next)
         }
     }
+    val updateNotice: @Composable (Modifier) -> Unit = { modifier ->
+        // It stays during selection, so the list does not move.
+        LibraryUpdateCard(update, !selecting, postponeUpdate, downloadUpdate, restartUpdate, modifier)
+    }
     val heading: @Composable (String, Boolean) -> Unit = { text, first ->
+        // Keep the first heading's key. The card scrolls away with it on a short screen.
+        if (first) updateNotice(Modifier)
         if (first && place == null && filter.tags.isEmpty()) Row(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 2.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(text, Modifier.weight(1f).semantics { heading() }, color = colors.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
             switch()
@@ -222,7 +234,7 @@ internal fun NotebookLibrary(
         }
     }
     if (all.isEmpty() && drafts.isEmpty() && place == null) {
-        Box(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, bottom = 88.dp), contentAlignment = Alignment.Center) {
+        EmptyLibraryFrame(updateNotice) {
             EmptyLibraryMessage(stringResource(R.string.empty_library), stringResource(R.string.empty_library_hint), stringResource(R.string.import_audio), onImport, !busy, glyph = null, inView)
         }
     } else if (overview) {
@@ -258,7 +270,7 @@ internal fun NotebookLibrary(
             }
         }
     } else if (clips.isEmpty() && drafts.isEmpty()) {
-        Box(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, bottom = 88.dp), contentAlignment = Alignment.Center) {
+        EmptyLibraryFrame(updateNotice) {
             EmptyLibraryMessage(stringResource(R.string.empty_filter))
         }
     } else if (loaded != null) {
@@ -285,6 +297,67 @@ internal fun NotebookLibrary(
                             LibraryRow(entry, entry.clip.displayTitle(context, locale), folder, organization.tags(id), today, locale, busy,
                                 picked = picked?.contains(id), mark = { mark.value },
                                 pick = { onPick(togglePick(picked, id)) }, open = open, modifier = actions)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyLibraryFrame(update: @Composable (Modifier) -> Unit, content: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val viewport = maxHeight
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            update(Modifier.padding(horizontal = 16.dp))
+            Box(Modifier.fillMaxWidth().heightIn(min = viewport).padding(start = 24.dp, end = 24.dp, bottom = 88.dp),
+                contentAlignment = Alignment.Center) { content() }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LibraryUpdateCard(update: UpdateCard?, enabled: Boolean, later: () -> Unit, download: () -> Unit, restart: () -> Unit, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    AnimatedContent(update, modifier = modifier, label = "app update", transitionSpec = {
+        (fadeIn(tween(200)) togetherWith fadeOut(tween(200))).using(SizeTransform { _, _ -> tween(200) })
+    }) { card ->
+        if (card != null) {
+            val current = card == update
+            val title = when (card) {
+                UpdateCard.Available -> R.string.update_available
+                UpdateCard.Downloading -> R.string.update_downloading
+                UpdateCard.Ready, UpdateCard.ReadyWhileBusy -> R.string.update_ready
+                UpdateCard.Installing -> R.string.update_installing
+            }
+            val detail = when (card) {
+                UpdateCard.Available -> R.string.update_available_detail
+                UpdateCard.Downloading -> R.string.update_downloading_detail
+                UpdateCard.Ready -> R.string.update_ready_detail
+                UpdateCard.ReadyWhileBusy -> R.string.update_wait_detail
+                UpdateCard.Installing -> null
+            }
+            Card(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 20.dp)
+                .then(if (current) Modifier else Modifier.clearAndSetSemantics { }), shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = colors.primaryContainer, contentColor = colors.onSurface)) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CompositionLocalProvider(LocalContentColor provides colors.primary) { NotebookIcon(Glyph.Import) }
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                            detail?.let { Text(stringResource(it), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
+                        }
+                    }
+                    if (current && (card == UpdateCard.Available || card == UpdateCard.Ready)) FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                        if (card == UpdateCard.Available) TextButton(later, Modifier.heightIn(min = 48.dp), enabled,
+                            colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurfaceVariant)) {
+                            Text(stringResource(R.string.update_later), style = MaterialTheme.typography.titleMedium)
+                        }
+                        TextButton(if (card == UpdateCard.Ready) restart else download, Modifier.heightIn(min = 48.dp), enabled) {
+                            Text(stringResource(if (card == UpdateCard.Ready) R.string.update_restart else R.string.update_download), style = MaterialTheme.typography.titleMedium)
                         }
                     }
                 }
@@ -381,7 +454,7 @@ private fun SelectionBar(picked: List<String>, total: Int, enabled: Boolean, cle
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).padding(horizontal = 4.dp).heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically) {
         NotebookIconButton(Glyph.Clear, R.string.clear_selection, enabled, clear)
-        Text(if (picked.isEmpty()) stringResource(R.string.none_selected) else pluralStringResource(R.plurals.selected_count, picked.size, picked.size), Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() },
+        Text(pluralStringResource(R.plurals.selected_count, picked.size, picked.size), Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() },
             style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         NotebookIconButton(Glyph.Folder, R.string.move_to_folder, enabled && picked.isNotEmpty()) { organize(OrganizeKind.Move) }
         NotebookIconButton(Glyph.Tag, R.string.tags, enabled && picked.isNotEmpty()) { organize(OrganizeKind.Tags) }
