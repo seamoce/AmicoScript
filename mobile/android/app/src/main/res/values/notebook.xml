@@ -10,6 +10,8 @@
     <string name="import_audio">Import audio</string>
     <string name="more">More options</string>
     <string name="models">Models</string>
+    <string name="models_arriving">Models · %1$d%%</string>
+    <string name="more_downloading">More options. A model is downloading</string>
     <string name="notification_controls">Notification controls</string>
     <string name="record">Record</string>
     <string name="today">Today</string>
@@ -55,7 +57,7 @@
     <string name="choose_model">Choose model</string>
     <string name="transcribing_now">Transcribing…</string>
     <string name="loading_model">Preparing the model…</string>
-    <string name="transcription_background">You can leave the app. Every written line is saved.</string>
+    <string name="transcription_background">You can leave the app, but it finishes much sooner if you keep it open. Every written line is saved.</string>
     <string name="transcription_foreground">Keep the app visible. Without notification controls, leaving pauses transcription.</string>
     <string name="playback_position">%1$s of %2$s</string>
     <string name="playback_seek">Playback position</string>

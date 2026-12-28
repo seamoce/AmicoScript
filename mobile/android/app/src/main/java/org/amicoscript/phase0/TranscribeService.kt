@@ -19,12 +19,17 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
-// Allows four hours of audio at the benchmark target with room for setup, below Play’s two-hour daily mark for one run.
-private const val WAKE_LOCK_TIMEOUT_MS = 90 * 60 * 1000L
+// Renewed after every saved window. The slowest one measured in the background took 49 seconds.
+private const val WINDOW_LEASE_MS = 10 * 60 * 1000L
+// Telling voices apart is one long native call, with nothing to renew on.
+private const val SPEAKER_LEASE_MS = 60 * 60 * 1000L
+// About three and a half hours of audio at the slowest background pace measured. Only such runs pass Play’s two-hour daily mark.
+private const val WAKE_LIMIT_MS = 3 * 60 * 60 * 1000L
 
 internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
     private val stop = AtomicReference<String?>(null)
-    private val wakeLock = AtomicReference<PowerManager.WakeLock?>(null)
+    private val wakeLock = AtomicReference<WakeLease?>(null)
+    @Volatile private var leftScreen = false
     @Volatile private var decoder: Decoder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -41,9 +46,10 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
         try {
             promote(progressNote(getString(R.string.loading_model), null), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             val lock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "org.amicoscript:TranscribeService")
-            wakeLock.set(lock)
             lock.setReferenceCounted(false)
-            lock.acquire(WAKE_LOCK_TIMEOUT_MS)
+            val lease = WakeLease(WAKE_LIMIT_MS, SystemClock::elapsedRealtime, lock::acquire) { if (lock.isHeld) lock.release() }
+            wakeLock.set(lease)
+            lease.renew(WINDOW_LEASE_MS)
         } catch (failure: Throwable) {
             releaseWakeLock()
             if (failure !is Exception && failure !is LinkageError) throw failure
@@ -51,13 +57,26 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
             finish(id)
             return Service.START_NOT_STICKY
         }
-        app.onHidden = { if (!app.controls(ASR_CHANNEL)) pause("notification_unavailable") }
+        app.onHidden = {
+            leftScreen = true
+            if (!app.controls(ASR_CHANNEL)) pause("notification_unavailable")
+        }
         app.io.launch {
             try {
                 val model = app.models.get(modelID)
-                val clip = requireNotNull(app.clips.get(clipID))
+                val queued = intent?.getBooleanExtra("queuedRecording", false) == true
+                val clip = app.clips.get(clipID)
+                if (queued) {
+                    if (clip == null || app.journal.runsFor(clipID).isNotEmpty()) {
+                        app.queuedRecordings.drop(clipID)
+                        return@launch
+                    }
+                    if (app.queuedRecordings.pending.value[clipID] != modelID || !app.models.ready(model)) return@launch
+                }
+                requireNotNull(clip)
                 val original = if (runID == null) app.journal.create(clipID, clip.duration, modelID, model.revision)
                     else requireNotNull(app.journal.run(runID))
+                app.queuedRecordings.drop(clipID) // A durable run now owns recovery, manual or automatic.
                 var run = original
                 check(run.clip == clip.id && run.duration == clip.duration && run.model == model.id && run.revision == model.revision)
                 check(run.version == CHECKPOINT_VERSION)
@@ -91,10 +110,13 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                                 PcmSource(clip).use { pcm ->
                                     val runner = Runner(app.journal)
                                     while (!run.done) {
+                                        leftScreen = false
+                                        val opened = app.visible // Read after the reset, so leaving in between still counts.
                                         val updated = runner.next(run, pcm::read, { samples ->
                                             // Exactly digital silence is intentionally skipped; no speech/noise gate.
                                             if (samples.all { it == 0f }) Decoded(emptyList()) else loaded.decode(samples)
-                                        }, ::checkActive)
+                                        }, ::checkActive) { monitor.latest.copy(visible = opened && !leftScreen) }
+                                        wakeLock.get()?.renew(WINDOW_LEASE_MS)
                                         if (!payload.has("firstCommitSeconds")) payload.put("firstCommitSeconds", elapsed(started))
                                         if (!payload.has("firstTextSeconds") && updated.nextID > run.nextID)
                                             payload.put("firstTextSeconds", elapsed(started))
@@ -142,6 +164,7 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
         if (run.nextID == 0 || !app.models.ready(app.models.get(SPEAKER_MODEL))) return
         val message = getString(R.string.speaker_separating)
         app.update(token, message)
+        wakeLock.get()?.renew(SPEAKER_LEASE_MS)
         withContext(Dispatchers.Main.immediate) { if (stop.get() == null) show(progressNote(message, null)) }
         try {
             runSpeakerPass(app.models, app.journal, clip, run, ::checkActive)
@@ -159,7 +182,7 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
         actions = listOf(getString(R.string.pause) to PAUSE))
 
     private fun releaseWakeLock() {
-        wakeLock.getAndSet(null)?.let { if (it.isHeld) it.release() }
+        wakeLock.getAndSet(null)?.close()
     }
     private fun checkActive() {
         if (!app.visible && !app.controls(ASR_CHANNEL)) {
@@ -195,6 +218,9 @@ private class AttemptMonitor(private val context: Context, private val started: 
     private val samples = mutableListOf<Sample>()
     private val initialBattery = battery()
     private var done = false
+    /** Refreshed once a second here, so saving a window only reads a field. */
+    @Volatile var latest = WindowConditions()
+        private set
     private data class Sample(val t: Double, val rss: Long?, val thermal: Int)
 
     init {
@@ -203,17 +229,19 @@ private class AttemptMonitor(private val context: Context, private val started: 
     }
     private fun battery(): JSONObject {
         fun property(key: Int) = battery.getIntProperty(key).takeIf { it != Int.MIN_VALUE }
-        val plug = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)
         return JSONObject().put("percent", property(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: JSONObject.NULL)
             .put("chargeMicroAh", property(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER) ?: JSONObject.NULL)
-            .put("plugged", plug ?: JSONObject.NULL).put("powerSave", power.isPowerSaveMode)
+            .put("plugged", plugged() ?: JSONObject.NULL).put("powerSave", power.isPowerSaveMode)
     }
+    private fun plugged() = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)
     @Synchronized private fun sample() {
         if (done) return
-        val rss = runCatching { File("/proc/self/status").useLines { lines ->
-            lines.firstOrNull { it.startsWith("VmRSS:") }?.trim()?.split(Regex("\\s+"))?.getOrNull(1)?.toLongOrNull()?.times(1024)
-        } }.getOrNull()
-        samples.add(Sample(elapsed(started), rss, power.currentThermalStatus))
+        val status = runCatching { File("/proc/self/status").useLines { processStatus(it) } }.getOrNull()
+        val thermal = power.currentThermalStatus
+        // The cable changes rarely: ask Android every ten samples.
+        val plug = if (samples.size % 10 == 0) runCatching { plugged() }.getOrNull() else latest.plugged
+        latest = WindowConditions(null, runCatching { power.isInteractive }.getOrNull(), status?.allowedCpus, thermal, plug)
+        samples.add(Sample(elapsed(started), status?.rssBytes, thermal))
     }
     @Synchronized fun finish(): JSONObject {
         sample()

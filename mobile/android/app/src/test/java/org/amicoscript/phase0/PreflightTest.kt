@@ -19,6 +19,21 @@ class PreflightTest {
         assertNull(TranscriptionPace(50.0, Double.NaN).estimate(20.0))
     }
 
+    @Test fun olderRunsLeaveOutWindowsSlowedInTheBackground() {
+        fun windows(vararg seconds: Double) = seconds.map { WindowPace(26.0, it, hasText = true) }
+        // Seconds from one phone: a few windows with the app open, then the background.
+        val mixed = unthrottledPace(windows(3.67, 3.27, 2.73, 2.35, 4.42, 18.79, 28.08, 49.15))!!
+        assertEquals(5 * 26.0, mixed.audioSeconds, 0.0)
+        assertEquals(16.44, mixed.processingSeconds, 1e-9)
+        // With the app open, heat alone never drops a window.
+        assertEquals(4 * 26.0, unthrottledPace(windows(1.69, 2.39, 3.05, 3.87))!!.audioSeconds, 0.0)
+        // Skipped silence is not a pace.
+        val silence = WindowPace(26.0, 0.01, hasText = false)
+        assertEquals(TranscriptionPace(26.0, 2.0), unthrottledPace(listOf(silence) + windows(2.0)))
+        assertNull(unthrottledPace(listOf(silence)))
+        assertNull(unthrottledPace(emptyList()))
+    }
+
     @Test fun readerEligibilityNeedsFiveGiBTotalAndEnoughAvailableMemoryOnlyAtGeneration() {
         val gib = 1024L * 1024 * 1024
         assertFalse(ReaderMemory.supported(5 * gib - 1))

@@ -11,6 +11,10 @@ internal fun Word.json() = JSONObject().put("word", word).put("start", start).pu
 internal fun Line.json() = JSONObject().put("id", id).put("text", text).put("start", start).put("end", end).apply {
     if (words.isNotEmpty()) put("words", JSONArray(words.map(Word::json)))
 }
+internal fun WindowConditions.json() = JSONObject().apply {
+    visible?.let { put("visible", it) }; screenOn?.let { put("screenOn", it) }; allowedCpus?.let { put("allowedCpus", it) }
+    thermal?.let { put("thermal", it) }; plugged?.let { put("plugged", it) }
+}
 internal fun <T> JSONArray.list(f: (JSONObject) -> T): List<T> = List(length()) { f(getJSONObject(it)) }
 internal fun JSONObject.word() = Word(getString("word"), getDouble("start"), getDouble("end"))
 internal fun JSONObject.line() = Line(getDouble("start"), getDouble("end"), getString("text"), optJSONArray("words")?.list { it.word() }.orEmpty(), getInt("id"))
@@ -37,6 +41,8 @@ internal class Journal(file: File) : AutoCloseable {
         db.execSQL("CREATE TABLE IF NOT EXISTS reader_notes(run TEXT PRIMARY KEY, edit INTEGER NOT NULL DEFAULT 0, summary TEXT, title TEXT, declined INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE IF NOT EXISTS clip_people(clip TEXT PRIMARY KEY NOT NULL, names TEXT NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS run_speakers(run TEXT PRIMARY KEY NOT NULL, labels TEXT NOT NULL, updated INTEGER NOT NULL)")
+        // Totals of the windows processed with the app visible. Runs from before this table get theirs on first read.
+        db.execSQL("CREATE TABLE IF NOT EXISTS run_pace(run TEXT PRIMARY KEY NOT NULL, audio REAL NOT NULL, seconds REAL NOT NULL)")
         // Bookmarks and notes belong to the clip, by audio time, so a new run or a correction keeps them.
         db.execSQL("CREATE TABLE IF NOT EXISTS clip_moments(id TEXT PRIMARY KEY NOT NULL, clip TEXT NOT NULL, at REAL NOT NULL, bookmarked INTEGER NOT NULL, name TEXT, note TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL)")
         db.execSQL("CREATE INDEX IF NOT EXISTS clip_moments_by_clip ON clip_moments(clip, at)")
@@ -57,11 +63,29 @@ internal class Journal(file: File) : AutoCloseable {
     fun runsFor(clip: String): List<Run> = runs("clip = ?", clip)
     fun latestRun(): Run? = runs("1=1", null, " LIMIT 1").firstOrNull()
 
-    /** Sample only completed runs with speech from the same model setup on this device. */
+    /**
+     * The latest completed run with speech from the same model setup on this device, counting only windows processed with the app visible.
+     * Android can slow the app down many times in the background, so a run done entirely there is passed over.
+     */
     fun transcriptionPace(model: Model): TranscriptionPace? = db.rawQuery(
-        "SELECT duration,seconds FROM runs WHERE model=? AND revision=? AND version=? AND cursor * $OWNED >= duration AND nextID>0 AND seconds>0 ORDER BY rowid DESC LIMIT 1",
+        """SELECT runs.id,run_pace.audio,run_pace.seconds FROM runs LEFT JOIN run_pace ON run_pace.run=runs.id
+            WHERE model=? AND revision=? AND version=? AND cursor * $OWNED >= duration AND nextID>0 AND runs.seconds>0
+            AND (run_pace.audio IS NULL OR run_pace.audio>0) ORDER BY runs.rowid DESC LIMIT 1""",
         arrayOf(model.id, model.revision, CHECKPOINT_VERSION.toString())
-    ).use { if (it.moveToFirst()) TranscriptionPace(it.getDouble(0), it.getDouble(1)) else null }
+    ).use {
+        if (!it.moveToFirst()) null
+        else if (it.isNull(1)) olderPace(it.getString(0))
+        else TranscriptionPace(it.getDouble(1), it.getDouble(2))
+    }
+
+    /** Saved after the first read, because it has to parse the whole transcript. */
+    private fun olderPace(run: String): TranscriptionPace? {
+        val pace = unthrottledPace(checkpoints(run).map {
+            WindowPace(it.getDouble("ownedEnd") - it.getDouble("ownedStart"), it.getDouble("processingSeconds"), it.getJSONArray("segments").length() > 0)
+        }) ?: return null
+        db.execSQL("INSERT OR IGNORE INTO run_pace SELECT id,?,? FROM runs WHERE id=?", arrayOf<Any>(pace.audioSeconds, pace.processingSeconds, run))
+        return pace
+    }
 
     private fun runs(where: String, arg: String?, limit: String = "") = db.rawQuery(
         "SELECT id,clip,model,revision,version,duration,cursor,nextID,seconds FROM runs WHERE $where ORDER BY rowid DESC$limit", arg?.let { arrayOf(it) }
@@ -218,13 +242,15 @@ internal class Journal(file: File) : AutoCloseable {
             previous.lastOrNull()?.getJSONArray("deferred")?.list { it.word() }.orEmpty())
     }
 
-    fun commit(expected: Run, stitched: Stitched, decoded: Decoded, window: Window, seconds: Double): Run {
+    fun commit(expected: Run, stitched: Stitched, decoded: Decoded, window: Window, seconds: Double,
+               conditions: WindowConditions? = null): Run {
         check(expected.version == CHECKPOINT_VERSION && !expected.done)
         check(window == Window.at(expected.cursor, expected.duration))
         val payload = JSONObject().put("ordinal", expected.cursor).put("ownedStart", window.start).put("ownedEnd", window.end)
             .put("readStart", window.readStart).put("readEnd", window.readEnd).put("processingSeconds", seconds)
             .put("language", decoded.language ?: JSONObject.NULL).put("segments", JSONArray(stitched.lines.map(Line::json)))
             .put("deferred", JSONArray(stitched.deferred.map(Word::json)))
+        conditions?.let { payload.put("conditions", it.json()) }
         db.beginTransaction()
         try {
             val advanced = db.update("runs", ContentValues().apply {
@@ -235,6 +261,12 @@ internal class Journal(file: File) : AutoCloseable {
             db.insertOrThrow("windows", null, ContentValues().apply {
                 put("run", expected.id); put("ordinal", expected.cursor); put("payload", payload.toString())
             })
+            conditions?.visible?.let { visible ->
+                val counted = visible && stitched.lines.isNotEmpty()
+                db.execSQL("INSERT OR IGNORE INTO run_pace VALUES (?,0,0)", arrayOf(expected.id))
+                if (counted) db.execSQL("UPDATE run_pace SET audio=audio+?, seconds=seconds+? WHERE run=?",
+                    arrayOf<Any>(window.end - window.start, seconds, expected.id))
+            }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
         return requireNotNull(run(expected.id))
@@ -256,6 +288,7 @@ internal class Journal(file: File) : AutoCloseable {
             db.delete("attempts", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("edits", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("reader_notes", "run IN (SELECT id FROM runs WHERE clip=?)", args)
+            db.delete("run_pace", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("run_speakers", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("clip_people", "clip=?", args)
             db.delete("clip_moments", "clip=?", args)
@@ -270,7 +303,8 @@ internal class Journal(file: File) : AutoCloseable {
 }
 
 internal class Runner(private val journal: Journal) {
-    fun next(run: Run, audio: (Window) -> FloatArray, decoder: (FloatArray) -> Decoded, checkActive: () -> Unit): Run {
+    fun next(run: Run, audio: (Window) -> FloatArray, decoder: (FloatArray) -> Decoded, checkActive: () -> Unit,
+             conditions: () -> WindowConditions? = { null }): Run {
         checkActive()
         val start = System.nanoTime()
         val window = Window.at(run.cursor, run.duration)
@@ -278,6 +312,8 @@ internal class Runner(private val journal: Journal) {
         checkActive()
         val stitched = stitch(decoded.lines, window, journal.seam(run, window.start - CONTEXT), run.nextID)
         checkActive()
-        return journal.commit(run, stitched, decoded, window, (System.nanoTime() - start) / 1e9)
+        val seconds = (System.nanoTime() - start) / 1e9
+        // Diagnostics must never cost a window.
+        return journal.commit(run, stitched, decoded, window, seconds, runCatching(conditions).getOrNull())
     }
 }

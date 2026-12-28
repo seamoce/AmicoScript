@@ -201,6 +201,34 @@ class LocalPipelineTest {
         }
     }
 
+    @Test fun estimateCountsOnlyWindowsWithTheAppVisible() = work { root ->
+        val model = Models(instrumentation.targetContext, File(root, "models")).items.first()
+        fun Journal.finish(vararg windows: Pair<Boolean?, Double>): Run {
+            var run = create("clip", windows.size * OWNED.toDouble(), model.id, model.revision)
+            windows.forEachIndexed { index, (visible, seconds) ->
+                val window = Window.at(index, run.duration)
+                val line = Line(window.start + 1, window.start + 2, "Saved text", id = index)
+                run = commit(run, Stitched(listOf(line), emptyList()), Decoded(listOf(line)), window, seconds,
+                    visible?.let { WindowConditions(it, screenOn = it, allowedCpus = "0-3") })
+            }
+            return run
+        }
+        Journal(File(root, "journal")).use { journal ->
+            assertNull(journal.transcriptionPace(model))
+            val older = journal.finish(null to 2.0, null to 20.0) // Saved before windows recorded visibility.
+            repeat(2) { assertEquals(TranscriptionPace(26.0, 2.0), journal.transcriptionPace(model)) }
+            assertFalse(journal.checkpoints(older.id).first().has("conditions"))
+            val mixed = journal.finish(true to 3.0, false to 21.0)
+            assertEquals(TranscriptionPace(26.0, 3.0), journal.transcriptionPace(model))
+            assertEquals("0-3", journal.checkpoints(mixed.id).last().getJSONObject("conditions").getString("allowedCpus"))
+            assertEquals(24.0, mixed.processingSeconds, 0.0)
+            journal.finish(false to 19.0, false to 22.0) // Entirely in the background: keep the earlier pace.
+            assertEquals(TranscriptionPace(26.0, 3.0), journal.transcriptionPace(model))
+            journal.removeClip("clip")
+            assertNull(journal.transcriptionPace(model))
+        }
+    }
+
     @Test fun deletionRetriedAfterReopenDoesNotResurrectAudioOrEraseAnotherClip() = work { root ->
         val audioRoot = File(root, "clips")
         val draftRoot = File(root, "drafts")

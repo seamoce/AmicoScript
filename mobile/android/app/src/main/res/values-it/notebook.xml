@@ -10,6 +10,8 @@
     <string name="import_audio">Importa audio</string>
     <string name="more">Altre opzioni</string>
     <string name="models">Modelli</string>
+    <string name="models_arriving">Modelli · %1$d%%</string>
+    <string name="more_downloading">Altre opzioni. Scaricamento di un modello in corso</string>
     <string name="notification_controls">Controlli nelle notifiche</string>
     <string name="record">Registra</string>
     <string name="today">Oggi</string>
@@ -55,7 +57,7 @@
     <string name="choose_model">Scegli un modello</string>
     <string name="transcribing_now">Scrivo…</string>
     <string name="loading_model">Preparo il modello…</string>
-    <string name="transcription_background">Puoi uscire dall’app. Ogni riga scritta è già salvata.</string>
+    <string name="transcription_background">Puoi uscire dall’app, ma se la tieni aperta finisce molto prima. Ogni riga scritta è già salvata.</string>
     <string name="transcription_foreground">Tieni l’app aperta. Senza i controlli nelle notifiche, la trascrizione si mette in pausa quando esci.</string>
     <string name="playback_position">%1$s di %2$s</string>
     <string name="playback_seek">Posizione di riproduzione</string>
