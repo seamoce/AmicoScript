@@ -19,8 +19,8 @@ internal enum class ModelGuide(
 }
 
 internal fun recommendedModelGuide(totalBytes: Long, freeBytes: Long, baseBytes: Long, parakeetBytes: Long): ModelGuide {
-    // Android reports usable RAM: 6 GB phones report about 5.3–5.8 GB, while 4 GB phones report less than 4 GB.
-    if (totalBytes < 5_000_000_000L) return ModelGuide.Base
+    // Android excludes reserved RAM; 7 GB reported leaves room for 8 GB phones without including 6 GB phones.
+    if (totalBytes < 7_000_000_000L) return ModelGuide.Base
     return if (hasModelSpace(freeBytes, baseBytes) && !hasModelSpace(freeBytes, parakeetBytes)) ModelGuide.Base else ModelGuide.Parakeet
 }
 
