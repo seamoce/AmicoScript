@@ -53,6 +53,8 @@ android {
             externalNativeBuild { cmake { arguments += "-DCMAKE_BUILD_TYPE=Release" } }
         }
         release {
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Without the upload key this is sideload only, signed with the local development key.
             signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
             ndk { debugSymbolLevel = "SYMBOL_TABLE" }
