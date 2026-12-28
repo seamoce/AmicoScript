@@ -30,6 +30,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.Layout
@@ -175,6 +176,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
     fun save(moment: Moment) {
         scope.launch { if (!app.saveMoment(moment)) app.notices.value = app.getString(R.string.moments_save_failed) }
     }
+    fun removeBookmark(moment: Moment) = save(moment.copy(bookmarked = false))
     fun speakerOf(line: Line?) = line?.let { labels?.assignments?.get(it.id) }?.let { labels?.displayName(context, it) }
     fun caption(moment: Moment): String {
         val line = momentLine(moment.at, lines)
@@ -195,6 +197,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
     }
     BackHandler(finding) { closeFind() }
     BackHandler(tab != ReaderTab.Transcript && !finding) { selectTab(ReaderTab.Transcript) }
+    val momentReveals = rememberSwipeRevealGroup(momentsList, enabled = enabled && tab == ReaderTab.Moments && showTabs)
     LaunchedEffect(tab, jumpTo, skip) {
         val index = jumpTo
         if (tab == ReaderTab.Transcript && index != null) {
@@ -283,9 +286,21 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                                 items(moments.size, key = { moments[it].id }) { i ->
                                     val moment = moments[i]
                                     val line = momentLine(moment.at, lines)
-                                    MomentCard(moment, line, speakerOf(line), palette, enabled, open = {
-                                        playSource(line?.start ?: moment.at, line?.let(lines::indexOf)?.takeIf { it >= 0 })
-                                    }, edit = { actingMoment = moment.id })
+                                    SwipeActionRow(momentReveals, MaterialTheme.colorScheme.surfaceContainerLow,
+                                        start = buildList {
+                                            if (moment.bookmarked) add(SwipeRowAction(Glyph.Tag, R.string.bookmark_rename) { naming = moment })
+                                            if (moment.hasNote) add(SwipeRowAction(Glyph.Edit, R.string.note_edit) { editingNote = moment })
+                                        },
+                                        end = if (moment.bookmarked) listOf(
+                                            SwipeRowAction(Glyph.BookmarkOutline, R.string.bookmark_remove, destructive = true) { removeBookmark(moment) },
+                                        ) else emptyList(),
+                                        onClick = { playSource(line?.start ?: moment.at, line?.let(lines::indexOf)?.takeIf { it >= 0 }) },
+                                        modifier = Modifier.clip(cardShape), enabled = enabled,
+                                    ) { actions, open ->
+                                        MomentCard(moment, line, speakerOf(line), palette, enabled, open, edit = {
+                                            momentReveals.dismiss(); actingMoment = moment.id
+                                        }, modifier = actions)
+                                    }
                                 }
                             }
                             if (moments.isNotEmpty()) MomentsExportButton(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 24.dp), enabled) {
@@ -367,7 +382,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
             SheetAction(Glyph.Edit, stringResource(if (moment.hasNote) R.string.note_edit else R.string.note_write)) { done { editingNote = moment } }
             if (moment.bookmarked) {
                 SheetAction(Glyph.Tag, stringResource(R.string.bookmark_rename)) { done { naming = moment } }
-                SheetAction(Glyph.BookmarkOutline, stringResource(R.string.bookmark_remove)) { done { save(moment.copy(bookmarked = false)) } }
+                SheetAction(Glyph.BookmarkOutline, stringResource(R.string.bookmark_remove)) { done { removeBookmark(moment) } }
             }
             if (moment.hasNote) SheetAction(Glyph.Trash, stringResource(R.string.note_delete), MaterialTheme.colorScheme.error) {
                 done { save(moment.copy(note = null)) }

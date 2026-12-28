@@ -16,6 +16,7 @@
     <string name="folder_exists">A folder already has that name.</string>
     <string name="organize_failed">Could not save the change. Try again.</string>
     <string name="move_to_folder">Move to folder</string>
+    <string name="swipe_move">Move</string>
     <string name="add_tag">Add a tag</string>
     <string name="add_named_tag">Add tag %1$s</string>
     <string name="remove_tag">Remove tag %1$s</string>

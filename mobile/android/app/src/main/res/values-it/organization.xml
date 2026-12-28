@@ -16,6 +16,7 @@
     <string name="folder_exists">Esiste già una cartella con questo nome.</string>
     <string name="organize_failed">Non è stato possibile salvare la modifica. Riprova.</string>
     <string name="move_to_folder">Sposta in cartella</string>
+    <string name="swipe_move">Sposta</string>
     <string name="add_tag">Aggiungi un tag</string>
     <string name="add_named_tag">Aggiungi il tag %1$s</string>
     <string name="remove_tag">Rimuovi il tag %1$s</string>

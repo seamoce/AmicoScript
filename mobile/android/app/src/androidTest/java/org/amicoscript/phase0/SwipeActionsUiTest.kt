@@ -1,0 +1,202 @@
+package org.amicoscript.phase0
+
+import android.content.Intent
+import android.graphics.Rect
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class SwipeActionsUiTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val app = instrumentation.targetContext.applicationContext as PhaseApp
+    private val automation get() = instrumentation.uiAutomation
+    private val title = "Synthetic swipe recording"
+    private val secondTitle = "Second synthetic recording"
+
+    @Test fun librarySwipesRevealActionsWithoutEditingOrDeleting() = withRecording { clip ->
+        val other = recording(secondTitle)
+        app.changed()
+        try {
+            await("both library recordings") { node(title) != null && node(secondTitle) != null }
+            swipe(title, towardsEnd = false)
+            await("Move and Delete are revealed") { action(R.string.move_to_folder) != null && action(R.string.delete_recording) != null }
+            assertNotNull(app.clips.get(clip.id))
+            assertNull(node(app.getString(R.string.delete_title, title)))
+
+            // Opening a different row closes the first rail.
+            swipe(secondTitle, towardsEnd = true)
+            await("only the second rail is open") { action(R.string.rename) != null && action(R.string.delete_recording) == null }
+            tap(action(R.string.rename)!!)
+            await("existing rename editor") { findNode { it.isEditable }?.text?.toString() == secondTitle }
+            tap(R.string.cancel)
+
+            swipe(title, towardsEnd = false)
+            await("Delete is revealed again") { action(R.string.delete_recording) != null }
+            tap(action(R.string.move_to_folder)!!)
+            await("existing Move to folder sheet") { node(R.string.no_folder) != null }
+            back()
+            await("library after canceling Move") { node(title) != null && node(R.string.no_folder) == null }
+
+            swipe(title, towardsEnd = false)
+            await("Delete is revealed after canceling Move") { action(R.string.delete_recording) != null }
+            tap(action(R.string.delete_recording)!!)
+            await("delete confirmation") { node(app.getString(R.string.delete_title, title)) != null }
+            tap(R.string.cancel)
+            await("cancel keeps the recording") { node(title) != null }
+            assertNotNull(app.clips.get(clip.id))
+
+            // The accessibility action works with the rail closed; long press still enters selection.
+            val row = requireNotNull(clickable(node(title)))
+            val rename = row.actionList.single { it.label == app.getString(R.string.rename) }
+            assertTrue(row.performAction(rename.id))
+            await("rename without swiping") { findNode { it.isEditable }?.text?.toString() == title }
+            tap(R.string.cancel)
+            val bounds = rowBounds(title)
+            val x = bounds.centerX()
+            val y = bounds.centerY()
+            shell("input swipe $x $y $x $y 700")
+            await("selection mode without row shortcuts") {
+                node(R.string.clear_selection) != null &&
+                    clickable(node(title))?.actionList?.none { it.label == app.getString(R.string.delete_recording) } == true
+            }
+            swipe(title, towardsEnd = false)
+            assertNull(action(R.string.delete_recording))
+            assertNotNull(node(R.string.clear_selection))
+        } finally {
+            remove(other)
+        }
+    }
+
+    @Test fun momentSwipeCanEditTheNoteOrRemoveJustTheBookmark() = withRecording { clip ->
+        val bookmark = "Synthetic swipe bookmark"
+        val note = "Keep this synthetic note"
+        val line = Line(1.0, 2.0, "Synthetic transcript for swipe actions.", id = 0)
+        val run = app.journal.create(clip.id, clip.duration, "test-model", "test-revision")
+            .let { app.journal.commit(it, Stitched(listOf(line), emptyList()), Decoded(listOf(line)), Window.at(0, clip.duration), 1.0) }
+        app.journal.saveMoment(Moment(clip = clip.id, at = line.start, bookmarked = true, name = bookmark, note = note))
+        app.changed()
+        app.selection.value = Selection(clip.id, run.id)
+        tap(R.string.moments_title)
+        await("bookmarked moment") { node(bookmark) != null }
+
+        swipe(bookmark, towardsEnd = false)
+        await("Remove bookmark is revealed") { action(R.string.bookmark_remove) != null }
+        automation.waitForIdle(350, 4_000)
+        back()
+        await("Back closes the rail without leaving Moments") { node(bookmark) != null && action(R.string.bookmark_remove) == null }
+        assertTrue(app.journal.moments(clip.id).single().bookmarked)
+
+        swipe(bookmark, towardsEnd = true)
+        await("Rename bookmark and Edit note are revealed") { action(R.string.bookmark_rename) != null && action(R.string.note_edit) != null }
+        tap(action(R.string.note_edit)!!)
+        await("existing note editor") { findNode { it.isEditable }?.text?.toString() == note }
+        tap(R.string.save)
+        await("Moments after saving the note") { node(bookmark) != null && findNode { it.isEditable } == null }
+
+        swipe(bookmark, towardsEnd = false)
+        await("Remove bookmark is revealed again") { action(R.string.bookmark_remove) != null }
+        tap(action(R.string.bookmark_remove)!!)
+        await("just the note remains") {
+            app.journal.moments(clip.id).singleOrNull()?.let { !it.bookmarked && it.note == note } == true && node(note) != null
+        }
+    }
+
+    private fun withRecording(test: (Clip) -> Unit) {
+        val clip = recording(title)
+        val previous = app.selection.value
+        app.selection.value = Selection()
+        app.changed()
+        val activity = instrumentation.startActivitySync(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            test(clip)
+        } finally {
+            instrumentation.runOnMainSync { activity.finish(); app.selection.value = previous }
+            remove(clip)
+        }
+    }
+
+    private fun recording(name: String): Clip {
+        val frames = 4L * SAMPLE_RATE
+        return app.clips.import("$name.wav", UUID.randomUUID().toString()) { (wavHeader(frames) + ByteArray((frames * 2).toInt())).inputStream() }
+    }
+
+    private fun remove(clip: Clip) {
+        app.journal.removeClip(clip.id)
+        app.clips.hideForRemoval(clip.id)
+        app.clips.eraseRemovedFiles(clip.id)
+        app.changed()
+    }
+
+    private fun rowBounds(label: String): Rect {
+        await("row for $label") { clickable(node(label))?.isEnabled == true }
+        automation.waitForIdle(350, 4_000)
+        return Rect().also { requireNotNull(clickable(node(label))).getBoundsInScreen(it) }
+    }
+
+    private fun swipe(label: String, towardsEnd: Boolean) {
+        val bounds = rowBounds(label)
+        val left = bounds.left + bounds.width() / 12
+        val right = bounds.right - bounds.width() / 12
+        val rtl = app.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val toRight = towardsEnd != rtl
+        val (from, to) = if (toRight) left to right else right to left
+        shell("input swipe $from ${bounds.centerY()} $to ${bounds.centerY()} 320")
+    }
+
+    private fun tap(label: Int) = await("click ${app.getString(label)}") {
+        clickable(node(label))?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+    }
+
+    private fun tap(node: AccessibilityNodeInfo) {
+        val bounds = Rect().also(node::getBoundsInScreen)
+        shell("input tap ${bounds.centerX()} ${bounds.centerY()}")
+    }
+
+    private fun back() = shell("input keyevent KEYCODE_BACK")
+
+    private fun shell(command: String) {
+        ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes() }
+    }
+
+    private fun clickable(node: AccessibilityNodeInfo?) = generateSequence(node) { it.parent }.firstOrNull { it.isClickable }
+
+    private fun action(label: Int) = clickable(findNode { it.contentDescription == app.getString(label) })?.takeIf { it.isEnabled }
+    private fun node(label: Int) = node(app.getString(label))
+    private fun node(label: String) = findNode { it.text?.lines()?.contains(label) == true || it.contentDescription == label }
+
+    private fun findNode(predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+        fun find(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (node == null) return null
+            if (node.isVisibleToUser && predicate(node)) return node
+            for (i in 0 until node.childCount) find(node.getChild(i))?.let { return it }
+            return null
+        }
+        // Rail animations move and remove virtual nodes; don't assert against stale cached bounds or actions.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) automation.clearCache()
+        return find(automation.rootInActiveWindow)
+    }
+
+    private fun await(description: String, condition: () -> Boolean) {
+        val deadline = SystemClock.elapsedRealtime() + 8_000
+        while (!condition()) {
+            if (SystemClock.elapsedRealtime() >= deadline) {
+                val visible = mutableListOf<String>()
+                findNode { node ->
+                    node.contentDescription?.let { visible += "$it (enabled=${clickable(node)?.isEnabled})" }
+                    false
+                }
+                fail("$description. Visible controls: ${visible.joinToString()}")
+            }
+            SystemClock.sleep(70)
+        }
+    }
+}

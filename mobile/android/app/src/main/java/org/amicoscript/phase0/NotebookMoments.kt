@@ -15,7 +15,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -102,11 +101,11 @@ internal fun ReaderVoicesChip(voices: Int, enabled: Boolean, review: () -> Unit)
 /** One bookmark or note in the filtered list. Tap plays from its line; long press edits it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun MomentCard(moment: Moment, line: Line?, speaker: String?, palette: ReadingPalette, enabled: Boolean, open: () -> Unit, edit: () -> Unit) {
+internal fun MomentCard(moment: Moment, line: Line?, speaker: String?, palette: ReadingPalette, enabled: Boolean, open: () -> Unit, edit: () -> Unit,
+                        modifier: Modifier = Modifier) {
     val time = notebookTime(line?.start ?: moment.at)
     val tint = if (moment.bookmarked) palette.accent else palette.muted
-    Column(Modifier.fillMaxWidth().clip(cardShape).background(MaterialTheme.colorScheme.surfaceContainerLow)
-        .combinedClickable(enabled = enabled, role = Role.Button, onClickLabel = stringResource(R.string.play_from, time),
+    Column(modifier.fillMaxWidth().combinedClickable(enabled = enabled, role = Role.Button, onClickLabel = stringResource(R.string.play_from, time),
             onLongClickLabel = stringResource(R.string.line_actions), onLongClick = edit, onClick = open)
         .padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -140,6 +142,8 @@ internal fun NotebookLibrary(
         return
     }
     val selecting = picked.isNotEmpty()
+    val swipeEnabled = !overview && !busy && !selecting
+    val reveals = rememberSwipeRevealGroup(list, enabled = swipeEnabled)
     BackHandler(selecting && !busy) { onPick(emptyList()) }
     var menu by rememberSaveable { mutableStateOf(false) }
     if (selecting) SelectionBar(picked, clips.size, !busy, clear = { onPick(emptyList()) }, all = { onPick(clips.map(Clip::id)) },
@@ -248,11 +252,21 @@ internal fun NotebookLibrary(
                 item(key = "group-$date") { heading(groupLabel(date, today, locale), group == 0 && drafts.isEmpty()) }
                 itemsIndexed(rows, key = { _, row -> row.clip.id }) { index, entry ->
                     LibraryCard(index, rows.lastIndex, fade) {
+                        val id = entry.clip.id
                         // An open folder already names itself at the top.
-                        LibraryRow(entry, entry.clip.displayTitle(context, locale), if (place == null) organization.folder(entry.clip.id)?.name else null, organization.tags(entry.clip.id), today, locale, busy,
-                            picked = if (selecting) entry.clip.id in picked else null,
-                            pick = { onPick(if (entry.clip.id in picked) picked - entry.clip.id else picked + entry.clip.id) },
-                            open = { onOpen(Selection(entry.clip.id, entry.run?.id)) })
+                        val folder = if (place == null) organization.folder(id)?.name else null
+                        SwipeActionRow(reveals, colors.surfaceContainerLow,
+                            start = listOf(SwipeRowAction(Glyph.Edit, R.string.rename) { onRename(id) }),
+                            end = listOf(
+                                SwipeRowAction(Glyph.Folder, R.string.move_to_folder, R.string.swipe_move) { onOrganize(Organize(OrganizeKind.Move, arrayListOf(id))) },
+                                SwipeRowAction(Glyph.Trash, R.string.delete_recording, R.string.delete, destructive = true) { onDelete(listOf(id)) },
+                            ),
+                            onClick = { onOpen(Selection(id, entry.run?.id)) }, enabled = swipeEnabled,
+                        ) { actions, open ->
+                            LibraryRow(entry, entry.clip.displayTitle(context, locale), folder, organization.tags(id), today, locale, busy,
+                                picked = if (selecting) id in picked else null,
+                                pick = { onPick(if (id in picked) picked - id else picked + id) }, open = open, modifier = actions)
+                        }
                     }
                 }
             }
@@ -368,7 +382,7 @@ private fun SelectionBar(picked: List<String>, total: Int, enabled: Boolean, cle
 /** [picked] is null outside selection, where a tap opens the recording. */
 @Composable
 private fun LibraryRow(entry: LibraryEntry, title: String, folder: String?, tags: List<String>, today: LocalDate, locale: Locale, busy: Boolean,
-                       picked: Boolean?, pick: () -> Unit, open: () -> Unit) {
+                       picked: Boolean?, pick: () -> Unit, open: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val run = entry.run
     val excerpt = entry.first?.text ?: when {
@@ -377,7 +391,11 @@ private fun LibraryRow(entry: LibraryEntry, title: String, folder: String?, tags
         else -> stringResource(R.string.saved_through, notebookTime(run.completedSeconds))
     }
     val unfinished = run != null && !run.done && entry.first == null
-    Row(Modifier.fillMaxWidth().background(if (picked == true) colors.primaryContainer else Color.Transparent)
+    // A horizontal drag must not be interpreted as a tap on a selected row.
+    val ignoreSwipe = if (picked == null || busy) Modifier else Modifier.pointerInput(Unit) {
+        detectHorizontalDragGestures { change, _ -> change.consume() }
+    }
+    Row(modifier.fillMaxWidth().background(if (picked == true) colors.primaryContainer else Color.Transparent).then(ignoreSwipe)
         .combinedClickable(enabled = !busy, onLongClickLabel = stringResource(R.string.select), onLongClick = pick, onClick = if (picked == null) open else pick)
         .then(if (picked != null) Modifier.semantics { selected = picked } else Modifier)
         .padding(horizontal = 16.dp, vertical = 13.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
