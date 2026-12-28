@@ -15,6 +15,14 @@ internal data class LibraryFilter(val place: LibraryPlace? = null, val tags: Lis
     fun toggle(tag: String) = copy(tags = if (tag in tags) tags - tag else tags + tag)
 }
 
+/** The [picked] recordings that are still [shown]. Null is no selection, while an empty list is one with nothing in it yet. */
+internal fun shownPicks(picked: List<String>?, shown: List<String>): List<String>? =
+    picked?.filter(shown::contains)?.takeIf { shown.isNotEmpty() && (it.isNotEmpty() || picked.isEmpty()) }
+
+/** Taking the last recording off leaves selection. */
+internal fun togglePick(picked: List<String>?, clip: String): List<String>? =
+    if (picked != null && clip in picked) (picked - clip).ifEmpty { null } else picked.orEmpty() + clip
+
 internal class FolderExists : IllegalArgumentException()
 
 internal data class LibraryOrganization(val folders: List<Folder> = emptyList(), val folderOf: Map<String, String> = emptyMap(),
