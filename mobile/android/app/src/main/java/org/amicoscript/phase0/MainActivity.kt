@@ -1,11 +1,8 @@
 package org.amicoscript.phase0
 
-import android.Manifest
-import android.app.Activity
 import android.app.ActivityManager
 import android.app.Service
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -26,15 +23,11 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,14 +40,9 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -64,9 +52,6 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.ExitTransition
 import kotlinx.coroutines.delay
@@ -229,72 +214,11 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val preparation by app.preparation.state.collectAsStateWithLifecycle()
     var packID by rememberSaveable { mutableStateOf("") }
     var setup by rememberSaveable { mutableStateOf(false) }
-    var discardCaptureToken by rememberSaveable { mutableStateOf<String?>(null) }
-    var discardDraftID by rememberSaveable { mutableStateOf<String?>(null) }
-    var removeModelID by rememberSaveable { mutableStateOf<String?>(null) }
-    var captureID by rememberSaveable { mutableStateOf<String?>(null) }
-    var askControls by rememberSaveable { mutableStateOf(false) }
-    var micBlocked by rememberSaveable { mutableStateOf(false) }
-    var exportID by rememberSaveable { mutableStateOf("") }
-    var exportText by rememberSaveable { mutableStateOf(false) }
-    var exportDialog by rememberSaveable { mutableStateOf(false) }
-    var transcriptOptions by rememberSaveable { mutableStateOf(false) }
-    var retranscribeClip by rememberSaveable { mutableStateOf<String?>(null) }
-    var retranscribeModel by rememberSaveable { mutableStateOf<String?>(null) }
-    var transcriptRunID by rememberSaveable { mutableStateOf("") }
-    var formatName by rememberSaveable { mutableStateOf(TranscriptFormat.TXT.name) }
-    var includeTimes by rememberSaveable { mutableStateOf(true) }
-    var deleteIDs by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var renameID by rememberSaveable { mutableStateOf<String?>(null) }
-    var editingSuggestion by rememberSaveable { mutableStateOf(false) }
-    var removeReaderModel by rememberSaveable { mutableStateOf(false) }
-    var picked by rememberSaveable { mutableStateOf<List<String>?>(null) } // Null outside selection.
-    var filter by rememberSaveable { mutableStateOf(LibraryFilter()) }
+    val libraryDialogs = rememberLibraryDialogs()
     var foldersView by rememberSaveable { mutableStateOf(preferences.getBoolean("libraryFolders", false)) }
-    var filtering by rememberSaveable { mutableStateOf(false) }
-    var organizing by rememberSaveable { mutableStateOf<Organize?>(null) }
-    val format = TranscriptFormat.valueOf(formatName)
-    var notificationRefresh by remember { mutableIntStateOf(0) }
-    val asrControls = remember(rev, notificationRefresh) { app.controls(ASR_CHANNEL) }
-    val micControls = remember(rev, notificationRefresh) { app.controls(MIC_CHANNEL) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle) {
-        val watcher = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                notificationRefresh++
-                // Back from system settings with controls enabled: let the user press Record again.
-                if (app.controls(MIC_CHANNEL)) askControls = false
-                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) micBlocked = false
-            }
-        }
-        lifecycle.addObserver(watcher)
-        onDispose { lifecycle.removeObserver(watcher) }
-    }
-    fun captureNow(draft: String?) {
-        if (app.operation.value != null) return
-        app.notifications.cancel(MIC_NOTIFICATION)
-        app.serviceStart(CaptureService::class.java, "mic", getString(R.string.opening_mic)) {
-            // A new recording made inside a folder belongs there.
-            if (draft != null) putExtra("draft", draft) else filter.place?.folder?.let { putExtra("folder", it) }
-        }
-    }
-    // Without notification controls the service pauses as soon as the screen locks, so say it before recording.
-    fun captureOrAsk(draft: String?) { if (app.controls(MIC_CHANNEL)) captureNow(draft) else askControls = true }
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        notificationRefresh++
-        if (askControls && app.controls(MIC_CHANNEL)) { askControls = false; captureNow(captureID) }
-    }
-    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) captureOrAsk(captureID)
-        // Android no longer asks, so only its settings can turn the microphone back on.
-        else if (!shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) micBlocked = true
-        else app.notices.value = getString(R.string.microphone_permission_denied)
-    }
-    fun capture(draft: String?) {
-        captureID = draft
-        if (app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) captureOrAsk(draft)
-        else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-    }
+    val modelDialogs = rememberModelDialogs()
+    val repeat = rememberRetranscribeRequest()
+    val recording = rememberRecordingActions(this, app, rev) { libraryDialogs.filter.place?.folder }
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { uri -> importAudio(app, uri, Review.Imported) } }
     fun prepareModel(key: String, uri: Uri? = null) {
         if (introduced && !welcomed && (!setup || onboardingModels)) introModelId = key
@@ -310,21 +234,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         packID = key
         modelPicker.launch(arrayOf("application/zip", "application/octet-stream"))
     }
-    fun notifications() {
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
-            (!preferences.getBoolean("askedNotifications", false) || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) {
-            preferences.edit { putBoolean("askedNotifications", true) }
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
-    }
-    val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) app.export(exportID, uri, exportText)
-    }
-    val transcriptPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) result.data?.data?.let { uri ->
-            app.exportTranscript(transcriptRunID, uri, format, includeTimes)
-        }
-    }
+    val exports = rememberExportDialogs(app)
     val state by produceState(Snapshot(), rev, wanted, setup) {
         value = withContext(Dispatchers.IO) {
             try {
@@ -360,19 +270,23 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val review = selected.review
     // A filter or selection must not hide the recording that was just added.
     var added by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(wanted) { if (wanted.review != null) { filter = filter.copy(tags = emptyList()); picked = null; added = wanted.clip } }
+    LaunchedEffect(wanted) { if (wanted.review != null) {
+        libraryDialogs.filter = libraryDialogs.filter.copy(tags = emptyList()); libraryDialogs.picked = null; added = wanted.clip
+    } }
     // Among folders, wait in the one that holds it, also when the save sheet moves it.
     LaunchedEffect(state, wanted) {
         if (!state.loaded) return@LaunchedEffect
-        filter = state.organization.kept(filter)
-        if (foldersView && wanted.review != null && state.clips.any { it.id == wanted.clip }) filter = LibraryFilter(LibraryPlace(state.organization.folderOf[wanted.clip]))
+        libraryDialogs.filter = state.organization.kept(libraryDialogs.filter)
+        if (foldersView && wanted.review != null && state.clips.any { it.id == wanted.clip })
+            libraryDialogs.filter = LibraryFilter(LibraryPlace(state.organization.folderOf[wanted.clip]))
     }
+    val filter = libraryDialogs.filter
     val shown = remember(state.organization, filter) { if (state.loaded) state.organization.kept(filter) else filter }
     val visible = remember(state.clips, state.organization, shown) { state.clips.filter { state.organization.includes(shown, it.id) } }
-    val marked = shownPicks(picked, visible.map(Clip::id))
+    val marked = shownPicks(libraryDialogs.picked, visible.map(Clip::id))
     val navigation = NavigationState(loaded = state.loaded, loadFailed = state.loadFailed, wanted = wanted, selected = selected,
         clipLoaded = clip != null, operation = op, pausedDraft = pausedDraft != null, setup = setup, preparation = preparation,
-        retranscribeClip = retranscribeClip, page = page, folder = shown.place, searching = searching, selecting = marked != null)
+        retranscribeClip = repeat.clip, page = page, folder = shown.place, searching = searching, selecting = marked != null)
     val screen = navigation.screen
     val busy = navigation.busy
     val readerWork = navigation.readerWork
@@ -471,15 +385,11 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         introModelId = null
         leavingIntroduction = false
     }
-    fun openRetranscribe(clip: Clip, run: Run) {
-        retranscribeClip = clip.id
-        retranscribeModel = preferredReady?.id ?: run.model
-    }
-    fun closeRetranscribe() { retranscribeClip = null; retranscribeModel = null }
+    fun openRetranscribe(clip: Clip, run: Run) { repeat.open(clip.id, preferredReady?.id ?: run.model) }
     LaunchedEffect(selected.clip, review) {
-        if (retranscribeClip != null && !repeatOpen) {
+        if (repeat.clip != null && !repeatOpen) {
             if (!setup) app.preparation.clear()
-            closeRetranscribe()
+            repeat.close()
         }
     }
     LaunchedEffect(preparation) {
@@ -487,7 +397,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             val introModel = introduced && !welcomed && it.key == introModelId
             if (introModel) completeIntroModel(it.key)
             else if (it.key != SPEAKER_MODEL) {
-                if (repeatOpen && !setup) retranscribeModel = it.key else selectPrepared(it.key)
+                if (repeatOpen && !setup) repeat.model = it.key else selectPrepared(it.key)
             }
             app.preparation.clear()
             // The drawer already marks its downloaded model ready when it reopens.
@@ -518,7 +428,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     fun performBack(outcome: BackOutcome?) {
         when (outcome) {
             null, BackOutcome.Stay -> Unit
-            BackOutcome.LeaveFolder -> filter = LibraryFilter()
+            BackOutcome.LeaveFolder -> libraryDialogs.filter = LibraryFilter()
             BackOutcome.ClearRecording -> app.selection.value = Selection()
             BackOutcome.LeavePaused -> app.pausedCapture.value = null
             is BackOutcome.Mic -> app.command(CaptureService::class.java, outcome.id, outcome.command)
@@ -532,35 +442,12 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         }
     }
     val back: () -> Unit = { performBack(screenBack().outcome()) }
-    fun clearPaused(draft: String) {
-        app.pausedCapture.value?.takeIf { it.id == draft }?.let { app.pausedCapture.compareAndSet(it, null) }
-    }
-    fun saveDraft(draft: String) {
-        app.local("save", getString(R.string.saving_draft), getString(R.string.save_draft_failed)) {
-            app.levels.forget() // Paused bars have already settled; there is nothing to zoom out from.
-            val saved = app.drafts.save(draft)
-            clearPaused(draft)
-            app.notifications.cancel(MIC_NOTIFICATION)
-            app.select(saved, Review.Recorded)
-        }
-    }
-    fun discardDraft(draft: String) {
-        app.local("discard", getString(R.string.discarding_draft), getString(R.string.discard_draft_failed)) {
-            try { app.discardDraft(draft) }
-            finally {
-                // A failed unlink may still have durably hidden the draft.
-                if (app.drafts.getPending(draft) == null) {
-                    clearPaused(draft)
-                    app.notifications.cancel(MIC_NOTIFICATION)
-                }
-            }
-        }
-    }
+    val captureRequests = recording.requests
     fun discardMic(frames: Long) {
         val mic = op?.takeIf { it.kind == "mic" && !it.pausing }
-        if (mic != null && captureID == null && frames < 5 * SAMPLE_RATE) app.command(CaptureService::class.java, mic.id, DISCARD)
-        else if (mic != null) discardCaptureToken = mic.id
-        else if (!busy) discardDraftID = pausedDraft?.id
+        if (mic != null && captureRequests.captureID == null && frames < 5 * SAMPLE_RATE) app.command(CaptureService::class.java, mic.id, DISCARD)
+        else if (mic != null) captureRequests.discardCaptureToken = mic.id
+        else if (!busy) captureRequests.discardDraftID = pausedDraft?.id
     }
     val gestures = rememberCoroutineScope()
     PredictiveBackHandler(navigation.handlesPredictiveBack) { gesture ->
@@ -579,7 +466,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var recorderWave by remember { mutableStateOf<Rect?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val noticeParts: NoticeParts = remember { mutableStateMapOf() }
-    val canShowNotice = LocalWindowInfo.current.isWindowFocused && page != SettingsPage.Welcome && !introShown
+    val focused = LocalWindowInfo.current.isWindowFocused
+    val canShowNotice = canShowWorkbenchNotice(focused, page, introShown)
     LaunchedEffect(message, canShowNotice) {
         // Match the notice stream: a newer message replaces the current one. Wait while a dialog has focus.
         val current = message ?: return@LaunchedEffect
@@ -587,11 +475,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         snackbar.showSnackbar(current, withDismissAction = true, duration = SnackbarDuration.Long)
         app.notices.compareAndSet(current, null)
     }
-    val asking = filtering || organizing != null || renameID != null || deleteIDs.isNotEmpty() || askControls || micBlocked ||
-        discardDraftID != null || discardCaptureToken != null
-    val libraryFree = showRecord && uncovered && !introducing && !asking
-    // Menus and permission requests take the focus too.
-    val canShowNews = libraryFree && started && !splashShown && LocalWindowInfo.current.isWindowFocused
+    val libraryFree = libraryFreeForNews(showRecord, uncovered, introducing, libraryDialogs.asking || captureRequests.asking)
+    val canShowNews = canOfferWhatsNew(libraryFree, started, splashShown, focused)
     LaunchedEffect(canShowNews) {
         if (!canShowNews) return@LaunchedEffect
         if (unseenNotes(BuildConfig.VERSION_CODE, notesSeen, welcomed) != null) whatsNew = true
@@ -624,7 +509,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                         DisposableEffect(Unit) { onDispose { recordButton = null } }
                         // Its own entrance scales it around the centre, so take the size from the layout.
                         val touch = remember { MutableInteractionSource() }
-                        ExtendedFloatingActionButton(interactionSource = touch, onClick = { if (showRecord) { recordFrom = recordButton; capture(null) } }, modifier = Modifier.onGloballyPositioned {
+                        ExtendedFloatingActionButton(interactionSource = touch, onClick = { if (showRecord) { recordFrom = recordButton; recording.capture(null) } }, modifier = Modifier.onGloballyPositioned {
                             val size = it.size.toSize()
                             recordButton = Rect(it.boundsInRoot().center - size.center, size)
                         }, shape = CircleShape, containerColor = cobalt, contentColor = Color.White) {
@@ -674,18 +559,19 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     if (screen.place == Place.Library || motion.spreadingOverLibrary || (screen.place == Place.Reader && !searching)) Column(motion.entrance(Modifier.widthIn(max = 680.dp).fillMaxSize())
                         .graphicsLayer { alpha = if (motion.cover >= 1f) 0f else 1f }
                         .then(if (screen.place != Place.Library) Modifier.clearAndSetSemantics { } else Modifier)) {
-                        NotebookLibrary(app, state.clips, visible, entries, libraryList, foldersList, state.drafts, added, { added = null }, busy || review != null, asrControls && micControls,
+                        NotebookLibrary(app, state.clips, visible, entries, libraryList, foldersList, state.drafts, added, { added = null }, busy || review != null, recording.asrControls && recording.micControls,
                             searching && review == null, query, onSearch = { searching = it; if (!it) query = "" }, onQuery = { query = it },
                             onOpen = { app.selection.value = it },
                             onImport = { importPicker.launch(arrayOf("audio/*", "application/ogg")) }, onModels = { setup = true },
-                            onSettings = { page = SettingsPage.Home }, onNotifications = ::notifications,
-                            resumeDraft = { recordFrom = null; capture(it) }, saveDraft = ::saveDraft, discardDraft = { discardDraftID = it },
-                            organization = state.organization, filter = shown, onFilter = { filtering = true }, onTag = {
-                                filter = shown.toggle(it)
-                                if (foldersView && filter == LibraryFilter()) picked = null // Back among the folders, with nothing to select.
+                            onSettings = { page = SettingsPage.Home }, onNotifications = recording.notifications,
+                            resumeDraft = { recordFrom = null; recording.capture(it) }, saveDraft = app::saveDraft, discardDraft = { captureRequests.discardDraftID = it },
+                            organization = state.organization, filter = shown, onFilter = { libraryDialogs.filtering = true }, onTag = {
+                                libraryDialogs.filter = shown.toggle(it)
+                                if (foldersView && libraryDialogs.filter == LibraryFilter()) libraryDialogs.picked = null // Back among the folders, with nothing to select.
                             },
-                            folders = foldersView, onFolders = { foldersView = it; preferences.edit { putBoolean("libraryFolders", it) } }, onPlace = { filter = LibraryFilter(it) },
-                            onOrganize = { organizing = it }, picked = marked, onPick = { picked = it }, onRename = { renameID = it }, onDelete = { deleteIDs = it }, inView = started && !splashShown && !introShown,
+                            folders = foldersView, onFolders = { foldersView = it; preferences.edit { putBoolean("libraryFolders", it) } }, onPlace = { libraryDialogs.filter = LibraryFilter(it) },
+                            onOrganize = { libraryDialogs.organizing = it }, picked = marked, onPick = { libraryDialogs.picked = it },
+                            onRename = { libraryDialogs.rename(it) }, onDelete = { libraryDialogs.deleteIDs = it }, inView = started && !splashShown && !introShown,
                             update = update, postponeUpdate = app.updates::postpone,
                             downloadUpdate = { app.updates.download(updateDialog) { canOpenUpdate && hasWindowFocus() } },
                             restartUpdate = { if (canOpenUpdate && hasWindowFocus()) app.updates.restart() })
@@ -698,16 +584,16 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             val recorded = app.recordedFrames.collectAsStateWithLifecycle()
                             val frames = { if (activeMic) recorded.value else pausedDraft?.frames ?: 0L }
                             val live by app.micLive.collectAsStateWithLifecycle()
-                            val recorderBack: () -> Unit = { performBack(navigation.recorderBack(op, app.micLive.value, captureID != null)) }
+                            val recorderBack: () -> Unit = { performBack(navigation.recorderBack(op, app.micLive.value, captureRequests.captureID != null)) }
                             BackHandler(onBack = recorderBack)
                             Recorder(activeMic, live && activeMic, op?.pausing == true, busy && !activeMic,
                                 frames, app.levels, { recorderWave = it }, noticeParts, pausedDraft?.canResume ?: true,
                                 back = recorderBack.takeUnless { activeMic },
                                 pause = { op?.let { app.command(CaptureService::class.java, it.id, PAUSE) } },
-                                resume = { pausedDraft?.let { capture(it.id) } }, discard = { discardMic(frames()) },
+                                resume = { pausedDraft?.let { recording.capture(it.id) } }, discard = { discardMic(frames()) },
                                 save = {
                                     if (activeMic) op?.let { app.command(CaptureService::class.java, it.id, SAVE) }
-                                    else pausedDraft?.let { saveDraft(it.id) }
+                                    else pausedDraft?.let { app.saveDraft(it.id) }
                                 })
                         }
                         Place.Models -> {
@@ -721,10 +607,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 state.packs, state.paces, state.freeModelSpace, !busy && state.freeModelSpace != null, preferredModel, recommendedModel?.id,
                                 download = { prepareModel(it.id) }, install = { pickPack(it.id) },
                                 select = { if (onboardingModels && introduced) completeIntroModel(it.id) else selectPrepared(it.id) },
-                                remove = { removeModelID = it.id }, later = if (onboardingModels && !busy) ({ if (introduced) finishIntroduction(); leaveModels() }) else null,
+                                remove = { modelDialogs.removeModelID = it.id }, later = if (onboardingModels && !busy) ({ if (introduced) finishIntroduction(); leaveModels() }) else null,
                                 readerModel = if (setup && !onboardingModels) ({
                                     ReaderModelCard(state.readerModelUnsupported, state.readerModelInstalled, !busy, download = app.readerGeneration::download, install = { readerModelPicker.launch(arrayOf("*/*")) },
-                                        remove = { removeReaderModel = true }, linkFailed = { app.notices.value = getString(R.string.external_link_failed) })
+                                        remove = { modelDialogs.removeReaderModel = true }, linkFailed = { app.notices.value = getString(R.string.external_link_failed) })
                                 }) else null)
                         }
                         Place.Settings -> key(page, license) {
@@ -732,7 +618,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 SettingsPage.Home -> NotebookSettings(appearance, choose = {
                                     appearance = it
                                     preferences.edit { putString("appearance", it.name) }
-                                }, go = { diagnosticRun = null; page = it }, models = { setup = true }, notifications = ::notifications)
+                                }, go = { diagnosticRun = null; page = it }, models = { setup = true }, notifications = recording.notifications)
                                 SettingsPage.About -> NotebookAbout(state.models, if (notesFor(BuildConfig.VERSION_CODE) != null) ({ whatsNew = true }) else null, { page = SettingsPage.Licenses },
                                     linkFailed = { app.notices.value = getString(R.string.external_link_failed) })
                                 SettingsPage.Licenses -> NotebookLicenses { license = it; page = SettingsPage.License }
@@ -740,7 +626,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 SettingsPage.VoiceProfiles -> NotebookVoiceProfiles(app.voiceIdentity)
                                 SettingsPage.Diagnostics -> NotebookDiagnostics(app, diagnosticRun, preferredModel, rev, !busy, wordTimings,
                                     changeTimings = { wordTimings = it; preferences.edit { putBoolean("benchmarkWordTimings", it) } },
-                                    export = { exportID = it; exportDialog = true }, session = {
+                                    export = exports::measurements, session = {
                                         app.main.launch {
                                             val intent = app.shareSession()
                                             if (intent == null || !runCatching { startActivity(intent) }.isSuccess)
@@ -755,7 +641,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             // Never show the previous version's text while the new run loads.
                             val current = run?.takeIf { wanted.run == null || it.id == wanted.run }
                             TranscribingScreen(clip, state.waveform, { app.clips.measureWaveform(clip) }, current, state.lines.takeIf { current != null }.orEmpty(),
-                            preparing = op?.fraction == null, pausing = op?.pausing == true, backgroundControls = asrControls, palette = reading, notice = noticeParts,
+                            preparing = op?.fraction == null, pausing = op?.pausing == true, backgroundControls = recording.asrControls, palette = reading, notice = noticeParts,
                             pause = { op?.let { app.command(TranscribeService::class.java, it.id, PAUSE) } })
                         }
                         Place.Saved -> RecordedWave(app.levels, state.clip?.takeIf { it.id == wanted.clip },
@@ -796,7 +682,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                             check(current.edit == notes.edit && current.title == title && app.clips.get(clip.id)?.title == null)
                                             check(app.rename(clip.id, title))
                                         }
-                                    }, editTitle = { editingSuggestion = true; renameID = clip.id }, dismissTitle = {
+                                    }, editTitle = { libraryDialogs.rename(clip.id, fromSuggestion = true) }, dismissTitle = {
                                         app.main.launch {
                                             val ok = withContext(Dispatchers.IO) { runCatching { app.journal.saveSuggestedTitle(finished.id, notes.edit, null) }.getOrDefault(false) }
                                             if (ok) app.changed() else app.notices.value = getString(R.string.title_suggestion_dismiss_failed)
@@ -814,11 +700,12 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         }
                                     })
                             }
-                            NotebookReader(app, clip, state.waveform, motion.closing, motion.continued, { motion.cover }, run?.id, lines, state.moments, state.organization.tags(clip.id), { organizing = Organize(OrganizeKind.Tags, arrayListOf(clip.id)) }, readerView.line, !busy && deleteIDs.isEmpty(), reading, back,
+                            NotebookReader(app, clip, state.waveform, motion.closing, motion.continued, { motion.cover }, run?.id, lines, state.moments, state.organization.tags(clip.id),
+                                { libraryDialogs.organizing = Organize(OrganizeKind.Tags, arrayListOf(clip.id)) }, readerView.line, !busy && libraryDialogs.deleteIDs.isEmpty(), reading, back,
                                 sheet = readerSheet, playbackBottom = playbackBottom, noteActions = noteActions, speakerActions = speakerActions,
-                                onExport = if (run != null && lines.isNotEmpty()) ({ transcriptRunID = run.id; transcriptOptions = true }) else null,
+                                onExport = if (run != null && lines.isNotEmpty()) ({ exports.transcript(run.id) }) else null,
                                 reportError = { app.notices.value = getString(R.string.playback_failed) }, menuItems = { dismiss ->
-                                    NotebookMenuItem(stringResource(R.string.rename)) { dismiss(); renameID = clip.id }
+                                    NotebookMenuItem(stringResource(R.string.rename)) { dismiss(); libraryDialogs.rename(clip.id) }
                                     if (run != null) {
                                         NotebookMenuItem(stringResource(R.string.transcribe_again)) {
                                             dismiss(); openRetranscribe(clip, run)
@@ -828,7 +715,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         }
                                     }
                                     NotebookMenuItem(stringResource(R.string.models)) { dismiss(); setup = true }
-                                    NotebookMenuItem(stringResource(R.string.delete_recording)) { dismiss(); deleteIDs = listOf(clip.id) }
+                                    NotebookMenuItem(stringResource(R.string.delete_recording)) { dismiss(); libraryDialogs.deleteIDs = listOf(clip.id) }
                                 }, controls = if (run?.done == true && state.runs.size == 1 && lines.isNotEmpty()) null else ({
                                     if (run != null && !run.done) Text(stringResource(R.string.saved_through, notebookTime(run.completedSeconds)))
                                     if (run?.done == false && !resumable) Text(stringResource(R.string.version_cannot_resume))
@@ -885,7 +772,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             Onboarding(again, reading, revisit = true, model = null, preparation = null, downloadable = false, record = { null },
                 download = { }, cancel = { }, dismiss = { }, others = { }, leave = { if (page == SettingsPage.Welcome) page = SettingsPage.Home })
         }
-        if (clip != null && review != null && !busy && !modelsOpen && page == null && (review != Review.Recorded || raisedClip == clip.id)) {
+        if (clip != null && review != null && showSaveReview(review, busy, modelsOpen, page, raisedClip == clip.id)) {
             val close = { app.selection.value = Selection(); searching = false; query = "" }
             val continuing = run?.takeIf { resumable && it.model == preferredReady?.id }
             SaveReviewSheet(app, clip, state.organization, state.people, review, close, ready = preferredReady != null,
@@ -898,188 +785,32 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 }
             })
         }
-        if (discardDraftID != null || discardCaptureToken != null) {
-            val cancel = { discardDraftID = null; discardCaptureToken = null }
-            val canDiscard = if (discardCaptureToken != null) op?.let { it.kind == "mic" && it.id == discardCaptureToken && !it.pausing } == true else !busy
-            AlertDialog(onDismissRequest = cancel, title = { Text(stringResource(R.string.discard_draft)) },
-                text = { Text(stringResource(R.string.discard_draft_detail)) },
-                confirmButton = { TextButton(enabled = canDiscard, onClick = {
-                    val live = discardCaptureToken
-                    val draft = discardDraftID
-                    cancel()
-                    if (live != null) app.command(CaptureService::class.java, live, DISCARD) else draft?.let(::discardDraft)
-                }) { Text(stringResource(R.string.discard), color = if (canDiscard) theme.error else Color.Unspecified) } },
-                dismissButton = { TextButton(onClick = cancel) { Text(stringResource(R.string.keep_draft)) } })
-        }
-        val packToRemove = state.models.firstOrNull { it.id == removeModelID }
-        if (packToRemove != null && setup) AlertDialog(onDismissRequest = { removeModelID = null },
-            title = { Text(if (packToRemove.speakers) stringResource(R.string.speaker_remove_model) else stringResource(R.string.model_remove_title, packToRemove.displayName)) },
-            text = { Text(stringResource(if (packToRemove.speakers) R.string.speaker_kept else R.string.model_remove_detail)) },
-            confirmButton = {
-                TextButton(enabled = !busy, onClick = {
-                    removeModelID = null
-                    app.local("remove-model", getString(R.string.model_removing), getString(R.string.model_remove_failed)) {
-                        app.models.remove(packToRemove)
-                        withContext(Dispatchers.Main.immediate) {
-                            if (preferredModel == packToRemove.id) {
-                                preferredModel = ""
-                                preferences.edit { remove("model") }
-                            }
-                            app.notices.value = getString(R.string.model_removed)
-                        }
-                    }
-                }) { Text(stringResource(R.string.model_remove), color = theme.error) }
-            }, dismissButton = { TextButton(onClick = { removeModelID = null }) { Text(stringResource(R.string.model_keep)) } })
-        if (whatsNew && (libraryFree || page == SettingsPage.About)) notesFor(BuildConfig.VERSION_CODE)?.let { notes ->
-            WhatsNewSheet(notes) { whatsNew = false; markNotesSeen() }
-        }
-        if (filtering) FilterSheet(state.clips, state.organization, shown, close = { filtering = false }) { filter = it; picked = null; filtering = false }
-        organizing?.let { request ->
-            OrganizationSheet(app, request, state.clips, state.organization) { changed -> organizing = null; if (changed) picked = null }
-        }
-        if (askControls) AlertDialog(onDismissRequest = { askControls = false },
-            title = { Text(stringResource(R.string.record_locked_title)) },
-            text = { Text(stringResource(R.string.record_locked_detail)) },
-            confirmButton = { TextButton(onClick = ::notifications) { Text(stringResource(R.string.record_locked_allow)) } },
-            dismissButton = { TextButton(onClick = { askControls = false; captureNow(captureID) }) { Text(stringResource(R.string.record_locked_skip)) } })
-        if (micBlocked) AlertDialog(onDismissRequest = { micBlocked = false },
-            title = { Text(stringResource(R.string.mic_blocked_title)) },
-            text = { Text(stringResource(R.string.mic_blocked_detail)) },
-            confirmButton = { TextButton(onClick = {
-                micBlocked = false
-                startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
-            }) { Text(stringResource(R.string.mic_blocked_settings)) } },
-            dismissButton = { TextButton(onClick = { micBlocked = false }) { Text(stringResource(R.string.not_now)) } })
-        if (removeReaderModel && setup) AlertDialog(onDismissRequest = { removeReaderModel = false },
-            title = { Text(stringResource(R.string.reader_model_remove_title)) }, text = { Text(stringResource(R.string.reader_model_remove_detail)) },
-            confirmButton = { TextButton(enabled = !busy, onClick = {
-                removeReaderModel = false
-                app.local("reader-remove", getString(R.string.model_removing), getString(R.string.model_remove_failed)) { app.readerModel.remove() }
-            }) { Text(stringResource(R.string.model_remove), color = theme.error) } },
-            dismissButton = { TextButton(onClick = { removeReaderModel = false }) { Text(stringResource(R.string.model_keep)) } })
-        state.clips.firstOrNull { it.id == renameID }?.let {
-            RenameDialog(app, it, suggested = state.notes.title.takeIf { editingSuggestion }) {
-                renameID = null; editingSuggestion = false; picked = null
+        // Keep the windows in their original order; these requests are independent.
+        captureRequests.ConfirmDiscard(app, op, busy) { app.command(CaptureService::class.java, it, DISCARD) }
+        modelDialogs.RemovePack(app, state.models, setup, busy) { removed ->
+            if (preferredModel == removed) {
+                preferredModel = ""
+                preferences.edit { remove("model") }
             }
         }
-        val deleting = state.clips.filter { it.id in deleteIDs }
-        if (deleting.isNotEmpty()) AlertDialog(onDismissRequest = { deleteIDs = emptyList() },
-            title = { Text(deleting.singleOrNull()?.let { stringResource(R.string.delete_title, recordingTitle(it)) }
-                ?: pluralStringResource(R.plurals.delete_title_many, deleting.size, deleting.size)) },
-            text = { Text(stringResource(R.string.delete_detail)) },
-            confirmButton = { TextButton(enabled = !busy, onClick = {
-                deleteIDs = emptyList()
-                picked = null
-                app.deleteRecordings(deleting.map(Clip::id))
-            }) { Text(stringResource(R.string.delete), color = theme.error) } },
-            dismissButton = { TextButton(onClick = { deleteIDs = emptyList() }) { Text(stringResource(R.string.cancel)) } })
-        if (transcriptOptions && clip != null && run?.id == transcriptRunID && !busy) {
-            val exportTitle = recordingTitle(clip)
-            ExportSheet(app, run, format, includeTimes, onFormat = { formatName = it.name }, onTimes = { includeTimes = it }, close = { transcriptOptions = false },
-                save = {
-                    transcriptOptions = false
-                    transcriptPicker.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType(format.mime).putExtra(Intent.EXTRA_TITLE, app.transcriptName(exportTitle, run.done, format)))
-                })
+        if (showWhatsNew(whatsNew, libraryFree, page)) notesFor(BuildConfig.VERSION_CODE)?.let { notes ->
+            WhatsNewSheet(notes) { whatsNew = false; markNotesSeen() }
         }
-        if (exportDialog) AlertDialog(onDismissRequest = { exportDialog = false }, title = { Text(stringResource(R.string.measurements_save)) },
-            text = { Text(stringResource(R.string.measurements_warning)) },
-            confirmButton = { TextButton(onClick = { exportDialog = false; exportText = false; exportPicker.launch("amico-$exportID.json") }) { Text(stringResource(R.string.metrics_only)) } },
-            dismissButton = { TextButton(onClick = { exportDialog = false; exportText = true; exportPicker.launch("amico-$exportID.json") }) { Text(stringResource(R.string.metrics_with_text)) } })
-        if (clip != null && screen.place == Place.Reader && repeatOpen) {
-            val candidate = transcriptionModels.firstOrNull { it.id == retranscribeModel }
-            RetranscribeSheet(clip, transcriptionModels, candidate, state.ready, state.paces[candidate?.id], !busy, close = ::closeRetranscribe,
-                select = { retranscribeModel = it.id },
+        libraryDialogs.OrganizeLibrary(app, state.clips, state.organization, shown)
+        recording.Permissions()
+        modelDialogs.RemoveReaderModel(app, setup, busy)
+        libraryDialogs.EditRecordings(app, state.clips, state.notes.title, busy)
+        exports.Transcript(app, clip, run, busy)
+        exports.Measurements()
+        if (clip != null && showRetranscribe(screen.place, repeatOpen)) {
+            val candidate = transcriptionModels.firstOrNull { it.id == repeat.model }
+            RetranscribeSheet(clip, transcriptionModels, candidate, state.ready, state.paces[candidate?.id], !busy, close = repeat::close,
+                select = { repeat.model = it.id },
                 transcribe = { model ->
-                    closeRetranscribe()
+                    repeat.close()
                     rememberModel(model.id)
                     app.startRun(clip, model, null)
                 }, download = { app.preparation.start(it.id) }, install = { pickPack(it.id) })
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun SaveReviewSheet(app: PhaseApp, clip: Clip, organization: LibraryOrganization, savedPeople: List<String>?,
-                            review: Review, close: () -> Unit, ready: Boolean, pace: TranscriptionPace?, remaining: Double, transcribe: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val current = recordingTitle(clip)
-    var title by rememberSaveable(clip.id, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(current, TextRange(current.length))) }
-    var people by rememberSaveable(clip.id) { mutableStateOf(ArrayList(savedPeople.orEmpty())) }
-    var peopleEdited by rememberSaveable(clip.id) { mutableStateOf(false) }
-    var saving by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    // Read state when called: the sheet can hold a callback from an earlier composition.
-    fun canSave() = title.text.isNotBlank() && !saving
-    fun saveThen(next: () -> Unit, dismissing: Boolean = false) {
-        if (saving || (!dismissing && !canSave())) return
-        saving = true
-        app.main.launch {
-            val keepPeople = peopleEdited || review == Review.Recorded
-            val peopleOk = !keepPeople || app.savePeople(clip.id, people.toList())
-            // An untouched title stays automatic. An empty field cannot erase an existing title.
-            val titleOk = title.text.isBlank() || title.text.trim() == current || app.rename(clip.id, title.text)
-            saving = false
-            if (peopleOk && titleOk) next() else failed = true
-        }
-    }
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = { saveThen(close, dismissing = true) }, sheetState = sheet, containerColor = colors.surface, scrimColor = if (review == Review.Recorded) Color.Transparent else colors.scrim.copy(alpha = .32f),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
-        val barHeight = WindowInsets.statusBars.getTop(LocalDensity.current)
-        // A tall sheet, or one lifted by the keyboard, covers the blue behind the status bar.
-        val covered by remember(barHeight) { derivedStateOf { runCatching { sheet.requireOffset() }.getOrDefault(Float.MAX_VALUE) < barHeight / 2f } }
-        SheetBars(blueTop = review == Review.Recorded && !covered)
-        val details: @Composable () -> Unit = {
-            val heading = when (review) {
-                Review.Imported -> R.string.new_transcription
-                Review.Shared -> R.string.shared_audio
-                Review.Recorded -> R.string.recording_saved
-            }
-            Text(stringResource(heading), style = MaterialTheme.typography.headlineSmall)
-            if (review == Review.Recorded) Text(stringResource(R.string.speaker_audio_safe), color = colors.onSurfaceVariant)
-            if (review != Review.Recorded) Surface(color = colors.surfaceContainerHigh, shape = RoundedCornerShape(16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CompositionLocalProvider(LocalContentColor provides colors.primary) { NotebookIcon(Glyph.Audio) }
-                    Text(clip.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    Text(notebookTime(clip.duration), fontFamily = plexMono, color = colors.onSurfaceVariant)
-                }
-            }
-            val keyboard = LocalSoftwareKeyboardController.current
-            TitleField(title, done = { keyboard?.hide() }) { title = it }
-            if (failed) Text(stringResource(R.string.speaker_save_failed), color = colors.error)
-            FolderMenu(app, clip, organization)
-            TagCard(app, clip, organization)
-            PeopleChips(people, { people = ArrayList(it); peopleEdited = true }, enabled = !saving)
-            if (review != Review.Recorded) Text(stringResource(R.string.saved_on_phone), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-        }
-        val actions: @Composable (Modifier) -> Unit = { modifier ->
-            Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (ready) pace?.estimate(remaining)?.let {
-                    Text(stringResource(R.string.asr_estimate_short, notebookTime(it)), Modifier.fillMaxWidth(), color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-                }
-                SideBySide {
-                    FilledTonalButton(onClick = { saveThen(close) }, enabled = canSave(), modifier = Modifier.heightIn(min = 52.dp)) {
-                        Text(stringResource(R.string.not_now))
-                    }
-                    Button(onClick = { saveThen(transcribe) }, enabled = canSave(), modifier = Modifier.heightIn(min = 52.dp), colors = cobaltButton()) {
-                        Text(stringResource(if (ready) R.string.transcribe else R.string.choose_model))
-                    }
-                }
-            }
-        }
-        // On its side the phone is too short for one column: the buttons would start below the edge.
-        if (phoneLandscape()) Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Column(Modifier.weight(1.2f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { details() }
-            actions(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp))
-        } else Column(Modifier.fillMaxWidth()) {
-            // The buttons stay in reach; only the details scroll.
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)) { details() }
-            HorizontalDivider(color = colors.outlineVariant)
-            actions(Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 16.dp))
         }
     }
 }

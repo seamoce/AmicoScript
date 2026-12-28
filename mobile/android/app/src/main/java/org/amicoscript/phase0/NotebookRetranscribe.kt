@@ -9,7 +9,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,6 +20,23 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+
+internal class RetranscribeRequest(private val clipState: MutableState<String?>, private val modelState: MutableState<String?>) {
+    var clip by clipState
+        private set
+    var model by modelState
+    fun open(clipID: String, modelID: String) { clip = clipID; model = modelID }
+    fun close() { clip = null; model = null }
+}
+
+@Composable
+internal fun rememberRetranscribeRequest(): RetranscribeRequest {
+    val clip = rememberSaveable { mutableStateOf<String?>(null) }
+    val model = rememberSaveable { mutableStateOf<String?>(null) }
+    return remember { RetranscribeRequest(clip, model) }
+}
+
+internal fun showRetranscribe(place: Place, repeatOpen: Boolean) = place == Place.Reader && repeatOpen
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
