@@ -241,8 +241,6 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var transcriptOptions by rememberSaveable { mutableStateOf(false) }
     var retranscribeClip by rememberSaveable { mutableStateOf<String?>(null) }
     var retranscribeModel by rememberSaveable { mutableStateOf<String?>(null) }
-    val repeatOpen = retranscribeClip != null && retranscribeClip == wanted.clip && wanted.review == null
-    val modelsOpen = setup || (repeatOpen && preparation != null)
     var transcriptRunID by rememberSaveable { mutableStateOf("") }
     var formatName by rememberSaveable { mutableStateOf(TranscriptFormat.TXT.name) }
     var includeTimes by rememberSaveable { mutableStateOf(true) }
@@ -355,8 +353,6 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         }
     }
     val selected = if (state.loaded) settled(wanted, state.selection, state.clip?.id, state.run?.id) else wanted
-    val busy = op != null
-    val readerWork = op?.kind == "reader-generate" || op?.kind == "reader-install"
     // No service owns model setup, so a sleeping screen could stall a long download.
     val view = LocalView.current
     val settingUpModel = op?.kind == "reader-install" || op?.kind == "model"
@@ -371,40 +367,34 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         filter = state.organization.kept(filter)
         if (foldersView && wanted.review != null && state.clips.any { it.id == wanted.clip }) filter = LibraryFilter(LibraryPlace(state.organization.folderOf[wanted.clip]))
     }
-    val activeASR = op?.kind == "asr"
-    val activeMic = op?.kind == "mic"
-    val recorder = activeMic || (pausedDraft != null && selected.clip == null && !modelsOpen && page == null)
-    val reader = clip != null && review == null && !modelsOpen && page == null && !activeASR && !recorder
+    val shown = remember(state.organization, filter) { if (state.loaded) state.organization.kept(filter) else filter }
+    val visible = remember(state.clips, state.organization, shown) { state.clips.filter { state.organization.includes(shown, it.id) } }
+    val marked = shownPicks(picked, visible.map(Clip::id))
+    val navigation = NavigationState(loaded = state.loaded, loadFailed = state.loadFailed, wanted = wanted, selected = selected,
+        clipLoaded = clip != null, operation = op, pausedDraft = pausedDraft != null, setup = setup, preparation = preparation,
+        retranscribeClip = retranscribeClip, page = page, folder = shown.place, searching = searching, selecting = marked != null)
+    val screen = navigation.screen
+    val busy = navigation.busy
+    val readerWork = navigation.readerWork
+    val activeASR = navigation.activeASR
+    val activeMic = navigation.activeMic
+    val repeatOpen = navigation.repeatOpen
+    val modelsOpen = navigation.modelsOpen
     val welcome = !welcomed && state.loaded && state.clips.isEmpty() && state.drafts.isEmpty() && state.ready.isEmpty() &&
-        !modelsOpen && page == null && !recorder && !busy && message == null
+        !modelsOpen && page == null && !navigation.recorder && !busy && message == null
     // Its own download makes the app busy, so the introduction stays until it is left. Audio shared meanwhile goes first.
     val introducing = (leavingIntroduction || !welcomed && (welcome || introduced)) && wanted.clip == null && (op == null || op?.kind == "model")
     val introShown = introducing && !modelsOpen
     // Android may open the app without a launch screen.
     val started by produceState(launched) { withTimeoutOrNull(900) { snapshotFlow { launched }.first { it } }; value = true }
     SideEffect { introduced = introducing && !welcomed; this@Workbench.introducing = introShown }
-    val library = state.loaded && (selected.clip == null || review != null)
-    val shown = remember(state.organization, filter) { if (state.loaded) state.organization.kept(filter) else filter }
-    val visible = remember(state.clips, state.organization, shown) { state.clips.filter { state.organization.includes(shown, it.id) } }
-    val entries = rememberLibraryEntries(app, state.clips, rev, library)
+    val entries = rememberLibraryEntries(app, state.clips, rev, navigation.library)
     // Each folder opens from its top, while the library and its folders keep their place.
     val allList = rememberLazyListState()
     val foldersList = rememberLazyListState()
     val libraryList = key(shown.place) { rememberLazyListState() }.takeIf { shown.place != null } ?: allList
-    val marked = shownPicks(picked, visible.map(Clip::id))
-    val showRecord = library && !recorder && !modelsOpen && page == null && !searching && !busy && wanted.review == null && marked == null
+    val showRecord = navigation.showRecord
     val run = state.run?.takeIf { it.clip == clip?.id && (selected.run == null || it.id == selected.run) }
-    val screen = when {
-        recorder -> Screen(Place.Recorder, depth = 1)
-        modelsOpen && (state.loaded || state.loadFailed) -> Screen(Place.Models, if (preparation != null) "preparation" else null, if (preparation != null) 3 else 2)
-        page != null -> Screen(Place.Settings, page?.name, when (page) { SettingsPage.Home -> 1; SettingsPage.License -> 4; SettingsPage.Licenses -> 3; else -> 2 })
-        activeASR && clip != null -> Screen(Place.Transcribing, depth = 1)
-        // Also while the saved recording loads, so the library never flashes in between.
-        wanted.review == Review.Recorded && !state.loadFailed -> Screen(Place.Saved, depth = 1)
-        reader -> Screen(Place.Reader, depth = 1)
-        library -> if (searching && review == null) Screen(Place.Library, "search", 2) else Screen(Place.Library, shown.place?.let { "folder-${it.folder}" }, if (shown.place != null) 1 else 0)
-        else -> Screen(Place.Loading)
-    }
     val showUpdate = screen.place == Place.Library && started && !splashShown && !introducing &&
         !searching && review == null && shown.place == null
     val update = if (showUpdate) app.updates.card(busy || pausedDraft != null) else null
@@ -523,24 +513,27 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         }
     }
     fun leaveModels() { setup = false; onboardingModels = false; app.preparation.clear() }
-    val back: () -> Unit = {
-        when {
-            readerWork -> app.readerGeneration.cancel()
-            preparation is Preparation.Working -> app.preparation.cancel()
-            preparation is Preparation.Failed -> { app.preparation.clear(); if (onboardingModels) leaveModels() }
-            setup -> leaveModels()
-            page == SettingsPage.License -> page = SettingsPage.Licenses
-            page == SettingsPage.Licenses -> page = SettingsPage.About
-            page == SettingsPage.Diagnostics && diagnosticRun != null -> { page = null; diagnosticRun = null }
-            page == SettingsPage.Home -> page = null
-            page != null -> page = SettingsPage.Home
-            else -> app.selection.value = Selection()
+    fun screenBack() = ScreenBackState(busy, readerWork, preparation, setup, onboardingModels, page, diagnosticRun != null)
+    fun performBack(outcome: BackOutcome?) {
+        when (outcome) {
+            null, BackOutcome.Stay -> Unit
+            BackOutcome.LeaveFolder -> filter = LibraryFilter()
+            BackOutcome.ClearRecording -> app.selection.value = Selection()
+            BackOutcome.LeavePaused -> app.pausedCapture.value = null
+            is BackOutcome.Mic -> app.command(CaptureService::class.java, outcome.id, outcome.command)
+            BackOutcome.CancelReaderWork -> app.readerGeneration.cancel()
+            BackOutcome.CancelPreparation -> app.preparation.cancel()
+            BackOutcome.ClearPreparation -> app.preparation.clear()
+            BackOutcome.ClearPreparationAndLeaveModels -> { app.preparation.clear(); leaveModels() }
+            BackOutcome.LeaveModels -> leaveModels()
+            BackOutcome.CloseRecordingDiagnostics -> { page = null; diagnosticRun = null }
+            is BackOutcome.Settings -> page = outcome.page
         }
     }
+    val back: () -> Unit = { performBack(screenBack().outcome()) }
     fun clearPaused(draft: String) {
         app.pausedCapture.value?.takeIf { it.id == draft }?.let { app.pausedCapture.compareAndSet(it, null) }
     }
-    fun leavePaused() { app.pausedCapture.value = null }
     fun saveDraft(draft: String) {
         app.local("save", getString(R.string.saving_draft), getString(R.string.save_draft_failed)) {
             app.levels.forget() // Paused bars have already settled; there is nothing to zoom out from.
@@ -568,24 +561,18 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         else if (mic != null) discardCaptureToken = mic.id
         else if (!busy) discardDraftID = pausedDraft?.id
     }
-    /** Leaving never costs a recording: only Discard does. Before the microphone opens there is nothing to keep. */
-    fun leaveMic() {
-        val mic = op?.takeIf { it.kind == "mic" && !it.pausing } ?: return
-        app.command(CaptureService::class.java, mic.id, if (app.micLive.value || captureID != null) PAUSE else DISCARD)
-    }
     val gestures = rememberCoroutineScope()
-    PredictiveBackHandler((clip != null || modelsOpen || page != null) && !activeASR && !recorder) { gesture ->
-        // Only where Back leads to the library already waiting under the reader.
-        val preview = screen.place == Place.Reader && !searching && !busy && preparation == null && !motionOff()
+    PredictiveBackHandler(navigation.handlesPredictiveBack) { gesture ->
+        val preview = previewsLibraryOnBack(screen, searching, busy, preparation) && !motionOff()
         try {
             gesture.collect { if (preview) motion.previewBack(it.progress) }
-            if (!busy || readerWork || preparation is Preparation.Working) back()
+            performBack(screenBack().systemOutcome())
         } catch (canceled: CancellationException) {
             if (preview) gestures.launch { motion.cancelBack() }
             throw canceled
         }
     }
-    BackHandler(shown.place != null && screen.place == Place.Library && !searching && marked == null && review == null) { filter = LibraryFilter() }
+    BackHandler(navigation.folderBack != null) { performBack(navigation.folderBack) }
     var savedBlue by remember { mutableStateOf(false) }
     var raisedClip by rememberSaveable { mutableStateOf<String?>(null) }
     var recorderWave by remember { mutableStateOf<Rect?>(null) }
@@ -657,7 +644,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 if (title != null) TopAppBar(title = { Text(title) }, colors = if (modelScene)
                     TopAppBarDefaults.topAppBarColors(containerColor = reading.field, titleContentColor = Color.White, navigationIconContentColor = Color.White)
                     else TopAppBarDefaults.topAppBarColors(), navigationIcon = {
-                    NotebookIconButton(Glyph.Back, R.string.back, !busy || readerWork || preparation is Preparation.Working, back)
+                    NotebookIconButton(Glyph.Back, R.string.back, screenBack().enabled, back)
                 }) else Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).drawBehind {
                     if (fullReader) drawRect(reading.canvas) else {
                         drawRect(reading.field, alpha = motion.listening)
@@ -705,15 +692,16 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     if (screen.place != Place.Library && screen.place != Place.Reader) Column(motion.entrance(Modifier
                         .graphicsLayer { alpha = if (motion.spreadingOverLibrary) 0f else 1f }
                         .widthIn(max = if (modelScene || screen.place == Place.Recorder || screen.place == Place.Saved || screen.place == Place.Transcribing) Dp.Unspecified else 680.dp).fillMaxSize())) {
-                    when {
-                        recorder -> {
+                    when (screen.place) {
+                        Place.Recorder -> {
                             val recorded = app.recordedFrames.collectAsStateWithLifecycle()
                             val frames = { if (activeMic) recorded.value else pausedDraft?.frames ?: 0L }
                             val live by app.micLive.collectAsStateWithLifecycle()
-                            BackHandler { if (activeMic) leaveMic() else if (!busy) leavePaused() }
+                            val recorderBack: () -> Unit = { performBack(navigation.recorderBack(op, app.micLive.value, captureID != null)) }
+                            BackHandler(onBack = recorderBack)
                             Recorder(activeMic, live && activeMic, op?.pausing == true, busy && !activeMic,
                                 frames, app.levels, { recorderWave = it }, noticeParts, pausedDraft?.canResume ?: true,
-                                back = if (!activeMic) ({ leavePaused() }) else null,
+                                back = recorderBack.takeUnless { activeMic },
                                 pause = { op?.let { app.command(CaptureService::class.java, it.id, PAUSE) } },
                                 resume = { pausedDraft?.let { capture(it.id) } }, discard = { discardMic(frames()) },
                                 save = {
@@ -721,7 +709,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     else pausedDraft?.let { saveDraft(it.id) }
                                 })
                         }
-                        modelsOpen && (state.loaded || state.loadFailed) -> {
+                        Place.Models -> {
                             val attempt = preparation
                             val candidate = preparingModel
                             if (candidate != null && attempt != null) ModelPreparationScreen(candidate, attempt, reading,
@@ -738,7 +726,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         remove = { removeReaderModel = true }, linkFailed = { app.notices.value = getString(R.string.external_link_failed) })
                                 }) else null)
                         }
-                        page != null -> key(page, license) {
+                        Place.Settings -> key(page, license) {
                             when (page) {
                                 SettingsPage.Home -> NotebookSettings(appearance, choose = {
                                     appearance = it
@@ -761,20 +749,21 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 else -> Unit
                             }
                         }
-                        activeASR && clip != null -> {
+                        Place.Transcribing -> {
+                            val clip = checkNotNull(clip)
                             // Never show the previous version's text while the new run loads.
                             val current = run?.takeIf { wanted.run == null || it.id == wanted.run }
                             TranscribingScreen(clip, state.waveform, { app.clips.measureWaveform(clip) }, current, state.lines.takeIf { current != null }.orEmpty(),
                             preparing = op?.fraction == null, pausing = op?.pausing == true, backgroundControls = asrControls, palette = reading, notice = noticeParts,
                             pause = { op?.let { app.command(TranscribeService::class.java, it.id, PAUSE) } })
                         }
-                        wanted.review == Review.Recorded && !state.loadFailed -> RecordedWave(app.levels, state.clip?.takeIf { it.id == wanted.clip },
+                        Place.Saved -> RecordedWave(app.levels, state.clip?.takeIf { it.id == wanted.clip },
                             state.waveform.takeIf { state.clip?.id == wanted.clip }.orEmpty(), recorderWave, reading, raised = raisedClip == wanted.clip,
                             onBlue = { savedBlue = it }) { raisedClip = wanted.clip }
-                        state.loadFailed -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                        Place.Loading -> if (state.loadFailed) Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                             Text(stringResource(R.string.library_load_failed))
-                        }
-                        else -> SlowLoading()
+                        } else SlowLoading()
+                        Place.Library, Place.Reader -> Unit
                     }
                     }
                     if (screen.place == Place.Saved && state.clip?.id == wanted.clip) keptSaved[0] = state
@@ -996,7 +985,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             text = { Text(stringResource(R.string.measurements_warning)) },
             confirmButton = { TextButton(onClick = { exportDialog = false; exportText = false; exportPicker.launch("amico-$exportID.json") }) { Text(stringResource(R.string.metrics_only)) } },
             dismissButton = { TextButton(onClick = { exportDialog = false; exportText = true; exportPicker.launch("amico-$exportID.json") }) { Text(stringResource(R.string.metrics_with_text)) } })
-        if (reader && repeatOpen) {
+        if (clip != null && screen.place == Place.Reader && repeatOpen) {
             val candidate = transcriptionModels.firstOrNull { it.id == retranscribeModel }
             RetranscribeSheet(clip, transcriptionModels, candidate, state.ready, state.paces[candidate?.id], !busy, close = ::closeRetranscribe,
                 select = { retranscribeModel = it.id },

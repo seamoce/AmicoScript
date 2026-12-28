@@ -1,0 +1,188 @@
+package org.amicoscript.phase0
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class NavigationTest {
+    private val library = NavigationState(loaded = true)
+    private val folder = library.copy(folder = LibraryPlace("work"))
+    private val recording = Selection(clip = "recording")
+    private val reader = library.copy(wanted = recording, selected = recording, clipLoaded = true)
+    private val working = Preparation.Working("model", online = true)
+    private val failed = Preparation.Failed("model", online = true, reason = R.string.download_failed)
+
+    @Test fun libraryAndFoldersKeepTheirMotionKeysAndOnlyAnOpenFolderConsumesBack() {
+        assertEquals(Screen(Place.Library), library.screen)
+        assertNull(library.folderBack)
+        assertFalse(library.handlesPredictiveBack)
+        assertTrue(library.showRecord)
+
+        assertEquals(Screen(Place.Library, "folder-work", 1), folder.screen)
+        assertEquals(BackOutcome.LeaveFolder, folder.folderBack)
+        assertEquals(Screen(Place.Library, "folder-null", 1), folder.copy(folder = LibraryPlace(null)).screen)
+        // Unlike its toolbar arrow, the folder's system Back still works during unrelated work.
+        assertEquals(BackOutcome.LeaveFolder, folder.copy(operation = operation("import")).folderBack)
+    }
+
+    @Test fun searchConsumesBackBeforeTheFolderAndKeepsItsOwnMotionKey() {
+        val search = folder.copy(searching = true)
+        assertEquals(Screen(Place.Library, "search", 2), search.screen)
+        assertFalse(search.showRecord)
+        assertNull(search.folderBack)
+        assertEquals(LibraryBack.CloseSearch, libraryBack(searching = true, selecting = false, busy = false))
+        assertEquals(LibraryBack.CloseSearch, libraryBack(searching = true, selecting = true, busy = true))
+    }
+
+    @Test fun selectionKeepsTheFolderScreenAndBackClearsItOnlyWhenIdle() {
+        val selection = folder.copy(selecting = true)
+        assertEquals(Screen(Place.Library, "folder-work", 1), selection.screen)
+        assertFalse(selection.showRecord)
+        assertNull(selection.folderBack)
+        assertEquals(LibraryBack.ClearSelection, libraryBack(searching = false, selecting = true, busy = false))
+        assertNull(libraryBack(searching = false, selecting = true, busy = true))
+        assertNull(libraryBack(searching = false, selecting = false, busy = false))
+    }
+
+    @Test fun readerBackClearsTheRecordingAndCanPreviewTheLibrary() {
+        assertEquals(Screen(Place.Reader, depth = 1), reader.screen)
+        assertTrue(reader.handlesPredictiveBack)
+        assertEquals(BackOutcome.ClearRecording, ScreenBackState().outcome())
+        assertTrue(previewsLibraryOnBack(reader.screen, searching = false, busy = false, preparation = null))
+        assertFalse(previewsLibraryOnBack(reader.screen, searching = true, busy = false, preparation = null))
+        assertFalse(previewsLibraryOnBack(reader.screen, searching = false, busy = true, preparation = null))
+        assertFalse(previewsLibraryOnBack(reader.screen, searching = false, busy = false, preparation = failed))
+        assertFalse(previewsLibraryOnBack(folder.screen, searching = false, busy = false, preparation = null))
+    }
+
+    @Test fun liveRecorderTakesPriorityAndBackKeepsAudioOnceLiveOrResuming() {
+        val mic = operation("mic")
+        val recorder = reader.copy(operation = mic, setup = true, page = SettingsPage.Home)
+        assertEquals(Screen(Place.Recorder, depth = 1), recorder.screen)
+        assertFalse(recorder.handlesPredictiveBack)
+        assertEquals(BackOutcome.Mic(mic.id, PAUSE), recorder.recorderBack(mic, micLive = true, resuming = false))
+        assertEquals(BackOutcome.Mic(mic.id, PAUSE), recorder.recorderBack(mic, micLive = false, resuming = true))
+        assertEquals(BackOutcome.Mic(mic.id, DISCARD), recorder.recorderBack(mic, micLive = false, resuming = false))
+        assertEquals(BackOutcome.Stay, recorder.recorderBack(mic.copy(pausing = true), micLive = true, resuming = false))
+        assertEquals(BackOutcome.Stay, recorder.recorderBack(null, micLive = true, resuming = false))
+    }
+
+    @Test fun pausedRecorderBackLeavesTheDraftInTheLibraryWithoutDiscardingIt() {
+        val paused = library.copy(pausedDraft = true)
+        assertEquals(Screen(Place.Recorder, depth = 1), paused.screen)
+        assertFalse(paused.handlesPredictiveBack)
+        assertEquals(BackOutcome.LeavePaused, paused.recorderBack(null, micLive = false, resuming = false))
+        val saving = operation("save")
+        assertEquals(BackOutcome.Stay, paused.copy(operation = saving).recorderBack(saving, micLive = false, resuming = false))
+        assertEquals(Place.Models, paused.copy(setup = true).screen.place)
+        assertEquals(Place.Settings, paused.copy(page = SettingsPage.Home).screen.place)
+    }
+
+    @Test fun savedRecordingSuppressesTheLibraryFlashAndBackClearsTheRecordingBeforeTheSheet() {
+        val saved = recording.copy(review = Review.Recorded)
+        val loading = NavigationState(wanted = saved, selected = saved)
+        assertEquals(Screen(Place.Saved, depth = 1), loading.screen)
+        assertFalse(loading.handlesPredictiveBack)
+        val opened = loading.copy(loaded = true, clipLoaded = true, searching = true, folder = LibraryPlace("work"))
+        assertEquals(Screen(Place.Saved, depth = 1), opened.screen)
+        assertTrue(opened.handlesPredictiveBack)
+        assertFalse(opened.showRecord)
+        // Once visible, the modal sheet handles dismissal and saving its edits itself.
+        assertEquals(BackOutcome.ClearRecording, ScreenBackState().outcome())
+        assertEquals(Screen(Place.Loading), loading.copy(loadFailed = true).screen)
+    }
+
+    @Test fun importedOrSharedReviewUsesTheLibraryBehindTheSheetAndHidesSearch() {
+        for (review in listOf(Review.Imported, Review.Shared)) {
+            val reviewing = recording.copy(review = review)
+            val state = folder.copy(wanted = reviewing, selected = reviewing, clipLoaded = true, searching = true)
+            assertEquals(Screen(Place.Library, "folder-work", 1), state.screen)
+            assertTrue(state.handlesPredictiveBack)
+            assertNull(state.folderBack)
+            assertFalse(state.showRecord)
+        }
+    }
+
+    @Test fun transcribingDisablesTheScreenBackHandlerEvenIfASettingsArrowIsShowing() {
+        val transcribing = reader.copy(operation = operation("asr"))
+        assertEquals(Screen(Place.Transcribing, depth = 1), transcribing.screen)
+        assertFalse(transcribing.handlesPredictiveBack)
+        assertFalse(transcribing.copy(page = SettingsPage.About).handlesPredictiveBack)
+        assertEquals(BackOutcome.Stay, ScreenBackState(busy = true).systemOutcome())
+    }
+
+    @Test fun modelsIdleReturnsToTheScreenThatOpenedIt() {
+        val home = library.copy(setup = true, page = SettingsPage.Home)
+        assertEquals(Screen(Place.Models, depth = 2), home.screen)
+        assertTrue(home.handlesPredictiveBack)
+        assertEquals(BackOutcome.LeaveModels, ScreenBackState(setup = true, page = SettingsPage.Home).systemOutcome())
+        assertEquals(Screen(Place.Settings, "Home", 1), home.copy(setup = false).screen)
+        assertEquals(Screen(Place.Loading), NavigationState(setup = true).screen)
+        assertEquals(Screen(Place.Models, depth = 2), NavigationState(setup = true, loadFailed = true).screen)
+    }
+
+    @Test fun preparingModelsCanBeCanceledEvenThoughTheAppIsBusy() {
+        assertEquals(Screen(Place.Models, "preparation", 3), library.copy(setup = true, preparation = working).screen)
+        val back = ScreenBackState(busy = true, preparation = working, setup = true)
+        assertTrue(back.enabled)
+        assertEquals(BackOutcome.CancelPreparation, back.systemOutcome())
+    }
+
+    @Test fun failedModelPreparationReturnsToModelsOrTheIntroductionThatOpenedIt() {
+        assertEquals(Screen(Place.Models, "preparation", 3), library.copy(setup = true, preparation = failed).screen)
+        val back = ScreenBackState(preparation = failed, setup = true)
+        assertEquals(BackOutcome.ClearPreparation, back.systemOutcome())
+        assertEquals(BackOutcome.ClearPreparationAndLeaveModels, back.copy(onboardingModels = true).systemOutcome())
+        assertEquals(BackOutcome.LeaveModels, ScreenBackState(setup = true, onboardingModels = true).systemOutcome())
+    }
+
+    @Test fun modelPreparationFromTranscribeAgainReturnsToTheReader() {
+        val retry = reader.copy(retranscribeClip = recording.clip)
+        assertEquals(Place.Reader, retry.screen.place)
+        assertEquals(Screen(Place.Models, "preparation", 3), retry.copy(preparation = failed).screen)
+        assertEquals(BackOutcome.ClearPreparation, ScreenBackState(preparation = failed).systemOutcome())
+    }
+
+    @Test fun everySettingsPageKeepsItsDepthAndItsOwnBackDestination() {
+        val pages = listOf(
+            Triple(SettingsPage.Home, 1, null),
+            // Welcome's walkthrough may answer first; this is the toolbar/screen destination.
+            Triple(SettingsPage.Welcome, 2, SettingsPage.Home),
+            Triple(SettingsPage.About, 2, SettingsPage.Home),
+            Triple(SettingsPage.Licenses, 3, SettingsPage.About),
+            Triple(SettingsPage.License, 4, SettingsPage.Licenses),
+            Triple(SettingsPage.Diagnostics, 2, SettingsPage.Home),
+            Triple(SettingsPage.VoiceProfiles, 2, SettingsPage.Home),
+        )
+        for ((page, depth, destination) in pages) {
+            val state = library.copy(page = page)
+            assertEquals(Screen(Place.Settings, page.name, depth), state.screen)
+            assertTrue(state.handlesPredictiveBack)
+            assertEquals(BackOutcome.Settings(destination), ScreenBackState(page = page).systemOutcome())
+        }
+    }
+
+    @Test fun diagnosticsOpenedFromARecordingReturnsToThatRecording() {
+        val diagnostics = reader.copy(page = SettingsPage.Diagnostics)
+        assertEquals(Screen(Place.Settings, "Diagnostics", 2), diagnostics.screen)
+        assertTrue(diagnostics.handlesPredictiveBack)
+        assertEquals(BackOutcome.CloseRecordingDiagnostics,
+            ScreenBackState(page = SettingsPage.Diagnostics, recordingDiagnostics = true).systemOutcome())
+        assertEquals(Screen(Place.Reader, depth = 1), diagnostics.copy(page = null).screen)
+    }
+
+    @Test fun busyBackIsConsumedWithoutLeavingExceptToCancelReaderOrModelWork() {
+        for (state in listOf(reader, library.copy(setup = true), library.copy(page = SettingsPage.Home))) {
+            assertTrue(state.copy(operation = operation("import")).handlesPredictiveBack)
+        }
+        val busy = ScreenBackState(busy = true, setup = true, preparation = failed)
+        assertFalse(busy.enabled)
+        assertEquals(BackOutcome.Stay, busy.systemOutcome())
+        assertEquals(BackOutcome.Stay, busy.copy(setup = false, page = SettingsPage.Home).systemOutcome())
+        assertEquals(BackOutcome.Stay, busy.copy(setup = false, preparation = null).systemOutcome())
+        val cancelReader = busy.copy(readerWork = true, preparation = working)
+        assertTrue(cancelReader.enabled)
+        assertEquals(BackOutcome.CancelReaderWork, cancelReader.systemOutcome())
+    }
+
+    private fun operation(kind: String) = Operation("operation", kind, "")
+}

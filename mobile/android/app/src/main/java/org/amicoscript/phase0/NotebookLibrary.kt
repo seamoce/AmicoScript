@@ -144,14 +144,15 @@ internal fun NotebookLibrary(
         if (draft != null && draft != newestDraft) drafted.scrollToItem(0)
         newestDraft = draft
     }
-    if (search) {
+    val selecting = picked != null
+    val back = libraryBack(search, selecting, busy)
+    if (back == LibraryBack.CloseSearch) {
         FullSearch(app, entries, filterName(filter, organization), query, onQuery, onBack = { onSearch(false) }, onOpen = onOpen, enabled = !busy)
         return
     }
-    val selecting = picked != null
     val swipeEnabled = !overview && !busy && !selecting
     val reveals = rememberSwipeRevealGroup(list, enabled = swipeEnabled)
-    BackHandler(selecting && !busy) { onPick(null) }
+    BackHandler(back == LibraryBack.ClearSelection) { onPick(null) }
     var menu by rememberSaveable { mutableStateOf(false) }
     // The usual bar stays underneath while recordings are selected, so the height above the list never changes.
     val bar = animateFloatAsState(if (selecting) 1f else 0f, tween(200), label = "selection bar")
