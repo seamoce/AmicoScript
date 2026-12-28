@@ -69,6 +69,8 @@ internal class ReaderSheet(private val saved: MutableState<ReaderPosition>) {
     fun startDrag() { animation?.cancel() }
     fun drag(delta: Float) { moving = (offset + delta).coerceIn(0f, stops.open.toFloat()) }
     fun release(scope: CoroutineScope, velocity: Float) = settle(scope, stops.nearest(offset, velocity, position))
+    /** The back gesture lowers the full transcript a little towards the reduced player. */
+    fun previewBack(progress: Float) { animation?.cancel(); moving = stops.reduced * backPreview(progress) * 2 }
     fun endMotion() { animation?.cancel(); moving = Float.NaN }
 
     fun settle(scope: CoroutineScope, target: ReaderPosition) {

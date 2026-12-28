@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -572,8 +573,17 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         val mic = op?.takeIf { it.kind == "mic" && !it.pausing } ?: return
         app.command(CaptureService::class.java, mic.id, if (app.micLive.value || captureID != null) PAUSE else DISCARD)
     }
-    BackHandler((clip != null || modelsOpen || page != null) && !activeASR && !recorder) {
-        if (!busy || readerWork || preparation is Preparation.Working) back()
+    val gestures = rememberCoroutineScope()
+    PredictiveBackHandler((clip != null || modelsOpen || page != null) && !activeASR && !recorder) { gesture ->
+        // Only where Back leads to the library already waiting under the reader.
+        val preview = screen.place == Place.Reader && !searching && !busy && preparation == null && !motionOff()
+        try {
+            gesture.collect { if (preview) motion.previewBack(it.progress) }
+            if (!busy || readerWork || preparation is Preparation.Working) back()
+        } catch (canceled: CancellationException) {
+            if (preview) gestures.launch { motion.cancelBack() }
+            throw canceled
+        }
     }
     BackHandler(shown.place != null && screen.place == Place.Library && !searching && marked == null && review == null) { filter = LibraryFilter() }
     var savedBlue by remember { mutableStateOf(false) }

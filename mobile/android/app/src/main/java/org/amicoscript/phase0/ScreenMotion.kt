@@ -32,6 +32,8 @@ internal class ScreenMotion {
     private var from by mutableStateOf<Screen?>(null)
     private var current by mutableStateOf<Screen?>(null)
     private val open = Animatable(0f)
+    /** The back gesture is parting the reader, or closing it again after letting go. */
+    private var previewing by mutableStateOf(false)
     private var entrance by mutableStateOf(Animatable(1f))
     private var started = false
 
@@ -47,6 +49,7 @@ internal class ScreenMotion {
     fun enter(screen: Screen, button: Rect?) {
         from = current
         current = screen
+        previewing = false
         record = button.takeIf { screen.place == Place.Recorder && from?.place == Place.Library }
         spread = false
         spreading = Animatable(0f)
@@ -64,9 +67,23 @@ internal class ScreenMotion {
     val listening get() = if (current?.place == Place.Transcribing) entrance.value else 0f
     /** How far the reader covers the library. */
     val cover get() = when {
-        opening || closing -> open.value
+        opening || closing || previewing -> open.value
         current?.place == Place.Reader -> 1f
         else -> 0f
+    }
+    /** The back gesture parts the reader a little and shows the library waiting under it. */
+    suspend fun previewBack(progress: Float) {
+        if (!previewing) {
+            if (current?.place != Place.Reader || cover < 1f) return
+            open.snapTo(1f)
+            previewing = true
+        }
+        open.snapTo(1 - backPreview(progress))
+    }
+    suspend fun cancelBack() {
+        if (!previewing) return
+        open.animateTo(1f, tween(200, easing = settle))
+        previewing = false
     }
     /** The blue of a saved recording fades while the next screen enters. */
     val leavingSaved get() = from?.place == Place.Saved && current?.place != Place.Saved && entrance.value < 1f
@@ -113,6 +130,10 @@ internal class ScreenMotion {
         }
     }
 }
+
+/** How far a screen gives way to the back gesture: quickly at first, never more than a fifth. */
+internal fun backPreview(progress: Float) = .2f * backEasing.transform(progress.coerceIn(0f, 1f))
+private val backEasing = CubicBezierEasing(.1f, .1f, 0f, 1f)
 
 /** A phone on its side: little height, so the player and the recorder put their parts next to each other. */
 @Composable

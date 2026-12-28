@@ -1,7 +1,7 @@
 package org.amicoscript.phase0
 
 import android.net.Uri
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -65,6 +65,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -203,7 +204,17 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
             else -> onBack()
         }
     }
-    BackHandler(finding || tab != ReaderTab.Transcript || backPosition != null, onBack = backWithinReader)
+    PredictiveBackHandler(finding || tab != ReaderTab.Transcript || backPosition != null) { gesture ->
+        // Find and the other tabs answer first, without a preview.
+        val preview = !finding && tab == ReaderTab.Transcript && backPosition != null && !motionOff()
+        try {
+            gesture.collect { if (preview) sheet.previewBack(it.progress) }
+            backWithinReader()
+        } catch (canceled: CancellationException) {
+            if (preview) sheet.settle(scope, ReaderPosition.Full)
+            throw canceled
+        }
+    }
     val momentReveals = rememberSwipeRevealGroup(momentsList, enabled = enabled && tab == ReaderTab.Moments && showTabs)
     val shownList = when (tab) {
         ReaderTab.Transcript -> list

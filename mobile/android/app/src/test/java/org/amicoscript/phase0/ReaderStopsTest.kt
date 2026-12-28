@@ -35,4 +35,11 @@ class ReaderStopsTest {
         assertNull(ReaderPosition.Reduced.onBack())
         assertNull(ReaderPosition.Open.onBack())
     }
+
+    @Test fun backGestureOnlyPartsTheScreenALittle() {
+        assertEquals(0f, backPreview(0f), .001f)
+        assertEquals(.2f, backPreview(1f), .001f)
+        assertEquals(.2f, backPreview(2f), .001f)
+        assertTrue(backPreview(.3f) > backPreview(.1f))
+    }
 }
