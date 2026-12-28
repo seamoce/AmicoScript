@@ -26,9 +26,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun Recorder(active: Boolean, live: Boolean, pausing: Boolean, working: Boolean, frames: () -> Long, levels: LiveLevels, placed: (Rect) -> Unit,
+internal fun Recorder(active: Boolean, live: Boolean, pausing: Boolean, working: Boolean, frames: () -> Long, levels: LiveLevels, placed: (Rect) -> Unit, notice: NoticeParts,
                       canResume: Boolean, back: (() -> Unit)?, pause: () -> Unit, resume: () -> Unit, discard: () -> Unit, save: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    DisposableEffect(notice) { onDispose { notice.clear() } }
     val status = when {
         pausing -> R.string.closing_mic
         live -> R.string.recording
@@ -41,10 +42,10 @@ internal fun Recorder(active: Boolean, live: Boolean, pausing: Boolean, working:
     val silent by remember { derivedStateOf { frames() > 0L && levels.silent } } // Frames arrive after their level.
     val wave: @Composable (Dp) -> Unit = { height ->
         RecordingWave(levels, live && !pausing, active, Modifier.fillMaxWidth().height(height), placed)
-        Text(time, fontFamily = plexMono, fontWeight = FontWeight.Medium,
+        Text(time, Modifier.noticePart(notice, NoticePart.Clock), fontFamily = plexMono, fontWeight = FontWeight.Medium,
             fontSize = 68.sp, lineHeight = 76.sp, maxLines = 1)
         val ink = if (live && !pausing) colors.error else if (active) colors.onSurfaceVariant else colors.tertiary
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.noticePart(notice, NoticePart.Status), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (live && !pausing) Box(Modifier.size(14.dp).background(ink, CircleShape))
             Text(stringResource(status), color = ink, fontWeight = FontWeight.Medium)
         }
@@ -60,7 +61,7 @@ internal fun Recorder(active: Boolean, live: Boolean, pausing: Boolean, working:
         }
     }
     val controls: @Composable (Modifier) -> Unit = { modifier ->
-        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier.noticePart(notice, NoticePart.Controls), verticalAlignment = Alignment.CenterVertically) {
             val enabled = !pausing && !working
             RecorderAction(Glyph.Trash, R.string.discard, Modifier.weight(1f), colors.secondaryContainer,
                 colors.onSurfaceVariant, enabled, discard)
@@ -82,21 +83,24 @@ internal fun Recorder(active: Boolean, live: Boolean, pausing: Boolean, working:
         if (wide) {
             Row(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = minimumHeight).padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                Column(Modifier.weight(1f).noticePart(notice, NoticePart.Wave).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)) { wave(120.dp) }
                 controls(Modifier.weight(1f))
             }
         } else Column(Modifier.fillMaxSize().padding(16.dp)) {
             val short = minimumHeight < 560.dp
             // Only this part gives way to large text or a warning: the buttons never move from under the thumb.
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().noticePart(notice, NoticePart.Wave)) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(vertical = if (short) 8.dp else 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(if (short) 12.dp else 18.dp, Alignment.CenterVertically)) { wave(if (short) 75.dp else 170.dp) }
             }
             controls(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 20.dp))
         }
-        if (back != null) Box(if (wide) Modifier else Modifier.padding(16.dp)) { NotebookIconButton(Glyph.Back, R.string.back, !working, back) }
+        if (back != null) {
+            DisposableEffect(notice) { onDispose { notice.remove(NoticePart.Back) } }
+            Box((if (wide) Modifier else Modifier.padding(16.dp)).noticePart(notice, NoticePart.Back)) { NotebookIconButton(Glyph.Back, R.string.back, !working, back) }
+        }
     }
 }
 

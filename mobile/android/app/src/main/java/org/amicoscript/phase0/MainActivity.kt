@@ -44,7 +44,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -499,7 +498,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var raisedClip by rememberSaveable { mutableStateOf<String?>(null) }
     var recorderWave by remember { mutableStateOf<Rect?>(null) }
     val snackbar = remember { SnackbarHostState() }
-    var snackbarHeight by remember { mutableIntStateOf(0) }
+    val noticeParts: NoticeParts = remember { mutableStateMapOf() }
     val canShowNotice = LocalWindowInfo.current.isWindowFocused && page != SettingsPage.Welcome && !introShown
     LaunchedEffect(message, canShowNotice) {
         // Match the notice stream: a newer message replaces the current one. Wait while a dialog has focus.
@@ -508,7 +507,6 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         snackbar.showSnackbar(current, withDismissAction = true, duration = SnackbarDuration.Long)
         app.notices.compareAndSet(current, null)
     }
-    val controlsSpace = if (recorder || activeASR) with(LocalDensity.current) { snackbarHeight.toDp() } else 0.dp
     DisposableEffect(view, activeASR || settingUpModel) {
         view.keepScreenOn = activeASR || settingUpModel
         onDispose { view.keepScreenOn = false }
@@ -518,9 +516,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
 
     MaterialTheme(theme, typography = notebookType) {
         val wide = phoneLandscape()
-        Scaffold(modifier = Modifier.imePadding().then(if (introShown || page == SettingsPage.Welcome) Modifier.clearAndSetSemantics { } else Modifier), contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout), containerColor = theme.surface, contentColor = theme.onSurface,
+        val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+        Scaffold(modifier = Modifier.imePadding().then(if (introShown || page == SettingsPage.Welcome) Modifier.clearAndSetSemantics { } else Modifier), contentWindowInsets = insets, containerColor = theme.surface, contentColor = theme.onSurface,
             snackbarHost = {
-                SnackbarHost(snackbar, Modifier.widthIn(max = 680.dp).fillMaxWidth().onSizeChanged { snackbarHeight = it.height }) { data ->
+                SnackbarHost(snackbar, Modifier.noticePlace(noticeParts, insets).widthIn(max = 680.dp).fillMaxWidth()) { data ->
                     Snackbar(data, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), shape = cardShape,
                         containerColor = theme.onSurface, contentColor = theme.surface, dismissActionContentColor = theme.surface)
                 }
@@ -558,7 +557,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 })
             }
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).padding(bottom = controlsSpace), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = if (wide) Dp.Unspecified else 680.dp).fillMaxSize()) {
                     if (op != null && !activeASR && !activeMic && op?.kind != "model") {
                         Surface(color = theme.surface, contentColor = theme.onSurface) {
@@ -601,7 +600,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             val live by app.micLive.collectAsStateWithLifecycle()
                             BackHandler { if (activeMic) leaveMic() else if (!busy) leavePaused() }
                             Recorder(activeMic, live && activeMic, op?.pausing == true, busy && !activeMic,
-                                frames, app.levels, { recorderWave = it }, pausedDraft?.canResume ?: true,
+                                frames, app.levels, { recorderWave = it }, noticeParts, pausedDraft?.canResume ?: true,
                                 back = if (!activeMic) ({ leavePaused() }) else null,
                                 pause = { op?.let { app.command(CaptureService::class.java, it.id, PAUSE) } },
                                 resume = { pausedDraft?.let { capture(it.id) } }, discard = { discardMic(frames()) },
@@ -653,7 +652,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             // Never show the previous version's text while the new run loads.
                             val current = run?.takeIf { wanted.run == null || it.id == wanted.run }
                             TranscribingScreen(clip, state.waveform, { app.clips.measureWaveform(clip) }, current, state.lines.takeIf { current != null }.orEmpty(),
-                            preparing = op?.fraction == null, pausing = op?.pausing == true, backgroundControls = asrControls, palette = reading,
+                            preparing = op?.fraction == null, pausing = op?.pausing == true, backgroundControls = asrControls, palette = reading, notice = noticeParts,
                             pause = { op?.let { app.command(TranscribeService::class.java, it.id, PAUSE) } })
                         }
                         wanted.review == Review.Recorded && !state.loadFailed -> RecordedWave(app.levels, state.clip?.takeIf { it.id == wanted.clip },
