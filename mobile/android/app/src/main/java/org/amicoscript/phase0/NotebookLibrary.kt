@@ -381,7 +381,7 @@ private fun SelectionBar(picked: List<String>, total: Int, enabled: Boolean, cle
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).padding(horizontal = 4.dp).heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically) {
         NotebookIconButton(Glyph.Clear, R.string.clear_selection, enabled, clear)
-        Text(if (picked.isEmpty()) stringResource(R.string.none_selected) else pluralStringResource(R.plurals.selected_count, picked.size, picked.size), Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() },
+        Text(pluralStringResource(R.plurals.selected_count, picked.size, picked.size), Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() },
             style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         NotebookIconButton(Glyph.Folder, R.string.move_to_folder, enabled && picked.isNotEmpty()) { organize(OrganizeKind.Move) }
         NotebookIconButton(Glyph.Tag, R.string.tags, enabled && picked.isNotEmpty()) { organize(OrganizeKind.Tags) }
