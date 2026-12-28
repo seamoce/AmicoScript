@@ -176,7 +176,8 @@ internal enum class License(val file: String, val component: String = "", @get:S
     LiteRtLm("LiteRT-LM-LICENSE.txt", "LiteRT-LM"),
     LiteRtLmNotices("LiteRT-LM-THIRD_PARTY_NOTICE.txt", title = R.string.litert_lm_notices),
     LiteRt("LiteRT-LICENSE.txt", "LiteRT"),
-    LiteRtNotices("LiteRT-THIRD_PARTY_NOTICE.txt", title = R.string.litert_notices);
+    LiteRtNotices("LiteRT-THIRD_PARTY_NOTICE.txt", title = R.string.litert_notices),
+    PlayUpdate("Google-Play-LICENSE.txt", title = R.string.play_update_licence);
 
     @Composable fun label() = if (title == 0) component else stringResource(title)
 }

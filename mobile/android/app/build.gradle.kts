@@ -96,6 +96,42 @@ abstract class ExtractLiteRtNotices : DefaultTask() {
         }
     }
 }
+val playUpdate = "com.google.android.play:app-update:2.1.0"
+val playUpdateNotices by configurations.creating { isCanBeConsumed = false; isTransitive = false }
+val playServicesNotices by configurations.creating { isCanBeConsumed = false; isTransitive = false }
+
+abstract class ExtractPlayNotices : DefaultTask() {
+    @get:InputFile abstract val playUpdate: RegularFileProperty
+    @get:InputFile abstract val playServices: RegularFileProperty
+    @get:OutputDirectory abstract val outputDirectory: DirectoryProperty
+    @get:javax.inject.Inject abstract val archives: org.gradle.api.file.ArchiveOperations
+
+    @TaskAction fun extract() {
+        val notice = outputDirectory.file("Google-Play-LICENSE.txt").get().asFile
+        notice.parentFile.mkdirs()
+        notice.outputStream().buffered().use { out ->
+            out.write("""
+                Google Play In-App Updates (app-update and core-common)
+                Play Core Software Development Kit Terms of Service:
+                https://developer.android.com/guide/playcore/license
+
+                Google Play services (play-services-basement and play-services-tasks)
+                Android Software Development Kit License:
+                https://developer.android.com/studio/terms.html
+
+                These Google libraries are separate from the MIT-licensed AmicoScript source code.
+                The terms and third-party notices shipped with the libraries follow.
+
+            """.trimIndent().toByteArray())
+            // app-update includes all core-common notices. Both Play services AARs have identical notices.
+            for ((file, entry) in listOf(playUpdate to "LICENSE", playServices to "third_party_licenses.txt")) {
+                out.write("\n\n".toByteArray())
+                archives.zipTree(file).matching { include(entry) }.singleFile.inputStream().use { it.copyTo(out) }
+            }
+        }
+    }
+}
+
 androidComponents.onVariants { variant ->
     val extract = tasks.register<ExtractLiteRtNotices>("extract${variant.name.replaceFirstChar(Char::uppercaseChar)}LiteRtNotices") {
         runtime.set(layout.file(liteRtNotices.elements.map { it.single().asFile }))
@@ -103,6 +139,12 @@ androidComponents.onVariants { variant ->
         outputDirectory.set(layout.buildDirectory.dir("generated/litert-notices/${variant.name}"))
     }
     variant.sources.assets?.addGeneratedSourceDirectory(extract, ExtractLiteRtNotices::outputDirectory)
+    val playNotices = tasks.register<ExtractPlayNotices>("extract${variant.name.replaceFirstChar(Char::uppercaseChar)}PlayNotices") {
+        playUpdate.set(layout.file(playUpdateNotices.elements.map { it.single().asFile }))
+        playServices.set(layout.file(playServicesNotices.elements.map { it.single().asFile }))
+        outputDirectory.set(layout.buildDirectory.dir("generated/play-notices/${variant.name}"))
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(playNotices, ExtractPlayNotices::outputDirectory)
 }
 
 dependencies {
@@ -117,6 +159,14 @@ dependencies {
     implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.3")
     implementation("androidx.media3:media3-exoplayer:1.8.0")
+    implementation(playUpdate)
+    constraints {
+        implementation("androidx.fragment:fragment:1.8.9") {
+            because("Play services requests Fragment 1.0.0, which predates Activity Result support")
+        }
+    }
+    playUpdateNotices("$playUpdate@aar")
+    playServicesNotices("com.google.android.gms:play-services-basement:18.1.0@aar")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
