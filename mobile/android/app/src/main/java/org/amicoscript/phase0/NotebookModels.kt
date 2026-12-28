@@ -71,7 +71,7 @@ internal fun NotebookModels(models: List<Model>, packs: Map<String, PackStorage>
 }
 
 @Composable
-private fun Model.title() = if (speakers) stringResource(R.string.speaker_model) else displayName
+internal fun Model.title() = if (speakers) stringResource(R.string.speaker_model) else displayName
 
 /** Speaker labels work alongside the transcription model, so they are never the one chosen. */
 @Composable
@@ -147,49 +147,16 @@ internal fun ModelMenu(enabled: Boolean, @StringRes installLabel: Int = R.string
 }
 
 @Composable
-internal fun ModelPreparationScreen(model: Model, state: Preparation, cancel: () -> Unit, retry: () -> Unit, later: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    SettingsColumn {
-        Card(Modifier.fillMaxWidth(), shape = cardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(if (model.speakers) stringResource(R.string.speaker_model) else model.displayName, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                when (state) {
-                    is Preparation.Working -> {
-                        val fraction = (state.bytes.toDouble() / model.bytes).toFloat().coerceIn(0f, 1f)
-                        val title = when {
-                            state.canceling -> stringResource(R.string.download_canceling)
-                            state.loading -> stringResource(R.string.model_testing)
-                            state.bytes == 0L && state.online -> stringResource(R.string.model_connecting)
-                            else -> stringResource(if (state.online) R.string.model_downloading else R.string.model_verifying,
-                                (fraction * 100).toInt(), Formatter.formatFileSize(context, state.bytes), Formatter.formatFileSize(context, model.bytes))
-                        }
-                        Text(title, style = MaterialTheme.typography.titleMedium, color = colors.primary)
-                        if (state.loading || state.canceling) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        else LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-                        Text(stringResource(when {
-                            state.loading -> R.string.model_testing_detail
-                            state.online -> R.string.download_privacy
-                            else -> R.string.pack_privacy
-                        }), color = colors.onSurfaceVariant)
-                    }
-                    is Preparation.Failed -> {
-                        Text(stringResource(R.string.model_preparation_failed), style = MaterialTheme.typography.titleMedium, color = colors.error)
-                        Text(stringResource(state.reason), color = colors.onSurfaceVariant)
-                    }
-                    is Preparation.Ready -> Text(stringResource(R.string.model_ready), color = colors.primary)
-                }
-            }
-        }
+internal fun ModelPreparationScreen(model: Model, state: Preparation, palette: ReadingPalette, cancel: () -> Unit, retry: () -> Unit, later: () -> Unit) {
+    val scene = remember(model.id) { Introduction(if (state is Preparation.Ready) Step.Ready else Step.Download) }
+    LaunchedEffect(scene) { scene.run() }
+    LaunchedEffect(scene, state) {
         when (state) {
-            is Preparation.Working -> FilledTonalButton(onClick = cancel, enabled = !state.canceling, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.cancel))
-            }
-            is Preparation.Failed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = retry, modifier = Modifier.heightIn(min = 48.dp), colors = cobaltButton()) { Text(stringResource(R.string.retry)) }
-                FilledTonalButton(onClick = later, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.later)) }
-            }
-            is Preparation.Ready -> Unit
+            is Preparation.Working -> scene.downloaded(state.fractionOf(model))
+            is Preparation.Ready -> scene.modelReady()
+            is Preparation.Failed -> Unit
         }
     }
+    Onboarding(scene, palette, revisit = false, model, state, downloadable = false,
+        record = { null }, download = retry, cancel = cancel, dismiss = later, others = { }, leave = later, preparationOnly = true)
 }

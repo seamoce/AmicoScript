@@ -14,6 +14,9 @@
     <string name="intro_downloading">Downloading %1$s</string>
     <string name="intro_downloading_detail">Keep the app open. Only the model’s files come in: nothing of yours leaves the phone.</string>
     <string name="intro_bytes">%1$s of %2$s</string>
+    <string name="intro_ready">You’re all set</string>
+    <string name="intro_ready_detail">%1$s works on this phone. You can now transcribe even without internet.</string>
+    <string name="intro_library">Go to the library</string>
     <string name="intro_skip">Skip</string>
     <string name="intro_next">Next</string>
     <string name="intro_line_1">So, we’re meeting on Thursday at ten.</string>
