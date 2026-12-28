@@ -68,19 +68,24 @@ private fun TagChip(tag: String, chosen: Boolean, enabled: Boolean, label: Strin
             selectedContainerColor = colors.primaryContainer, selectedLabelColor = colors.onSurface, selectedTrailingIconColor = colors.onSurface))
 }
 
+/** [nested] is read on dismissal: Material keeps the Back callback from when the drawer opened. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OrganizationDrawer(title: String, close: () -> Unit, footer: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
-        SheetBars()
-        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-            NotebookIconButton(Glyph.Clear, R.string.close, onClick = close)
+private fun OrganizationDrawer(title: String, close: () -> Unit, nested: () -> Boolean = { false }, footer: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    // Back, a swipe or a tap outside has already hidden the drawer. One step back opens it afresh.
+    var opening by remember { mutableIntStateOf(0) }
+    key(opening) {
+        ModalBottomSheet(onDismissRequest = { if (nested()) opening++; close() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+            SheetBars()
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                NotebookIconButton(Glyph.Clear, R.string.close, onClick = close)
+            }
+            Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
+                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp), content = content)
+            footer?.invoke()
         }
-        Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
-            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp), content = content)
-        footer?.invoke()
     }
 }
 
@@ -214,7 +219,8 @@ internal fun OrganizationSheet(app: PhaseApp, request: Organize, clips: List<Cli
             if (error == null) { changed = true; then() }
         }
     }
-    fun leave() { if (creating && request.kind != OrganizeKind.Create) { creating = false; text = ""; error = null } else close(changed) }
+    fun nested() = creating && request.kind != OrganizeKind.Create
+    fun leave() { if (nested()) { creating = false; text = ""; error = null } else close(changed) }
     fun create() {
         val name = text
         if (name.isNotBlank()) apply({ createFolder(name) }) { if (request.kind == OrganizeKind.Create) close(true) else { creating = false; text = "" } }
@@ -229,7 +235,7 @@ internal fun OrganizationSheet(app: PhaseApp, request: Organize, clips: List<Cli
         request.kind == OrganizeKind.Tags -> R.string.tags
         else -> R.string.manage
     }
-    OrganizationDrawer(stringResource(title), { leave() }) {
+    OrganizationDrawer(stringResource(title), { leave() }, ::nested) {
         val inset = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
         error?.let { Text(stringResource(it), inset.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.error) }
         val newFolder: @Composable () -> Unit = {
