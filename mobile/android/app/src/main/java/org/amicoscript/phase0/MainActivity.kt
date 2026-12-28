@@ -592,8 +592,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         // Shared audio can come before the introduction, which then never shows: the next update must still find a version.
         else if (notesSeen == null) markNotesSeen()
     }
-    DisposableEffect(view, settingUpModel) {
-        view.keepScreenOn = settingUpModel
+    DisposableEffect(view, activeASR || settingUpModel) {
+        view.keepScreenOn = activeASR || settingUpModel
         onDispose { view.keepScreenOn = false }
     }
     SideEffect { if (state.loaded || state.loadFailed) ready = true }
