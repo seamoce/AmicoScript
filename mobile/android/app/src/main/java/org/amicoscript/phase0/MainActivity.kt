@@ -197,6 +197,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val theme = if (dark) notebookDark else notebookLight
     val reading = remember(dark) { ReadingPalette(dark) }
     var welcomed by remember { mutableStateOf(preferences.getBoolean("welcomed", false)) }
+    var notesSeen by remember { mutableStateOf(preferences.getInt("notesSeen", 0).takeIf { it > 0 }) }
+    var whatsNew by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     var license by rememberSaveable { mutableStateOf(License.Project) }
     var diagnosticRun by rememberSaveable { mutableStateOf<String?>(null) }
@@ -417,7 +419,12 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         setup = false
         onboardingModels = false
     }
+    fun markNotesSeen() {
+        notesSeen = BuildConfig.VERSION_CODE
+        preferences.edit { putInt("notesSeen", BuildConfig.VERSION_CODE) }
+    }
     fun finishIntroduction() {
+        markNotesSeen()
         welcomed = true
         introduced = false
         preferences.edit { putBoolean("welcomed", true) }
@@ -551,6 +558,17 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         snackbar.showSnackbar(current, withDismissAction = true, duration = SnackbarDuration.Long)
         app.notices.compareAndSet(current, null)
     }
+    val asking = filtering || organizing != null || renameID != null || deleteIDs.isNotEmpty() || askControls || micBlocked ||
+        discardDraftID != null || discardCaptureToken != null
+    val libraryFree = showRecord && uncovered && !introducing && !asking
+    // Menus and permission requests take the focus too.
+    val canShowNews = libraryFree && started && !splashShown && LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(canShowNews) {
+        if (!canShowNews) return@LaunchedEffect
+        if (unseenNotes(BuildConfig.VERSION_CODE, notesSeen, welcomed) != null) whatsNew = true
+        // Shared audio can come before the introduction, which then never shows: the next update must still find a version.
+        else if (notesSeen == null) markNotesSeen()
+    }
     DisposableEffect(view, activeASR || settingUpModel) {
         view.keepScreenOn = activeASR || settingUpModel
         onDispose { view.keepScreenOn = false }
@@ -678,7 +696,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     appearance = it
                                     preferences.edit { putString("appearance", it.name) }
                                 }, go = { diagnosticRun = null; page = it }, models = { setup = true }, notifications = ::notifications)
-                                SettingsPage.About -> NotebookAbout(state.models, { page = SettingsPage.Licenses },
+                                SettingsPage.About -> NotebookAbout(state.models, if (notesFor(BuildConfig.VERSION_CODE) != null) ({ whatsNew = true }) else null, { page = SettingsPage.Licenses },
                                     linkFailed = { app.notices.value = getString(R.string.external_link_failed) })
                                 SettingsPage.Licenses -> NotebookLicenses { license = it; page = SettingsPage.License }
                                 SettingsPage.License -> NotebookLicense(license)
@@ -872,6 +890,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     }
                 }) { Text(stringResource(R.string.model_remove), color = theme.error) }
             }, dismissButton = { TextButton(onClick = { removeModelID = null }) { Text(stringResource(R.string.model_keep)) } })
+        if (whatsNew && (libraryFree || page == SettingsPage.About)) notesFor(BuildConfig.VERSION_CODE)?.let { notes ->
+            WhatsNewSheet(notes) { whatsNew = false; markNotesSeen() }
+        }
         if (filtering) FilterSheet(state.clips, state.organization, shown, close = { filtering = false }) { filter = it; picked = null; filtering = false }
         organizing?.let { request ->
             OrganizationSheet(app, request, state.clips, state.organization) { changed -> organizing = null; if (changed) picked = null }

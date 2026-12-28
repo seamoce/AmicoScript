@@ -99,7 +99,7 @@ private const val PROJECT = "https://github.com/seamoce/AmicoScript"
 private const val WEBSITE = "https://seamoce.github.io/AmicoScript/"
 
 @Composable
-internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, linkFailed: () -> Unit) {
+internal fun NotebookAbout(models: List<Model>, whatsNew: (() -> Unit)?, licenses: () -> Unit, linkFailed: () -> Unit) {
     val context = LocalContext.current
     val info = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0) }
     val colors = MaterialTheme.colorScheme
@@ -114,6 +114,10 @@ internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, linkFailed
             }
         }
         SettingsGroup(stringResource(R.string.project)) {
+            if (whatsNew != null) {
+                SettingsLink(stringResource(R.string.whats_new), whatsNew)
+                SettingsRule()
+            }
             ExternalLink(stringResource(R.string.website), WEBSITE, linkFailed)
             SettingsRule()
             ExternalLink(stringResource(R.string.privacy_policy), "${WEBSITE}privacy-android.html", linkFailed)

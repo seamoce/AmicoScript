@@ -1,0 +1,12 @@
+<resources>
+    <string name="whats_new">Novità di questa versione</string>
+    <string name="whats_new_title">Novità della %1$s</string>
+    <string name="whats_new_subtitle">Cosa cambia da oggi.</string>
+    <string name="whats_new_close">Ho capito</string>
+    <string name="whats_new_23_models">Scegli il modello giusto</string>
+    <string name="whats_new_23_models_detail">Ogni modello dice dove rende meglio e quanto è veloce.</string>
+    <string name="whats_new_23_selection">Selezione più calma</string>
+    <string name="whats_new_23_selection_detail">Tieni premuta una registrazione: la lista resta ferma.</string>
+    <string name="whats_new_23_recorder">Pausa senza sobbalzi</string>
+    <string name="whats_new_23_recorder_detail">I pulsanti del registratore non si spostano più.</string>
+</resources>
