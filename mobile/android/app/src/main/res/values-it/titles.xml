@@ -7,6 +7,7 @@
     <string name="select">Seleziona</string>
     <string name="select_all">Seleziona tutte</string>
     <string name="clear_selection">Annulla la selezione</string>
+    <string name="none_selected">Nessuna selezionata</string>
     <plurals name="selected_count"><item quantity="one">%d selezionata</item><item quantity="many">%d selezionate</item><item quantity="other">%d selezionate</item></plurals>
     <string name="delete">Elimina</string>
     <string name="delete_recording">Elimina registrazione</string>

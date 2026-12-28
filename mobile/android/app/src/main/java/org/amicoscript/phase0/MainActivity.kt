@@ -238,7 +238,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var renameID by rememberSaveable { mutableStateOf<String?>(null) }
     var editingSuggestion by rememberSaveable { mutableStateOf(false) }
     var removeReaderModel by rememberSaveable { mutableStateOf(false) }
-    var picked by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var picked by rememberSaveable { mutableStateOf<List<String>?>(null) } // Null outside selection.
     var filter by rememberSaveable { mutableStateOf(LibraryFilter()) }
     var foldersView by rememberSaveable { mutableStateOf(preferences.getBoolean("libraryFolders", false)) }
     var filtering by rememberSaveable { mutableStateOf(false) }
@@ -348,7 +348,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val review = selected.review
     // A filter or selection must not hide the recording that was just added.
     var added by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(wanted) { if (wanted.review != null) { filter = filter.copy(tags = emptyList()); picked = emptyList(); added = wanted.clip } }
+    LaunchedEffect(wanted) { if (wanted.review != null) { filter = filter.copy(tags = emptyList()); picked = null; added = wanted.clip } }
     // Among folders, wait in the one that holds it, also when the save sheet moves it.
     LaunchedEffect(state, wanted) {
         if (!state.loaded) return@LaunchedEffect
@@ -375,8 +375,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val allList = rememberLazyListState()
     val foldersList = rememberLazyListState()
     val libraryList = key(shown.place) { rememberLazyListState() }.takeIf { shown.place != null } ?: allList
-    val marked = picked.filter { id -> visible.any { it.id == id } }
-    val showRecord = library && !recorder && !modelsOpen && page == null && !searching && !busy && wanted.review == null && marked.isEmpty()
+    val marked = shownPicks(picked, visible.map(Clip::id))
+    val showRecord = library && !recorder && !modelsOpen && page == null && !searching && !busy && wanted.review == null && marked == null
     val run = state.run?.takeIf { it.clip == clip?.id && (selected.run == null || it.id == selected.run) }
     val screen = when {
         recorder -> Screen(Place.Recorder, depth = 1)
@@ -494,7 +494,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     BackHandler((clip != null || modelsOpen || page != null) && !activeASR && !recorder) {
         if (!busy || readerWork || preparation is Preparation.Working) back()
     }
-    BackHandler(shown.place != null && screen.place == Place.Library && !searching && marked.isEmpty() && review == null) { filter = LibraryFilter() }
+    BackHandler(shown.place != null && screen.place == Place.Library && !searching && marked == null && review == null) { filter = LibraryFilter() }
     var savedBlue by remember { mutableStateOf(false) }
     var raisedClip by rememberSaveable { mutableStateOf<String?>(null) }
     var recorderWave by remember { mutableStateOf<Rect?>(null) }
@@ -584,7 +584,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             onImport = { importPicker.launch(arrayOf("audio/*", "application/ogg")) }, onModels = { setup = true },
                             onSettings = { page = SettingsPage.Home }, onNotifications = ::notifications,
                             resumeDraft = { recordFrom = null; capture(it) }, saveDraft = ::saveDraft, discardDraft = { discardDraftID = it },
-                            organization = state.organization, filter = shown, onFilter = { filtering = true }, onTag = { filter = shown.toggle(it) },
+                            organization = state.organization, filter = shown, onFilter = { filtering = true }, onTag = {
+                                filter = shown.toggle(it)
+                                if (foldersView && filter == LibraryFilter()) picked = null // Back among the folders, with nothing to select.
+                            },
                             folders = foldersView, onFolders = { foldersView = it; preferences.edit { putBoolean("libraryFolders", it) } }, onPlace = { filter = LibraryFilter(it) },
                             onOrganize = { organizing = it }, picked = marked, onPick = { picked = it }, onRename = { renameID = it }, onDelete = { deleteIDs = it }, inView = started && !splashShown && !introShown)
                     }
@@ -846,9 +849,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     }
                 }) { Text(stringResource(R.string.model_remove), color = theme.error) }
             }, dismissButton = { TextButton(onClick = { removeModelID = null }) { Text(stringResource(R.string.model_keep)) } })
-        if (filtering) FilterSheet(state.clips, state.organization, shown, close = { filtering = false }) { filter = it; picked = emptyList(); filtering = false }
+        if (filtering) FilterSheet(state.clips, state.organization, shown, close = { filtering = false }) { filter = it; picked = null; filtering = false }
         organizing?.let { request ->
-            OrganizationSheet(app, request, state.clips, state.organization) { changed -> organizing = null; if (changed) picked = emptyList() }
+            OrganizationSheet(app, request, state.clips, state.organization) { changed -> organizing = null; if (changed) picked = null }
         }
         if (askControls) AlertDialog(onDismissRequest = { askControls = false },
             title = { Text(stringResource(R.string.record_locked_title)) },
@@ -872,7 +875,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             dismissButton = { TextButton(onClick = { removeReaderModel = false }) { Text(stringResource(R.string.model_keep)) } })
         state.clips.firstOrNull { it.id == renameID }?.let {
             RenameDialog(app, it, suggested = state.notes.title.takeIf { editingSuggestion }) {
-                renameID = null; editingSuggestion = false; picked = emptyList()
+                renameID = null; editingSuggestion = false; picked = null
             }
         }
         val deleting = state.clips.filter { it.id in deleteIDs }
@@ -882,7 +885,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             text = { Text(stringResource(R.string.delete_detail)) },
             confirmButton = { TextButton(enabled = !busy, onClick = {
                 deleteIDs = emptyList()
-                picked = emptyList()
+                picked = null
                 app.deleteRecordings(deleting.map(Clip::id))
             }) { Text(stringResource(R.string.delete), color = theme.error) } },
             dismissButton = { TextButton(onClick = { deleteIDs = emptyList() }) { Text(stringResource(R.string.cancel)) } })

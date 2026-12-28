@@ -7,7 +7,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -33,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -110,7 +111,7 @@ internal fun NotebookLibrary(
     onOpen: (Selection) -> Unit, onImport: () -> Unit, onModels: () -> Unit, onSettings: () -> Unit, onNotifications: () -> Unit,
     resumeDraft: (String) -> Unit, saveDraft: (String) -> Unit, discardDraft: (String) -> Unit,
     organization: LibraryOrganization, filter: LibraryFilter, onFilter: () -> Unit, onTag: (String) -> Unit, folders: Boolean, onFolders: (Boolean) -> Unit, onPlace: (LibraryPlace?) -> Unit, onOrganize: (Organize) -> Unit,
-    picked: List<String>, onPick: (List<String>) -> Unit, onRename: (String) -> Unit, onDelete: (List<String>) -> Unit, inView: Boolean,
+    picked: List<String>?, onPick: (List<String>?) -> Unit, onRename: (String) -> Unit, onDelete: (List<String>) -> Unit, inView: Boolean,
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -141,40 +142,56 @@ internal fun NotebookLibrary(
         FullSearch(app, entries, filterName(filter, organization), query, onQuery, onBack = { onSearch(false) }, onOpen = onOpen, enabled = !busy)
         return
     }
-    val selecting = picked.isNotEmpty()
+    val selecting = picked != null
     val swipeEnabled = !overview && !busy && !selecting
     val reveals = rememberSwipeRevealGroup(list, enabled = swipeEnabled)
-    BackHandler(selecting && !busy) { onPick(emptyList()) }
+    BackHandler(selecting && !busy) { onPick(null) }
     var menu by rememberSaveable { mutableStateOf(false) }
-    if (selecting) SelectionBar(picked, clips.size, !busy, clear = { onPick(emptyList()) }, all = { onPick(clips.map(Clip::id)) },
-        rename = { onRename(picked.single()) }, organize = { onOrganize(Organize(it, ArrayList(picked))) }, delete = { onDelete(picked) })
-    else if (place != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).padding(horizontal = 4.dp).heightIn(min = 56.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        NotebookIconButton(Glyph.Back, R.string.back, !busy) { onPlace(null) }
-        Text(placeName(place, organization), Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() },
-            style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        NotebookIconButton(Glyph.Search, R.string.search_recordings, !busy) { onSearch(true) }
-        FilterButton(filter.tags.isNotEmpty(), !busy, onFilter)
-    }
-    else Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(CircleShape)
-        .background(colors.secondaryContainer).padding(horizontal = 4.dp).heightIn(min = 56.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        FilterButton(filter.tags.isNotEmpty(), !busy, onFilter)
-        Row(Modifier.weight(1f).clickable(enabled = !busy) { onSearch(true) }.heightIn(min = 48.dp)
-            .padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.search_recordings), color = colors.onSurfaceVariant,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-        }
-        NotebookIconButton(Glyph.Import, R.string.import_audio, !busy, onImport)
-        Box {
-            NotebookIconButton(Glyph.More, R.string.more, !busy) { menu = true }
-            NotebookMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                NotebookMenuItem(stringResource(R.string.manage)) { menu = false; onOrganize(Organize(OrganizeKind.Manage)) }
-                NotebookMenuItem(stringResource(R.string.models)) { menu = false; onModels() }
-                NotebookMenuItem(stringResource(R.string.settings)) { menu = false; onSettings() }
-                if (!notificationControls) NotebookMenuItem(stringResource(R.string.notification_controls),
-                    onClick = { menu = false; onNotifications() })
+    // The usual bar stays underneath while recordings are selected, so the height above the list never changes.
+    val bar = animateFloatAsState(if (selecting) 1f else 0f, tween(200), label = "selection bar")
+    val barShown by remember { derivedStateOf { bar.value > 0f } }
+    val lastPicked = remember { arrayOf(emptyList<String>()) } // The bar keeps its count while it fades out.
+    if (picked != null) lastPicked[0] = picked
+    Box {
+        Box(Modifier.graphicsLayer { alpha = 1 - bar.value }.focusProperties { canFocus = !selecting }
+            .then(if (selecting) Modifier.clearAndSetSemantics { } else Modifier)) {
+            if (place != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).padding(horizontal = 4.dp).heightIn(min = 56.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                NotebookIconButton(Glyph.Back, R.string.back, !busy) { onPlace(null) }
+                Text(placeName(place, organization), Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() },
+                    style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                NotebookIconButton(Glyph.Search, R.string.search_recordings, !busy) { onSearch(true) }
+                FilterButton(filter.tags.isNotEmpty(), !busy, onFilter)
             }
+            else Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(CircleShape)
+                .background(colors.secondaryContainer).padding(horizontal = 4.dp).heightIn(min = 56.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                FilterButton(filter.tags.isNotEmpty(), !busy, onFilter)
+                Row(Modifier.weight(1f).clickable(enabled = !busy) { onSearch(true) }.heightIn(min = 48.dp)
+                    .padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.search_recordings), color = colors.onSurfaceVariant,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+                }
+                NotebookIconButton(Glyph.Import, R.string.import_audio, !busy, onImport)
+                Box {
+                    NotebookIconButton(Glyph.More, R.string.more, !busy) { menu = true }
+                    NotebookMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        // The folders themselves cannot be selected.
+                        if (!overview && clips.isNotEmpty()) NotebookMenuItem(stringResource(R.string.select)) { menu = false; onPick(emptyList()) }
+                        NotebookMenuItem(stringResource(R.string.manage)) { menu = false; onOrganize(Organize(OrganizeKind.Manage)) }
+                        NotebookMenuItem(stringResource(R.string.models)) { menu = false; onModels() }
+                        NotebookMenuItem(stringResource(R.string.settings)) { menu = false; onSettings() }
+                        if (!notificationControls) NotebookMenuItem(stringResource(R.string.notification_controls),
+                            onClick = { menu = false; onNotifications() })
+                    }
+                }
+            }
+        }
+        if (selecting || barShown) Box(Modifier.matchParentSize().graphicsLayer { alpha = bar.value }.focusProperties { canFocus = selecting }
+            .then(if (selecting) Modifier.pointerInput(Unit) { } else Modifier.clearAndSetSemantics { }), contentAlignment = Alignment.Center) {
+            SelectionBar(lastPicked[0], clips.size, !busy, clear = { onPick(null) }, all = { onPick(clips.map(Clip::id)) },
+                rename = { onRename(lastPicked[0].single()) }, organize = { onOrganize(Organize(it, ArrayList(lastPicked[0]))) }, delete = { onDelete(lastPicked[0]) })
+            if (!selecting) Box(Modifier.matchParentSize().pointerInput(Unit) { }) // No taps on a bar that is leaving.
         }
     }
     if (filter.tags.isNotEmpty()) ActiveTags(filter.tags, clips.size, all.count { organization.includes(LibraryFilter(place), it.id) }, !busy, onTag)
@@ -255,6 +272,8 @@ internal fun NotebookLibrary(
                         val id = entry.clip.id
                         // An open folder already names itself at the top.
                         val folder = if (place == null) organization.folder(id)?.name else null
+                        // Kept out here because the row below is rebuilt when selection starts or ends.
+                        val mark = animateFloatAsState(if (picked != null && id in picked) 1f else 0f, tween(200), label = "picked")
                         SwipeActionRow(reveals, colors.surfaceContainerLow,
                             start = listOf(SwipeRowAction(Glyph.Edit, R.string.rename) { onRename(id) }),
                             end = listOf(
@@ -264,8 +283,8 @@ internal fun NotebookLibrary(
                             onClick = { onOpen(Selection(id, entry.run?.id)) }, enabled = swipeEnabled,
                         ) { actions, open ->
                             LibraryRow(entry, entry.clip.displayTitle(context, locale), folder, organization.tags(id), today, locale, busy,
-                                picked = if (selecting) id in picked else null,
-                                pick = { onPick(if (id in picked) picked - id else picked + id) }, open = open, modifier = actions)
+                                picked = picked?.contains(id), mark = { mark.value },
+                                pick = { onPick(togglePick(picked, id)) }, open = open, modifier = actions)
                         }
                     }
                 }
@@ -362,12 +381,12 @@ private fun SelectionBar(picked: List<String>, total: Int, enabled: Boolean, cle
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).padding(horizontal = 4.dp).heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically) {
         NotebookIconButton(Glyph.Clear, R.string.clear_selection, enabled, clear)
-        Text(pluralStringResource(R.plurals.selected_count, picked.size, picked.size), Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() },
+        Text(if (picked.isEmpty()) stringResource(R.string.none_selected) else pluralStringResource(R.plurals.selected_count, picked.size, picked.size), Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() },
             style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        NotebookIconButton(Glyph.Folder, R.string.move_to_folder, enabled) { organize(OrganizeKind.Move) }
-        NotebookIconButton(Glyph.Tag, R.string.tags, enabled) { organize(OrganizeKind.Tags) }
+        NotebookIconButton(Glyph.Folder, R.string.move_to_folder, enabled && picked.isNotEmpty()) { organize(OrganizeKind.Move) }
+        NotebookIconButton(Glyph.Tag, R.string.tags, enabled && picked.isNotEmpty()) { organize(OrganizeKind.Tags) }
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.error) {
-            NotebookIconButton(Glyph.Trash, R.string.delete, enabled, delete)
+            NotebookIconButton(Glyph.Trash, R.string.delete, enabled && picked.isNotEmpty(), delete)
         }
         if (picked.size == 1 || picked.size < total) Box {
             NotebookIconButton(Glyph.More, R.string.more, enabled) { menu = true }
@@ -379,10 +398,10 @@ private fun SelectionBar(picked: List<String>, total: Int, enabled: Boolean, cle
     }
 }
 
-/** [picked] is null outside selection, where a tap opens the recording. */
+/** [picked] is null outside selection, where a tap opens the recording. [mark] goes from 0 to 1 as it gets selected. */
 @Composable
 private fun LibraryRow(entry: LibraryEntry, title: String, folder: String?, tags: List<String>, today: LocalDate, locale: Locale, busy: Boolean,
-                       picked: Boolean?, pick: () -> Unit, open: () -> Unit, modifier: Modifier = Modifier) {
+                       picked: Boolean?, mark: () -> Float, pick: () -> Unit, open: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val run = entry.run
     val excerpt = entry.first?.text ?: when {
@@ -395,19 +414,25 @@ private fun LibraryRow(entry: LibraryEntry, title: String, folder: String?, tags
     val ignoreSwipe = if (picked == null || busy) Modifier else Modifier.pointerInput(Unit) {
         detectHorizontalDragGestures { change, _ -> change.consume() }
     }
-    Row(modifier.fillMaxWidth().background(if (picked == true) colors.primaryContainer else Color.Transparent).then(ignoreSwipe)
+    Row(modifier.fillMaxWidth().drawBehind { drawRect(colors.primaryContainer, alpha = mark()) }.then(ignoreSwipe)
         .combinedClickable(enabled = !busy, onLongClickLabel = stringResource(R.string.select), onLongClick = pick, onClick = if (picked == null) open else pick)
         .then(if (picked != null) Modifier.semantics { selected = picked } else Modifier)
-        .padding(horizontal = 16.dp, vertical = 13.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (picked != null) Box(Modifier.size(24.dp).then(if (picked) Modifier.background(cobalt, CircleShape) else Modifier.border(2.dp, colors.outline, CircleShape)),
-            contentAlignment = Alignment.Center) {
-            if (picked) CompositionLocalProvider(LocalContentColor provides Color.White) { NotebookIcon(Glyph.Check, Modifier.size(16.dp)) }
-        }
+        .padding(horizontal = 16.dp, vertical = 13.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Text(title, Modifier.weight(1f).alignByBaseline(), style = MaterialTheme.typography.titleMedium,
                     maxLines = 3, overflow = TextOverflow.Ellipsis) // Very large text needs the third line to show the time.
-                Text(notebookTime(entry.clip.duration), Modifier.alignByBaseline(), fontFamily = plexMono, color = colors.onSurfaceVariant, fontSize = 15.sp)
+                Box(Modifier.alignByBaseline()) {
+                    // Always laid out, so nothing moves. Only its colour fades, because a transparent layer would hide it from TalkBack.
+                    Text(notebookTime(entry.clip.duration), fontFamily = plexMono, color = colors.onSurfaceVariant.copy(alpha = 1 - mark()), fontSize = 15.sp)
+                    Box(Modifier.matchParentSize().wrapContentSize(Alignment.CenterEnd, unbounded = true).graphicsLayer {
+                        alpha = mark()
+                        scaleX = .8f + .2f * mark()
+                        scaleY = scaleX
+                    }.size(24.dp).background(cobalt, CircleShape), contentAlignment = Alignment.Center) {
+                        CompositionLocalProvider(LocalContentColor provides Color.White) { NotebookIcon(Glyph.Check, Modifier.size(16.dp)) }
+                    }
+                }
             }
             Text(excerpt, style = MaterialTheme.typography.bodyMedium, color = if (unfinished) colors.tertiary else colors.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
