@@ -21,7 +21,7 @@
     <string name="intro_library">Go to the library</string>
     <string name="intro_skip">Skip</string>
     <string name="intro_next">Next</string>
-    <string name="intro_line_1">So, we’re meeting on Thursday at ten.</string>
-    <string name="intro_line_2">I’ll bring the site photos.</string>
-    <string name="intro_line_3">You handle the quotes.</string>
+    <string name="intro_line_1">Houston, we have a problem.</string>
+    <string name="intro_line_2">I’m Winston Wolfe. I solve problems.</string>
+    <string name="intro_line_3">Where we’re going, we don’t need roads.</string>
 </resources>
