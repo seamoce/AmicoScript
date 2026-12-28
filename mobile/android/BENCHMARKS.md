@@ -148,7 +148,7 @@ Pull `files/speaker-validation/evtyi-60min.app.diarization.json` with `run-as` a
 |---|---|---|---|
 | Redmi 10, 4 GB (`000fc6cf0505`) | Completo USB, clip 78 s; nessuna prova lunga | Completo USB, clip 78 s; nessuna prova lunga | Completo USB, clip 78 s; stress su 10 min avviato, esito non verificato |
 | Medio gamma, 6–8 GB | Non eseguito: device non disponibile | Non eseguito: device non disponibile | Non eseguito: device non disponibile |
-| Flagship | Non eseguito: device non disponibile | Non eseguito: device non disponibile | Non eseguito: device non disponibile |
+| Flagship | Non eseguito nella v18 | Non eseguito nella v18 | Non eseguito nella v18; [una prova separata su Galaxy S22+](#galaxy-s22--parakeet-a-schermo-bloccato-fuori-matrice-v18) |
 
 «Non eseguito» non equivale a zero o a un fallimento: distinguere `manca`, `installazione/caricamento fallito`, `pausa`, `kill`, `crash`, `completo USB` e `completo unplugged`. Conservare anche i tentativi falliti e la loro fase (pack/import/load/inferenza/export). Il 42→22 s sul Redmi nel messaggio di `a4035af` è un microcontrollo storico, non una misura v18 comparabile.
 
@@ -171,6 +171,18 @@ Input congelato `control/switch-en-it-en.wav` (`1009004322f43a8d9cb30ac8d6c2f364
 **Stress Parakeet sul WAV da 10 min, USB:** avviato separatamente, UI osservata a `0:52 di 10:00` (8%) e poi con testo parziale. Nessun export del tentativo; a telefono nuovamente sotto keyguard non è stato verificato l’esito (né completamento, né pausa, né kill/crash). Nessun dato verificabile di wall, RSS, WER o stato termico del run. Le prove USB di questa sessione sono chiuse, senza ulteriori operazioni sul telefono. Non eseguiti i run lunghi comparabili, le ripetizioni unplugged, il confronto schermo acceso/spento né le interruzioni su questa release.
 
 Intermedi locali `redmi/*-switch-text.json` (export **Includi testo**, con metriche), `*-switch-score.json`, `*-switch-seek*.txt`, `manual-review-switch.tsv`, ricevute `redmi/{build-sha.txt,apk.sha256,installed.apk.sha256,install.log,staging.log,conditions.txt}`. Rigenerati i tre score dagli export con esito identico; passati cinque test dei tool Android e due condivisi iOS. Nessun export fuori da Android/macchina locale. Parakeet supera 1,5 GB RSS già su questo breve clip; Base/Small traducono o corrompono l’EN. Nessuno di questi run parziali rispetto al protocollo dimostra un motore adatto al medio gamma. Senza misure su medio gamma/flagship e un riferimento naturalmente misto autorizzato, mantenere la scelta esplicita.
+
+### Galaxy S22+ · Parakeet a schermo bloccato (fuori matrice v18)
+
+**Flagship**, SM-S906B, Android 16, app `0.21-beta` non debuggabile, a batteria (50% → 47%, risparmio energetico disattivato), notifiche attive. Una prova su 30 min di audio sintetico EN/IT, schermo bloccato dopo circa un minuto. Nessun confronto Base/Small sullo stesso telefono; la riga del medio gamma 6–8 GB resta aperta.
+
+| Modello | Primo testo / wall / RTF | Finestre | Picco RSS | WER totale | Errori EN / IT |
+|---|---|---|---|---|---|
+| Parakeet v3 INT8 | 4,65 s / 1087,25 s / 0,604 | 70/70 | 1,554 GB | 654/3010 = 21,7% (651 parole mancanti) | 647/1562 / 7/1448 |
+
+Stato termico iniziale/max/finale 0. Le finestre sommano 443,91 s di tempo sveglio (`System.nanoTime()`, non tempo CPU); il wall usa `elapsedRealtime()` e conta anche la sospensione. Nel campionamento a 1 Hz ci sono 38 intervalli sopra i 2 s, 676,94 s in totale, circa 639 s oltre la cadenza attesa. Lo scarto wall/finestre indica che il telefono è rimasto sospeso per gran parte della prova: il servizio non teneva sveglia la CPU. A schermo bloccato alcune finestre sono salite da circa 2 a circa 18 s **anche a telefono sveglio**. Frequenza dei core e tempi di attesa dello scheduler non sono stati misurati.
+
+La correzione con risveglio parziale durante la trascrizione non è ancora misurata su un telefono. Può ridurre la sospensione, non promette di recuperare il tempo perso a CPU sveglia. Questa prova supera i limiti di wall e RSS qui sotto e non dimostra che Parakeet conservi entrambe le lingue su parlato misto naturale.
 
 ### Corpus congelato e preparazione host
 
