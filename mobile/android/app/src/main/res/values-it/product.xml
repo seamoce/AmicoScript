@@ -87,6 +87,7 @@
     <string name="models_download_hint">Per trasformare la voce in testo basta un solo modello. Lo scarichi una volta, poi trascrivi anche senza internet. Puoi cambiarlo quando vuoi.</string>
     <string name="model_with_size">%1$s · %2$s</string>
     <string name="guide_start">Per iniziare</string>
+    <string name="guide_recommended_phone">Consigliato per questo telefono</string>
     <string name="guide_base">Rende meglio con registrazioni brevi solo in inglese e con poco rumore.</string>
     <string name="guide_base_limit">In italiano e con rumore sbaglia molte parole.</string>
     <string name="guide_base_time">1 minuto di audio in circa 28 secondi*</string>

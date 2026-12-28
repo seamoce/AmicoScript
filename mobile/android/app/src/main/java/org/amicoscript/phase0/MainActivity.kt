@@ -2,6 +2,7 @@ package org.amicoscript.phase0
 
 import android.Manifest
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -415,8 +416,19 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val readerView = kept[0].takeIf { screen.place == Place.Reader || (motion.closing && !uncovered) }
     val modelChoices = remember(state.models) { state.models.inGuideOrder() }
     val transcriptionModels = remember(modelChoices) { modelChoices.filterNot(Model::speakers) }
-    val baseModel = transcriptionModels.firstOrNull { it.guide == ModelGuide.Base }
+    val totalMemory = remember {
+        ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.totalMem
+    }
+    val recommendedModel = remember(transcriptionModels, state.freeModelSpace) {
+        val base = transcriptionModels.firstOrNull { it.guide == ModelGuide.Base }
+        val parakeet = transcriptionModels.firstOrNull { it.guide == ModelGuide.Parakeet }
+        val free = state.freeModelSpace
+        if (free != null && base != null && parakeet != null && recommendedModelGuide(totalMemory, free, base.bytes, parakeet.bytes) == ModelGuide.Parakeet)
+            parakeet else base
+    }
+    val smallestModelBytes = remember(transcriptionModels) { transcriptionModels.minOfOrNull(Model::bytes) }
     val preparingModel = state.models.firstOrNull { it.id == preparation?.key }
+    val introPreparation = preparation?.takeIf { it.key == introModelId }
     val modelScene = screen.place == Place.Models && preparingModel != null
     val preferred = transcriptionModels.firstOrNull { it.id == preferredModel }
     val preferredReady = preferred?.takeIf { it.id in state.ready }
@@ -484,16 +496,15 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             }
         }
     }
-    LaunchedEffect(preparation, introShown, introduced, introModelId, state.loaded, state.loadFailed, state.ready) {
+    LaunchedEffect(preparation, preparingModel, introShown, introduced, introModelId, state.loaded, state.loadFailed, state.ready) {
         if (!introduced || welcomed || introModelId == null) return@LaunchedEffect
-        val current = preparation?.takeIf { it.key == introModelId }
         when {
-            current is Preparation.Working && introShown && baseModel != null -> {
+            introPreparation is Preparation.Working && introShown && preparingModel != null -> {
                 if (intro.step == Step.Model) { intro.go(Step.Download); intro.settled() }
-                intro.downloaded(current.fractionOf(baseModel))
+                intro.downloaded(introPreparation.fractionOf(preparingModel))
             }
             // Without a connection it can fail before the download ever shows.
-            current is Preparation.Failed && introShown && intro.step == Step.Model -> intro.go(Step.Download)
+            introPreparation is Preparation.Failed && introShown && intro.step == Step.Model -> intro.go(Step.Download)
             preparation == null && (state.loaded || state.loadFailed) && intro.step != Step.Ready -> {
                 // The in-memory attempt is gone after process death. The installed pack is not.
                 val key = introModelId
@@ -581,8 +592,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         // Shared audio can come before the introduction, which then never shows: the next update must still find a version.
         else if (notesSeen == null) markNotesSeen()
     }
-    DisposableEffect(view, activeASR || settingUpModel) {
-        view.keepScreenOn = activeASR || settingUpModel
+    DisposableEffect(view, settingUpModel) {
+        view.keepScreenOn = settingUpModel
         onDispose { view.keepScreenOn = false }
     }
     SideEffect { if (state.loaded || state.loadFailed) ready = true }
@@ -696,7 +707,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 retry = { if ((attempt as? Preparation.Failed)?.online == true) prepareModel(candidate.id) else pickPack(candidate.id) },
                                 later = back)
                             else NotebookModels(if (onboardingModels) transcriptionModels else modelChoices,
-                                state.packs, state.paces, state.freeModelSpace, !busy && state.freeModelSpace != null, preferredModel,
+                                state.packs, state.paces, state.freeModelSpace, !busy && state.freeModelSpace != null, preferredModel, recommendedModel?.id,
                                 download = { prepareModel(it.id) }, install = { pickPack(it.id) },
                                 select = { if (onboardingModels && introduced) completeIntroModel(it.id) else selectPrepared(it.id) },
                                 remove = { removeModelID = it.id }, later = if (onboardingModels && !busy) ({ if (introduced) finishIntroduction(); leaveModels() }) else null,
@@ -849,9 +860,11 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 intro.go(Step.Welcome)
             }
             val readyName = introModelId?.let { key -> transcriptionModels.firstOrNull { it.id == key }?.displayName ?: ModelGuide.forId(key)?.displayName }
-            Onboarding(intro, reading, revisit = false, baseModel, preparation, downloadable = baseModel != null && !busy && state.freeModelSpace != null,
-                record = { recordButton }, download = { baseModel?.let { prepareModel(it.id) } }, cancel = app.preparation::cancel, dismiss = app.preparation::clear,
-                others = { onboardingModels = true; setup = true }, leave = ::leaveIntroduction, active = introShown, readyModelName = readyName)
+            val introModel = preparingModel?.takeIf { introPreparation != null } ?: recommendedModel
+            Onboarding(intro, reading, revisit = false, introModel, introPreparation, downloadable = recommendedModel != null && !busy && state.freeModelSpace != null,
+                record = { recordButton }, download = { ((introPreparation as? Preparation.Failed)?.key ?: recommendedModel?.id)?.let { prepareModel(it) } },
+                cancel = app.preparation::cancel, dismiss = app.preparation::clear, others = { onboardingModels = true; setup = true },
+                leave = ::leaveIntroduction, active = introShown, readyModelName = readyName, smallestModelBytes = smallestModelBytes)
         }
         AnimatedVisibility(page == SettingsPage.Welcome, enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
             val again = rememberSaveable(saver = Introduction.Saver) { Introduction() }

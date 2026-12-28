@@ -89,6 +89,7 @@
     <string name="models_download_hint">You only need one model to turn speech into text. Download it once, then transcribe offline. You can switch at any time.</string>
     <string name="model_with_size">%1$s · %2$s</string>
     <string name="guide_start">Start here</string>
+    <string name="guide_recommended_phone">Recommended for this phone</string>
     <string name="guide_base">Works best with short recordings in English only, with little noise.</string>
     <string name="guide_base_limit">In Italian and with noise it gets many words wrong.</string>
     <string name="guide_base_time">1 minute of audio in about 28 seconds*</string>

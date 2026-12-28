@@ -10,7 +10,9 @@
     <string name="intro_model">You only need a model</string>
     <string name="intro_model_detail">It’s the part that turns speech into text. Download it once, then transcribe without internet.</string>
     <string name="intro_model_size">A small download, fine to start with. It gets many words wrong in Italian. You can switch at any time.</string>
+    <string name="intro_parakeet_detail">It made fewer mistakes than Whisper in our tests, including computer tests with long, noisy recordings. Use Wi-Fi to download it.</string>
     <string name="intro_other_models">See the other models</string>
+    <string name="intro_compare_models">Compare models, from %s</string>
     <string name="intro_downloading">Downloading %1$s</string>
     <string name="intro_downloading_detail">Keep the app open. Only the model’s files come in: nothing of yours leaves the phone.</string>
     <string name="intro_bytes">%1$s of %2$s</string>

@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 internal fun NotebookModels(models: List<Model>, packs: Map<String, PackStorage>, paces: Map<String, TranscriptionPace>, free: Long?, enabled: Boolean, chosen: String,
-                            download: (Model) -> Unit, install: (Model) -> Unit, select: (Model) -> Unit, remove: (Model) -> Unit,
+                            recommended: String?, download: (Model) -> Unit, install: (Model) -> Unit, select: (Model) -> Unit, remove: (Model) -> Unit,
                             later: (() -> Unit)?, readerModel: (@Composable () -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -52,7 +52,7 @@ internal fun NotebookModels(models: List<Model>, packs: Map<String, PackStorage>
                 SettingsGroup(stringResource(R.string.models_to_download)) {
                     missing.forEachIndexed { index, model ->
                         if (index > 0) SettingsRule()
-                        MissingModel(model, packs[model.id], paces[model.id], firstDownload && model.guide == ModelGuide.Base, enabled,
+                        MissingModel(model, packs[model.id], paces[model.id], firstDownload && model.id == recommended, enabled,
                             { download(model) }, { install(model) }) { remove(model) }
                     }
                 }
@@ -106,7 +106,8 @@ private fun MissingModel(model: Model, pack: PackStorage?, pace: TranscriptionPa
         .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                if (highlight) Text(stringResource(R.string.guide_start), style = MaterialTheme.typography.titleSmall, color = colors.primary)
+                if (highlight) Text(stringResource(if (guide == ModelGuide.Parakeet) R.string.guide_recommended_phone else R.string.guide_start),
+                    style = MaterialTheme.typography.titleSmall, color = colors.primary)
                 Text(model.title(), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             }
             Text(Formatter.formatFileSize(context, model.bytes), Modifier.padding(start = 12.dp), fontFamily = plexMono, fontWeight = FontWeight.Medium,

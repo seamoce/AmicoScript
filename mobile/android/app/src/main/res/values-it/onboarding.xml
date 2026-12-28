@@ -10,7 +10,9 @@
     <string name="intro_model">Manca solo il modello</string>
     <string name="intro_model_detail">È la parte che trasforma la voce in testo. Lo scarichi una volta, poi trascrivi anche senza internet.</string>
     <string name="intro_model_size">Occupa poco spazio e va bene per iniziare. In italiano sbaglia molte parole. Puoi cambiarlo quando vuoi.</string>
+    <string name="intro_parakeet_detail">Ha fatto meno errori di Whisper, anche nelle prove al computer con audio lunghi e rumorosi. Meglio scaricarlo in Wi-Fi.</string>
     <string name="intro_other_models">Vedi gli altri modelli</string>
+    <string name="intro_compare_models">Confronta i modelli, da %s</string>
     <string name="intro_downloading">Scarico %1$s</string>
     <string name="intro_downloading_detail">Tieni l’app aperta. Arrivano solo i file del modello: dal telefono non esce nulla di tuo.</string>
     <string name="intro_bytes">%1$s di %2$s</string>
