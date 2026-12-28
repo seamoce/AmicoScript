@@ -7,6 +7,8 @@
     <string name="appearance_light">Light</string>
     <string name="appearance_dark">Dark</string>
     <string name="transcription_settings">Transcription</string>
+    <string name="language">Language</string>
+    <string name="language_name">English</string>
     <string name="welcome">Welcome</string>
     <string name="done">Done</string>
     <string name="about">About</string>
