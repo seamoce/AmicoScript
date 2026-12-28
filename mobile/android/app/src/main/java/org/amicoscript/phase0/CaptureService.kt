@@ -62,7 +62,7 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
                     SAVE -> {
                         app.update(id, getString(R.string.saving_draft), pausing = true)
                         show(note(getString(R.string.saving_draft), getString(R.string.mic_off_saving)))
-                        app.select(app.drafts.save(current), Review.Recorded)
+                        app.select(app.saveRecording(current), Review.Recorded)
                     }
                     DISCARD -> { app.discardDraft(current); app.notices.value = getString(R.string.draft_discarded) }
                     else -> app.notices.value = getString(when (request.get()) {

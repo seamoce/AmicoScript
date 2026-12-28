@@ -2,9 +2,11 @@ package org.amicoscript.phase0
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.EOFException
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.CancellationException
@@ -32,7 +34,7 @@ class ModelPreparationTest {
     }
 
     @Test fun failsClosedOnTruncationOrWrongDigest() = store { models, model, root ->
-        val sources = listOf(byteArrayOf(42).inputStream(), object : InputStream() {
+        val failures = listOf(EOFException::class.java to byteArrayOf(42).inputStream(), InvalidWeights::class.java to object : InputStream() {
             var left = model.bytes
             override fun read(): Int = if (left-- > 0) 0 else -1
             override fun read(b: ByteArray, off: Int, len: Int): Int {
@@ -43,16 +45,18 @@ class ModelPreparationTest {
                 return count
             }
         })
-        for (stream in sources) {
-            val source = ModelSource { url, _, read ->
+        for ((failure, stream) in failures) {
+            val source = RangeSource { url, _, _, consume ->
                 assertEquals("https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base-q5_1.bin", url)
-                stream.use(read)
+                stream.use { consume(TransferResponse(200, null, it)) }
             }
-            assertThrows(InvalidWeights::class.java) {
-                models.download(model, {}, { fail("Invalid weights must never reach JNI") }, {}, source)
+            assertThrows(failure) {
+                runBlocking { models.download(model, {}, {}, source) { fail("Invalid weights must never reach JNI") } }
             }
             assertFalse(models.ready(model))
-            assertTrue(root.listFiles().orEmpty().isEmpty())
+            // Only the unpublished download is left: a truncated file can resume, a wrong one starts again.
+            assertEquals(listOf(partialName(model.id, model.revision)), root.list()?.toList())
+            assertEquals(if (failure == InvalidWeights::class.java) model.bytes else model.bytes - 1, models.remaining(model))
         }
     }
 
@@ -64,18 +68,22 @@ class ModelPreparationTest {
         assertFalse(stale.exists())
         var received = 0L
         var closed = false
-        val source = ModelSource { _, _, read ->
+        val source = RangeSource { _, _, _, consume ->
             object : InputStream() {
                 override fun read() = 0
                 override fun read(b: ByteArray, off: Int, len: Int) = len
                 override fun close() { closed = true }
-            }.use(read)
+            }.use { consume(TransferResponse(200, null, it)) }
         }
         assertThrows(CancellationException::class.java) {
-            models.download(model, { received = it }, { fail("Canceled files must never reach JNI") },
-                { if (received > 0) throw CancellationException() }, source)
+            runBlocking {
+                models.download(model, { received = it }, { if (received > 0) throw CancellationException() }, source) {
+                    fail("Canceled files must never reach JNI")
+                }
+            }
         }
         assertTrue(received > 0 && closed)
+        models.cancelDownload(model) // An interrupted download keeps its bytes. Canceling is what discards them.
         assertFalse(models.ready(model))
         assertEquals(listOf(old), root.listFiles()?.toList())
         assertEquals("old receipt", File(old, "receipt.json").readText())

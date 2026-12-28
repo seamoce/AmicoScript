@@ -49,6 +49,9 @@ internal class Models(private val context: Context, private val root: File) {
     init { check(root.mkdirs() || root.isDirectory) }
     fun get(id: String) = items.first { it.id == id }
     private fun directory(model: Model) = File(root, "${model.id}-${model.revision.substringAfter(':')}")
+    private fun partial(model: Model) = File(root, partialName(model.id, model.revision))
+    fun remaining(model: Model): Long = model.files.sumOf { it.size - partialBytes(File(partial(model), it.name), it) }
+    fun cancelDownload(model: Model) { check(discardPartial(partial(model))); syncDir(root) }
     fun receipt(model: Model): JSONObject? = runCatching { JSONObject(File(directory(model), "receipt.json").readText()) }.getOrNull()
     fun ready(model: Model): Boolean = receipt(model)?.optString("revision") == model.revision &&
         model.files.all { File(directory(model), it.name).length() == it.size }
@@ -60,19 +63,21 @@ internal class Models(private val context: Context, private val root: File) {
 
     fun storage(model: Model): PackStorage {
         val copies = copies(model)
-        val bytes = copies.sumOf { copy -> copy.walkTopDown().filter(File::isFile).sumOf(File::length) }
-        return PackStorage(ready(model), bytes, copies.isNotEmpty(), copies.any { it.name.startsWith(".remove-") })
+        val partialBytes = partial(model).walkTopDown().filter(File::isFile).sumOf(File::length)
+        val bytes = copies.sumOf { copy -> copy.walkTopDown().filter(File::isFile).sumOf(File::length) } + partialBytes
+        return PackStorage(ready(model), bytes, copies.isNotEmpty() || partialBytes > 0, copies.any { it.name.startsWith(".remove-") })
     }
     fun freeBytes(): Long = root.usableSpace
 
     fun cleanStaging(): Boolean {
-        val stagingClean = root.listFiles().orEmpty().filter { it.name.startsWith(".stage-") }.map(File::deleteRecursively).all { it }
+        val stagingClean = cleanModelStages(root, items.map { partial(it).name }.toSet())
         val removalClean = items.flatMap(::copies).filter { it.name.startsWith(".remove-") }.map { runCatching { erase(it) }.isSuccess }.all { it }
         return stagingClean && removalClean
     }
 
-    /** Called under the app's single operation claim; a native decoder cannot be using these directories. */
+    /** Caller holds the operation slot and has excluded preparation of this model. */
     fun remove(model: Model) {
+        cancelDownload(model)
         val copies = copies(model)
         copies.filter { it.name.startsWith(".remove-") }.forEach(::erase)
         for (copy in copies.filterNot { it.name.startsWith(".remove-") }) {
@@ -90,7 +95,7 @@ internal class Models(private val context: Context, private val root: File) {
 
     fun prepare(model: Model, uri: Uri, progress: (Long) -> Unit, loading: () -> Unit, active: () -> Unit = {}) {
         require(uri.scheme == "content")
-        install(model, false, progress, loading, active) { write ->
+        installPack(model, progress, loading, active) { write ->
             val remaining = model.files.associateBy { it.name }.toMutableMap()
             ZipInputStream(requireNotNull(context.contentResolver.openInputStream(uri)).buffered()).use { zip ->
                 while (true) {
@@ -105,15 +110,31 @@ internal class Models(private val context: Context, private val root: File) {
         }
     }
 
-    fun download(model: Model, progress: (Long) -> Unit, loading: () -> Unit, active: () -> Unit,
-                 source: ModelSource = PinnedHttps) {
-        install(model, true, progress, loading, active) { write ->
-            for (file in model.files) source.read(model.artifactUrl(file), active) { write(file, it) }
+    suspend fun download(model: Model, progress: (Long) -> Unit, active: () -> Unit, source: RangeSource,
+                         withProbeSlot: suspend (() -> Unit) -> Unit) {
+        active()
+        if (ready(model)) return
+        copies(model).filter { it.name.startsWith(".remove-") }.forEach(::erase)
+        val remaining = remaining(model)
+        if (!hasModelSpace(freeBytes(), remaining)) throw ModelSpace()
+        val stage = partial(model)
+        check(stage.isDirectory || stage.mkdir())
+        val start = SystemClock.elapsedRealtime()
+        var bytes = model.bytes - remaining
+        for (artifact in model.files) {
+            active()
+            val target = File(stage, artifact.name)
+            bytes -= partialBytes(target, artifact)
+            receiveArtifact(target, artifact, model.artifactUrl(artifact), source, active,
+                room = { if (stage.usableSpace <= DISK_RESERVE) throw ModelSpace() }, progress = { progress(bytes + it) })
+            bytes += artifact.size
         }
+        val copied = SystemClock.elapsedRealtime()
+        withProbeSlot { probeAndPublish(model, stage, "downloadAndVerifySeconds", copied - start, active) }
     }
 
-    private fun install(model: Model, online: Boolean, progress: (Long) -> Unit, loading: () -> Unit, active: () -> Unit,
-                        transfer: ((Artifact, java.io.InputStream) -> Unit) -> Unit) {
+    private fun installPack(model: Model, progress: (Long) -> Unit, loading: () -> Unit, active: () -> Unit,
+                            transfer: ((Artifact, java.io.InputStream) -> Unit) -> Unit) {
         active()
         if (ready(model)) return
         copies(model).filter { it.name.startsWith(".remove-") }.forEach(::erase)
@@ -150,20 +171,26 @@ internal class Models(private val context: Context, private val root: File) {
             active()
             val copied = SystemClock.elapsedRealtime()
             loading()
-            // Run native decode, not just init. Do not mark the pack ready on JNI/decode failure.
-            if (model.speakers) model.diarize(stage, clip = null)
-            else openDecoder(model, stage).use { it.decode(FloatArray(SAMPLE_RATE)) }
-            active()
-            val receipt = JSONObject().put("revision", model.revision).put("installedAtEpochMs", System.currentTimeMillis())
-                .put(if (online) "downloadAndVerifySeconds" else "verifiedCopySeconds", (copied - start) / 1000.0)
-                .put("firstLoadAndProbeSeconds", (SystemClock.elapsedRealtime() - copied) / 1000.0)
-            FileOutputStream(File(stage, "receipt.json")).use { it.write(receipt.toString().encodeToByteArray()); it.fd.sync() }
-            model.files.mapNotNull { File(stage, it.name).parentFile }.distinct().filter { it != stage }.forEach(::syncDir)
-            syncDir(stage)
-            active()
-            check(directory(model).deleteRecursively())
-            stage.publish(directory(model))
+            probeAndPublish(model, stage, "verifiedCopySeconds", copied - start, active)
+            runCatching { cancelDownload(model) } // The published ZIP now covers any download of this revision.
         } finally { stage.deleteRecursively() }
+    }
+
+    private fun probeAndPublish(model: Model, stage: File, timing: String, copiedMs: Long, active: () -> Unit) {
+        active()
+        val probe = SystemClock.elapsedRealtime()
+        // Run native decode, not just init. Do not mark the pack ready on JNI/decode failure.
+        if (model.speakers) model.diarize(stage, clip = null)
+        else openDecoder(model, stage).use { it.decode(FloatArray(SAMPLE_RATE)) }
+        active()
+        val receipt = JSONObject().put("revision", model.revision).put("installedAtEpochMs", System.currentTimeMillis())
+            .put(timing, copiedMs / 1000.0).put("firstLoadAndProbeSeconds", (SystemClock.elapsedRealtime() - probe) / 1000.0)
+        FileOutputStream(File(stage, "receipt.json")).use { it.write(receipt.toString().encodeToByteArray()); it.fd.sync() }
+        model.files.mapNotNull { File(stage, it.name).parentFile }.distinct().filter { it != stage }.forEach(::syncDir)
+        syncDir(stage)
+        active()
+        check(directory(model).deleteRecursively())
+        stage.publish(directory(model))
     }
 
     fun diarize(clip: Clip, count: Int?): List<VoiceTurn> {

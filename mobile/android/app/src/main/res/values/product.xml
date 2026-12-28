@@ -111,6 +111,12 @@
     <string name="model_download">Download</string>
     <string name="download_model_named">Download %1$s</string>
     <string name="model_preparation">Model setup</string>
+    <string name="download_notice_channel">Model downloads</string>
+    <string name="download_notice_queued">Waiting for the connection. It restarts by itself.</string>
+    <string name="download_notice_progress">Downloading: %1$d%%</string>
+    <string name="download_notice_waiting">Downloaded. Waiting to test the model.</string>
+    <string name="download_notice_ready">The model is ready.</string>
+    <string name="download_notice_failed">Couldn’t prepare the model. Open the app to try again.</string>
     <string name="download_privacy">Only public model files are downloaded. Your recordings and transcripts are not sent anywhere.</string>
     <string name="pack_privacy">The pack is checked and installed on this phone. No connection is needed if the ZIP is stored here.</string>
     <string name="model_connecting">Connecting to the model source…</string>

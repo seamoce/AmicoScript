@@ -67,7 +67,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -181,12 +184,14 @@ internal fun NotebookLibrary(
                 }
                 NotebookIconButton(Glyph.Import, R.string.import_audio, !busy, onImport)
                 Box {
-                    NotebookIconButton(Glyph.More, R.string.more, !busy) { menu = true }
+                    val arriving = modelArriving(app)
+                    NotebookIconButton(Glyph.More, if (arriving != null) R.string.more_downloading else R.string.more, !busy) { menu = true }
+                    DownloadDot(arriving != null, Modifier.align(Alignment.TopEnd))
                     NotebookMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         // The folders themselves cannot be selected.
                         if (!overview && clips.isNotEmpty()) NotebookMenuItem(stringResource(R.string.select)) { menu = false; onPick(emptyList()) }
                         NotebookMenuItem(stringResource(R.string.manage)) { menu = false; onOrganize(Organize(OrganizeKind.Manage)) }
-                        NotebookMenuItem(stringResource(R.string.models)) { menu = false; onModels() }
+                        NotebookMenuItem(if (arriving == null) stringResource(R.string.models) else stringResource(R.string.models_arriving, arriving)) { menu = false; onModels() }
                         NotebookMenuItem(stringResource(R.string.settings)) { menu = false; onSettings() }
                         if (!notificationControls) NotebookMenuItem(stringResource(R.string.notification_controls),
                             onClick = { menu = false; onNotifications() })
@@ -377,6 +382,29 @@ private fun LibraryCard(index: Int, last: Int, modifier: Modifier, content: @Com
         if (index != 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
         content()
     }
+}
+
+/** How much of a model has arrived, from 0 to 100. Null when nothing is downloading. */
+@Composable
+private fun modelArriving(app: PhaseApp): Int? {
+    val percent by remember(app) {
+        app.preparation.state.map { state ->
+            val working = (state as? Preparation.Working)?.takeIf { it.online && !it.canceling } ?: return@map null
+            app.models.items.firstOrNull { it.id == working.key }?.let { (working.fractionOf(it) * 100).toInt() }
+        }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(null)
+    return percent
+}
+
+/** Sits on the three dots while a model downloads; the menu says how far it is. */
+@Composable
+private fun DownloadDot(shown: Boolean, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(200), label = "download dot")
+    Spacer(modifier.padding(top = 9.dp, end = 11.dp).size(12.dp).graphicsLayer { this.alpha = alpha }.drawBehind {
+        drawCircle(colors.secondaryContainer) // Keeps the dot apart from the icon.
+        drawCircle(colors.primary, 4.dp.toPx())
+    })
 }
 
 @Composable

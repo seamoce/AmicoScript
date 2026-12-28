@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
@@ -44,6 +45,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
@@ -124,6 +126,7 @@ internal fun Onboarding(
             step == Step.Download -> when {
                 failed != null -> dismiss()
                 working == null -> intro.go(Step.Model)
+                working.online -> leave()
                 !working.canceling -> cancel()
             }
             step == Step.Ready -> leave()
@@ -205,13 +208,28 @@ internal fun Onboarding(
         var tested by remember { mutableStateOf(working?.loading == true) }
         var stopping by remember { mutableStateOf(working?.canceling == true) }
         LaunchedEffect(working?.loading, working?.canceling) { working?.let { tested = it.loading; stopping = it.canceling } }
+        // A small surprise for the wait: the wave answers a finger. With animations off it stays still.
+        val touch = remember { WaveTouch() }
+        var playable by remember { mutableStateOf(false) }
+        LaunchedEffect(touch) { playable = !motionOff(); if (playable) touch.run() }
+        val haptics = LocalHapticFeedback.current
+        var filling by remember { mutableStateOf(false) }
+        LaunchedEffect(working?.bytes) {
+            if (working == null || model == null) return@LaunchedEffect
+            if (filling && working.bytes >= model.bytes) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            filling = working.bytes < model.bytes
+        }
         val phrase by animateFloatAsState(if (tested) 1f else 0f, tween(200), label = "test phrase")
         if (drawn) Spacer(Modifier.fillMaxSize().drawBehind {
-            drawWave(time, stage, step, swell)
+            drawWave(time, stage, step, swell, touch)
             if (!preparationOnly) drawCard(time, stage, scene, modelCard, colors.surfaceContainerLow, colors.primaryContainer)
         }) else if (!preparationOnly) Spacer(Modifier.fillMaxSize().drawBehind {
             if (time[Part.Model] > .5f) drawCard(time, stage, scene, modelCard, colors.surfaceContainerLow, colors.primaryContainer)
         })
+        if (drawn && playable && step == Step.Download && working != null) Spacer(Modifier
+            .offset { IntOffset(stage.left.toInt(), (stage.waveY(2f) - 60 * stage.unit).toInt()) }
+            .size((SCENE_WIDTH * scale).dp, (120 * scale).dp)
+            .pointerInput(touch) { touchWave(touch, BARS) })
         if (!preparationOnly) Icon(painterResource(R.drawable.ic_amico_mark), null, Modifier.size(160.dp).graphicsLayer {
             val up = time[Part.MarkUp]
             val gather = time[Part.MarkGather]
@@ -500,7 +518,7 @@ private fun Transcript(time: Timeline, scene: SceneLayout, palette: ReadingPalet
 }
 
 /** While recording the bars leave the dot; then the whole recording comes into view, as in RecordedWave. */
-private fun DrawScope.drawWave(time: Timeline, stage: Stage, step: Int, testing: Float) {
+private fun DrawScope.drawWave(time: Timeline, stage: Stage, step: Int, testing: Float, touch: WaveTouch) {
     val visible = time[Part.Wave]
     if (visible == 0f) return
     val zoom = time[Part.Zoom]
@@ -523,7 +541,7 @@ private fun DrawScope.drawWave(time: Timeline, stage: Stage, step: Int, testing:
         val swell = if (reading) exp(-near * near) else if (testing > -.2f) -exp(-passing * passing) else 0f
         val grown = lerp(ramp((shown - i) / 2.2f) * ramp((x - stage.left) / (64 * stage.unit)), 1f, zoom) * ramp(time[Part.Open] * 1.6f - .6f * abs(i - 19) / 19f)
         val solid = lerp(.38f, 1f, ramp((heard * 1.02f - at) * BARS + .5f))
-        bar(x, y, levels[i] * reach * grown * (1 + .28f * swell), Color.White.copy(alpha = visible * solid * (grown * 8 + zoom).coerceAtMost(1f)))
+        bar(x, y, touch.height(i, levels[i]) * reach * grown * (1 + .28f * swell * (1 - touch.grip)), Color.White.copy(alpha = visible * solid * (grown * 8 + zoom).coerceAtMost(1f)))
     }
     val dot = time[Part.Dot]
     if (dot > 0f) {

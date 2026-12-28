@@ -52,7 +52,8 @@ internal class PhaseApp : Application() {
     val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val preferences by lazy { getSharedPreferences("notebook", Context.MODE_PRIVATE) }
     val updates by lazy { PlayUpdates(this) }
-    val preparation = ModelPreparation(this)
+    val preparation by lazy { ModelPreparation(this) }
+    val queuedRecordings by lazy { recordingQueue() }
     val readerModel by lazy { ReaderModel(this) }
     val readerGeneration = ReaderGeneration(this)
     val session = SessionDiagnostics()
@@ -64,7 +65,10 @@ internal class PhaseApp : Application() {
     val micLive = MutableStateFlow(false)
     val levels = LiveLevels()
     val recordedFrames = MutableStateFlow(0L)
-    @Volatile var visible = false
+    val visibility = MutableStateFlow(false)
+    var visible: Boolean
+        get() = visibility.value
+        set(value) { visibility.value = value }
     var onHidden: (() -> Unit)? = null // main thread only; bound to current service instance
     val clips by lazy { Clips(File(noBackupFilesDir, "clips")).also { it.cleanStaging() } }
     val models by lazy {
@@ -86,6 +90,7 @@ internal class PhaseApp : Application() {
     override fun onCreate() {
         super.onCreate()
         updateNotificationChannels()
+        watchQueuedRecordings()
         io.launch {
             clearShared()
             if (!runCatching { removals.recover() }.getOrDefault(false)) {
@@ -106,6 +111,10 @@ internal class PhaseApp : Application() {
         notifications.deleteNotificationChannel(OLD_MIC_CHANNEL)
         notifications.createNotificationChannels(listOf(
             NotificationChannel(ASR_CHANNEL, getString(R.string.asr_channel), NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(MODEL_CHANNEL, getString(R.string.download_notice_channel), NotificationManager.IMPORTANCE_LOW).apply {
+                setSound(null, null)
+                enableVibration(false)
+            },
             NotificationChannel(MIC_CHANNEL, getString(R.string.mic_channel), NotificationManager.IMPORTANCE_DEFAULT).apply {
                 setSound(null, null)
                 enableVibration(false)
@@ -172,7 +181,8 @@ internal class PhaseApp : Application() {
         local("delete", getString(R.string.deleting), getString(R.string.delete_failed)) {
             selection.update { if (it.clip in clipIds) Selection() else it }
             clearShared()
-            removals.remove(clipIds)
+            try { removals.remove(clipIds) }
+            finally { clipIds.filter { clips.get(it) == null }.forEach { queuedRecordings.drop(it) } }
             notices.value = resources.getQuantityString(R.plurals.deleted, clipIds.size, clipIds.size)
         }
     }

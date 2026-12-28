@@ -12,6 +12,7 @@ internal data class NavigationState(
     val setup: Boolean = false,
     val preparation: Preparation? = null,
     val retranscribeClip: String? = null,
+    val retranscribePreparation: Boolean = false,
     val page: SettingsPage? = null,
     val folder: LibraryPlace? = null,
     val searching: Boolean = false,
@@ -22,7 +23,7 @@ internal data class NavigationState(
     val activeASR = operation?.kind == "asr"
     val activeMic = operation?.kind == "mic"
     val repeatOpen = retranscribeClip != null && retranscribeClip == wanted.clip && wanted.review == null
-    val modelsOpen = setup || (repeatOpen && preparation != null)
+    val modelsOpen = setup || (repeatOpen && retranscribePreparation && preparation != null)
     val recorder = activeMic || (pausedDraft && selected.clip == null && !modelsOpen && page == null)
     val library = loaded && (selected.clip == null || selected.review != null)
     val showRecord = library && !recorder && !modelsOpen && page == null && !searching && !busy && wanted.review == null && !selecting
@@ -74,6 +75,7 @@ internal data class ScreenBackState(
     val enabled = !busy || readerWork || preparation is Preparation.Working
 
     fun outcome(): BackOutcome = when {
+        preparation is Preparation.Working && preparation.online -> BackOutcome.LeaveModels
         readerWork -> BackOutcome.CancelReaderWork
         preparation is Preparation.Working -> BackOutcome.CancelPreparation
         preparation is Preparation.Failed && onboardingModels -> BackOutcome.ClearPreparationAndLeaveModels

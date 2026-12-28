@@ -156,7 +156,7 @@ private fun PhaseApp.clearPaused(draft: String) {
 internal fun PhaseApp.saveDraft(draft: String) {
     local("save", getString(R.string.saving_draft), getString(R.string.save_draft_failed)) {
         levels.forget() // Paused bars have already settled; there is nothing to zoom out from.
-        val saved = drafts.save(draft)
+        val saved = saveRecording(draft)
         clearPaused(draft)
         notifications.cancel(MIC_NOTIFICATION)
         select(saved, Review.Recorded)

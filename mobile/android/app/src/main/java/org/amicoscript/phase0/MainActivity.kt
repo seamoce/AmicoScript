@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onResume() {
         super.onResume()
+        app.preparation.foreground()
         app.updates.foreground()
     }
     override fun onStop() {
@@ -219,10 +220,13 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var foldersView by rememberSaveable { mutableStateOf(preferences.getBoolean("libraryFolders", false)) }
     val modelDialogs = rememberModelDialogs()
     val repeat = rememberRetranscribeRequest()
+    var repeatPreparation by rememberSaveable { mutableStateOf(false) }
     val recording = rememberRecordingActions(this, app, rev) { libraryDialogs.filter.place?.folder }
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { uri -> importAudio(app, uri, Review.Imported) } }
     fun prepareModel(key: String, uri: Uri? = null) {
+        if (app.preparation.state.value is Preparation.Working) return
         if (introduced && !welcomed && (!setup || onboardingModels)) introModelId = key
+        repeatPreparation = !setup && repeat.clip != null
         app.preparation.start(key, uri)
     }
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -232,6 +236,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         uri?.let(app.readerGeneration::install)
     }
     fun pickPack(key: String) {
+        if (app.preparation.state.value is Preparation.Working) return
         packID = key
         modelPicker.launch(arrayOf("application/zip", "application/octet-stream"))
     }
@@ -264,9 +269,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         }
     }
     val selected = if (state.loaded) settled(wanted, state.selection, state.clip?.id, state.run?.id) else wanted
-    // No service owns model setup, so a sleeping screen could stall a long download.
     val view = LocalView.current
-    val settingUpModel = op?.kind == "reader-install" || op?.kind == "model"
+    val working = preparation as? Preparation.Working
+    val settingUpModel = op?.kind == "reader-install" || working?.online == false
     val clip = state.clip?.takeIf { it.id == selected.clip }
     val review = selected.review
     // A filter or selection must not hide the recording that was just added.
@@ -287,7 +292,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val marked = shownPicks(libraryDialogs.picked, visible.map(Clip::id))
     val navigation = NavigationState(loaded = state.loaded, loadFailed = state.loadFailed, wanted = wanted, selected = selected,
         clipLoaded = clip != null, operation = op, pausedDraft = pausedDraft != null, setup = setup, preparation = preparation,
-        retranscribeClip = repeat.clip, page = page, folder = shown.place, searching = searching, selecting = marked != null)
+        retranscribeClip = repeat.clip, retranscribePreparation = repeatPreparation, page = page, folder = shown.place,
+        searching = searching, selecting = marked != null)
     val screen = navigation.screen
     val busy = navigation.busy
     val readerWork = navigation.readerWork
@@ -297,7 +303,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val modelsOpen = navigation.modelsOpen
     val welcome = !welcomed && state.loaded && state.clips.isEmpty() && state.drafts.isEmpty() && state.ready.isEmpty() &&
         !modelsOpen && page == null && !navigation.recorder && !busy && message == null
-    // Its own download makes the app busy, so the introduction stays until it is left. Audio shared meanwhile goes first.
+    // The introduction stays until it is left. Audio shared meanwhile goes first.
     val introducing = (leavingIntroduction || !welcomed && (welcome || introduced)) && wanted.clip == null && (op == null || op?.kind == "model")
     val introShown = introducing && !modelsOpen
     // Android may open the app without a launch screen.
@@ -312,7 +318,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val run = state.run?.takeIf { it.clip == clip?.id && (selected.run == null || it.id == selected.run) }
     val showUpdate = screen.place == Place.Library && started && !splashShown && !introducing &&
         !searching && review == null && shown.place == null
-    val update = if (showUpdate) app.updates.card(busy || pausedDraft != null) else null
+    val update = if (showUpdate) app.updates.card(busy || working != null || pausedDraft != null) else null
     val canOpenUpdate by rememberUpdatedState(showUpdate && marked == null)
     val motion = rememberScreenMotion(screen) { recordFrom.also { if (screen.place == Place.Recorder) recordFrom = null } }
     val uncovered by remember { derivedStateOf { motion.cover <= 0f } }
@@ -400,7 +406,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     }
     LaunchedEffect(selected.clip, review) {
         if (repeat.clip != null && !repeatOpen) {
-            if (!setup) app.preparation.clear()
+            if (repeatPreparation) app.preparation.clear()
+            repeatPreparation = false
             repeat.close()
         }
     }
@@ -409,7 +416,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             val introModel = introduced && !welcomed && it.key == introModelId
             if (introModel) completeIntroModel(it.key)
             else if (it.key != SPEAKER_MODEL) {
-                if (repeatOpen && !setup) repeat.model = it.key else selectPrepared(it.key)
+                if (repeatOpen && repeatPreparation && !setup) repeat.model = it.key else selectPrepared(it.key)
             }
             app.preparation.clear()
             // The drawer already marks its downloaded model ready when it reopens.
@@ -435,8 +442,15 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             }
         }
     }
-    fun leaveModels() { setup = false; onboardingModels = false; app.preparation.clear() }
-    fun screenBack() = ScreenBackState(busy, readerWork, preparation, setup, onboardingModels, page, diagnosticRun != null)
+    fun leaveModels() {
+        if (onboardingModels && introduced && working?.online == true) leaveIntroduction()
+        if (repeatPreparation) { repeatPreparation = false; repeat.close() }
+        setup = false
+        onboardingModels = false
+        app.preparation.clear()
+    }
+    fun screenBack() = ScreenBackState(busy, readerWork, preparation.takeIf { screen.place == Place.Models },
+        setup, onboardingModels, page, diagnosticRun != null)
     fun performBack(outcome: BackOutcome?) {
         when (outcome) {
             null, BackOutcome.Stay -> Unit
@@ -463,7 +477,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     }
     val gestures = rememberCoroutineScope()
     PredictiveBackHandler(navigation.handlesPredictiveBack) { gesture ->
-        val preview = previewsLibraryOnBack(screen, searching, busy, preparation) && !motionOff()
+        val preview = previewsLibraryOnBack(screen, searching, busy, preparation.takeIf { modelsOpen }) && !motionOff()
         try {
             gesture.collect { if (preview) motion.previewBack(it.progress) }
             performBack(screenBack().systemOutcome())
@@ -704,7 +718,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             val speakerActions = run?.takeIf { it.done && hasSpeech }?.let { completed ->
                                 ReaderSpeakerActions(state.speakers, state.people.orEmpty(), SPEAKER_MODEL in state.ready,
                                     state.models.firstOrNull(Model::speakers)?.bytes ?: 0L,
-                                    download = { setup = true; app.preparation.start(SPEAKER_MODEL) },
+                                    download = { setup = true; prepareModel(SPEAKER_MODEL) },
                                     separate = {
                                         app.serviceStart(TranscribeService::class.java, "asr", getString(R.string.speaker_separating)) {
                                             putExtra("clip", clip.id); putExtra("model", completed.model); putExtra("run", completed.id)
@@ -801,7 +815,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         }
         // Keep the windows in their original order; these requests are independent.
         captureRequests.ConfirmDiscard(app, op, busy) { app.command(CaptureService::class.java, it, DISCARD) }
-        modelDialogs.RemovePack(app, state.models, setup, busy) { removed ->
+        modelDialogs.RemovePack(app, state.models, setup, busy, working?.key) { removed ->
             if (preferredModel == removed) {
                 preferredModel = ""
                 preferences.edit { remove("model") }
@@ -824,7 +838,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     repeat.close()
                     rememberModel(model.id)
                     app.startRun(clip, model, null)
-                }, download = { app.preparation.start(it.id) }, install = { pickPack(it.id) })
+                }, download = { prepareModel(it.id) }, install = { pickPack(it.id) })
         }
     }
 }

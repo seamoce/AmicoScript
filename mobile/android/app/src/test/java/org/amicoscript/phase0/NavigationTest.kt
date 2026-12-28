@@ -120,10 +120,18 @@ class NavigationTest {
         assertEquals(Screen(Place.Models, depth = 2), NavigationState(setup = true, loadFailed = true).screen)
     }
 
-    @Test fun preparingModelsCanBeCanceledEvenThoughTheAppIsBusy() {
-        assertEquals(Screen(Place.Models, "preparation", 3), library.copy(setup = true, preparation = working).screen)
-        val back = ScreenBackState(busy = true, preparation = working, setup = true)
+    @Test fun backLeavesAnOnlineDownloadRunningAndRecordingStaysAvailable() {
+        val models = library.copy(setup = true, preparation = working)
+        assertEquals(Screen(Place.Models, "preparation", 3), models.screen)
+        val back = ScreenBackState(preparation = working, setup = true)
         assertTrue(back.enabled)
+        assertEquals(BackOutcome.LeaveModels, back.systemOutcome())
+        assertTrue(models.copy(setup = false).showRecord)
+        assertEquals(BackOutcome.ClearRecording, ScreenBackState().systemOutcome())
+    }
+
+    @Test fun backStillCancelsAZipImportWhileTheAppIsBusy() {
+        val back = ScreenBackState(busy = true, preparation = working.copy(online = false), setup = true)
         assertEquals(BackOutcome.CancelPreparation, back.systemOutcome())
     }
 
@@ -138,7 +146,8 @@ class NavigationTest {
     @Test fun modelPreparationFromTranscribeAgainReturnsToTheReader() {
         val retry = reader.copy(retranscribeClip = recording.clip)
         assertEquals(Place.Reader, retry.screen.place)
-        assertEquals(Screen(Place.Models, "preparation", 3), retry.copy(preparation = failed).screen)
+        assertEquals(Place.Reader, retry.copy(preparation = working).screen.place)
+        assertEquals(Screen(Place.Models, "preparation", 3), retry.copy(preparation = failed, retranscribePreparation = true).screen)
         assertEquals(BackOutcome.ClearPreparation, ScreenBackState(preparation = failed).systemOutcome())
     }
 
@@ -179,7 +188,7 @@ class NavigationTest {
         assertEquals(BackOutcome.Stay, busy.systemOutcome())
         assertEquals(BackOutcome.Stay, busy.copy(setup = false, page = SettingsPage.Home).systemOutcome())
         assertEquals(BackOutcome.Stay, busy.copy(setup = false, preparation = null).systemOutcome())
-        val cancelReader = busy.copy(readerWork = true, preparation = working)
+        val cancelReader = busy.copy(readerWork = true, preparation = null)
         assertTrue(cancelReader.enabled)
         assertEquals(BackOutcome.CancelReaderWork, cancelReader.systemOutcome())
     }

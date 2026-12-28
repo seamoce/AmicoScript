@@ -14,7 +14,7 @@
     <string name="intro_other_models">Vedi gli altri modelli</string>
     <string name="intro_compare_models">Confronta i modelli, da %s</string>
     <string name="intro_downloading">Scarico %1$s</string>
-    <string name="intro_downloading_detail">Tieni l’app aperta. Arrivano solo i file del modello: dal telefono non esce nulla di tuo.</string>
+    <string name="intro_downloading_detail">Puoi uscire dall’app: lo scaricamento continua. Arrivano solo i file del modello: dal telefono non esce nulla di tuo.</string>
     <string name="intro_bytes">%1$s di %2$s</string>
     <string name="intro_ready">È tutto pronto</string>
     <string name="intro_ready_detail">%1$s funziona su questo telefono. Da ora puoi trascrivere anche senza internet.</string>

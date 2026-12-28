@@ -106,8 +106,9 @@ internal class PlayUpdates(private val app: PhaseApp) {
     }
 
     fun restart() {
-        if (!installedFromPlay() || !app.visible || app.pausedCapture.value != null || card(false) != UpdateCard.Ready) return
-        // Reserve the same work slot as recording, transcription, downloads and other long operations.
+        if (!installedFromPlay() || !app.visible || app.pausedCapture.value != null ||
+            app.preparation.state.value is Preparation.Working || card(false) != UpdateCard.Ready) return
+        // Guard the download separately, then reserve the slot used by recording and transcription.
         val token = app.claim("app-update", app.getString(R.string.update_installing)) ?: return
         track(UpdateStatus.Installing)
         fun rejected() {
@@ -118,8 +119,8 @@ internal class PlayUpdates(private val app: PhaseApp) {
         }
         runCatching {
             manager.completeUpdate().addOnCompleteListener { result ->
-                if (!result.isSuccessful) rejected()
-                app.release(token)
+                if (!result.isSuccessful) { rejected(); app.release(token) }
+                // On success the process is about to restart. Do not start new work in that gap.
             }
         }.onFailure { rejected(); app.release(token) }
     }

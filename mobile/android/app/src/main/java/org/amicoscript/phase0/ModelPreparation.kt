@@ -6,122 +6,280 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.annotation.StringRes
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import java.io.InputStream
-import java.net.URL
+import java.util.UUID
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
-import javax.net.ssl.HttpsURLConnection
-
-internal class InvalidWeights : IOException()
-internal class ModelSpace : IOException()
-private class ModelOffline : IOException()
-
-internal fun interface ModelSource {
-    fun read(url: String, active: () -> Unit, consume: (InputStream) -> Unit)
-}
-
-/** Only catalog URLs and HTTPS redirects from the model hub/CDN. No credentials, uploads or recording access. */
-internal object PinnedHttps : ModelSource {
-    override fun read(url: String, active: () -> Unit, consume: (InputStream) -> Unit) {
-        var target = URL(url)
-        repeat(8) {
-            active()
-            if (!allows(target)) throw IOException("Unexpected model host")
-            val response = target.openConnection() as HttpsURLConnection
-            try {
-                response.instanceFollowRedirects = false
-                response.connectTimeout = 12_000
-                response.readTimeout = 12_000
-                response.useCaches = false
-                response.requestMethod = "GET"
-                response.setRequestProperty("Accept-Encoding", "identity")
-                when (response.responseCode) {
-                    200 -> {
-                        active()
-                        response.inputStream.use(consume)
-                        return
-                    }
-                    301, 302, 303, 307, 308 -> target = URL(target, response.getHeaderField("Location") ?: throw IOException("Missing model redirect"))
-                    else -> throw IOException("Model response was not successful")
-                }
-            } finally { response.disconnect() }
-        }
-        throw IOException("Too many model redirects")
-    }
-
-    internal fun allows(url: URL): Boolean = url.protocol == "https" && url.userInfo == null && url.port in listOf(-1, 443) &&
-        (url.host == "huggingface.co" || url.host.endsWith(".huggingface.co") || url.host.endsWith(".hf.co"))
-}
 
 internal sealed interface Preparation {
     val key: String
     data class Working(override val key: String, val online: Boolean, val bytes: Long = 0, val loading: Boolean = false,
-                       val canceling: Boolean = false) : Preparation
+                       val canceling: Boolean = false, val waitingForSlot: Boolean = false, val queued: Boolean = false) : Preparation
     data class Ready(override val key: String) : Preparation
     data class Failed(override val key: String, val online: Boolean, @get:StringRes val reason: Int) : Preparation
 }
 
 internal fun Preparation.Working.fractionOf(model: Model) = (bytes.toDouble() / model.bytes).toFloat().coerceIn(0f, 1f)
 
-/** One preparation at a time, coupled to the same claim as capture/transcription/model removal. */
+internal data class DownloadTicket(val token: String, val key: String, val revision: String, val name: String, val submittedAt: Long) {
+    fun encode() = listOf(token, key, revision, name, submittedAt).joinToString("\n")
+    companion object {
+        fun decode(value: String?) = value?.split('\n')?.takeIf { it.size == 5 }?.let {
+            it[4].toLongOrNull()?.let { at -> DownloadTicket(it[0], it[1], it[2], it[3], at) }
+        }
+    }
+}
+
+internal class DownloadAttempt(val ticket: DownloadTicket) {
+    val stopped = MutableStateFlow(false)
+    fun checkActive() { if (stopped.value) throw CancellationException() }
+}
+
+/** Wait without reserving the slot; claim can lose a race after the flow wakes. */
+internal suspend fun <T : Any> awaitProbeSlot(operation: MutableStateFlow<T?>, attempt: DownloadAttempt, claim: () -> String?): String {
+    while (true) {
+        operation.combine(attempt.stopped) { current, stopped -> current == null || stopped }.first { it }
+        attempt.checkActive()
+        claim()?.let { return it }
+    }
+}
+
+/** One preparation at a time. Only ZIP import and the native test/publication take the operation slot. */
 internal class ModelPreparation(private val app: PhaseApp) {
-    val state = MutableStateFlow<Preparation?>(null)
-    private var canceled: AtomicBoolean? = null // ownership is on Main; the worker reads only its captured flag
+    private val prefs = app.getSharedPreferences("model-download", Context.MODE_PRIVATE)
+    private var ticket = DownloadTicket.decode(prefs.getString("ticket", null))
+    private var canceling = prefs.getBoolean("canceling", false)
+    private var restoring = ticket != null
+    private var cleaning = false
+    private var current: DownloadAttempt? = null // Main thread; a replaced worker checks its own stop flag.
+    private val staging = Mutex()
+    private var zipCancel: AtomicBoolean? = null
+    val state = MutableStateFlow<Preparation?>(ticket?.let { Preparation.Working(it.key, true, canceling = canceling, queued = true) })
 
     fun start(key: String, uri: Uri? = null) {
-        val id = app.claim("model", app.getString(R.string.prepare_model)) ?: return
-        val online = uri == null
-        val flag = AtomicBoolean(false).also { canceled = it }
-        state.value = Preparation.Working(key, online)
-        app.io.launch {
-            fun active() { if (flag.get()) throw CancellationException() }
-            fun update(change: Preparation.Working.() -> Preparation.Working) = state.update { current ->
-                if (current is Preparation.Working && !current.canceling) current.change() else current
+        if (state.value is Preparation.Working || ticket != null || app.operation.value?.kind in listOf("app-update", "remove-model")) return
+        if (uri != null) { importPack(key, uri); return }
+        val model = app.models.get(key)
+        if (app.models.ready(model)) { state.value = Preparation.Ready(key); return }
+        if (offline()) { state.value = Preparation.Failed(key, true, R.string.download_offline); return }
+        val next = DownloadTicket(UUID.randomUUID().toString(), key, model.revision,
+            if (model.speakers) app.getString(R.string.speaker_model) else model.displayName, System.currentTimeMillis())
+        if (!save(next)) { state.value = Preparation.Failed(key, true, R.string.download_failed); return }
+        val remaining = app.models.remaining(model)
+        state.value = Preparation.Working(key, true, model.bytes - remaining, queued = true)
+        if (!ModelDownload.start(app, next, remaining)) failStart(next)
+    }
+
+    fun foreground() {
+        val saved = ticket ?: return
+        if (canceling) { cleanCanceled(saved); return }
+        if (!restoring) return
+        restoring = false
+        if (!ModelDownload.restore(app, saved)) {
+            // A Task Manager stop removes the job. Do not silently schedule it again.
+            app.io.launch {
+                val ready = runCatching { app.models.ready(app.models.get(saved.key)) }.getOrDefault(false)
+                withContext(Dispatchers.Main.immediate) {
+                    if (ticket == saved && current == null && !canceling)
+                        finish(saved, if (ready) Preparation.Ready(saved.key) else Preparation.Failed(saved.key, true, R.string.download_failed))
+                }
             }
-            val network = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-            fun offline() = network.activeNetwork == null
+        }
+    }
+
+    fun pending(token: String?): DownloadTicket? = ticket?.takeIf { it.token == token && !canceling }
+
+    fun begin(saved: DownloadTicket, source: RangeSource, ended: (Preparation?) -> Unit): DownloadAttempt {
+        restoring = false
+        val attempt = DownloadAttempt(saved)
+        current?.stopped?.value = true
+        current = attempt
+        state.update { if (it is Preparation.Working) it.copy(queued = false) else it }
+        app.io.launch {
+            val result = staging.withLock { transfer(attempt, source) }
+            withContext(Dispatchers.Main.immediate) {
+                if (current != attempt) return@withContext
+                current = null
+                if (result != null && pending(saved.token) != null) finish(saved, result)
+                ended(result.takeUnless { canceling || attempt.stopped.value })
+            }
+        }
+        return attempt
+    }
+
+    fun stop(attempt: DownloadAttempt, retry: Boolean) {
+        attempt.stopped.value = true
+        if (current != attempt) return
+        current = null
+        if (pending(attempt.ticket.token) == null) return
+        if (retry) {
+            restoring = true
+            state.update { if (it is Preparation.Working) it.copy(loading = false, waitingForSlot = false, queued = true) else it }
+        } else finish(attempt.ticket, Preparation.Failed(attempt.ticket.key, true, R.string.download_failed))
+    }
+
+    fun failStart(saved: DownloadTicket) {
+        if (pending(saved.token) == null) return
+        val result = Preparation.Failed(saved.key, true, R.string.download_failed)
+        finish(saved, result)
+        app.finishDownload(saved, result)
+    }
+
+    fun cancel(token: String? = ticket?.token) {
+        ticket?.let { saved ->
+            if (saved.token != token || canceling) return
+            if (!save(saved, canceled = true)) { app.notices.value = app.getString(R.string.model_cleanup_failed); return }
+            state.update { if (it is Preparation.Working) it.copy(canceling = true) else it }
+            current?.stopped?.value = true
+            cleanCanceled(saved)
+            return
+        }
+        if (token != null) return // An old notification cannot cancel a ZIP import.
+        zipCancel?.set(true)
+        state.update { if (it is Preparation.Working) it.copy(canceling = true) else it }
+    }
+
+    private fun cleanCanceled(saved: DownloadTicket) {
+        if (cleaning) return
+        cleaning = true
+        app.io.launch {
+            val cleaned = staging.withLock {
+                runCatching { app.models.items.firstOrNull { it.id == saved.key && it.revision == saved.revision }?.let(app.models::cancelDownload) }.isSuccess
+            }
+            withContext(Dispatchers.Main.immediate) {
+                ModelDownload.cancel(app)
+                cleaning = false
+                if (cleaned) finish(saved, null)
+                else app.notices.value = app.getString(R.string.model_cleanup_failed)
+            }
+        }
+    }
+
+    private fun save(next: DownloadTicket?, canceled: Boolean = false): Boolean {
+        if (!prefs.edit().putString("ticket", next?.encode()).putBoolean("canceling", canceled).commit()) return false
+        ticket = next
+        canceling = canceled
+        return true
+    }
+
+    private fun finish(saved: DownloadTicket, result: Preparation?) {
+        if (ticket != saved) return
+        if (!save(null)) {
+            // Keep the process usable if the preferences disk write failed. The old ticket can be reconciled on launch.
+            ticket = null
+            canceling = false
+        }
+        if (result is Preparation.Ready && saved.key != SPEAKER_MODEL && app.preferences.getString("model", null).isNullOrEmpty()) {
+            // The first pack can become ready before any activity is created.
+            app.preferences.edit().putString("model", saved.key).apply()
+        }
+        state.value = result
+        app.changed()
+    }
+
+    private suspend fun transfer(attempt: DownloadAttempt, source: RangeSource): Preparation? {
+        val key = attempt.ticket.key
+        fun update(change: Preparation.Working.() -> Preparation.Working) = state.update { current ->
+            if (!attempt.stopped.value && current is Preparation.Working && current.key == key && !current.canceling) current.change() else current
+        }
+        var probing = false
+        return try {
+            attempt.checkActive()
+            val model = app.models.get(key)
+            check(model.revision == attempt.ticket.revision)
+            val progress = modelProgress(model) { update { copy(bytes = it) } }
+            // Short network failures can recover while the service is still active; a system stop is not a failure.
+            var retries = 0
+            var left = app.models.remaining(model)
+            while (true) {
+                try {
+                    app.models.download(model, progress, attempt::checkActive, source) { probe ->
+                        update { copy(waitingForSlot = true) }
+                        val slot = awaitProbeSlot(app.operation, attempt) { app.claim("model", app.getString(R.string.prepare_model)) }
+                        try {
+                            probing = true
+                            update { copy(loading = true, waitingForSlot = false) }
+                            probe()
+                        } finally { app.release(slot) }
+                    }
+                    break
+                } catch (e: IOException) {
+                    attempt.checkActive()
+                    if (probing || e is ModelSpace || e is InvalidWeights) throw e
+                    // Only failures in a row count: a long download can meet many short ones.
+                    val now = app.models.remaining(model)
+                    if (now < left) retries = 0
+                    left = now
+                    if (retries == 5) throw e
+                    delay(++retries * 1500L)
+                }
+            }
+            Preparation.Ready(key)
+        } catch (_: CancellationException) {
+            null
+        } catch (e: Exception) {
+            if (attempt.stopped.value) null else Preparation.Failed(key, true, reason(e, true, probing))
+        } catch (_: LinkageError) {
+            if (attempt.stopped.value) null else Preparation.Failed(key, true, R.string.native_unavailable)
+        }
+    }
+
+    private fun importPack(key: String, uri: Uri) {
+        val id = app.claim("model", app.getString(R.string.prepare_model)) ?: return
+        val flag = AtomicBoolean(false).also { zipCancel = it }
+        state.value = Preparation.Working(key, false)
+        app.io.launch {
+            var probing = false
+            fun active() { if (flag.get()) throw CancellationException() }
+            fun update(change: Preparation.Working.() -> Preparation.Working) = state.update {
+                if (it is Preparation.Working && !it.canceling) it.change() else it
+            }
             val result = try {
                 val model = app.models.get(key)
-                if (online && !app.models.ready(model) && offline()) throw ModelOffline()
-                var lastUpdate = 0L
-                val progress: (Long) -> Unit = {
-                    val now = SystemClock.elapsedRealtime()
-                    if (it == model.bytes || now - lastUpdate >= 125) { update { copy(bytes = it) }; lastUpdate = now }
-                }
-                val loading = { update { copy(loading = true) } }
-                if (uri == null) app.models.download(model, progress, loading, ::active)
-                else app.models.prepare(model, uri, progress, loading, ::active)
+                app.models.prepare(model, uri, modelProgress(model) { update { copy(bytes = it) } },
+                    loading = { probing = true; update { copy(loading = true) } }, active = ::active)
                 Preparation.Ready(key)
             } catch (_: CancellationException) {
                 null
             } catch (e: Exception) {
-                if (flag.get()) null else Preparation.Failed(key, online, when {
-                    e is ModelSpace -> R.string.download_space
-                    e is InvalidWeights -> R.string.download_integrity
-                    (state.value as? Preparation.Working)?.loading == true -> R.string.model_probe_failed
-                    e is ModelOffline || online && offline() -> R.string.download_offline
-                    online -> R.string.download_failed
-                    else -> R.string.model_pack_failed
-                })
+                if (flag.get()) null else Preparation.Failed(key, false, reason(e, false, probing))
             } catch (_: LinkageError) {
-                if (flag.get()) null else Preparation.Failed(key, online, R.string.native_unavailable)
+                if (flag.get()) null else Preparation.Failed(key, false, R.string.native_unavailable)
             }
             withContext(Dispatchers.Main.immediate) {
-                canceled = null
+                zipCancel = null
                 app.release(id)
                 state.value = result
             }
         }
     }
 
-    fun cancel() {
-        canceled?.set(true)
-        state.update { if (it is Preparation.Working) it.copy(canceling = true) else it }
+    private fun modelProgress(model: Model, update: (Long) -> Unit): (Long) -> Unit {
+        var lastUpdate = 0L
+        return {
+            val now = SystemClock.elapsedRealtime()
+            if (it == model.bytes || now - lastUpdate >= 500) { update(it); lastUpdate = now }
+        }
+    }
+
+    private fun offline() = app.getSystemService(ConnectivityManager::class.java).activeNetwork == null
+
+    private fun reason(e: Exception, online: Boolean, probing: Boolean): Int = when {
+        e is ModelSpace -> R.string.download_space
+        e is InvalidWeights -> R.string.download_integrity
+        probing -> R.string.model_probe_failed
+        online && offline() -> R.string.download_offline
+        online -> R.string.download_failed
+        else -> R.string.model_pack_failed
     }
 
     fun clear() { if (state.value !is Preparation.Working) state.value = null }

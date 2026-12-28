@@ -64,9 +64,7 @@ class SpeakerPipelineTest {
         check(audio.isFile && audio.name == input)
         val asr = app.models.get(asrID)
         for (model in listOf(asr, app.models.get(SPEAKER_MODEL))) {
-            app.models.download(model, {}, {}, {}, source = ModelSource { url, _, read ->
-                File(source, url.substringAfterLast('/')).inputStream().use(read)
-            })
+            app.models.installLocal(model) { url -> File(source, url.substringAfterLast('/')) }
         }
         val clip = app.clips.import(audio.name) { audio.inputStream() }
         app.journal.savePeople(clip.id, listOf("Guest"))

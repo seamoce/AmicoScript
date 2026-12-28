@@ -48,9 +48,7 @@ internal fun nativeModels(app: PhaseApp): Models {
     val source = File(app.filesDir, "identity-weights")
     val models = app.models
     val model = models.get(SPEAKER_MODEL)
-    models.download(model, {}, {}, {}, source = ModelSource { url, _, read ->
-        File(source, url.substringAfterLast('/')).inputStream().use(read)
-    })
+    models.installLocal(model) { url -> File(source, url.substringAfterLast('/')) }
     return models
 }
 

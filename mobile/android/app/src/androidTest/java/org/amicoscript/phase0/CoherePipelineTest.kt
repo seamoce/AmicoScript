@@ -29,9 +29,7 @@ class CoherePipelineTest {
 
     @Before fun installVerifiedPack() {
         assumeTrue("supply cohereInput", !InstrumentationRegistry.getArguments().getString("cohereInput").isNullOrBlank())
-        app.models.download(model, {}, {}, {}, source = ModelSource { url, _, read ->
-            File(source, url.substringAfter("/resolve/${model.commit}/")).inputStream().use(read)
-        })
+        app.models.installLocal(model) { url -> File(source, url.substringAfter("/resolve/${model.commit}/")) }
         assertTrue(app.models.ready(model))
     }
 
