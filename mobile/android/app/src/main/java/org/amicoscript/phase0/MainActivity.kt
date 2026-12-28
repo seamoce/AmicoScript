@@ -194,6 +194,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var welcomed by remember { mutableStateOf(preferences.getBoolean("welcomed", false)) }
     var notesSeen by remember { mutableStateOf(preferences.getInt("notesSeen", 0).takeIf { it > 0 }) }
     var whatsNew by rememberSaveable { mutableStateOf(false) }
+    var inviteAnswered by remember { mutableStateOf(preferences.getBoolean("modelInviteAnswered", false)) }
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     var license by rememberSaveable { mutableStateOf(License.Project) }
     var diagnosticRun by rememberSaveable { mutableStateOf<String?>(null) }
@@ -385,7 +386,18 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         introModelId = null
         leavingIntroduction = false
     }
-    fun openRetranscribe(clip: Clip, run: Run) { repeat.open(clip.id, preferredReady?.id ?: run.model) }
+    fun answerInvite() {
+        inviteAnswered = true
+        preferences.edit { putBoolean("modelInviteAnswered", true) }
+    }
+    fun openRetranscribe(clip: Clip, run: Run) {
+        answerInvite() // Whoever finds the menu entry needs no invitation.
+        repeat.open(clip.id, preferredReady?.id ?: run.model)
+    }
+    fun tryAnotherModel(clip: Clip, run: Run) {
+        answerInvite()
+        repeat.open(clip.id, recommendedModel?.id?.takeIf { it != run.model && recommendedModel.guide == ModelGuide.Parakeet })
+    }
     LaunchedEffect(selected.clip, review) {
         if (repeat.clip != null && !repeatOpen) {
             if (!setup) app.preparation.clear()
@@ -703,6 +715,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             NotebookReader(app, clip, state.waveform, motion.closing, motion.continued, { motion.cover }, run?.id, lines, state.moments, state.organization.tags(clip.id),
                                 { libraryDialogs.organizing = Organize(OrganizeKind.Tags, arrayListOf(clip.id)) }, readerView.line, !busy && libraryDialogs.deleteIDs.isEmpty(), reading, back,
                                 sheet = readerSheet, playbackBottom = playbackBottom, noteActions = noteActions, speakerActions = speakerActions,
+                                invite = if (run != null && showModelInvite(run, state.runs.size, hasSpeech, transcriptionModels.map(Model::id), inviteAnswered))
+                                    ModelInvite({ tryAnotherModel(clip, run) }, ::answerInvite) else null,
                                 onExport = if (run != null && lines.isNotEmpty()) ({ exports.transcript(run.id) }) else null,
                                 reportError = { app.notices.value = getString(R.string.playback_failed) }, menuItems = { dismiss ->
                                     NotebookMenuItem(stringResource(R.string.rename)) { dismiss(); libraryDialogs.rename(clip.id) }

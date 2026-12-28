@@ -25,7 +25,7 @@ internal class RetranscribeRequest(private val clipState: MutableState<String?>,
     var clip by clipState
         private set
     var model by modelState
-    fun open(clipID: String, modelID: String) { clip = clipID; model = modelID }
+    fun open(clipID: String, modelID: String?) { clip = clipID; model = modelID }
     fun close() { clip = null; model = null }
 }
 
@@ -34,6 +34,25 @@ internal fun rememberRetranscribeRequest(): RetranscribeRequest {
     val clip = rememberSaveable { mutableStateOf<String?>(null) }
     val model = rememberSaveable { mutableStateOf<String?>(null) }
     return remember { RetranscribeRequest(clip, model) }
+}
+
+internal class ModelInvite(val tryAnother: () -> Unit, val dismiss: () -> Unit)
+
+/** Until it is [answered] once, for people who have not made a second version of this transcript. */
+internal fun showModelInvite(run: Run?, versions: Int, hasSpeech: Boolean, models: List<String>, answered: Boolean) =
+    !answered && run?.done == true && hasSpeech && versions == 1 && models.any { it != run.model }
+
+/** After the last line, where it moves nothing and the text has been read. */
+@Composable
+internal fun ModelInviteCard(invite: ModelInvite, enabled: Boolean, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier.fillMaxWidth().clip(cardShape).background(colors.surfaceContainerLow).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)) {
+        Text(stringResource(R.string.model_invite_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+        Text(stringResource(R.string.model_invite_detail), Modifier.padding(top = 4.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        FilledTonalButton(onClick = invite.tryAnother, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.primaryContainer, contentColor = colors.primary)) { Text(stringResource(R.string.model_invite_try)) }
+        TextButton(onClick = invite.dismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.model_invite_dismiss)) }
+    }
 }
 
 internal fun showRetranscribe(place: Place, repeatOpen: Boolean) = place == Place.Reader && repeatOpen

@@ -74,7 +74,7 @@ internal data class ReaderNoteActions(val notes: ReaderNotes, val summarize: (()
 internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, continued: Boolean, arrival: () -> Float, run: String?, lines: List<Line>, moments: List<Moment>, tags: List<String>, editTags: () -> Unit, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
                             onBack: () -> Unit, sheet: ReaderSheet, playbackBottom: Dp, onExport: (() -> Unit)?, reportError: () -> Unit,
                             menuItems: @Composable (close: () -> Unit) -> Unit, controls: (@Composable () -> Unit)?,
-                            noteActions: ReaderNoteActions?, speakerActions: ReaderSpeakerActions?) {
+                            noteActions: ReaderNoteActions?, speakerActions: ReaderSpeakerActions?, invite: ModelInvite? = null) {
     val context = LocalContext.current
     val labels = speakerActions?.labels
     // The transcript shows either speaker setup or a chip to review names.
@@ -347,6 +347,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                                             request = SeekRequest((line.start * 1000).toLong(), true, ++serial)
                                         }) else null, longPress = if (enabled && run != null) ({ acting = line.id }) else null)
                                 }
+                                if (invite != null) item(key = "model-invite") { ModelInviteCard(invite, enabled, Modifier.animateItem().padding(top = 12.dp)) }
                             }
                         }
                         val returnToLine = tab == ReaderTab.Transcript && !finding && !following && activeIndex >= 0

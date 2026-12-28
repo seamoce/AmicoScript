@@ -74,6 +74,10 @@
     <string name="later">Più tardi</string>
     <string name="retry">Riprova</string>
     <string name="transcribe_again">Trascrivi di nuovo</string>
+    <string name="model_invite_title">Ci sono troppi errori?</string>
+    <string name="model_invite_detail">Un altro modello può capire meglio questa voce. Il testo che hai ora resta salvato.</string>
+    <string name="model_invite_try">Prova un altro modello</string>
+    <string name="model_invite_dismiss">Va bene così</string>
     <string name="keep_transcription_versions">Crea una nuova versione e conserva la trascrizione esistente.</string>
     <string name="versions">Versioni</string>
     <string name="version_complete">Completata</string>
