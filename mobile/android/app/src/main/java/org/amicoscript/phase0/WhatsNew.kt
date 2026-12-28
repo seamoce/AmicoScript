@@ -20,6 +20,7 @@ internal class ReleaseNotes(val versionCode: Int, val versionName: String, val p
 private val releaseNotes = listOf(
     ReleaseNotes(24, "0.24", listOf(
         ReleasePoint(Glyph.Text, R.string.whats_new_24_full, R.string.whats_new_24_full_detail),
+        ReleasePoint(Glyph.Wave, R.string.whats_new_24_model, R.string.whats_new_24_model_detail),
         ReleasePoint(Glyph.Back, R.string.whats_new_24_back, R.string.whats_new_24_back_detail))),
     ReleaseNotes(23, "0.23", listOf(
         ReleasePoint(Glyph.Wave, R.string.whats_new_23_models, R.string.whats_new_23_models_detail),

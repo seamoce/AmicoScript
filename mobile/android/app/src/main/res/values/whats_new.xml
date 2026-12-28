@@ -11,6 +11,8 @@
     <string name="whats_new_23_recorder_detail">The recorder’s buttons no longer move.</string>
     <string name="whats_new_24_full">Full-screen transcript</string>
     <string name="whats_new_24_full_detail">Tap the small line above the text.</string>
+    <string name="whats_new_24_model">Too many mistakes?</string>
+    <string name="whats_new_24_model_detail">At the end of the transcript you can try another model.</string>
     <string name="whats_new_24_back">See where you’re going back to</string>
     <string name="whats_new_24_back_detail">On newer phones, the Back gesture shows the library before you lift your finger.</string>
 </resources>
