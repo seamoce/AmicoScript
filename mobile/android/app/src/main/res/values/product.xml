@@ -113,7 +113,19 @@
     <string name="model_downloading">Downloading: %1$d%% · %2$s of %3$s</string>
     <string name="model_verifying_named">Checking the %1$s pack</string>
     <string name="model_testing">Testing the model on this phone…</string>
-    <string name="model_testing_detail">Setup finishes after a local test. Cancel waits for the current model call to return.</string>
+    <string name="model_testing_named">Trying out %1$s</string>
+    <string name="model_testing_detail">It’s downloaded. Now I’m checking that it works well on this phone. This takes a few seconds.</string>
+    <string name="model_testing_detail_file">The file is fine. Now I’m checking that it works well on this phone. This takes a few seconds.</string>
+    <string-array name="model_test_phrases">
+        <item>Warming up my ears</item>
+        <item>Counting syllables</item>
+        <item>Checking my spelling</item>
+        <item>Practicing accents</item>
+        <item>Lining up the vowels</item>
+        <item>Sharpening the pencil</item>
+        <item>Taking a breath</item>
+        <item>Listening to silence</item>
+    </string-array>
     <string name="model_preparation_failed">Could not set up the model</string>
     <string name="download_offline">No internet connection. Connect and retry, or install a model ZIP from Files.</string>
     <string name="download_failed">Could not download the model. Check your connection and free space, or try a ZIP from Files.</string>

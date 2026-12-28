@@ -2,9 +2,15 @@ package org.amicoscript.phase0
 
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -40,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -57,7 +64,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
 
@@ -192,6 +201,11 @@ internal fun Onboarding(
             val from = withFrameNanos { it }
             while (true) withFrameNanos { swell = ((it - from) / 1.8e9f) % 1f * 1.4f - .2f }
         }
+        // Keeps its last state while the scene goes, when the preparation is already gone.
+        var tested by remember { mutableStateOf(working?.loading == true) }
+        var stopping by remember { mutableStateOf(working?.canceling == true) }
+        LaunchedEffect(working?.loading, working?.canceling) { working?.let { tested = it.loading; stopping = it.canceling } }
+        val phrase by animateFloatAsState(if (tested) 1f else 0f, tween(200), label = "test phrase")
         if (drawn) Spacer(Modifier.fillMaxSize().drawBehind {
             drawWave(time, stage, step, swell)
             if (!preparationOnly) drawCard(time, stage, scene, modelCard, colors.surfaceContainerLow, colors.primaryContainer)
@@ -223,10 +237,15 @@ internal fun Onboarding(
                 }
                 if (step >= Step.Download) {
                     val percent by remember { derivedStateOf { (time[Part.Heard] * 100).toInt() } }
-                    Column(Modifier.fillMaxWidth().offset(y = 14.dp).graphicsLayer { alpha = if (failed != null) 0f else time[Part.Percent] }) {
+                    Column(Modifier.fillMaxWidth().offset(y = 14.dp).graphicsLayer { alpha = if (failed != null) 0f else time[Part.Percent] * (1 - phrase) }) {
                         BasicText("$percent%", Modifier.fillMaxWidth(), style = digits)
                         BasicText(status ?: bytes, Modifier.fillMaxWidth(), style = TextStyle(fontFamily = plexSans, fontWeight = FontWeight.Medium,
                             fontSize = 14.sp, lineHeight = 19.sp, color = palette.onFieldMuted, textAlign = TextAlign.Center))
+                    }
+                    // Centred where the percentage was.
+                    if (tested || phrase > 0f) Box(Modifier.fillMaxWidth().offset(y = 14.dp).height(76.dp)
+                        .graphicsLayer { alpha = if (failed != null) 0f else time[Part.Percent] * phrase }, contentAlignment = Alignment.Center) {
+                        TestPhrase(stopping) { if (swell < -.2f) null else (swell + .2f) / 1.4f }
                     }
                     Box(Modifier.align(Alignment.TopCenter).offset(y = 36.dp).size(76.dp).graphicsLayer {
                         val shown = time[Part.Check]
@@ -281,12 +300,13 @@ internal fun Onboarding(
                 if (model != null) {
                     val title = when {
                         failed != null -> R.string.model_preparation_failed
+                        working?.loading == true -> R.string.model_testing_named
                         working?.online == false -> R.string.model_verifying_named
                         else -> R.string.intro_downloading
                     }
                     val detail = stringResource(when {
                         failed != null -> failed.reason
-                        working?.loading == true -> R.string.model_testing_detail
+                        working?.loading == true -> if (working.online) R.string.model_testing_detail else R.string.model_testing_detail_file
                         working?.online == false -> R.string.pack_privacy
                         preparationOnly -> R.string.download_privacy
                         else -> R.string.intro_downloading_detail
@@ -370,15 +390,43 @@ internal fun Onboarding(
 private fun Message(time: Timeline, step: Int, own: Int, title: Int, detail: String, palette: ReadingPalette, style: TextStyle = MaterialTheme.typography.headlineMedium,
                     scrolls: Boolean = true, name: String? = null, modifier: Modifier = Modifier) {
     val part = Part.message(own)
+    val first = remember { title }
+    val changed = remember(title) { Animatable(if (title == first) 1f else 0f) }
+    LaunchedEffect(changed) { changed.animateTo(1f, tween(200)) }
     Column(modifier.fillMaxWidth().graphicsLayer {
         val at = time[part]
-        alpha = (1 - abs(at - 1)).coerceIn(0f, 1f)
+        alpha = (1 - abs(at - 1)).coerceIn(0f, 1f) * changed.value
         translationY = (1 - at) * (if (at > 1) 16 else 28).dp.toPx()
     }.then(if (scrolls) Modifier.verticalScroll(rememberScrollState(), enabled = step == own) else Modifier)
         .then(if (step == own) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier.clearAndSetSemantics { }),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(if (name != null) stringResource(title, name) else stringResource(title), Modifier.semantics { heading() }, color = Color.White, style = style)
         Text(detail, color = palette.onFieldMuted, fontSize = 18.sp, lineHeight = 27.sp)
+    }
+}
+
+/** Playful lines while the model is tried out. [beat] runs from 0 to 1 and moves the dots; it is null when nothing should move. */
+@Composable
+private fun TestPhrase(stopping: Boolean, beat: () -> Float?) {
+    val phrases = stringArrayResource(R.array.model_test_phrases)
+    val order = remember { listOf(0) + (1 until phrases.size).shuffled() }
+    var turn by remember { mutableIntStateOf(0) }
+    LaunchedEffect(stopping) {
+        if (stopping || motionOff()) return@LaunchedEffect
+        while (true) { delay(2_200); turn++ }
+    }
+    val style = TextStyle(fontFamily = plexSans, fontWeight = FontWeight.Medium, fontSize = 28.sp, lineHeight = 36.sp, color = Color.White, textAlign = TextAlign.Center)
+    val text = if (stopping) null else phrases[order[turn % order.size]]
+    AnimatedContent(text, Modifier.wrapContentWidth(unbounded = true), transitionSpec = { fadeIn(tween(200, 120)) togetherWith fadeOut(tween(120)) },
+        contentAlignment = Alignment.Center, label = "test phrase") { shown ->
+        if (shown == null) BasicText(stringResource(R.string.download_canceling), Modifier.width(SCENE_WIDTH.dp), style = style)
+        else Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            BasicText(shown, style = style, softWrap = false, maxLines = 1)
+            for (dot in 0..2) Spacer(Modifier.padding(bottom = 12.dp).size(6.dp).drawBehind {
+                val pulse = beat()?.let { cos((it - dot * .16f) * 2 * Math.PI.toFloat()) } ?: 1f
+                drawCircle(Color.White.copy(alpha = .7f + .3f * pulse))
+            })
+        }
     }
 }
 

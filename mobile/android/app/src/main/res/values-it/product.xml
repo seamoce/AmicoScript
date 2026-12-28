@@ -111,7 +111,19 @@
     <string name="model_downloading">Scaricamento: %1$d%% · %2$s di %3$s</string>
     <string name="model_verifying_named">Verifico il pacchetto per %1$s</string>
     <string name="model_testing">Prova del modello su questo telefono…</string>
-    <string name="model_testing_detail">La preparazione termina dopo una prova locale. Se annulli, l’app attende la fine dell’operazione in corso.</string>
+    <string name="model_testing_named">Provo %1$s</string>
+    <string name="model_testing_detail">È scaricato. Controllo che funzioni bene su questo telefono: ci vuole qualche secondo.</string>
+    <string name="model_testing_detail_file">Il file è a posto. Controllo che funzioni bene su questo telefono: ci vuole qualche secondo.</string>
+    <string-array name="model_test_phrases">
+        <item>Scaldo le orecchie</item>
+        <item>Conto le sillabe</item>
+        <item>Ripasso le doppie</item>
+        <item>Cerco gli accenti</item>
+        <item>Metto in fila le vocali</item>
+        <item>Affilo la matita</item>
+        <item>Prendo fiato</item>
+        <item>Ascolto il silenzio</item>
+    </string-array>
     <string name="model_preparation_failed">Impossibile preparare il modello</string>
     <string name="download_offline">Nessuna connessione a internet. Collegati e riprova, oppure installa uno ZIP del modello da File.</string>
     <string name="download_failed">Impossibile scaricare il modello. Verifica la connessione e lo spazio libero, oppure prova uno ZIP da File.</string>
