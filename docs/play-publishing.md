@@ -25,36 +25,40 @@ An edit groups the changes; nothing takes effect until `:commit`.
 PKG=org.amicoscript
 TOKEN=$(python3 ~/.config/google-play/get_token.py)
 API=https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$PKG
+UPLOAD=https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/$PKG
 
 # 1. open an edit
 EDIT=$(curl -s -X POST -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" -d '{}' "$API/edits" | jq -r .id)
 
-# 2. upload the AAB (built with ./gradlew bundleRelease)
+# 2. upload the signed AAB, built with mobile/android/Tools/build-play-bundle.sh;
+#    the answer must show the versionCode you expect
 curl -s -X POST --data-binary @app/build/outputs/bundle/release/app-release.aab \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/octet-stream" \
-  "$API/upload/edits/$EDIT/bundles"
+  "$UPLOAD/edits/$EDIT/bundles?uploadType=media"
 
 # 3. release it on a test track, with the release notes
 curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"track":"beta","releases":[{"name":"X.Y","status":"completed",
+  -d '{"track":"alpha","releases":[{"name":"25 (0.25-beta)","versionCodes":["25"],"status":"completed",
        "releaseNotes":[{"language":"it-IT","text":"..."},
                        {"language":"en-US","text":"..."}]}]}' \
-  "$API/edits/$EDIT/tracks/beta"
+  "$API/edits/$EDIT/tracks/alpha"
 
 # 4. commit (or DELETE the edit to abort)
 curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/edits/$EDIT:commit"
 ```
 
-Tracks in use: `internal` and `beta` (closed tests). `alpha` is shared
-internal testing.
+The testers' closed test ("Test chiuso Alpha") is the `alpha` track. `internal`
+still holds version 16 and `beta` is empty: a release there reaches nobody.
+To see what each track holds, open an edit, `GET $API/edits/$EDIT/tracks`, then
+DELETE the edit.
 
 ## fastlane equivalent
 
 `fastlane supply` wraps the same flow. Point it at the key:
 
 ```bash
-fastlane supply --aab app-release.aab --track beta --release_status completed \
+fastlane supply --aab app-release.aab --track alpha --release_status completed \
   --json_key ~/.config/google-play/amicoscript-publisher.json \
   --package_name org.amicoscript
 ```
