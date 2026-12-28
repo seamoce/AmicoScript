@@ -50,8 +50,9 @@ private const val BEAT_MS = 50L // Twenty steps a second look smooth here and le
 /** The player before there is anything to play: the wave fills as it is heard, and the text is written underneath. */
 @Composable
 internal fun TranscribingScreen(clip: Clip, waveform: List<Float>, measure: () -> List<Float>, run: Run?, lines: List<Line>, preparing: Boolean,
-                               pausing: Boolean, backgroundControls: Boolean, palette: ReadingPalette, pause: () -> Unit) {
+                               pausing: Boolean, backgroundControls: Boolean, palette: ReadingPalette, notice: NoticeParts, pause: () -> Unit) {
     val wide = phoneLandscape()
+    DisposableEffect(notice) { onDispose { notice.clear() } }
     val separating = run?.done == true
     val beat = rememberBeat(!pausing)
     val bars by produceState(waveform, clip.id) {
@@ -64,9 +65,9 @@ internal fun TranscribingScreen(clip: Clip, waveform: List<Float>, measure: () -
             val reach = if (wide) fieldReach.toPx() else 0f
             drawRect(palette.field, Offset(-reach, 0f), Size(size.width + reach + if (wide) corner else 0f, size.height + maxOf(corner, reach)))
         }, contentAlignment = Alignment.Center) {
-            ListeningPanel(clip, bars, run, preparing, pausing, separating, wide, beat, palette, pause)
+            ListeningPanel(clip, bars, run, preparing, pausing, separating, wide, beat, palette, notice, pause)
         }
-        Surface(color = palette.canvas, contentColor = palette.ink, shape = RoundedCornerShape(topStart = 28.dp, topEnd = if (wide) 0.dp else 28.dp)) {
+        Surface(Modifier.noticePart(notice, NoticePart.Transcript), color = palette.canvas, contentColor = palette.ink, shape = RoundedCornerShape(topStart = 28.dp, topEnd = if (wide) 0.dp else 28.dp)) {
             Column(Modifier.fillMaxSize()) {
                 WrittenLines(run, lines, listening = !separating, beat, palette, Modifier.weight(1f))
                 Text(stringResource(if (backgroundControls) R.string.transcription_background else R.string.transcription_foreground),
@@ -94,7 +95,7 @@ private fun rememberBeat(running: Boolean): State<Float?> = produceState<Float?>
 /** Title, time, wave and button sit where the player puts them, so the finished recording opens without a jump. */
 @Composable
 private fun ListeningPanel(clip: Clip, bars: List<Float>, run: Run?, preparing: Boolean, pausing: Boolean, separating: Boolean, wide: Boolean,
-                           beat: State<Float?>, palette: ReadingPalette, pause: () -> Unit) {
+                           beat: State<Float?>, palette: ReadingPalette, notice: NoticeParts, pause: () -> Unit) {
     val committed = run?.completedSeconds ?: 0.0
     val target = (committed / clip.duration).toFloat().coerceIn(0f, 1f)
     val heard by animateFloatAsState(target, tween(900, easing = FastOutSlowInEasing), label = "heard")
@@ -130,7 +131,7 @@ private fun ListeningPanel(clip: Clip, bars: List<Float>, run: Run?, preparing: 
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(status, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
                 val label = stringResource(if (separating) R.string.cancel else R.string.pause)
-                Button(onClick = pause, enabled = !pausing, modifier = Modifier.size(64.dp).semantics { contentDescription = label },
+                Button(onClick = pause, enabled = !pausing, modifier = Modifier.size(64.dp).noticePart(notice, NoticePart.Controls).semantics { contentDescription = label },
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = cobalt,
                         disabledContainerColor = Color.White.copy(alpha = .38f), disabledContentColor = Color.White),
                     contentPadding = PaddingValues(0.dp)) {
