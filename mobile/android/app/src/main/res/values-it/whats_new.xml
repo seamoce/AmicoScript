@@ -9,4 +9,8 @@
     <string name="whats_new_23_selection_detail">Tieni premuta una registrazione: la lista resta ferma.</string>
     <string name="whats_new_23_recorder">Pausa senza sobbalzi</string>
     <string name="whats_new_23_recorder_detail">I pulsanti del registratore non si spostano più.</string>
+    <string name="whats_new_24_full">Trascrizione a tutto schermo</string>
+    <string name="whats_new_24_full_detail">Tocca la lineetta sopra il testo.</string>
+    <string name="whats_new_24_back">Vedi dove torni</string>
+    <string name="whats_new_24_back_detail">Sui telefoni recenti il gesto Indietro mostra la libreria prima che tu alzi il dito.</string>
 </resources>
