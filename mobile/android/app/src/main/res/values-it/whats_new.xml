@@ -15,4 +15,10 @@
     <string name="whats_new_24_model_detail">In fondo alla trascrizione puoi provare un altro modello.</string>
     <string name="whats_new_24_back">Vedi dove torni</string>
     <string name="whats_new_24_back_detail">Sui telefoni recenti il gesto Indietro mostra la libreria prima che tu alzi il dito.</string>
+    <string name="whats_new_25_download">Scarichi e fai altro</string>
+    <string name="whats_new_25_download_detail">Esci pure dall’app: il modello continua a scaricarsi. Se cade la rete, riparte da dov’era.</string>
+    <string name="whats_new_25_record">Registra mentre aspetti</string>
+    <string name="whats_new_25_record_detail">Quando il modello è pronto e apri l’app, la trascrizione parte da sola.</string>
+    <string name="whats_new_25_wifi">Prima il Wi-Fi</string>
+    <string name="whats_new_25_wifi_detail">I modelli aspettano il Wi-Fi. Se hai fretta, puoi usare i dati mobili.</string>
 </resources>

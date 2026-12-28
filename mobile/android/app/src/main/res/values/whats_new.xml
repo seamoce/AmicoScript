@@ -15,4 +15,10 @@
     <string name="whats_new_24_model_detail">At the end of the transcript you can try another model.</string>
     <string name="whats_new_24_back">See where you’re going back to</string>
     <string name="whats_new_24_back_detail">On newer phones, the Back gesture shows the library before you lift your finger.</string>
+    <string name="whats_new_25_download">Download and do something else</string>
+    <string name="whats_new_25_download_detail">Feel free to leave the app: the model keeps downloading. If the connection drops, it picks up where it was.</string>
+    <string name="whats_new_25_record">Record while you wait</string>
+    <string name="whats_new_25_record_detail">When the model is ready and you open the app, the transcription starts by itself.</string>
+    <string name="whats_new_25_wifi">Wi-Fi first</string>
+    <string name="whats_new_25_wifi_detail">Models wait for Wi-Fi. If you’re in a hurry, you can use mobile data.</string>
 </resources>
