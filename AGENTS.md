@@ -10,6 +10,10 @@ Keep recordings and transcripts local unless the user opts in to remote processi
 - Use short sentences and everyday words. No jargon.
 - Italian addresses the user as "tu", uses the typographic apostrophe ’ and has no em dashes.
 
+## Publishing
+
+- Uploads and test-track releases from the CLI follow [docs/play-publishing.md](docs/play-publishing.md).
+
 ## Commits
 
 - Write the message in Italian, in the style of `git log --oneline -5`. No co-author or attribution lines.
