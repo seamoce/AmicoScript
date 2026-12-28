@@ -2,6 +2,8 @@ package org.amicoscript.phase0
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import androidx.core.net.toUri
 import androidx.annotation.StringRes
 import androidx.core.view.WindowCompat
@@ -21,6 +23,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -73,11 +76,27 @@ internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Un
             }
         }
         SettingsGroup(stringResource(R.string.app_name)) {
+            if (Build.VERSION.SDK_INT >= 33) {
+                val context = LocalContext.current
+                SettingsLink(stringResource(R.string.language), { openAppLanguage(context) },
+                    detail = appLanguageLabel(LocalConfiguration.current.locales[0].language))
+                SettingsRule()
+            }
             SettingsLink(stringResource(R.string.welcome), { go(SettingsPage.Welcome) })
             SettingsRule()
             SettingsLink(stringResource(R.string.about), { go(SettingsPage.About) })
         }
     }
+}
+
+/** The language the app is actually showing: Italian resources when Italian, the default English ones otherwise. */
+internal fun appLanguageLabel(language: String): String = if (language == "it") "Italiano" else "English"
+
+/** Android's per-app language screen, falling back to the app's system details screen when the phone has none. */
+private fun openAppLanguage(context: Context) {
+    val pkg = "package:${context.packageName}".toUri()
+    runCatching { context.startActivity(Intent(Settings.ACTION_APP_LOCALE_SETTINGS, pkg)) }
+        .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)) } }
 }
 
 private const val PROJECT = "https://github.com/seamoce/AmicoScript"
@@ -225,10 +244,11 @@ internal fun SettingsGroup(title: String, content: @Composable ColumnScope.() ->
 internal fun SettingsRule() = HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
-private fun SettingsLink(title: String, open: () -> Unit, external: Boolean = false) {
+private fun SettingsLink(title: String, open: () -> Unit, external: Boolean = false, detail: String? = null) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         NotebookIcon(if (external) Glyph.External else Glyph.Chevron, Modifier.size(20.dp))
     }
 }
