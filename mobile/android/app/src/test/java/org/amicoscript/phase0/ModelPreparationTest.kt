@@ -43,5 +43,7 @@ class ModelPreparationTest {
 
     @Test fun pendingTicketCanBeRestoredAfterProcessDeath() {
         assertEquals(ticket, DownloadTicket.decode(ticket.encode()))
+        val mobile = ticket.copy(mobileData = true)
+        assertEquals(mobile, DownloadTicket.decode(mobile.encode()))
     }
 }

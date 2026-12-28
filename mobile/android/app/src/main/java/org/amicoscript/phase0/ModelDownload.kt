@@ -14,9 +14,14 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import androidx.annotation.RequiresApi
 import kotlinx.coroutines.Job
@@ -36,7 +41,7 @@ internal object ModelDownload {
         if (Build.VERSION.SDK_INT >= 34) {
             val info = JobInfo.Builder(DOWNLOAD_JOB, ComponentName(app, ModelDownloadJob::class.java))
                 .setUserInitiated(true)
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setRequiredNetworkType(if (ticket.mobileData) JobInfo.NETWORK_TYPE_ANY else JobInfo.NETWORK_TYPE_UNMETERED)
                 .setEstimatedNetworkBytes(remaining, 0)
                 .setExtras(android.os.PersistableBundle().apply { putString(TICKET, ticket.token) })
                 .build()
@@ -62,6 +67,12 @@ internal object ModelDownload {
     private fun startService(app: PhaseApp, ticket: DownloadTicket) = app.startForegroundService(
         Intent(app, ModelDownloadService::class.java).putExtra(TICKET, ticket.encode())) != null
 
+    /** Every file has arrived, so the test can run while the app is open instead of waiting for a network. */
+    fun finishHere(app: PhaseApp, ticket: DownloadTicket) {
+        cancel(app)
+        app.preparation.begin(ticket, { _, _, _, _ -> throw IOException("Already downloaded") }) { app.finishDownload(ticket, it) }
+    }
+
     fun cancel(app: PhaseApp) {
         if (Build.VERSION.SDK_INT >= 34) app.getSystemService(JobScheduler::class.java).cancel(DOWNLOAD_JOB)
         else app.stopService(Intent(app, ModelDownloadService::class.java))
@@ -81,6 +92,7 @@ private fun PhaseApp.downloadNote(ticket: DownloadTicket, state: Preparation? = 
         working?.canceling == true -> getString(R.string.download_canceling)
         working?.loading == true -> getString(R.string.model_testing)
         working?.waitingForSlot == true -> getString(R.string.download_notice_waiting)
+        working?.waitingForWifi == true -> getString(R.string.download_notice_wifi)
         working?.queued == true -> getString(R.string.download_notice_queued)
         progress != null -> getString(R.string.download_notice_progress, progress)
         else -> getString(R.string.model_connecting)
@@ -109,9 +121,15 @@ private fun PhaseApp.watchDownload(ticket: DownloadTicket, show: (Notification) 
 }
 
 private fun PhaseApp.showQueuedDownload(ticket: DownloadTicket) {
-    if (controls(MODEL_CHANNEL)) runCatching {
-        notifications.notify(MODEL_NOTIFICATION, downloadNote(ticket, Preparation.Working(ticket.key, true, queued = true)))
-    }
+    val state = preparation.state.value
+    if (state is Preparation.Working && state.key == ticket.key && controls(MODEL_CHANNEL))
+        runCatching { notifications.notify(MODEL_NOTIFICATION, downloadNote(ticket, state)) }
+}
+
+/** For a waiting download: the permission or the network has just changed. */
+internal fun PhaseApp.announceDownload() {
+    // While it runs, its own watcher keeps the notification current.
+    if ((preparation.state.value as? Preparation.Working)?.queued == true) preparation.pending()?.let(::showQueuedDownload)
 }
 
 internal fun PhaseApp.finishDownload(ticket: DownloadTicket, result: Preparation?) {
@@ -165,32 +183,64 @@ internal class ModelDownloadJob : JobService() {
     }
 }
 
+/** Before Android 14. It stays in the foreground while it waits for a network it may use. */
 internal class ModelDownloadService : Service() {
     private val app get() = application as PhaseApp
+    private val connectivity get() = getSystemService(ConnectivityManager::class.java)
+    private var token: String? = null
     private var attempt: DownloadAttempt? = null
+    private var network: Network? = null // The one the attempt uses.
+    private var online: Pair<Network, NetworkCapabilities>? = null
     private var observing: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private val watcher = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) { online = network to capabilities; follow() }
+        override fun onLost(network: Network) { if (online?.first == network) online = null; follow() }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (attempt != null) return START_REDELIVER_INTENT
         val requested = DownloadTicket.decode(intent?.getStringExtra(TICKET))
-        if (requested == null) { stopSelf(startId); return START_NOT_STICKY }
+        if (requested == null) { if (token == null) stopSelf(startId); return START_NOT_STICKY }
         val ticket = app.preparation.pending(requested.token)
         try {
-            startForeground(MODEL_NOTIFICATION, app.downloadNote(requested), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-            if (ticket == null) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(startId); return START_NOT_STICKY }
-            // Unlike JobScheduler, a foreground service does not keep the CPU awake by itself.
-            wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "org.amicoscript:ModelDownload")
-                .apply { setReferenceCounted(false); acquire(TimeUnit.HOURS.toMillis(6)) }
+            startForeground(MODEL_NOTIFICATION, app.downloadNote(requested, app.preparation.state.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            if (ticket == null) {
+                if (token == null) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(startId) }
+                return START_NOT_STICKY
+            }
+            if (token == null) connectivity.registerDefaultNetworkCallback(watcher, Handler(Looper.getMainLooper()))
         } catch (_: Exception) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             ticket?.let(app.preparation::failStart)
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        attempt = app.preparation.begin(ticket, PinnedHttps.open(null)) { result ->
+        if (token == null) observing = app.watchDownload(ticket) { runCatching { app.notifications.notify(MODEL_NOTIFICATION, it) } }
+        token = ticket.token
+        follow() // The person may have just allowed mobile data.
+        return START_REDELIVER_INTENT
+    }
+
+    /** Runs on the current network if the download may use it, otherwise waits for the next one. */
+    private fun follow() {
+        val ticket = app.preparation.pending(token) ?: return
+        val usable = online?.takeIf { (_, can) -> ticket.mobileData || can.unmetered() }?.first
+        val working = app.preparation.state.value as? Preparation.Working
+        if (attempt != null && (usable == network || working?.loading == true || working?.waitingForSlot == true)) return
+        attempt?.let { app.preparation.stop(it, retry = true) }
+        attempt = null
+        network = usable
+        if (usable == null) {
+            releaseWakeLock()
+            app.preparation.refreshWaiting()
+            return
+        }
+        // Unlike JobScheduler, a foreground service does not keep the CPU awake by itself.
+        if (wakeLock == null) wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "org.amicoscript:ModelDownload")
+            .apply { setReferenceCounted(false); acquire(TimeUnit.HOURS.toMillis(6)) }
+        attempt = app.preparation.begin(ticket, PinnedHttps.open(usable)) { result ->
             attempt = null
             observing?.cancel()
             releaseWakeLock()
@@ -198,14 +248,14 @@ internal class ModelDownloadService : Service() {
             app.finishDownload(ticket, result)
             stopSelf()
         }
-        observing = app.watchDownload(ticket) { runCatching { app.notifications.notify(MODEL_NOTIFICATION, it) } }
-        return START_REDELIVER_INTENT
     }
 
     override fun onDestroy() {
+        if (token != null) runCatching { connectivity.unregisterNetworkCallback(watcher) }
         observing?.cancel()
         releaseWakeLock()
         attempt?.let { app.preparation.stop(it, retry = true) }
+        token = null
         super.onDestroy()
     }
 

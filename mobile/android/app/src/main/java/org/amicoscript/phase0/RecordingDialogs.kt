@@ -66,6 +66,8 @@ internal class RecordingActions(
     val micControls: Boolean,
     val capture: (String?) -> Unit,
     val notifications: () -> Unit,
+    /** Asks once, with the first download, so its progress can be seen from outside the app. */
+    val announceDownloads: () -> Unit,
     private val captureNow: (String?) -> Unit,
     private val openMicrophoneSettings: () -> Unit,
 ) {
@@ -123,6 +125,7 @@ internal fun rememberRecordingActions(activity: ComponentActivity, app: PhaseApp
     fun captureOrAsk(draft: String?) { if (app.controls(MIC_CHANNEL)) captureNow(draft) else requests.askControls = true }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         notificationRefresh++
+        app.announceDownload()
         if (requests.askControls && app.controls(MIC_CHANNEL)) { requests.askControls = false; captureNow(requests.captureID) }
     }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -144,7 +147,13 @@ internal fun rememberRecordingActions(activity: ComponentActivity, app: PhaseApp
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else activity.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName))
     }
-    return RecordingActions(requests, asrControls, micControls, ::capture, ::notifications, ::captureNow) {
+    fun announceDownloads() {
+        if (Build.VERSION.SDK_INT < 33 || app.preparation.state.value !is Preparation.Working || app.preferences.getBoolean("askedNotifications", false) ||
+            activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        app.preferences.edit { putBoolean("askedNotifications", true) }
+        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+    return RecordingActions(requests, asrControls, micControls, ::capture, ::notifications, ::announceDownloads, ::captureNow) {
         activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null)))
     }
 }

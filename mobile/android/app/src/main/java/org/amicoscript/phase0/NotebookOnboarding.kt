@@ -100,6 +100,7 @@ internal fun Onboarding(
     intro: Introduction, palette: ReadingPalette, revisit: Boolean, model: Model?, preparation: Preparation?, downloadable: Boolean,
     record: () -> Rect?, download: () -> Unit, cancel: () -> Unit, dismiss: () -> Unit, others: () -> Unit, leave: () -> Unit,
     preparationOnly: Boolean = false, active: Boolean = true, readyModelName: String? = null, smallestModelBytes: Long? = null,
+    mobileData: () -> Unit = {},
 ) {
     val time = intro.timeline
     val step = intro.step
@@ -109,6 +110,7 @@ internal fun Onboarding(
     val dp = density.density
     val failed = (preparation as? Preparation.Failed)?.takeIf { step == Step.Download }
     val working = preparation as? Preparation.Working
+    val waiting = working?.waitingForWifi == true && !working.canceling && step == Step.Download
     val name = model?.title().orEmpty()
     val bytes = model?.let {
         stringResource(R.string.intro_bytes, Formatter.formatShortFileSize(context, working?.bytes ?: it.bytes), Formatter.formatShortFileSize(context, it.bytes))
@@ -116,6 +118,8 @@ internal fun Onboarding(
     val status = when {
         working?.canceling == true -> stringResource(R.string.download_canceling)
         working?.loading == true -> stringResource(R.string.model_testing)
+        waiting -> null
+        working?.queued == true && working.bytes > 0 -> stringResource(R.string.download_notice_queued)
         working?.online == true && working.bytes == 0L -> stringResource(R.string.model_connecting)
         else -> null
     }
@@ -175,8 +179,8 @@ internal fun Onboarding(
         val gap = if (beside) 12.dp else 32.dp
         val foot = under + with(density) { footHeight.toDp() } + gap
         val bar = if (preparationOnly) 0.dp else 48.dp
-        // After a failure, Later sits between the message and Retry.
-        val later = if (failed != null) with(density) { actionsHeight.toDp() } else 0.dp
+        // After a failure, Later sits between the message and Retry. While waiting for Wi-Fi, mobile data takes its place.
+        val later = if (failed != null || waiting) with(density) { actionsHeight.toDp() } else 0.dp
         val tallest = (maxHeight - top - bar - foot).coerceAtLeast(48.dp)
         val messageMin = if (beside) 0.dp else 176.dp
         val words = if (step >= Step.Download) maxOf(messageMin.value * dp, downloadHeight + later.value * dp) else messageHeight.toFloat()
@@ -320,13 +324,14 @@ internal fun Onboarding(
                         failed != null -> R.string.model_preparation_failed
                         working?.loading == true -> R.string.model_testing_named
                         working?.online == false -> R.string.model_verifying_named
+                        waiting -> R.string.download_wifi
                         else -> R.string.intro_downloading
                     }
                     val detail = stringResource(when {
                         failed != null -> failed.reason
                         working?.loading == true -> if (working.online) R.string.model_testing_detail else R.string.model_testing_detail_file
                         working?.online == false -> R.string.pack_privacy
-                        preparationOnly -> R.string.download_privacy
+                        waiting -> R.string.download_wifi_detail
                         else -> R.string.intro_downloading_detail
                     })
                     val caption = status ?: bytes
@@ -360,7 +365,7 @@ internal fun Onboarding(
 
         Column(Modifier.align(Alignment.BottomStart).then(pane).padding(bottom = under)) {
             val choosing = step == Step.Model
-            if (choosing || failed != null) FlowRow(Modifier.fillMaxWidth().onSizeChanged { actionsHeight = it.height }.padding(bottom = 8.dp)
+            if (choosing || failed != null || waiting) FlowRow(Modifier.fillMaxWidth().onSizeChanged { actionsHeight = it.height }.padding(bottom = 8.dp)
                 .graphicsLayer { if (choosing) { alpha = time[Part.Actions]; translationY = (1 - alpha) * 16 * dp } },
                 horizontalArrangement = Arrangement.Center, maxItemsInEachRow = if (beside) 2 else 1) {
                 val action = Modifier.heightIn(min = 48.dp).then(if (beside) Modifier else Modifier.fillMaxWidth())
@@ -371,7 +376,9 @@ internal fun Onboarding(
                     else stringResource(R.string.intro_other_models)
                     Text(label, style = MaterialTheme.typography.labelLarge)
                 }
-                TextButton(onClick = leave, action, enabled = active, colors = white) { Text(stringResource(R.string.later), style = MaterialTheme.typography.labelLarge) }
+                TextButton(onClick = if (waiting) mobileData else leave, action, enabled = active, colors = white) {
+                    Text(stringResource(if (waiting) R.string.download_mobile_data else R.string.later), style = MaterialTheme.typography.labelLarge)
+                }
             }
             if (preparationOnly && step == Step.Ready) return@Column
             val hollow = step == Step.Download && failed == null

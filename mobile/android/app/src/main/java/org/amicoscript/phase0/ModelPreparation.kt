@@ -2,7 +2,11 @@ package org.amicoscript.phase0
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.annotation.StringRes
 import kotlinx.coroutines.Dispatchers
@@ -23,18 +27,21 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal sealed interface Preparation {
     val key: String
     data class Working(override val key: String, val online: Boolean, val bytes: Long = 0, val loading: Boolean = false,
-                       val canceling: Boolean = false, val waitingForSlot: Boolean = false, val queued: Boolean = false) : Preparation
+                       val canceling: Boolean = false, val waitingForSlot: Boolean = false, val queued: Boolean = false,
+                       /** Queued until there is a connection without a data limit; the person can choose not to wait. */
+                       val waitingForWifi: Boolean = false) : Preparation
     data class Ready(override val key: String) : Preparation
     data class Failed(override val key: String, val online: Boolean, @get:StringRes val reason: Int) : Preparation
 }
 
 internal fun Preparation.Working.fractionOf(model: Model) = (bytes.toDouble() / model.bytes).toFloat().coerceIn(0f, 1f)
 
-internal data class DownloadTicket(val token: String, val key: String, val revision: String, val name: String, val submittedAt: Long) {
-    fun encode() = listOf(token, key, revision, name, submittedAt).joinToString("\n")
+internal data class DownloadTicket(val token: String, val key: String, val revision: String, val name: String, val submittedAt: Long,
+                                   val mobileData: Boolean = false) {
+    fun encode() = listOf(token, key, revision, name, submittedAt, mobileData).joinToString("\n")
     companion object {
-        fun decode(value: String?) = value?.split('\n')?.takeIf { it.size == 5 }?.let {
-            it[4].toLongOrNull()?.let { at -> DownloadTicket(it[0], it[1], it[2], it[3], at) }
+        fun decode(value: String?) = value?.split('\n')?.takeIf { it.size == 6 }?.let {
+            it[4].toLongOrNull()?.let { at -> DownloadTicket(it[0], it[1], it[2], it[3], at, it[5].toBoolean()) }
         }
     }
 }
@@ -43,6 +50,9 @@ internal class DownloadAttempt(val ticket: DownloadTicket) {
     val stopped = MutableStateFlow(false)
     fun checkActive() { if (stopped.value) throw CancellationException() }
 }
+
+/** Hotspots and roaming count as limited, as Android sees them. */
+internal fun NetworkCapabilities.unmetered() = hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
 
 /** Wait without reserving the slot; claim can lose a race after the flow wakes. */
 internal suspend fun <T : Any> awaitProbeSlot(operation: MutableStateFlow<T?>, attempt: DownloadAttempt, claim: () -> String?): String {
@@ -63,7 +73,26 @@ internal class ModelPreparation(private val app: PhaseApp) {
     private var current: DownloadAttempt? = null // Main thread; a replaced worker checks its own stop flag.
     private val staging = Mutex()
     private var zipCancel: AtomicBoolean? = null
-    val state = MutableStateFlow<Preparation?>(ticket?.let { Preparation.Working(it.key, true, canceling = canceling, queued = true) })
+    private val connectivity = app.getSystemService(ConnectivityManager::class.java)
+    private var unmetered = connectivity.run { getNetworkCapabilities(activeNetwork)?.unmetered() == true }
+    val state = MutableStateFlow<Preparation?>(ticket?.let { Preparation.Working(it.key, true, canceling = canceling, queued = true, waitingForWifi = needsWifi(it)) })
+
+    init {
+        // Android can stop the job before the active network changes, so what the screen says follows the network itself.
+        runCatching {
+            connectivity.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = connected(capabilities.unmetered())
+                override fun onLost(network: Network) = connected(false)
+            }, Handler(Looper.getMainLooper()))
+        }
+    }
+
+    private fun connected(free: Boolean) {
+        if (unmetered == free) return
+        unmetered = free
+        refreshWaiting()
+        app.announceDownload()
+    }
 
     fun start(key: String, uri: Uri? = null) {
         if (state.value is Preparation.Working || ticket != null || app.operation.value?.kind in listOf("app-update", "remove-model")) return
@@ -75,15 +104,37 @@ internal class ModelPreparation(private val app: PhaseApp) {
             if (model.speakers) app.getString(R.string.speaker_model) else model.displayName, System.currentTimeMillis())
         if (!save(next)) { state.value = Preparation.Failed(key, true, R.string.download_failed); return }
         val remaining = app.models.remaining(model)
-        state.value = Preparation.Working(key, true, model.bytes - remaining, queued = true)
+        state.value = Preparation.Working(key, true, model.bytes - remaining, queued = true, waitingForWifi = needsWifi(next))
         if (!ModelDownload.start(app, next, remaining)) failStart(next)
     }
+
+    /** Asked for on screen, for this download only. */
+    fun useMobileData() {
+        val saved = ticket ?: return
+        if (canceling || saved.mobileData || current != null) return
+        val next = saved.copy(mobileData = true)
+        if (!save(next)) { app.notices.value = app.getString(R.string.download_failed); return }
+        restoring = false
+        refreshWaiting()
+        if (!ModelDownload.start(app, next, app.models.remaining(app.models.get(next.key)))) failStart(next)
+    }
+
+    fun refreshWaiting() {
+        val saved = ticket ?: return
+        state.update { if (it is Preparation.Working && it.queued) it.copy(waitingForWifi = needsWifi(saved)) else it }
+    }
+
+    private fun needsWifi(saved: DownloadTicket) = !saved.mobileData && !unmetered
 
     fun foreground() {
         val saved = ticket ?: return
         if (canceling) { cleanCanceled(saved); return }
+        refreshWaiting()
         if (!restoring) return
         restoring = false
+        val model = app.models.items.firstOrNull { it.id == saved.key && it.revision == saved.revision }
+        // Only the local test is left, and that needs no connection.
+        if (current == null && model != null && app.models.remaining(model) == 0L) { ModelDownload.finishHere(app, saved); return }
         if (!ModelDownload.restore(app, saved)) {
             // A Task Manager stop removes the job. Do not silently schedule it again.
             app.io.launch {
@@ -96,14 +147,14 @@ internal class ModelPreparation(private val app: PhaseApp) {
         }
     }
 
-    fun pending(token: String?): DownloadTicket? = ticket?.takeIf { it.token == token && !canceling }
+    fun pending(token: String? = ticket?.token): DownloadTicket? = ticket?.takeIf { it.token == token && !canceling }
 
     fun begin(saved: DownloadTicket, source: RangeSource, ended: (Preparation?) -> Unit): DownloadAttempt {
         restoring = false
         val attempt = DownloadAttempt(saved)
         current?.stopped?.value = true
         current = attempt
-        state.update { if (it is Preparation.Working) it.copy(queued = false) else it }
+        state.update { if (it is Preparation.Working) it.copy(queued = false, waitingForWifi = false) else it }
         app.io.launch {
             val result = staging.withLock { transfer(attempt, source) }
             withContext(Dispatchers.Main.immediate) {
@@ -123,7 +174,7 @@ internal class ModelPreparation(private val app: PhaseApp) {
         if (pending(attempt.ticket.token) == null) return
         if (retry) {
             restoring = true
-            state.update { if (it is Preparation.Working) it.copy(loading = false, waitingForSlot = false, queued = true) else it }
+            state.update { if (it is Preparation.Working) it.copy(loading = false, waitingForSlot = false, queued = true, waitingForWifi = needsWifi(attempt.ticket)) else it }
         } else finish(attempt.ticket, Preparation.Failed(attempt.ticket.key, true, R.string.download_failed))
     }
 
@@ -271,7 +322,7 @@ internal class ModelPreparation(private val app: PhaseApp) {
         }
     }
 
-    private fun offline() = app.getSystemService(ConnectivityManager::class.java).activeNetwork == null
+    private fun offline() = connectivity.activeNetwork == null
 
     private fun reason(e: Exception, online: Boolean, probing: Boolean): Int = when {
         e is ModelSpace -> R.string.download_space

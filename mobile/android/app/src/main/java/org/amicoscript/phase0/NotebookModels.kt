@@ -148,7 +148,7 @@ internal fun ModelMenu(enabled: Boolean, @StringRes installLabel: Int = R.string
 }
 
 @Composable
-internal fun ModelPreparationScreen(model: Model, state: Preparation, palette: ReadingPalette, cancel: () -> Unit, retry: () -> Unit, later: () -> Unit) {
+internal fun ModelPreparationScreen(model: Model, state: Preparation, palette: ReadingPalette, cancel: () -> Unit, retry: () -> Unit, later: () -> Unit, mobileData: () -> Unit) {
     val scene = remember(model.id) { Introduction(if (state is Preparation.Ready) Step.Ready else Step.Download) }
     LaunchedEffect(scene) { scene.run() }
     LaunchedEffect(scene, state) {
@@ -159,5 +159,5 @@ internal fun ModelPreparationScreen(model: Model, state: Preparation, palette: R
         }
     }
     Onboarding(scene, palette, revisit = false, model, state, downloadable = false,
-        record = { null }, download = retry, cancel = cancel, dismiss = later, others = { }, leave = later, preparationOnly = true)
+        record = { null }, download = retry, cancel = cancel, dismiss = later, others = { }, leave = later, preparationOnly = true, mobileData = mobileData)
 }

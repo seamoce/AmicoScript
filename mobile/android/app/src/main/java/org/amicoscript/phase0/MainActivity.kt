@@ -228,6 +228,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         if (introduced && !welcomed && (!setup || onboardingModels)) introModelId = key
         repeatPreparation = !setup && repeat.clip != null
         app.preparation.start(key, uri)
+        if (uri == null) recording.announceDownloads()
     }
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && packID.isNotBlank()) prepareModel(packID, uri)
@@ -628,7 +629,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             if (candidate != null && attempt != null) ModelPreparationScreen(candidate, attempt, reading,
                                 cancel = app.preparation::cancel,
                                 retry = { if ((attempt as? Preparation.Failed)?.online == true) prepareModel(candidate.id) else pickPack(candidate.id) },
-                                later = back)
+                                later = back, mobileData = app.preparation::useMobileData)
                             else NotebookModels(if (onboardingModels) transcriptionModels else modelChoices,
                                 state.packs, state.paces, state.freeModelSpace, !busy && state.freeModelSpace != null, preferredModel, recommendedModel?.id,
                                 download = { prepareModel(it.id) }, install = { pickPack(it.id) },
@@ -791,7 +792,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             Onboarding(intro, reading, revisit = false, introModel, introPreparation, downloadable = recommendedModel != null && !busy && state.freeModelSpace != null,
                 record = { recordButton }, download = { ((introPreparation as? Preparation.Failed)?.key ?: recommendedModel?.id)?.let { prepareModel(it) } },
                 cancel = app.preparation::cancel, dismiss = app.preparation::clear, others = { onboardingModels = true; setup = true },
-                leave = ::leaveIntroduction, active = introShown, readyModelName = readyName, smallestModelBytes = smallestModelBytes)
+                leave = ::leaveIntroduction, active = introShown, readyModelName = readyName, smallestModelBytes = smallestModelBytes, mobileData = app.preparation::useMobileData)
         }
         AnimatedVisibility(page == SettingsPage.Welcome, enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
             val again = rememberSaveable(saver = Introduction.Saver) { Introduction() }

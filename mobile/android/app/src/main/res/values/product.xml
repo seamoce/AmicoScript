@@ -113,11 +113,14 @@
     <string name="model_preparation">Model setup</string>
     <string name="download_notice_channel">Model downloads</string>
     <string name="download_notice_queued">Waiting for the connection. It restarts by itself.</string>
+    <string name="download_notice_wifi">Waiting for Wi-Fi. It restarts by itself.</string>
     <string name="download_notice_progress">Downloading: %1$d%%</string>
     <string name="download_notice_waiting">Downloaded. Waiting to test the model.</string>
     <string name="download_notice_ready">The model is ready.</string>
     <string name="download_notice_failed">Couldn’t prepare the model. Open the app to try again.</string>
-    <string name="download_privacy">Only public model files are downloaded. Your recordings and transcripts are not sent anywhere.</string>
+    <string name="download_wifi">Waiting for Wi-Fi</string>
+    <string name="download_wifi_detail">The download starts by itself when there is Wi-Fi. You can leave the app.</string>
+    <string name="download_mobile_data">Use mobile data</string>
     <string name="pack_privacy">The pack is checked and installed on this phone. No connection is needed if the ZIP is stored here.</string>
     <string name="model_connecting">Connecting to the model source…</string>
     <string name="model_downloading">Downloading: %1$d%% · %2$s of %3$s</string>

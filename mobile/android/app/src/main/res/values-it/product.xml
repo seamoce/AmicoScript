@@ -111,11 +111,14 @@
     <string name="model_preparation">Preparazione del modello</string>
     <string name="download_notice_channel">Scaricamento dei modelli</string>
     <string name="download_notice_queued">In attesa della connessione. Riparte da solo.</string>
+    <string name="download_notice_wifi">In attesa del Wi-Fi. Riparte da solo.</string>
     <string name="download_notice_progress">Scaricamento: %1$d%%</string>
     <string name="download_notice_waiting">Scaricato. In attesa di provare il modello.</string>
     <string name="download_notice_ready">Il modello è pronto.</string>
     <string name="download_notice_failed">Non sono riuscito a preparare il modello. Apri l’app per riprovare.</string>
-    <string name="download_privacy">Vengono scaricati solo i file pubblici del modello. Le tue registrazioni e trascrizioni non vengono inviate.</string>
+    <string name="download_wifi">In attesa del Wi-Fi</string>
+    <string name="download_wifi_detail">Lo scaricamento parte da solo quando c’è il Wi-Fi. Puoi uscire dall’app.</string>
+    <string name="download_mobile_data">Usa i dati mobili</string>
     <string name="pack_privacy">Il pacchetto viene verificato e installato su questo telefono. Se lo ZIP è salvato qui, non serve una connessione.</string>
     <string name="model_connecting">Connessione alla fonte del modello…</string>
     <string name="model_downloading">Scaricamento: %1$d%% · %2$s di %3$s</string>
