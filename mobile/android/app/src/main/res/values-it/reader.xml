@@ -12,6 +12,8 @@
     <string name="correct_failed">Non è stato possibile salvare la correzione. Riprova.</string>
     <string name="expand_transcript">Espandi la trascrizione</string>
     <string name="collapse_transcript">Riduci la trascrizione</string>
+    <string name="full_transcript">Mostra la trascrizione a tutto schermo</string>
+    <string name="leave_full_transcript">Esci dallo schermo intero</string>
     <string name="export_partial">Trascrizione parziale, salvata fino a %1$s</string>
     <string name="format_text">Testo</string>
     <string name="format_text_detail">File TXT, da leggere o incollare</string>

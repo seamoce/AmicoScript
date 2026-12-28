@@ -12,6 +12,8 @@
     <string name="correct_failed">Could not save the correction. Try again.</string>
     <string name="expand_transcript">Expand transcript</string>
     <string name="collapse_transcript">Collapse transcript</string>
+    <string name="full_transcript">Show transcript full screen</string>
+    <string name="leave_full_transcript">Exit full screen</string>
     <string name="export_partial">Partial transcript, saved through %1$s</string>
     <string name="format_text">Text</string>
     <string name="format_text_detail">TXT file, to read or paste</string>

@@ -414,6 +414,14 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val keptSaved = remember { arrayOfNulls<Snapshot>(1) }
     if (screen.place == Place.Reader && clip != null) kept[0] = ReaderView(state, clip, run, selected.line)
     val readerView = kept[0].takeIf { screen.place == Place.Reader || (motion.closing && !uncovered) }
+    val readerSheet = readerView?.let { view -> key(view.clip.id, view.run?.id) {
+        val position = rememberSaveable { mutableStateOf(ReaderPosition.Open) }
+        remember { ReaderSheet(position) }
+    } }
+    val wide = phoneLandscape()
+    val fullReader by remember(wide, screen.place, readerSheet) { derivedStateOf {
+        !wide && screen.place == Place.Reader && readerSheet?.displayed == true && readerSheet.full
+    } }
     val modelChoices = remember(state.models) { state.models.inGuideOrder() }
     val transcriptionModels = remember(modelChoices) { modelChoices.filterNot(Model::speakers) }
     val totalMemory = remember {
@@ -597,14 +605,16 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         onDispose { view.keepScreenOn = false }
     }
     SideEffect { if (state.loaded || state.loadFailed) ready = true }
-    StatusBarIcons(dark, blueBelow = { splashShown || modelScene || motion.blueAtBottom || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .1f) }) { splashOnTop || modelScene || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .85f) || motion.blueAtTop || motion.cover > .1f || motion.listening > .5f || (screen.place == Place.Saved && savedBlue) }
+    StatusBarIcons(dark, blueBelow = { splashShown || modelScene || motion.blueAtBottom || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .1f) }) { splashOnTop || modelScene || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .85f) || motion.blueAtTop || (motion.cover > .1f && !fullReader) || motion.listening > .5f || (screen.place == Place.Saved && savedBlue) }
 
     MaterialTheme(theme, typography = notebookType) {
-        val wide = phoneLandscape()
         val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+        val playbackBottom = maxOf(8.dp, 32.dp - insets.asPaddingValues().calculateBottomPadding())
         Scaffold(modifier = Modifier.imePadding().then(if (introShown || page == SettingsPage.Welcome) Modifier.clearAndSetSemantics { } else Modifier), contentWindowInsets = insets, containerColor = if (modelScene) reading.field else theme.surface, contentColor = theme.onSurface,
             snackbarHost = {
-                SnackbarHost(snackbar, Modifier.noticePlace(noticeParts, insets).widthIn(max = 680.dp).fillMaxWidth()) { data ->
+                val controls = if (fullReader) maxOf(playbackBottom + readerPlaybackSize,
+                    with(LocalDensity.current) { (readerSheet?.controlsHeight ?: 0).toDp() }) + 6.dp else 0.dp
+                SnackbarHost(snackbar, Modifier.noticePlace(noticeParts, insets).widthIn(max = 680.dp).fillMaxWidth().padding(bottom = controls)) { data ->
                     Snackbar(data, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), shape = cardShape,
                         containerColor = theme.onSurface, contentColor = theme.surface, dismissActionContentColor = theme.surface)
                 }
@@ -639,8 +649,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     else TopAppBarDefaults.topAppBarColors(), navigationIcon = {
                     NotebookIconButton(Glyph.Back, R.string.back, !busy || readerWork || preparation is Preparation.Working, back)
                 }) else Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).drawBehind {
-                    drawRect(reading.field, alpha = motion.listening)
-                    drawRect(reading.field, size = size.copy(height = size.height * (motion.cover / .12f).coerceIn(0f, 1f))) // The player follows it down.
+                    if (fullReader) drawRect(reading.canvas) else {
+                        drawRect(reading.field, alpha = motion.listening)
+                        drawRect(reading.field, size = size.copy(height = size.height * (motion.cover / .12f).coerceIn(0f, 1f))) // The player follows it down.
+                    }
                 })
             }
         ) { padding ->
@@ -760,7 +772,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     keptSaved[0]?.takeIf { leavingSaved }?.let { saved ->
                         Box(motion.departing(Modifier.fillMaxSize())) { RecordedWave(app.levels, saved.clip, saved.waveform, null, reading, raised = true) }
                     }
-                    if (readerView != null) Column(Modifier.fillMaxSize()) {
+                    if (readerView != null && readerSheet != null) Column(Modifier.fillMaxSize()) {
                         key(readerView.clip.id, readerView.run?.id) {
                             val state = readerView.state
                             val clip = readerView.clip
@@ -803,7 +815,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     })
                             }
                             NotebookReader(app, clip, state.waveform, motion.closing, motion.continued, { motion.cover }, run?.id, lines, state.moments, state.organization.tags(clip.id), { organizing = Organize(OrganizeKind.Tags, arrayListOf(clip.id)) }, readerView.line, !busy && deleteIDs.isEmpty(), reading, back,
-                                noteActions = noteActions, speakerActions = speakerActions,
+                                sheet = readerSheet, playbackBottom = playbackBottom, noteActions = noteActions, speakerActions = speakerActions,
                                 onExport = if (run != null && lines.isNotEmpty()) ({ transcriptRunID = run.id; transcriptOptions = true }) else null,
                                 reportError = { app.notices.value = getString(R.string.playback_failed) }, menuItems = { dismiss ->
                                     NotebookMenuItem(stringResource(R.string.rename)) { dismiss(); renameID = clip.id }
