@@ -19,8 +19,12 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
+// Allows four hours of audio at the benchmark target with room for setup, below Play’s two-hour daily mark for one run.
+private const val WAKE_LOCK_TIMEOUT_MS = 90 * 60 * 1000L
+
 internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
     private val stop = AtomicReference<String?>(null)
+    private val wakeLock = AtomicReference<PowerManager.WakeLock?>(null)
     @Volatile private var decoder: Decoder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -34,8 +38,15 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
         val modelID = intent?.getStringExtra("model").orEmpty()
         val runID = intent?.getStringExtra("run")
         val started = SystemClock.elapsedRealtime()
-        try { promote(progressNote(getString(R.string.loading_model), null), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) }
-        catch (_: Exception) {
+        try {
+            promote(progressNote(getString(R.string.loading_model), null), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            val lock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "org.amicoscript:TranscribeService")
+            wakeLock.set(lock)
+            lock.setReferenceCounted(false)
+            lock.acquire(WAKE_LOCK_TIMEOUT_MS)
+        } catch (failure: Throwable) {
+            releaseWakeLock()
+            if (failure !is Exception && failure !is LinkageError) throw failure
             app.notices.value = getString(R.string.asr_start_failed)
             finish(id)
             return Service.START_NOT_STICKY
@@ -119,7 +130,10 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                 app.notices.value = getString(R.string.asr_stopped)
             } catch (_: LinkageError) {
                 app.notices.value = getString(R.string.asr_native_failed)
-            } finally { withContext(Dispatchers.Main.immediate) { finish(id) } }
+            } finally {
+                releaseWakeLock()
+                withContext(Dispatchers.Main.immediate) { finish(id) }
+            }
         }
         return Service.START_NOT_STICKY
     }
@@ -144,21 +158,33 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
     private fun progressNote(body: String, fraction: Float?) = note(getString(R.string.asr_notification_title), body, fraction,
         actions = listOf(getString(R.string.pause) to PAUSE))
 
+    private fun releaseWakeLock() {
+        wakeLock.getAndSet(null)?.let { if (it.isHeld) it.release() }
+    }
     private fun checkActive() {
-        if (!app.visible && !app.controls(ASR_CHANNEL)) stop.compareAndSet(null, "notification_unavailable")
+        if (!app.visible && !app.controls(ASR_CHANNEL)) {
+            stop.compareAndSet(null, "notification_unavailable")
+            releaseWakeLock()
+        }
         if (stop.get() != null) throw CancellationException()
     }
     private fun pause(reason: String) {
-        if (!stop.compareAndSet(null, reason)) return
+        val firstStop = stop.compareAndSet(null, reason)
+        releaseWakeLock()
+        if (!firstStop) return
         token?.let { app.update(it, getString(R.string.asr_pausing), pausing = true) }
         decoder?.cancel()
         if (!timedOut) show(note(getString(R.string.asr_pausing), getString(R.string.asr_saved)))
     }
     override fun onTimeout(startId: Int, fgsType: Int) {
-        pause("foreground_service_timeout")
-        detachOnTimeout() // sherpa may still be unwinding; never hold the FGS past the deadline
+        try { pause("foreground_service_timeout") }
+        finally { detachOnTimeout() } // sherpa may still be unwinding; never hold the FGS past the deadline
     }
-    override fun onDestroy() { if (app.operation.value?.id == token) pause("service_destroyed"); super.onDestroy() }
+    override fun onDestroy() {
+        releaseWakeLock()
+        if (app.operation.value?.id == token) pause("service_destroyed")
+        super.onDestroy()
+    }
 }
 
 /** 1 Hz process RSS (Java + native + mappings, resident shared pages counted in full). Not PSS. */
