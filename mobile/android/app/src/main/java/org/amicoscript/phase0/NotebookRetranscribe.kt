@@ -48,7 +48,10 @@ internal fun RetranscribeSheet(clip: Clip, models: List<Model>, candidate: Model
                         RadioButton(selected, onClick = null, enabled = enabled)
                         Column(Modifier.weight(1f)) {
                             Text(model.displayName, style = MaterialTheme.typography.titleMedium)
-                            model.guide?.let { Text(stringResource(it.detail), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
+                            model.guide?.let {
+                                Text(stringResource(it.useCase), style = MaterialTheme.typography.bodySmall)
+                                Text(stringResource(it.limit), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            }
                             Text(stringResource(if (isReady) R.string.model_ready else R.string.model_missing),
                                 style = MaterialTheme.typography.bodyMedium, color = if (isReady) colors.primary else colors.onSurfaceVariant)
                             if (!isReady) Text(stringResource(R.string.model_pack_size, Formatter.formatFileSize(context, model.bytes)),
