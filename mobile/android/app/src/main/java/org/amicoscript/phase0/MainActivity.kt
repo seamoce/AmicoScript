@@ -77,6 +77,9 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as PhaseApp
+    internal val updateDialog = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        app.updates.dialogResult(it.resultCode)
+    }
     /** The first screen has its content. */
     internal var ready = false
     internal var recordButton: Rect? = null
@@ -112,8 +115,13 @@ class MainActivity : ComponentActivity() {
         if (!app.visible) app.session.note(SessionEvent.Opened)
         app.visible = true
     }
+    override fun onResume() {
+        super.onResume()
+        app.updates.foreground()
+    }
     override fun onStop() {
         super.onStop()
+        app.updates.stopListening()
         if (!isChangingConfigurations) {
             app.visible = false
             app.session.note(SessionEvent.Hidden)
@@ -395,6 +403,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         library -> if (searching && review == null) Screen(Place.Library, "search", 2) else Screen(Place.Library, shown.place?.let { "folder-${it.folder}" }, if (shown.place != null) 1 else 0)
         else -> Screen(Place.Loading)
     }
+    val showUpdate = screen.place == Place.Library && started && !splashShown && !introducing &&
+        !searching && marked == null && review == null && shown.place == null
+    val update = if (showUpdate) app.updates.card(busy || pausedDraft != null) else null
+    val canOpenUpdate by rememberUpdatedState(showUpdate)
     val motion = rememberScreenMotion(screen) { recordFrom.also { if (screen.place == Place.Recorder) recordFrom = null } }
     val uncovered by remember { derivedStateOf { motion.cover <= 0f } }
     val kept = remember { arrayOfNulls<ReaderView>(1) }
@@ -623,7 +635,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = if (wide) Dp.Unspecified else 680.dp).fillMaxSize()) {
-                    if (op != null && !activeASR && !activeMic && op?.kind != "model") {
+                    if (op != null && !activeASR && !activeMic && op?.kind != "model" && op?.kind != "app-update") {
                         Surface(color = theme.surface, contentColor = theme.onSurface) {
                             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                                 Text(op?.message.orEmpty())
@@ -652,7 +664,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 if (foldersView && filter == LibraryFilter()) picked = null // Back among the folders, with nothing to select.
                             },
                             folders = foldersView, onFolders = { foldersView = it; preferences.edit { putBoolean("libraryFolders", it) } }, onPlace = { filter = LibraryFilter(it) },
-                            onOrganize = { organizing = it }, picked = marked, onPick = { picked = it }, onRename = { renameID = it }, onDelete = { deleteIDs = it }, inView = started && !splashShown && !introShown)
+                            onOrganize = { organizing = it }, picked = marked, onPick = { picked = it }, onRename = { renameID = it }, onDelete = { deleteIDs = it }, inView = started && !splashShown && !introShown,
+                            update = update, postponeUpdate = app.updates::postpone,
+                            downloadUpdate = { app.updates.download(updateDialog) { canOpenUpdate && hasWindowFocus() } },
+                            restartUpdate = { if (canOpenUpdate && hasWindowFocus()) app.updates.restart() })
                     }
                     if (screen.place != Place.Library && screen.place != Place.Reader) Column(motion.entrance(Modifier
                         .graphicsLayer { alpha = if (motion.spreadingOverLibrary) 0f else 1f }
