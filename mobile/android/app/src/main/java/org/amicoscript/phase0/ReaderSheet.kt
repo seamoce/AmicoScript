@@ -35,8 +35,11 @@ import kotlin.math.roundToInt
 internal enum class ReaderPosition {
     Open, Reduced, Full;
 
-    fun onTap() = if (this == Reduced) Open else Reduced
-    fun onBack() = Reduced.takeIf { this == Full }
+    val up get() = entries.getOrNull(ordinal + 1)
+    val down get() = entries.getOrNull(ordinal - 1)
+    /** Full screen opens and closes the same way: leaving it returns to the position it was opened from. */
+    fun onTap(before: ReaderPosition) = if (this == Full) before else Full
+    fun onBack(before: ReaderPosition) = before.takeIf { this == Full }
 }
 
 internal data class ReaderStops(val reduced: Int, val open: Int) {
@@ -46,37 +49,45 @@ internal data class ReaderStops(val reduced: Int, val open: Int) {
         ReaderPosition.Open -> open
     }
 
+    /** One drag stops at the next position, however far the finger goes. A sheet caught while moving starts where it is. */
+    fun reach(offset: Float, from: ReaderPosition) =
+        minOf(offset, this[from.up ?: from].toFloat())..maxOf(offset, this[from.down ?: from].toFloat())
+
     fun nearest(offset: Float, velocity: Float, from: ReaderPosition): ReaderPosition {
-        val projected = (offset + velocity * .12f).coerceIn(0f, open.toFloat())
+        val projected = offset + velocity * .12f
         // If stops coincide in a small window or tie at the midpoint, prefer the current one.
-        return ReaderPosition.entries.minWith(compareBy({ abs(projected - this[it]) }, { it != from }))
+        return listOfNotNull(from.down, from, from.up).minWith(compareBy({ abs(projected - this[it]) }, { it != from }))
     }
 }
 
-internal class ReaderSheet(private val saved: MutableState<ReaderPosition>) {
+internal class ReaderSheet(private val saved: MutableState<ReaderPosition>, private val beforeFull: MutableState<ReaderPosition>) {
     val position get() = saved.value
+    val tapTarget get() = position.onTap(beforeFull.value)
+    val backTarget get() = position.onBack(beforeFull.value)
     var displayed by mutableStateOf(false)
     var controlsHeight by mutableIntStateOf(0)
     private var stops by mutableStateOf(ReaderStops(0, 0))
     private var moving by mutableFloatStateOf(Float.NaN)
     private var animation: Job? = null
+    private var reach = 0f..0f
 
     val offset get() = offsetAt(stops)
     private fun offsetAt(stops: ReaderStops) = if (moving.isNaN()) stops[position].toFloat() else moving.coerceIn(0f, stops.open.toFloat())
     val full get() = position == ReaderPosition.Full && offset == 0f
 
     fun resize(stops: ReaderStops) { this.stops = stops }
-    fun startDrag() { animation?.cancel() }
-    fun drag(delta: Float) { moving = (offset + delta).coerceIn(0f, stops.open.toFloat()) }
+    fun startDrag() { animation?.cancel(); reach = stops.reach(offset, position) }
+    fun drag(delta: Float) { moving = (offset + delta).coerceIn(reach) }
     fun release(scope: CoroutineScope, velocity: Float) = settle(scope, stops.nearest(offset, velocity, position))
-    /** The back gesture lowers the full transcript a little towards the reduced player. */
-    fun previewBack(progress: Float) { animation?.cancel(); moving = stops.reduced * backPreview(progress) * 2 }
+    /** The back gesture lowers the full transcript a little towards the position it returns to. */
+    fun previewBack(progress: Float) { animation?.cancel(); moving = stops[beforeFull.value] * backPreview(progress) * 2 }
     fun endMotion() { animation?.cancel(); moving = Float.NaN }
 
     fun settle(scope: CoroutineScope, target: ReaderPosition) {
         val start = offset
         animation?.cancel()
         moving = start
+        if (target == ReaderPosition.Full && position != target) beforeFull.value = position
         saved.value = target
         animation = scope.launch {
             val end = stops[target].toFloat()
@@ -142,21 +153,20 @@ internal fun ReaderSheetLayout(wide: Boolean, sheet: ReaderSheet, palette: Readi
 internal fun DrawerHandle(sheet: ReaderSheet, palette: ReadingPalette) {
     val scope = rememberCoroutineScope()
     val position = sheet.position
-    val label = stringResource(when (position) {
-        ReaderPosition.Open -> R.string.expand_transcript
-        ReaderPosition.Reduced -> R.string.collapse_transcript
-        ReaderPosition.Full -> R.string.leave_full_transcript
-    })
-    val fullscreen = stringResource(R.string.full_transcript)
+    val label = stringResource(if (position == ReaderPosition.Full) R.string.leave_full_transcript else R.string.full_transcript)
+    val raise = stringResource(R.string.raise_transcript)
+    val lower = stringResource(R.string.lower_transcript)
     val drag = rememberDraggableState(sheet::drag)
     Box(Modifier.fillMaxWidth().height(48.dp)
         .draggable(drag, Orientation.Vertical, onDragStarted = { sheet.startDrag() }, onDragStopped = { sheet.release(scope, it) })
-        .clip(CircleShape).clickable(role = Role.Button, onClickLabel = label) { sheet.settle(scope, position.onTap()) }
+        .clip(CircleShape).clickable(role = Role.Button, onClickLabel = label) { sheet.settle(scope, sheet.tapTarget) }
         .semantics {
             contentDescription = label
-            if (position != ReaderPosition.Full) customActions = listOf(CustomAccessibilityAction(fullscreen) {
-                sheet.settle(scope, ReaderPosition.Full); true
-            })
+            // The same single steps as a drag, for those who cannot drag.
+            customActions = listOfNotNull(
+                position.up?.let { CustomAccessibilityAction(raise) { sheet.settle(scope, it); true } },
+                position.down?.let { CustomAccessibilityAction(lower) { sheet.settle(scope, it); true } },
+            )
         }, contentAlignment = Alignment.TopCenter) {
         Box(Modifier.padding(top = 12.dp).size(32.dp, 4.dp).background(palette.muted, CircleShape))
     }

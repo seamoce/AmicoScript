@@ -185,7 +185,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
         onDispose { sheet.displayed = false; sheet.endMotion() }
     }
     LaunchedEffect(wide) { if (wide) sheet.endMotion() }
-    val backPosition = if (wide) null else sheet.position.onBack()
+    val backPosition = if (wide) null else sheet.backTarget
     val backWithinReader: () -> Unit = {
         when {
             finding -> closeFind()

@@ -7,7 +7,7 @@ class ReaderStopsTest {
     private val stops = ReaderStops(reduced = 160, open = 240)
 
     @Test fun dragSettlesAtTheClosestStop() {
-        assertEquals(ReaderPosition.Full, stops.nearest(35f, 0f, ReaderPosition.Open))
+        assertEquals(ReaderPosition.Full, stops.nearest(35f, 0f, ReaderPosition.Reduced))
         assertEquals(ReaderPosition.Reduced, stops.nearest(170f, 0f, ReaderPosition.Full))
         assertEquals(ReaderPosition.Open, stops.nearest(218f, 0f, ReaderPosition.Reduced))
     }
@@ -24,16 +24,26 @@ class ReaderStopsTest {
         assertEquals(ReaderPosition.Reduced, ReaderStops(120, 120).nearest(120f, 0f, ReaderPosition.Reduced))
     }
 
-    @Test fun tapTogglesTheTwoPlayerSizesAndLeavesFullScreen() {
-        assertEquals(ReaderPosition.Reduced, ReaderPosition.Open.onTap())
-        assertEquals(ReaderPosition.Open, ReaderPosition.Reduced.onTap())
-        assertEquals(ReaderPosition.Reduced, ReaderPosition.Full.onTap())
+    @Test fun oneDragMovesOneLevelHoweverFarOrFast() {
+        assertEquals(ReaderPosition.Reduced, stops.nearest(0f, -5000f, ReaderPosition.Open))
+        assertEquals(ReaderPosition.Reduced, stops.nearest(240f, 5000f, ReaderPosition.Full))
+        assertEquals(160f..240f, stops.reach(240f, ReaderPosition.Open))
+        assertEquals(0f..240f, stops.reach(160f, ReaderPosition.Reduced))
+        assertEquals(0f..160f, stops.reach(0f, ReaderPosition.Full))
     }
 
-    @Test fun onlyFullScreenConsumesBack() {
-        assertEquals(ReaderPosition.Reduced, ReaderPosition.Full.onBack())
-        assertNull(ReaderPosition.Reduced.onBack())
-        assertNull(ReaderPosition.Open.onBack())
+    @Test fun catchingAMovingSheetDoesNotMakeItJump() {
+        assertEquals(40f..240f, stops.reach(40f, ReaderPosition.Open))
+        assertEquals(0f..200f, stops.reach(200f, ReaderPosition.Full))
+    }
+
+    @Test fun tapAndBackLeaveFullScreenForThePositionItWasOpenedFrom() {
+        for (before in listOf(ReaderPosition.Open, ReaderPosition.Reduced)) {
+            assertEquals(ReaderPosition.Full, before.onTap(before))
+            assertEquals(before, ReaderPosition.Full.onTap(before))
+            assertEquals(before, ReaderPosition.Full.onBack(before))
+            assertNull(before.onBack(before))
+        }
     }
 
     @Test fun backGestureOnlyPartsTheScreenALittle() {

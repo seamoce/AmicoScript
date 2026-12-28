@@ -10,8 +10,8 @@
     <string name="line_text">Line text</string>
     <string name="restore_original">Restore original</string>
     <string name="correct_failed">Could not save the correction. Try again.</string>
-    <string name="expand_transcript">Expand transcript</string>
-    <string name="collapse_transcript">Collapse transcript</string>
+    <string name="raise_transcript">Raise the transcript one step</string>
+    <string name="lower_transcript">Lower the transcript one step</string>
     <string name="full_transcript">Show transcript full screen</string>
     <string name="leave_full_transcript">Exit full screen</string>
     <string name="export_partial">Partial transcript, saved through %1$s</string>

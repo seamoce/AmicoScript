@@ -407,7 +407,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val readerView = kept[0].takeIf { screen.place == Place.Reader || (motion.closing && !uncovered) }
     val readerSheet = readerView?.let { view -> key(view.clip.id, view.run?.id) {
         val position = rememberSaveable { mutableStateOf(ReaderPosition.Open) }
-        remember { ReaderSheet(position) }
+        val beforeFull = rememberSaveable { mutableStateOf(ReaderPosition.Open) }
+        remember { ReaderSheet(position, beforeFull) }
     } }
     val wide = phoneLandscape()
     val fullReader by remember(wide, screen.place, readerSheet) { derivedStateOf {
