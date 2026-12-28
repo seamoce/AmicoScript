@@ -42,6 +42,8 @@ internal class Model(val pin: JSONObject) {
 
 internal data class PackStorage(val ready: Boolean, val bytes: Long, val hasFiles: Boolean, val removalPending: Boolean)
 
+internal fun hasModelSpace(freeBytes: Long, modelBytes: Long) = freeBytes > modelBytes + DISK_RESERVE
+
 internal class Models(private val context: Context, private val root: File) {
     val items = JSONArray(context.assets.open("models.json").bufferedReader().use { it.readText() }).list(::Model)
     init { check(root.mkdirs() || root.isDirectory) }
@@ -115,7 +117,7 @@ internal class Models(private val context: Context, private val root: File) {
         active()
         if (ready(model)) return
         copies(model).filter { it.name.startsWith(".remove-") }.forEach(::erase)
-        if (root.usableSpace <= model.bytes + DISK_RESERVE) throw ModelSpace()
+        if (!hasModelSpace(freeBytes(), model.bytes)) throw ModelSpace()
         val stage = File(root, ".stage-${model.id}")
         check(stage.deleteRecursively() && stage.mkdir())
         try {

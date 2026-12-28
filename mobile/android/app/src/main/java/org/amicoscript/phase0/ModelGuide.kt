@@ -18,6 +18,12 @@ internal enum class ModelGuide(
     }
 }
 
+internal fun recommendedModelGuide(totalBytes: Long, freeBytes: Long, baseBytes: Long, parakeetBytes: Long): ModelGuide {
+    // Android reports usable RAM: 6 GB phones report about 5.3–5.8 GB, while 4 GB phones report less than 4 GB.
+    if (totalBytes < 5_000_000_000L) return ModelGuide.Base
+    return if (hasModelSpace(freeBytes, baseBytes) && !hasModelSpace(freeBytes, parakeetBytes)) ModelGuide.Base else ModelGuide.Parakeet
+}
+
 internal fun List<Model>.inGuideOrder() = sortedBy { it.guide?.ordinal ?: Int.MAX_VALUE }
 internal val Model.guide get() = ModelGuide.forId(id)
 internal val Model.displayName get() = guide?.displayName ?: label

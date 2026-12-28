@@ -88,7 +88,7 @@ internal fun Introduction.blue(width: Float, height: Float, button: Rect?): Rect
 internal fun Onboarding(
     intro: Introduction, palette: ReadingPalette, revisit: Boolean, model: Model?, preparation: Preparation?, downloadable: Boolean,
     record: () -> Rect?, download: () -> Unit, cancel: () -> Unit, dismiss: () -> Unit, others: () -> Unit, leave: () -> Unit,
-    preparationOnly: Boolean = false, active: Boolean = true, readyModelName: String? = null,
+    preparationOnly: Boolean = false, active: Boolean = true, readyModelName: String? = null, smallestModelBytes: Long? = null,
 ) {
     val time = intro.timeline
     val step = intro.step
@@ -270,7 +270,10 @@ internal fun Onboarding(
                 Message(time, step, 5, R.string.intro_model, stringResource(R.string.intro_model_detail), palette, scrolls = false)
                 if (!beside) { Spacer(Modifier.height(32.dp)); card(Modifier.fillMaxWidth()) }
             }
-            if (beside) Box(Modifier.offset(x = start + 24.dp).width(paneWidth).fillMaxHeight().padding(top = top, bottom = bottom), contentAlignment = Alignment.Center) { card(Modifier.fillMaxWidth()) }
+            if (beside) Box(Modifier.offset(x = start + 24.dp).width(paneWidth).fillMaxHeight().padding(top = top, bottom = bottom), contentAlignment = Alignment.Center) {
+                val scroll = if (model.guide == ModelGuide.Parakeet) Modifier.verticalScroll(rememberScrollState(), enabled = step == Step.Model) else Modifier
+                card(Modifier.fillMaxWidth().then(scroll))
+            }
         }
         if (!revisit) {
             Box(Modifier.align(Alignment.BottomStart).then(pane).padding(bottom = foot + later)
@@ -324,7 +327,12 @@ internal fun Onboarding(
                 horizontalArrangement = Arrangement.Center, maxItemsInEachRow = if (beside) 2 else 1) {
                 val action = Modifier.heightIn(min = 48.dp).then(if (beside) Modifier else Modifier.fillMaxWidth())
                 val white = ButtonDefaults.textButtonColors(contentColor = Color.White)
-                if (choosing) TextButton(onClick = others, action, enabled = active, colors = white) { Text(stringResource(R.string.intro_other_models), style = MaterialTheme.typography.labelLarge) }
+                if (choosing) TextButton(onClick = others, action, enabled = active, colors = white) {
+                    val label = if (model?.guide == ModelGuide.Parakeet && smallestModelBytes != null)
+                        stringResource(R.string.intro_compare_models, Formatter.formatShortFileSize(context, smallestModelBytes))
+                    else stringResource(R.string.intro_other_models)
+                    Text(label, style = MaterialTheme.typography.labelLarge)
+                }
                 TextButton(onClick = leave, action, enabled = active, colors = white) { Text(stringResource(R.string.later), style = MaterialTheme.typography.labelLarge) }
             }
             if (preparationOnly && step == Step.Ready) return@Column
@@ -377,13 +385,14 @@ private fun Message(time: Timeline, step: Int, own: Int, title: Int, detail: Str
 @Composable
 private fun ModelCard(model: Model, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
+    val parakeet = model.guide == ModelGuide.Parakeet
     Column(modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.guide_start), style = MaterialTheme.typography.titleSmall, color = colors.primary)
+        Text(stringResource(if (parakeet) R.string.guide_recommended_phone else R.string.guide_start), style = MaterialTheme.typography.titleSmall, color = colors.primary)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(model.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
             Text(Formatter.formatShortFileSize(LocalContext.current, model.bytes), fontFamily = plexMono, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = colors.onSurfaceVariant)
         }
-        Text(stringResource(R.string.intro_model_size), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(if (parakeet) R.string.intro_parakeet_detail else R.string.intro_model_size), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
