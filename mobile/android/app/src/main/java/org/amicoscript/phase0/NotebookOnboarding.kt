@@ -415,14 +415,14 @@ private fun TestPhrase(stopping: Boolean, beat: () -> Float?) {
         if (stopping || motionOff()) return@LaunchedEffect
         while (true) { delay(2_200); turn++ }
     }
-    val style = TextStyle(fontFamily = plexSans, fontWeight = FontWeight.Medium, fontSize = 28.sp, lineHeight = 36.sp, color = Color.White, textAlign = TextAlign.Center)
+    val style = MaterialTheme.typography.headlineSmall.copy(color = Color.White, textAlign = TextAlign.Center)
     val text = if (stopping) null else phrases[order[turn % order.size]]
     AnimatedContent(text, Modifier.wrapContentWidth(unbounded = true), transitionSpec = { fadeIn(tween(200, 120)) togetherWith fadeOut(tween(120)) },
         contentAlignment = Alignment.Center, label = "test phrase") { shown ->
         if (shown == null) BasicText(stringResource(R.string.download_canceling), Modifier.width(SCENE_WIDTH.dp), style = style)
         else Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             BasicText(shown, style = style, softWrap = false, maxLines = 1)
-            for (dot in 0..2) Spacer(Modifier.padding(bottom = 12.dp).size(6.dp).drawBehind {
+            for (dot in 0..2) Spacer(Modifier.padding(bottom = 10.dp).size(5.dp).drawBehind {
                 val pulse = beat()?.let { cos((it - dot * .16f) * 2 * Math.PI.toFloat()) } ?: 1f
                 drawCircle(Color.White.copy(alpha = .7f + .3f * pulse))
             })
