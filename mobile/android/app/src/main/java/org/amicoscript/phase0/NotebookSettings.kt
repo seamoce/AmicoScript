@@ -23,7 +23,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -79,7 +78,7 @@ internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Un
             if (Build.VERSION.SDK_INT >= 33) {
                 val context = LocalContext.current
                 SettingsLink(stringResource(R.string.language), { openAppLanguage(context) },
-                    detail = appLanguageLabel(LocalConfiguration.current.locales[0].language))
+                    detail = stringResource(R.string.language_name))
                 SettingsRule()
             }
             SettingsLink(stringResource(R.string.welcome), { go(SettingsPage.Welcome) })
@@ -88,9 +87,6 @@ internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Un
         }
     }
 }
-
-/** The language the app is actually showing: Italian resources when Italian, the default English ones otherwise. */
-internal fun appLanguageLabel(language: String): String = if (language == "it") "Italiano" else "English"
 
 /** Android's per-app language screen, falling back to the app's system details screen when the phone has none. */
 private fun openAppLanguage(context: Context) {
