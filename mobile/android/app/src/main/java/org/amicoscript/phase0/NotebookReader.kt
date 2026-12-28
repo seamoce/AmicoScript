@@ -439,7 +439,8 @@ private fun TranscriptRow(line: Line, palette: ReadingPalette, highlight: Boolea
             else -> null
         }).joinToString(", ")
     val ground by animateColorAsState(if (highlight) palette.highlight else palette.highlight.copy(alpha = 0f), tween(220), label = "line")
-    Row(Modifier.fillMaxWidth().background(ground, RoundedCornerShape(14.dp))
+    val lineShape = RoundedCornerShape(14.dp)
+    Row(Modifier.fillMaxWidth().background(ground, lineShape).clip(lineShape)
         .then(if (state.isNotEmpty()) Modifier.semantics { stateDescription = state } else Modifier)
         .then(if (play != null) Modifier.combinedClickable(onClickLabel = label,
             onLongClickLabel = stringResource(R.string.line_actions), onLongClick = longPress, onClick = play) else Modifier)

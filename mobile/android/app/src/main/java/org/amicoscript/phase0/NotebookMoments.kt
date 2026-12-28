@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -15,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -67,6 +69,7 @@ internal fun ReaderTabs(tab: ReaderTab, hasSummary: Boolean, choose: (ReaderTab)
                             val option = tabs[i]
                             val selected = option == tab
                             Box(Modifier.weight(weights[column]).heightIn(min = 48.dp)
+                                .clip(CircleShape)
                                 .selectable(selected, role = Role.Tab, onClick = { choose(option) }), contentAlignment = Alignment.Center) {
                                 Text(labels[i], Modifier.padding(horizontal = 4.dp, vertical = 10.dp), style = style,
                                     textAlign = TextAlign.Center, color = if (selected) colors.primary else colors.onSurfaceVariant)
