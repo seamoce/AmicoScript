@@ -2,6 +2,7 @@ package org.amicoscript.phase0
 
 import android.text.format.Formatter
 import android.content.Context
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -139,10 +140,11 @@ internal fun ReviewSpeakers(initial: SpeakerLabels, people: List<String>, lines:
                 Surface(Modifier.fillMaxWidth(), shape = cardShape, color = colors.surfaceContainerLow) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            FilledTonalIconButton(onClick = { sample(if (playing == voice) null else turn) }, enabled = turn != null && interactive,
+                            val touch = remember { MutableInteractionSource() }
+                            FilledTonalIconButton(interactionSource = touch, onClick = { sample(if (playing == voice) null else turn) }, enabled = turn != null && interactive,
                                 modifier = Modifier.size(48.dp)) {
                                 val description = stringResource(if (playing == voice) R.string.pause else R.string.speaker_play)
-                                Box(Modifier.semantics { contentDescription = description }) { NotebookIcon(if (playing == voice) Glyph.Pause else Glyph.Play) }
+                                Box(Modifier.semantics { contentDescription = description }) { NotebookIcon(if (playing == voice) Glyph.Pause else Glyph.Play, Modifier.iconTouch(Glyph.Play, touch)) }
                             }
                             Column(Modifier.weight(1f)) {
                                 Text(stringResource(R.string.speaker_share, index + 1, draft.percent(voice)), style = MaterialTheme.typography.titleSmall)

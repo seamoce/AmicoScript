@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -682,9 +683,10 @@ private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closi
 @Composable
 internal fun PlayButton(playing: Boolean, enabled: Boolean, size: Dp, click: () -> Unit) {
     val label = stringResource(if (playing) R.string.pause else R.string.play)
-    Button(onClick = click, enabled = enabled, modifier = Modifier.size(size).semantics { contentDescription = label },
+    val touch = remember { MutableInteractionSource() }
+    Button(onClick = click, enabled = enabled, interactionSource = touch, modifier = Modifier.size(size).semantics { contentDescription = label },
         colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = cobalt), contentPadding = PaddingValues(0.dp)) {
-        NotebookIcon(if (playing) Glyph.Pause else Glyph.Play, Modifier.size(28.dp))
+        NotebookIcon(if (playing) Glyph.Pause else Glyph.Play, Modifier.iconTouch(Glyph.Play, touch).size(28.dp))
     }
 }
 

@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -363,6 +364,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     // Its own download makes the app busy, so the introduction stays until it is left. Audio shared meanwhile goes first.
     val introducing = (welcome || introduced) && wanted.clip == null && (op == null || op?.kind == "model")
     val introShown = introducing && !modelsOpen
+    // Android may open the app without a launch screen.
+    val started by produceState(launched) { withTimeoutOrNull(900) { snapshotFlow { launched }.first { it } }; value = true }
     SideEffect { introduced = introducing; this@Workbench.introducing = introShown }
     val library = state.loaded && (selected.clip == null || review != null)
     val shown = remember(state.organization, filter) { if (state.loaded) state.organization.kept(filter) else filter }
@@ -528,11 +531,12 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     AnimatedVisibility(showRecord, enter = fadeIn(tween(180)) + scaleIn(tween(220), .8f), exit = fadeOut(tween(100)) + scaleOut(tween(100), .9f)) {
                         DisposableEffect(Unit) { onDispose { recordButton = null } }
                         // Its own entrance scales it around the centre, so take the size from the layout.
-                        ExtendedFloatingActionButton(onClick = { if (showRecord) { recordFrom = recordButton; capture(null) } }, Modifier.onGloballyPositioned {
+                        val touch = remember { MutableInteractionSource() }
+                        ExtendedFloatingActionButton(interactionSource = touch, onClick = { if (showRecord) { recordFrom = recordButton; capture(null) } }, modifier = Modifier.onGloballyPositioned {
                             val size = it.size.toSize()
                             recordButton = Rect(it.boundsInRoot().center - size.center, size)
                         }, shape = CircleShape, containerColor = cobalt, contentColor = Color.White) {
-                            NotebookIcon(Glyph.Mic)
+                            NotebookIcon(Glyph.Mic, Modifier.iconTouch(Glyph.Mic, touch))
                             Spacer(Modifier.width(12.dp))
                             Text(stringResource(R.string.record))
                         }
@@ -582,7 +586,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             resumeDraft = { recordFrom = null; capture(it) }, saveDraft = ::saveDraft, discardDraft = { discardDraftID = it },
                             organization = state.organization, filter = shown, onFilter = { filtering = true }, onTag = { filter = shown.toggle(it) },
                             folders = foldersView, onFolders = { foldersView = it; preferences.edit { putBoolean("libraryFolders", it) } }, onPlace = { filter = LibraryFilter(it) },
-                            onOrganize = { organizing = it }, picked = marked, onPick = { picked = it }, onRename = { renameID = it }, onDelete = { deleteIDs = it })
+                            onOrganize = { organizing = it }, picked = marked, onPick = { picked = it }, onRename = { renameID = it }, onDelete = { deleteIDs = it }, inView = started && !splashShown && !introShown)
                     }
                     if (screen.place != Place.Library && screen.place != Place.Reader) Column(motion.entrance(Modifier
                         .graphicsLayer { alpha = if (motion.spreadingOverLibrary) 0f else 1f }

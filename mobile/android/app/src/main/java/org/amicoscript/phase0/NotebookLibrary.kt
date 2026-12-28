@@ -43,7 +43,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -71,6 +70,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.sin
 
 internal data class LibraryEntry(val clip: Clip, val run: Run?, val first: Line?)
 private data class LibraryHit(val entry: LibraryEntry, val line: Line?)
@@ -107,7 +108,7 @@ internal fun NotebookLibrary(
     onOpen: (Selection) -> Unit, onImport: () -> Unit, onModels: () -> Unit, onSettings: () -> Unit, onNotifications: () -> Unit,
     resumeDraft: (String) -> Unit, saveDraft: (String) -> Unit, discardDraft: (String) -> Unit,
     organization: LibraryOrganization, filter: LibraryFilter, onFilter: () -> Unit, onTag: (String) -> Unit, folders: Boolean, onFolders: (Boolean) -> Unit, onPlace: (LibraryPlace?) -> Unit, onOrganize: (Organize) -> Unit,
-    picked: List<String>, onPick: (List<String>) -> Unit, onRename: (String) -> Unit, onDelete: (List<String>) -> Unit,
+    picked: List<String>, onPick: (List<String>) -> Unit, onRename: (String) -> Unit, onDelete: (List<String>) -> Unit, inView: Boolean,
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -201,7 +202,7 @@ internal fun NotebookLibrary(
     }
     if (all.isEmpty() && drafts.isEmpty() && place == null) {
         Box(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, bottom = 88.dp), contentAlignment = Alignment.Center) {
-            EmptyLibraryMessage(stringResource(R.string.empty_library), stringResource(R.string.empty_library_hint), stringResource(R.string.import_audio), onImport, !busy)
+            EmptyLibraryMessage(stringResource(R.string.empty_library), stringResource(R.string.empty_library_hint), stringResource(R.string.import_audio), onImport, !busy, glyph = null, inView)
         }
     } else if (overview) {
         val rows = remember(all, organization) {
@@ -301,7 +302,12 @@ private fun ViewSwitch(folders: Boolean, slide: () -> Float, enabled: Boolean, c
             val name = stringResource(label)
             Box(Modifier.size(48.dp).clip(CircleShape).selectable(on, enabled = enabled, role = Role.RadioButton) { if (!on) change(value) }
                 .semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
-                CompositionLocalProvider(LocalContentColor provides if (on) colors.primary else colors.onSurfaceVariant) { NotebookIcon(glyph, Modifier.size(20.dp)) }
+                CompositionLocalProvider(LocalContentColor provides if (on) colors.primary else colors.onSurfaceVariant) { NotebookIcon(glyph, Modifier.graphicsLayer {
+                    // Follows the pill, not the tap: each view has its own switch, so the tapped one is gone by now.
+                    val pop = if (on) 1 + .3f * sin(slide() * PI).toFloat() else 1f
+                    scaleX = pop
+                    scaleY = pop
+                }.size(20.dp)) }
             }
         }
     }
@@ -406,9 +412,12 @@ private fun LibraryRow(entry: LibraryEntry, title: String, folder: String?, tags
 }
 
 @Composable
-private fun EmptyLibraryMessage(title: String, hint: String? = null, action: String? = null, onAction: () -> Unit = { }, enabled: Boolean = true, glyph: Glyph = Glyph.Audio) {
+private fun EmptyLibraryMessage(title: String, hint: String? = null, action: String? = null, onAction: () -> Unit = { }, enabled: Boolean = true, glyph: Glyph? = Glyph.Audio, inView: Boolean = true) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) { NotebookIcon(glyph, Modifier.size(37.dp)) }
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
+            // A library with nothing in it yet shows the app's own mark.
+            if (glyph == null) GreetingMark(LocalContentColor.current, inView, Modifier.size(112.dp)) else NotebookIcon(glyph, Modifier.size(37.dp))
+        }
         Text(title, style = MaterialTheme.typography.headlineMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         hint?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
         action?.let { TextButton(onClick = onAction, enabled = enabled) { Text(it) } }

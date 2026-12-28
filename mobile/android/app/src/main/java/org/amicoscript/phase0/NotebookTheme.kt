@@ -1,6 +1,7 @@
 package org.amicoscript.phase0
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -10,6 +11,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -137,11 +139,13 @@ internal enum class Glyph(path: String) {
 }
 
 @Composable internal fun NotebookIcon(glyph: Glyph, modifier: Modifier = Modifier) {
-    Icon(rememberVectorPainter(glyph.vector), contentDescription = null, modifier)
+    if (glyph == Glyph.Play || glyph == Glyph.Pause) PlayPauseIcon(glyph == Glyph.Pause, modifier)
+    else Icon(rememberVectorPainter(glyph.vector), contentDescription = null, modifier)
 }
 
 @Composable internal fun NotebookIconButton(glyph: Glyph, @StringRes label: Int, enabled: Boolean = true, onClick: () -> Unit) {
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp)) {
-        Icon(rememberVectorPainter(glyph.vector), stringResource(label))
+    val touch = remember { MutableInteractionSource() }
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp), interactionSource = touch) {
+        Icon(rememberVectorPainter(glyph.vector), stringResource(label), Modifier.iconTouch(glyph, touch))
     }
 }

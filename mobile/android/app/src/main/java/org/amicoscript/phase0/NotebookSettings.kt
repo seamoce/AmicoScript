@@ -22,7 +22,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -92,7 +91,7 @@ internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, linkFailed
     SettingsColumn {
         Card(Modifier.fillMaxWidth(), shape = cardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(painterResource(R.drawable.ic_amico_mark), null, Modifier.size(64.dp), tint = colors.primary)
+                TappableMark(colors.primary, Modifier.size(64.dp))
                 Text(stringResource(R.string.app_name), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
                 Text(stringResource(R.string.version_build, info.versionName.orEmpty(), info.longVersionCode), fontFamily = plexMono, color = colors.onSurfaceVariant)
                 Text(stringResource(R.string.about_open_source))

@@ -3,6 +3,7 @@ package org.amicoscript.phase0
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -64,10 +65,11 @@ internal fun Recorder(active: Boolean, live: Boolean, pausing: Boolean, working:
             RecorderAction(Glyph.Trash, R.string.discard, Modifier.weight(1f), colors.secondaryContainer,
                 colors.onSurfaceVariant, enabled, discard)
             val stopLabel = stringResource(R.string.stop_and_save)
-            Button(onClick = save, enabled = enabled && started && (!active || live),
+            val touch = remember { MutableInteractionSource() }
+            Button(onClick = save, interactionSource = touch, enabled = enabled && started && (!active || live),
                 modifier = Modifier.size(88.dp).semantics { contentDescription = stopLabel }, shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = recordingRed, contentColor = Color.White), contentPadding = PaddingValues(0.dp)) {
-                NotebookIcon(Glyph.Stop, Modifier.size(32.dp))
+                NotebookIcon(Glyph.Stop, Modifier.iconTouch(Glyph.Stop, touch).size(32.dp))
             }
             RecorderAction(if (active) Glyph.Pause else Glyph.Play, if (active) R.string.pause else R.string.resume,
                 Modifier.weight(1f), colors.secondaryContainer, colors.onSecondaryContainer, enabled && (if (active) live else canResume),
@@ -100,10 +102,11 @@ internal fun Recorder(active: Boolean, live: Boolean, pausing: Boolean, working:
 
 @Composable
 private fun RecorderAction(glyph: Glyph, @StringRes label: Int, modifier: Modifier, container: Color, ink: Color, enabled: Boolean, action: () -> Unit) {
-    TextButton(onClick = action, enabled = enabled, modifier = modifier, contentPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp),
+    val touch = remember { MutableInteractionSource() }
+    TextButton(onClick = action, interactionSource = touch, enabled = enabled, modifier = modifier, contentPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp),
         colors = ButtonDefaults.textButtonColors(contentColor = ink)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(56.dp).background(container, CircleShape), contentAlignment = Alignment.Center) { NotebookIcon(glyph) }
+            Box(Modifier.size(56.dp).background(container, CircleShape), contentAlignment = Alignment.Center) { NotebookIcon(glyph, Modifier.iconTouch(glyph, touch)) }
             Text(stringResource(label), textAlign = TextAlign.Center)
         }
     }
