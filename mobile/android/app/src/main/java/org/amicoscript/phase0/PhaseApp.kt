@@ -161,6 +161,12 @@ internal class PhaseApp : Application() {
         finally { changed() }
     }
 
+    /** A draft has its folder from the start, under the id its recording keeps. */
+    fun discardDraft(id: String) {
+        drafts.discard(id)
+        runCatching { journal.organization.forget(id) }
+    }
+
     fun deleteRecordings(clipIds: List<String>) {
         local("delete", getString(R.string.deleting), getString(R.string.delete_failed)) {
             selection.update { if (it.clip in clipIds) Selection() else it }

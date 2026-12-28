@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -13,10 +14,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -28,26 +33,39 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-internal enum class OrganizeKind { Move, Tags, Manage }
+internal enum class OrganizeKind { Move, Tags, Manage, Create }
 internal data class Organize(val kind: OrganizeKind, val clips: ArrayList<String> = arrayListOf()) : java.io.Serializable
 
 @Composable
-internal fun filterName(filter: LibraryFilter, organization: LibraryOrganization): String =
-    filter.tag?.let { "#$it" } ?: organization.folders.firstOrNull { it.id == filter.folder }?.name ?: stringResource(R.string.no_folder)
+internal fun placeName(place: LibraryPlace, organization: LibraryOrganization): String =
+    organization.folders.firstOrNull { it.id == place.folder }?.name ?: stringResource(R.string.no_folder)
 
-internal val LibraryFilter.glyph get() = if (tag != null) Glyph.Tag else if (folder != null) Glyph.Folder else Glyph.NoFolder
-
-/** The active filter, inside the search bar. Tapping it returns to all recordings. */
+/** Null when nothing narrows the library. */
 @Composable
-internal fun ActiveFilterChip(filter: LibraryFilter, organization: LibraryOrganization, enabled: Boolean, modifier: Modifier = Modifier, clear: () -> Unit) {
+internal fun filterName(filter: LibraryFilter, organization: LibraryOrganization): String? =
+    (listOfNotNull(filter.place?.let { placeName(it, organization) }) + filter.tags.map { "#$it" }).joinToString(" ").ifEmpty { null }
+
+/** The active tags, under the bar. Tapping one takes it off. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ActiveTags(tags: List<String>, shown: Int, total: Int, enabled: Boolean, remove: (String) -> Unit) {
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 28.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        tags.forEach { tag -> TagChip(tag, true, enabled, stringResource(R.string.remove_filter, tag)) { remove(tag) } }
+        Text(pluralStringResource(R.plurals.filtered_count, total, shown, total), Modifier.padding(horizontal = 4.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** Chosen tags are filled and end with a cross. */
+@Composable
+private fun TagChip(tag: String, chosen: Boolean, enabled: Boolean, label: String, leading: Glyph? = null, click: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val name = filterName(filter, organization)
-    val label = stringResource(R.string.remove_filter, name)
-    AssistChip(onClick = clear, enabled = enabled, modifier = modifier.semantics { contentDescription = label },
-        label = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall) },
-        leadingIcon = { NotebookIcon(filter.glyph, Modifier.size(18.dp)) }, trailingIcon = { NotebookIcon(Glyph.Clear, Modifier.size(18.dp)) },
-        border = null, colors = AssistChipDefaults.assistChipColors(containerColor = colors.primaryContainer, labelColor = colors.onSurface,
-            leadingIconContentColor = colors.onSurface, trailingIconContentColor = colors.onSurface))
+    InputChip(selected = chosen, onClick = click, enabled = enabled, modifier = Modifier.semantics { contentDescription = label },
+        label = { Text("#$tag", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = if (leading == null) null else ({ NotebookIcon(leading, Modifier.size(18.dp)) }),
+        trailingIcon = if (chosen) ({ NotebookIcon(Glyph.Clear, Modifier.size(18.dp)) }) else null,
+        colors = InputChipDefaults.inputChipColors(labelColor = colors.onSurface, leadingIconColor = colors.primary,
+            selectedContainerColor = colors.primaryContainer, selectedLabelColor = colors.onSurface, selectedTrailingIconColor = colors.onSurface))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,7 +96,7 @@ private fun DrawerNote(text: String) {
 }
 
 @Composable
-private fun ChoiceRow(glyph: Glyph, name: String, chosen: Boolean, count: Int? = null, choose: () -> Unit) {
+private fun ChoiceRow(glyph: Glyph, name: String, chosen: Boolean, choose: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (chosen) colors.primaryContainer else Color.Transparent)
         .clickable(onClick = choose).semantics(mergeDescendants = true) { selected = chosen }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -86,42 +104,96 @@ private fun ChoiceRow(glyph: Glyph, name: String, chosen: Boolean, count: Int? =
         CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) { NotebookIcon(glyph) }
         Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         if (chosen) CompositionLocalProvider(LocalContentColor provides colors.primary) { NotebookIcon(Glyph.Check) }
-        count?.let { Text("$it", fontFamily = plexMono, fontSize = 15.sp, color = colors.onSurfaceVariant) }
     }
 }
 
+/** Tags for the place on screen: the whole library or one folder. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun FilterSheet(clips: List<Clip>, organization: LibraryOrganization, current: LibraryFilter?, close: () -> Unit, apply: (LibraryFilter?) -> Unit) {
+internal fun FilterSheet(clips: List<Clip>, organization: LibraryOrganization, current: LibraryFilter, close: () -> Unit, apply: (LibraryFilter) -> Unit) {
     var chosen by rememberSaveable { mutableStateOf(current) }
-    var allTags by rememberSaveable { mutableStateOf(false) }
-    fun count(filter: LibraryFilter?) = clips.count { organization.includes(filter, it.id) }
-    OrganizationDrawer(stringResource(R.string.filter), close, footer = {
-        val total = count(chosen)
-        FlowRow(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp),
+    val ids = remember(clips) { clips.map(Clip::id) }
+    val left = remember(ids, organization, chosen) { organization.tagChoices(chosen, ids).toMap() }
+    // The rows stay as they opened, so none moves under the finger. One that would leave nothing only fades.
+    val rows = remember(ids, organization) { organization.tagChoices(current, ids).map { it.first } }
+    OrganizationDrawer(stringResource(R.string.filter_tags), close, footer = {
+        val total = ids.count { organization.includes(chosen, it) }
+        if (rows.isNotEmpty()) FlowRow(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), itemVerticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { apply(null) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.clear_filter)) }
+            TextButton(onClick = { apply(chosen.copy(tags = emptyList())) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.clear_filter)) }
             Button(onClick = { apply(chosen) }, modifier = Modifier.heightIn(min = 48.dp), colors = cobaltButton()) {
                 Text(pluralStringResource(R.plurals.show_recordings, total, total))
             }
         }
     }) {
-        DrawerHeading(stringResource(R.string.folders))
-        ChoiceRow(Glyph.Audio, stringResource(R.string.all_recordings), chosen == null, clips.size) { chosen = null }
-        (organization.folders.map { LibraryFilter(folder = it.id) } + LibraryFilter()).forEach { option ->
-            ChoiceRow(option.glyph, filterName(option, organization), chosen == option, count(option)) { chosen = option }
-        }
-        DrawerHeading(stringResource(R.string.tags))
-        val tags = organization.tagCounts
-        if (tags.isEmpty()) DrawerNote(stringResource(R.string.tags_hint))
-        FlowRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            tags.filterIndexed { index, tag -> allTags || index < 8 || chosen?.tag == tag.first }.forEach { (tag, uses) ->
-                val option = LibraryFilter(tag = tag)
-                FilterChip(selected = chosen == option, onClick = { chosen = option }, label = { Text("#$tag  $uses") },
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer))
+        if (rows.isEmpty()) DrawerNote(stringResource(R.string.tags_hint))
+        rows.forEach { tag ->
+            val on = tag in chosen.tags
+            val enabled = on || tag in left
+            val colors = MaterialTheme.colorScheme
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (on) colors.primaryContainer else Color.Transparent)
+                .toggleable(on, enabled, Role.Checkbox) { chosen = chosen.toggle(tag) }.alpha(if (enabled) 1f else .38f).heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(on, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = cobalt, checkmarkColor = Color.White, uncheckedColor = colors.onSurfaceVariant))
+                Text("#$tag", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Text("${left[tag] ?: 0}", fontFamily = plexMono, fontSize = 15.sp, color = colors.onSurfaceVariant)
             }
-            if (!allTags && tags.size > 8) TextButton(onClick = { allTags = true }) { Text(stringResource(R.string.all_tags)) }
         }
+    }
+}
+
+/** In the save sheet: the recording's tags and the most used others, one tap each. Like the folder, a tag is saved at once. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun TagCard(app: PhaseApp, clip: Clip, organization: LibraryOrganization) {
+    val colors = MaterialTheme.colorScheme
+    val tags = organization.tags(clip.id)
+    // Chips stay where they are when chosen.
+    var offered by rememberSaveable(clip.id) { mutableStateOf(ArrayList((tags + organization.tagCounts.map { it.first }).distinct().take(maxOf(4, tags.size)))) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    fun change(action: Organization.() -> Unit) {
+        app.main.launch { app.organize(action)?.let { app.notices.value = app.getString(it) } }
+    }
+    Surface(Modifier.fillMaxWidth(), shape = cardShape, color = colors.surfaceContainerLow) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.tags), style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (offered + tags).distinct().forEach { tag ->
+                    val on = tag in tags
+                    TagChip(tag, on, true, stringResource(if (on) R.string.remove_tag else R.string.add_named_tag, tag)) {
+                        change { if (on) removeTag(tag, listOf(clip.id)) else addTag(tag, listOf(clip.id)) }
+                    }
+                }
+                AssistChip(onClick = { adding = true }, label = { Text(stringResource(R.string.speaker_add_chip)) })
+            }
+        }
+    }
+    if (adding) {
+        var text by rememberSaveable { mutableStateOf("") }
+        fun add() {
+            val tag = cleanTag(text)
+            if (tag.isEmpty()) return
+            offered = ArrayList((offered + tag).distinct())
+            change { addTag(tag, listOf(clip.id)) }
+            adding = false
+        }
+        AlertDialog(onDismissRequest = { adding = false }, title = { Text(stringResource(R.string.add_tag)) },
+            text = { NameField(text, R.string.tag_name, KeyboardCapitalization.None, Modifier.fillMaxWidth(), ::add) { text = it } },
+            confirmButton = { TextButton(onClick = ::add, enabled = cleanTag(text).isNotEmpty()) { Text(stringResource(R.string.speaker_add)) } },
+            dismissButton = { TextButton(onClick = { adding = false }) { Text(stringResource(R.string.cancel)) } })
+    }
+}
+
+/** Above the transcript, and scrolls away with it. */
+@Composable
+internal fun ReaderTags(tags: List<String>, palette: ReadingPalette, enabled: Boolean, edit: () -> Unit) {
+    val action = stringResource(if (tags.isEmpty()) R.string.add_tag else R.string.edit_tags)
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled, onClickLabel = action, role = Role.Button, onClick = edit)
+        .heightIn(min = 48.dp).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        CompositionLocalProvider(LocalContentColor provides palette.muted) { NotebookIcon(Glyph.Tag, Modifier.size(20.dp)) }
+        if (tags.isNotEmpty()) Text(tags.joinToString(" ") { "#$it" }, Modifier.weight(1f), color = palette.accent,
+            style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(action, color = palette.accent, style = MaterialTheme.typography.titleSmall, maxLines = 1)
     }
 }
 
@@ -130,7 +202,7 @@ internal fun FilterSheet(clips: List<Clip>, organization: LibraryOrganization, c
 @Composable
 internal fun OrganizationSheet(app: PhaseApp, request: Organize, clips: List<Clip>, organization: LibraryOrganization, close: (Boolean) -> Unit) {
     var changed by rememberSaveable { mutableStateOf(false) }
-    var creating by rememberSaveable { mutableStateOf(false) }
+    var creating by rememberSaveable { mutableStateOf(request.kind == OrganizeKind.Create) }
     var text by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<Int?>(null) }
     var deletingFolder by rememberSaveable { mutableStateOf<String?>(null) }
@@ -142,10 +214,10 @@ internal fun OrganizationSheet(app: PhaseApp, request: Organize, clips: List<Cli
             if (error == null) { changed = true; then() }
         }
     }
-    fun leave() { if (creating) { creating = false; text = ""; error = null } else close(changed) }
+    fun leave() { if (creating && request.kind != OrganizeKind.Create) { creating = false; text = ""; error = null } else close(changed) }
     fun create() {
         val name = text
-        if (name.isNotBlank()) apply({ createFolder(name) }) { creating = false; text = "" }
+        if (name.isNotBlank()) apply({ createFolder(name) }) { if (request.kind == OrganizeKind.Create) close(true) else { creating = false; text = "" } }
     }
     fun add() {
         val name = text
@@ -169,7 +241,9 @@ internal fun OrganizationSheet(app: PhaseApp, request: Organize, clips: List<Cli
         }
         when {
             creating -> {
-                NameField(text, R.string.folder_name, KeyboardCapitalization.Sentences, inset, { create() }) { text = it }
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { withFrameNanos { }; runCatching { focus.requestFocus() } } // The sheet places its field first.
+                NameField(text, R.string.folder_name, KeyboardCapitalization.Sentences, inset.focusRequester(focus), { create() }) { text = it }
                 Button(onClick = { create() }, enabled = text.isNotBlank(), modifier = inset.padding(top = 16.dp).heightIn(min = 52.dp), colors = cobaltButton()) {
                     Text(stringResource(R.string.create_folder))
                 }
@@ -187,29 +261,21 @@ internal fun OrganizationSheet(app: PhaseApp, request: Organize, clips: List<Cli
                 if (shared.isNotEmpty()) {
                     DrawerHeading(pluralStringResource(R.plurals.on_recordings, ids.size))
                     FlowRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        shared.forEach { tag ->
-                            val label = stringResource(R.string.remove_tag, tag)
-                            AssistChip(onClick = { apply({ removeTag(tag, ids) }) }, modifier = Modifier.semantics { contentDescription = label },
-                                label = { Text("#$tag") }, trailingIcon = { NotebookIcon(Glyph.Clear, Modifier.size(18.dp)) }, border = null,
-                                colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.primaryContainer))
-                        }
+                        shared.forEach { tag -> TagChip(tag, true, true, stringResource(R.string.remove_tag, tag)) { apply({ removeTag(tag, ids) }) } }
                     }
-                }
-                NameField(text, R.string.add_tag, KeyboardCapitalization.None, inset.padding(top = 8.dp), { add() }) { text = it }
-                Button(onClick = { add() }, enabled = cleanTag(text).isNotEmpty(), modifier = inset.padding(top = 12.dp).heightIn(min = 52.dp), colors = cobaltButton()) {
-                    Text(stringResource(R.string.add_tag))
                 }
                 val others = organization.tagCounts.map { it.first }.filter { it !in shared }
                 if (others.isNotEmpty()) {
                     DrawerHeading(stringResource(R.string.library_tags))
                     FlowRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        others.forEach { tag ->
-                            val label = stringResource(R.string.add_named_tag, tag)
-                            AssistChip(onClick = { apply({ addTag(tag, ids) }) }, modifier = Modifier.semantics { contentDescription = label },
-                                label = { Text("#$tag") }, leadingIcon = { NotebookIcon(Glyph.Add, Modifier.size(18.dp)) })
-                        }
+                        others.forEach { tag -> TagChip(tag, false, true, stringResource(R.string.add_named_tag, tag), Glyph.Add) { apply({ addTag(tag, ids) }) } }
                     }
                 }
+                NameField(text, R.string.add_tag, KeyboardCapitalization.None, inset.padding(top = 12.dp), { add() }, {
+                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
+                        NotebookIconButton(Glyph.Add, R.string.add_tag, cleanTag(text).isNotEmpty()) { add() }
+                    }
+                }) { text = it }
             }
             else -> {
                 newFolder()
@@ -252,8 +318,9 @@ private fun ManageRow(glyph: Glyph, name: String, deleteLabel: String, delete: (
 }
 
 @Composable
-private fun NameField(value: String, label: Int, capitalization: KeyboardCapitalization, modifier: Modifier, done: () -> Unit, change: (String) -> Unit) {
-    OutlinedTextField(value, change, modifier, label = { Text(stringResource(label)) }, singleLine = true,
+private fun NameField(value: String, label: Int, capitalization: KeyboardCapitalization, modifier: Modifier, done: () -> Unit,
+                      trailing: (@Composable () -> Unit)? = null, change: (String) -> Unit) {
+    OutlinedTextField(value, change, modifier, label = { Text(stringResource(label)) }, singleLine = true, trailingIcon = trailing,
         keyboardOptions = KeyboardOptions(capitalization = capitalization, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { done() }))
 }
 

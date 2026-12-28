@@ -1,10 +1,7 @@
 <resources>
     <string name="close">Close</string>
-    <string name="filter">Filter</string>
     <string name="folders">Folders</string>
     <string name="tags">Tags</string>
-    <string name="all_tags">All tags</string>
-    <string name="all_recordings">All recordings</string>
     <string name="no_folder">No folder</string>
     <string name="clear_filter">Clear</string>
     <string name="remove_filter">Remove filter %1$s</string>
@@ -22,11 +19,20 @@
     <string name="add_tag">Add a tag</string>
     <string name="add_named_tag">Add tag %1$s</string>
     <string name="remove_tag">Remove tag %1$s</string>
-    <string name="library_tags">Tags in the library</string>
+    <string name="library_tags">Already used</string>
     <string name="delete_folder_title">Delete folder %1$s?</string>
     <string name="delete_folder_detail">Recordings in this folder will move to No folder. Audio and transcripts are kept.</string>
     <string name="delete_tag_title">Delete tag #%1$s?</string>
     <string name="delete_tag_detail">This tag will be removed from all recordings. Audio and transcripts are kept.</string>
     <plurals name="show_recordings"><item quantity="one">Show %d recording</item><item quantity="other">Show %d recordings</item></plurals>
     <plurals name="on_recordings"><item quantity="one">On this recording</item><item quantity="other">On all selected recordings</item></plurals>
+    <string name="filter_tags">Filter by tag</string>
+    <string name="tag_name">Tag name</string>
+    <string name="edit_tags">Edit tags</string>
+    <string name="view_list">Show one list</string>
+    <string name="view_folders">Show folders</string>
+    <string name="latest_recording">Latest: %1$s</string>
+    <string name="no_folders_hint">Keep recordings from the same course, project or client together here.</string>
+    <plurals name="recording_count"><item quantity="one">%d recording</item><item quantity="other">%d recordings</item></plurals>
+    <plurals name="filtered_count"><item quantity="one">%1$d of %2$d recording</item><item quantity="other">%1$d of %2$d recordings</item></plurals>
 </resources>

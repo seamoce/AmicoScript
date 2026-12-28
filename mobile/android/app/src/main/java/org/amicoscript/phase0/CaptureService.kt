@@ -31,6 +31,7 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
         val id = validStart(intent) ?: run { if (token == null) stopSelf(startId); return Service.START_NOT_STICKY }
         token = id
         val recovered = intent?.getStringExtra("draft")
+        val folder = intent?.getStringExtra("folder")
         app.recordedFrames.value = 0L
         try {
             check(checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED)
@@ -54,6 +55,8 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
                 val previous = recovered?.let { app.drafts.getPending(it).also { pending -> check(pending?.canResume == true) } }
                 val current = previous?.id ?: app.drafts.begin()
                 draft = current
+                // Losing the folder must not cost the recording.
+                if (previous == null && folder != null) runCatching { app.journal.organization.move(listOf(current), folder) }
                 record(id, current, previous?.frames ?: 0L)
                 when (request.get()) {
                     SAVE -> {
@@ -61,7 +64,7 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
                         show(note(getString(R.string.saving_draft), getString(R.string.mic_off_saving)))
                         app.select(app.drafts.save(current), Review.Recorded)
                     }
-                    DISCARD -> { app.drafts.discard(current); app.notices.value = getString(R.string.draft_discarded) }
+                    DISCARD -> { app.discardDraft(current); app.notices.value = getString(R.string.draft_discarded) }
                     else -> app.notices.value = getString(when (request.get()) {
                         PAUSE -> R.string.mic_paused
                         "notification_unavailable" -> R.string.mic_paused_notification

@@ -3,14 +3,20 @@ package org.amicoscript.phase0
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -24,16 +30,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -41,6 +55,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -87,11 +102,11 @@ internal fun rememberLibraryEntries(app: PhaseApp, clips: List<Clip>, revision: 
 
 @Composable
 internal fun NotebookLibrary(
-    app: PhaseApp, clips: List<Clip>, loaded: List<LibraryEntry>?, list: LazyListState, drafts: List<PendingDraft>, added: String?, revealed: () -> Unit, busy: Boolean, notificationControls: Boolean,
+    app: PhaseApp, all: List<Clip>, clips: List<Clip>, loaded: List<LibraryEntry>?, list: LazyListState, folderList: LazyListState, allDrafts: List<PendingDraft>, added: String?, revealed: () -> Unit, busy: Boolean, notificationControls: Boolean,
     search: Boolean, query: String, onSearch: (Boolean) -> Unit, onQuery: (String) -> Unit,
     onOpen: (Selection) -> Unit, onImport: () -> Unit, onModels: () -> Unit, onSettings: () -> Unit, onNotifications: () -> Unit,
     resumeDraft: (String) -> Unit, saveDraft: (String) -> Unit, discardDraft: (String) -> Unit,
-    organization: LibraryOrganization, filter: LibraryFilter?, onFilter: () -> Unit, clearFilter: () -> Unit, onOrganize: (Organize) -> Unit,
+    organization: LibraryOrganization, filter: LibraryFilter, onFilter: () -> Unit, onTag: (String) -> Unit, folders: Boolean, onFolders: (Boolean) -> Unit, onPlace: (LibraryPlace?) -> Unit, onOrganize: (Organize) -> Unit,
     picked: List<String>, onPick: (List<String>) -> Unit, onRename: (String) -> Unit, onDelete: (List<String>) -> Unit,
 ) {
     val context = LocalContext.current
@@ -102,19 +117,25 @@ internal fun NotebookLibrary(
         val known = loaded.orEmpty().associateBy { it.clip.id }
         clips.mapNotNull { clip -> known[clip.id]?.copy(clip = clip) }
     }
+    val place = filter.place
+    // An open folder shows only the drafts started in it.
+    val drafts = remember(allDrafts, organization, place) { allDrafts.filter { place == null || organization.folderOf[it.id] == place.folder } }
+    // Tags always give a list, so only the unfiltered library can show its folders.
+    val overview = folders && place == null && filter.tags.isEmpty()
+    val drafted = if (overview) folderList else list
     // The list keeps its place, so bring a recording that was just added into view, once it has a row.
-    val reveal = added != null && entries.any { it.clip.id == added }
+    val reveal = added != null && !overview && entries.any { it.clip.id == added }
     LaunchedEffect(added, reveal) { if (reveal) { list.scrollToItem(0); revealed() } }
     // A recording left in pause sits above the rows, so show it rather than keep the old place below it.
     var newestDraft by rememberSaveable { mutableStateOf<String?>(null) }
     val draft = drafts.firstOrNull()?.id
     LaunchedEffect(draft, loaded != null) {
         if (loaded == null) return@LaunchedEffect
-        if (draft != null && draft != newestDraft) list.scrollToItem(0)
+        if (draft != null && draft != newestDraft) drafted.scrollToItem(0)
         newestDraft = draft
     }
     if (search) {
-        FullSearch(app, entries, filter?.let { filterName(it, organization) }, query, onQuery, onBack = { onSearch(false) }, onOpen = onOpen, enabled = !busy)
+        FullSearch(app, entries, filterName(filter, organization), query, onQuery, onBack = { onSearch(false) }, onOpen = onOpen, enabled = !busy)
         return
     }
     val selecting = picked.isNotEmpty()
@@ -122,16 +143,19 @@ internal fun NotebookLibrary(
     var menu by rememberSaveable { mutableStateOf(false) }
     if (selecting) SelectionBar(picked, clips.size, !busy, clear = { onPick(emptyList()) }, all = { onPick(clips.map(Clip::id)) },
         rename = { onRename(picked.single()) }, organize = { onOrganize(Organize(it, ArrayList(picked))) }, delete = { onDelete(picked) })
+    else if (place != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).padding(horizontal = 4.dp).heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        NotebookIconButton(Glyph.Back, R.string.back, !busy) { onPlace(null) }
+        Text(placeName(place, organization), Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() },
+            style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        NotebookIconButton(Glyph.Search, R.string.search_recordings, !busy) { onSearch(true) }
+        FilterButton(filter.tags.isNotEmpty(), !busy, onFilter)
+    }
     else Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(CircleShape)
         .background(colors.secondaryContainer).padding(horizontal = 4.dp).heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.background(if (filter != null) colors.primaryContainer else Color.Transparent, CircleShape)) {
-            NotebookIconButton(Glyph.Filter, R.string.filter, !busy, onFilter)
-        }
-        if (filter != null) {
-            Box(Modifier.weight(1f).padding(start = 8.dp)) { ActiveFilterChip(filter, organization, !busy, clear = clearFilter) }
-            NotebookIconButton(Glyph.Search, R.string.search_recordings, !busy) { onSearch(true) }
-        } else Row(Modifier.weight(1f).clickable(enabled = !busy) { onSearch(true) }.heightIn(min = 48.dp)
+        FilterButton(filter.tags.isNotEmpty(), !busy, onFilter)
+        Row(Modifier.weight(1f).clickable(enabled = !busy) { onSearch(true) }.heightIn(min = 48.dp)
             .padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.search_recordings), color = colors.onSurfaceVariant,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
@@ -148,32 +172,83 @@ internal fun NotebookLibrary(
             }
         }
     }
-    if (clips.isEmpty() && drafts.isEmpty()) {
+    if (filter.tags.isNotEmpty()) ActiveTags(filter.tags, clips.size, all.count { organization.includes(LibraryFilter(place), it.id) }, !busy, onTag)
+    val slide by animateFloatAsState(if (folders) 1f else 0f, tween(220))
+    // Changing view fades in the new rows. The switch stays put, and a first view stands still.
+    val shownBefore = remember { booleanArrayOf(false) }
+    val appear = remember(folders) { Animatable(if (shownBefore[0]) 0f else 1f).also { shownBefore[0] = true } }
+    LaunchedEffect(appear) { appear.animateTo(1f, tween(220)) }
+    val fade = Modifier.graphicsLayer { alpha = appear.value }
+    val switch: @Composable () -> Unit = {
+        ViewSwitch(folders, { slide }, !busy && !selecting) { next ->
+            // The switch heads both lists, so the other one opens with it in the same spot.
+            (if (next) folderList else list).requestScrollToItem(0)
+            onFolders(next)
+        }
+    }
+    val heading: @Composable (String, Boolean) -> Unit = { text, first ->
+        if (first && place == null && filter.tags.isEmpty()) Row(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 2.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, Modifier.weight(1f).semantics { heading() }, color = colors.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
+            switch()
+        } else Text(text, fade.padding(start = 12.dp, top = 12.dp, bottom = 10.dp).semantics { heading() },
+            color = colors.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
+    }
+    fun LazyListScope.recovery() {
+        if (drafts.isNotEmpty()) item(key = "recovery") { heading(stringResource(R.string.recording_drafts), true) }
+        itemsIndexed(drafts, key = { _, draft -> "draft-${draft.id}" }) { _, draft ->
+            DraftCard(draft, !busy && !selecting, resume = { resumeDraft(draft.id) }, save = { saveDraft(draft.id) }, discard = { discardDraft(draft.id) })
+        }
+    }
+    if (all.isEmpty() && drafts.isEmpty() && place == null) {
         Box(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, bottom = 88.dp), contentAlignment = Alignment.Center) {
-            if (filter != null) EmptyLibraryMessage(stringResource(R.string.empty_filter))
-            else EmptyLibraryMessage(stringResource(R.string.empty_library), stringResource(R.string.empty_library_hint), onImport, !busy)
+            EmptyLibraryMessage(stringResource(R.string.empty_library), stringResource(R.string.empty_library_hint), stringResource(R.string.import_audio), onImport, !busy)
+        }
+    } else if (overview) {
+        val rows = remember(all, organization) {
+            val held = all.groupBy { organization.folderOf[it.id] }
+            organization.folders.map { LibraryPlace(it.id) to held[it.id].orEmpty() } +
+                listOfNotNull(held[null]?.let { LibraryPlace(null) to it })
+        }
+        val none = organization.folders.isEmpty()
+        LazyColumn(Modifier.fillMaxSize(), state = folderList, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp)) {
+            recovery()
+            item(key = "folders") { heading(stringResource(R.string.folders), drafts.isEmpty()) }
+            if (none) item(key = "no-folders") {
+                Box(fade.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 72.dp)) {
+                    EmptyLibraryMessage(stringResource(R.string.no_folders), stringResource(R.string.no_folders_hint), stringResource(R.string.new_folder),
+                        { onOrganize(Organize(OrganizeKind.Create)) }, !busy, Glyph.NoFolder)
+                }
+            } else {
+                itemsIndexed(rows, key = { _, row -> row.first.folder ?: "unfiled" }) { index, (place, held) ->
+                    LibraryCard(index, rows.lastIndex, fade) {
+                        FolderRow(place, placeName(place, organization), held, today, locale, !busy) { onPlace(place) }
+                    }
+                }
+                item(key = "new-folder") {
+                    Row(fade.fillMaxWidth().padding(top = 4.dp).clip(cardShape).clickable(enabled = !busy, role = Role.Button) { onOrganize(Organize(OrganizeKind.Create)) }
+                        .heightIn(min = 56.dp).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CompositionLocalProvider(LocalContentColor provides colors.primary) {
+                            NotebookIcon(Glyph.Add)
+                            Text(stringResource(R.string.new_folder), style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                }
+            }
+        }
+    } else if (clips.isEmpty() && drafts.isEmpty()) {
+        Box(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, bottom = 88.dp), contentAlignment = Alignment.Center) {
+            EmptyLibraryMessage(stringResource(R.string.empty_filter))
         }
     } else if (loaded != null) {
         val grouped = remember(entries, today) { entries.groupBy { groupDate(it.clip, today) } }
         LazyColumn(state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp)) {
-            if (drafts.isNotEmpty()) item(key = "recovery") {
-                Text(stringResource(R.string.recording_drafts), Modifier.padding(start = 12.dp, top = 12.dp, bottom = 10.dp).semantics { heading() },
-                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
-            }
-            itemsIndexed(drafts, key = { _, draft -> "draft-${draft.id}" }) { _, draft ->
-                DraftCard(draft, !busy && !selecting, resume = { resumeDraft(draft.id) }, save = { saveDraft(draft.id) }, discard = { discardDraft(draft.id) })
-            }
-            grouped.forEach { (date, rows) ->
-                item(key = "group-$date") {
-                    Text(groupLabel(date, today, locale), Modifier.padding(start = 12.dp, top = 12.dp, bottom = 10.dp).semantics { heading() },
-                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
-                }
+            recovery()
+            grouped.entries.forEachIndexed { group, (date, rows) ->
+                item(key = "group-$date") { heading(groupLabel(date, today, locale), group == 0 && drafts.isEmpty()) }
                 itemsIndexed(rows, key = { _, row -> row.clip.id }) { index, entry ->
-                    val top = if (index == 0) 16.dp else 0.dp
-                    val bottom = if (index == rows.lastIndex) 16.dp else 0.dp
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom)).background(colors.surfaceContainerLow)) {
-                        if (index != 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
-                        LibraryRow(entry, entry.clip.displayTitle(context, locale), organization.folder(entry.clip.id)?.name, organization.tags(entry.clip.id), today, locale, busy,
+                    LibraryCard(index, rows.lastIndex, fade) {
+                        // An open folder already names itself at the top.
+                        LibraryRow(entry, entry.clip.displayTitle(context, locale), if (place == null) organization.folder(entry.clip.id)?.name else null, organization.tags(entry.clip.id), today, locale, busy,
                             picked = if (selecting) entry.clip.id in picked else null,
                             pick = { onPick(if (entry.clip.id in picked) picked - entry.clip.id else picked + entry.clip.id) },
                             open = { onOpen(Selection(entry.clip.id, entry.run?.id)) })
@@ -181,6 +256,81 @@ internal fun NotebookLibrary(
                 }
             }
         }
+    }
+}
+
+/** One row of a card that spans several list items. */
+@Composable
+private fun LibraryCard(index: Int, last: Int, modifier: Modifier, content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val top = if (index == 0) 16.dp else 0.dp
+    val bottom = if (index == last) 16.dp else 0.dp
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom)).background(colors.surfaceContainerLow)) {
+        if (index != 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
+        content()
+    }
+}
+
+@Composable
+private fun FilterButton(active: Boolean, enabled: Boolean, open: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.background(if (active) colors.primaryContainer else Color.Transparent, CircleShape)) {
+        CompositionLocalProvider(LocalContentColor provides if (active) colors.primary else LocalContentColor.current) {
+            NotebookIconButton(Glyph.Filter, R.string.filter_tags, enabled, open)
+        }
+    }
+}
+
+/** One list or folders. [slide] goes from 0 to 1 and moves the light pill. */
+@Composable
+private fun ViewSwitch(folders: Boolean, slide: () -> Float, enabled: Boolean, change: (Boolean) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    // A raised white pill would look sunken in the dark theme.
+    val chosen = if (colors.surface.luminance() < .5f) colors.primaryContainer else colors.surfaceContainerLowest
+    Row(Modifier.selectableGroup().drawBehind {
+        // 48 dp to touch, 40 dp to see.
+        val inset = 4.dp.toPx()
+        val track = Size(size.width, size.height - 2 * inset)
+        drawRoundRect(colors.secondaryContainer, Offset(0f, inset), track, CornerRadius(track.height / 2))
+        val pill = Size(44.dp.toPx(), track.height - 2 * inset)
+        val along = if (layoutDirection == LayoutDirection.Rtl) 1 - slide() else slide()
+        drawRoundRect(chosen, Offset(inset + along * (size.width - 2 * inset - pill.width), 2 * inset), pill, CornerRadius(pill.height / 2))
+    }) {
+        for ((glyph, label, value) in listOf(Triple(Glyph.List, R.string.view_list, false), Triple(Glyph.Folder, R.string.view_folders, true))) {
+            val on = folders == value
+            val name = stringResource(label)
+            Box(Modifier.size(48.dp).clip(CircleShape).selectable(on, enabled = enabled, role = Role.RadioButton) { if (!on) change(value) }
+                .semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
+                CompositionLocalProvider(LocalContentColor provides if (on) colors.primary else colors.onSurfaceVariant) { NotebookIcon(glyph, Modifier.size(20.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderRow(place: LibraryPlace, name: String, held: List<Clip>, today: LocalDate, locale: Locale, enabled: Boolean, open: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val latest = held.mapNotNull(::clipDay).maxOrNull()
+    val detail = when {
+        held.isEmpty() -> stringResource(R.string.empty_library)
+        latest == null -> null
+        else -> stringResource(R.string.latest_recording, when (latest) {
+            today -> stringResource(R.string.today).lowercase(locale)
+            today.minusDays(1) -> stringResource(R.string.yesterday).lowercase(locale)
+            else -> DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, if (latest.year == today.year) "MMMMd" else "yMMMMd"), locale).format(latest)
+        })
+    }
+    val count = pluralStringResource(R.plurals.recording_count, held.size, held.size)
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = open).heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        CompositionLocalProvider(LocalContentColor provides if (place.folder == null) colors.onSurfaceVariant else colors.primary) {
+            NotebookIcon(if (place.folder == null) Glyph.NoFolder else Glyph.Folder)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
+        }
+        Text("${held.size}", Modifier.semantics { contentDescription = count }, fontFamily = plexMono, color = colors.onSurfaceVariant, fontSize = 15.sp)
     }
 }
 
@@ -256,12 +406,12 @@ private fun LibraryRow(entry: LibraryEntry, title: String, folder: String?, tags
 }
 
 @Composable
-private fun EmptyLibraryMessage(title: String, hint: String? = null, onImport: (() -> Unit)? = null, enabled: Boolean = true) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) { NotebookIcon(Glyph.Audio, Modifier.size(37.dp)) }
+private fun EmptyLibraryMessage(title: String, hint: String? = null, action: String? = null, onAction: () -> Unit = { }, enabled: Boolean = true, glyph: Glyph = Glyph.Audio) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) { NotebookIcon(glyph, Modifier.size(37.dp)) }
         Text(title, style = MaterialTheme.typography.headlineMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         hint?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-        onImport?.let { TextButton(onClick = it, enabled = enabled) { Text(stringResource(R.string.import_audio)) } }
+        action?.let { TextButton(onClick = onAction, enabled = enabled) { Text(it) } }
     }
 }
 

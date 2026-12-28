@@ -78,7 +78,7 @@ internal data class ReaderNoteActions(val notes: ReaderNotes, val summarize: (()
                                       val acceptTitle: (String) -> Unit, val editTitle: (String) -> Unit, val dismissTitle: () -> Unit)
 
 @Composable
-internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, continued: Boolean, arrival: () -> Float, run: String?, lines: List<Line>, moments: List<Moment>, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
+internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, continued: Boolean, arrival: () -> Float, run: String?, lines: List<Line>, moments: List<Moment>, tags: List<String>, editTags: () -> Unit, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
                             onBack: () -> Unit, onExport: (() -> Unit)?, reportError: () -> Unit,
                             menuItems: @Composable (close: () -> Unit) -> Unit, controls: (@Composable () -> Unit)?,
                             noteActions: ReaderNoteActions?, speakerActions: ReaderSpeakerActions?) {
@@ -122,7 +122,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
         }
     }
     val title = noteActions?.notes?.title
-    val titleIndex = if (showSpeakers || voicesToConfirm != null) 1 else 0
+    val titleIndex = 1 + if (showSpeakers || voicesToConfirm != null) 1 else 0 // The tags come first.
     val skip = titleIndex + (if (title != null) 1 else 0) + (if (controls != null) 1 else 0)
     var revealSuggestion by remember { mutableStateOf(false) }
     LaunchedEffect(title) {
@@ -302,6 +302,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                         } else {
                             LazyColumn(Modifier.fillMaxSize().nestedScroll(userScroll), state = list,
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 60.dp)) {
+                                item(key = "tags") { ReaderTags(tags, palette, enabled, editTags) }
                                 if (showSpeakers) item(key = "speakers") { SpeakerBanner(speakerActions, enabled, ::review) }
                                 if (voicesToConfirm != null) item(key = "voices") { ReaderVoicesChip(voicesToConfirm, enabled, ::review) }
                                 if (title != null) item(key = "suggested-title") {

@@ -238,7 +238,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var editingSuggestion by rememberSaveable { mutableStateOf(false) }
     var removeReaderModel by rememberSaveable { mutableStateOf(false) }
     var picked by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var filter by rememberSaveable { mutableStateOf<LibraryFilter?>(null) }
+    var filter by rememberSaveable { mutableStateOf(LibraryFilter()) }
+    var foldersView by rememberSaveable { mutableStateOf(preferences.getBoolean("libraryFolders", false)) }
     var filtering by rememberSaveable { mutableStateOf(false) }
     var organizing by rememberSaveable { mutableStateOf<Organize?>(null) }
     val format = TranscriptFormat.valueOf(formatName)
@@ -261,7 +262,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     fun captureNow(draft: String?) {
         if (app.operation.value != null) return
         app.notifications.cancel(MIC_NOTIFICATION)
-        app.serviceStart(CaptureService::class.java, "mic", getString(R.string.opening_mic)) { draft?.let { putExtra("draft", it) } }
+        app.serviceStart(CaptureService::class.java, "mic", getString(R.string.opening_mic)) {
+            // A new recording made inside a folder belongs there.
+            if (draft != null) putExtra("draft", draft) else filter.place?.folder?.let { putExtra("folder", it) }
+        }
     }
     // Without notification controls the service pauses as soon as the screen locks, so say it before recording.
     fun captureOrAsk(draft: String?) { if (app.controls(MIC_CHANNEL)) captureNow(draft) else askControls = true }
@@ -343,8 +347,13 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val review = selected.review
     // A filter or selection must not hide the recording that was just added.
     var added by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(wanted) { if (wanted.review != null) { filter = null; picked = emptyList(); added = wanted.clip } }
-    LaunchedEffect(state) { if (state.loaded && filter?.let(state.organization::offers) == false) filter = null }
+    LaunchedEffect(wanted) { if (wanted.review != null) { filter = filter.copy(tags = emptyList()); picked = emptyList(); added = wanted.clip } }
+    // Among folders, wait in the one that holds it, also when the save sheet moves it.
+    LaunchedEffect(state, wanted) {
+        if (!state.loaded) return@LaunchedEffect
+        filter = state.organization.kept(filter)
+        if (foldersView && wanted.review != null && state.clips.any { it.id == wanted.clip }) filter = LibraryFilter(LibraryPlace(state.organization.folderOf[wanted.clip]))
+    }
     val activeASR = op?.kind == "asr"
     val activeMic = op?.kind == "mic"
     val recorder = activeMic || (pausedDraft != null && selected.clip == null && !modelsOpen && page == null)
@@ -356,10 +365,13 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val introShown = introducing && !modelsOpen
     SideEffect { introduced = introducing; this@Workbench.introducing = introShown }
     val library = state.loaded && (selected.clip == null || review != null)
-    val shown = filter?.takeIf(state.organization::offers)
+    val shown = remember(state.organization, filter) { if (state.loaded) state.organization.kept(filter) else filter }
     val visible = remember(state.clips, state.organization, shown) { state.clips.filter { state.organization.includes(shown, it.id) } }
     val entries = rememberLibraryEntries(app, state.clips, rev, library)
-    val libraryList = rememberLazyListState()
+    // Each folder opens from its top, while the library and its folders keep their place.
+    val allList = rememberLazyListState()
+    val foldersList = rememberLazyListState()
+    val libraryList = key(shown.place) { rememberLazyListState() }.takeIf { shown.place != null } ?: allList
     val marked = picked.filter { id -> visible.any { it.id == id } }
     val showRecord = library && !recorder && !modelsOpen && page == null && !searching && !busy && wanted.review == null && marked.isEmpty()
     val run = state.run?.takeIf { it.clip == clip?.id && (selected.run == null || it.id == selected.run) }
@@ -371,7 +383,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         // Also while the saved recording loads, so the library never flashes in between.
         wanted.review == Review.Recorded && !state.loadFailed -> Screen(Place.Saved, depth = 1)
         reader -> Screen(Place.Reader, depth = 1)
-        library -> Screen(Place.Library, if (searching && review == null) "search" else null, if (searching && review == null) 1 else 0)
+        library -> if (searching && review == null) Screen(Place.Library, "search", 2) else Screen(Place.Library, shown.place?.let { "folder-${it.folder}" }, if (shown.place != null) 1 else 0)
         else -> Screen(Place.Loading)
     }
     val motion = rememberScreenMotion(screen) { recordFrom.also { if (screen.place == Place.Recorder) recordFrom = null } }
@@ -455,7 +467,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     }
     fun discardDraft(draft: String) {
         app.local("discard", getString(R.string.discarding_draft), getString(R.string.discard_draft_failed)) {
-            try { app.drafts.discard(draft) }
+            try { app.discardDraft(draft) }
             finally {
                 // A failed unlink may still have durably hidden the draft.
                 if (app.drafts.getPending(draft) == null) {
@@ -479,6 +491,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     BackHandler((clip != null || modelsOpen || page != null) && !activeASR && !recorder) {
         if (!busy || readerWork || preparation is Preparation.Working) back()
     }
+    BackHandler(shown.place != null && screen.place == Place.Library && !searching && marked.isEmpty() && review == null) { filter = LibraryFilter() }
     var savedBlue by remember { mutableStateOf(false) }
     var raisedClip by rememberSaveable { mutableStateOf<String?>(null) }
     var recorderWave by remember { mutableStateOf<Rect?>(null) }
@@ -561,13 +574,14 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     if (screen.place == Place.Library || motion.spreadingOverLibrary || (screen.place == Place.Reader && !searching)) Column(motion.entrance(Modifier.widthIn(max = 680.dp).fillMaxSize())
                         .graphicsLayer { alpha = if (motion.cover >= 1f) 0f else 1f }
                         .then(if (screen.place != Place.Library) Modifier.clearAndSetSemantics { } else Modifier)) {
-                        NotebookLibrary(app, visible, entries, libraryList, state.drafts, added, { added = null }, busy || review != null, asrControls && micControls,
+                        NotebookLibrary(app, state.clips, visible, entries, libraryList, foldersList, state.drafts, added, { added = null }, busy || review != null, asrControls && micControls,
                             searching && review == null, query, onSearch = { searching = it; if (!it) query = "" }, onQuery = { query = it },
                             onOpen = { app.selection.value = it },
                             onImport = { importPicker.launch(arrayOf("audio/*", "application/ogg")) }, onModels = { setup = true },
                             onSettings = { page = SettingsPage.Home }, onNotifications = ::notifications,
                             resumeDraft = { recordFrom = null; capture(it) }, saveDraft = ::saveDraft, discardDraft = { discardDraftID = it },
-                            organization = state.organization, filter = shown, onFilter = { filtering = true }, clearFilter = { filter = null },
+                            organization = state.organization, filter = shown, onFilter = { filtering = true }, onTag = { filter = shown.toggle(it) },
+                            folders = foldersView, onFolders = { foldersView = it; preferences.edit { putBoolean("libraryFolders", it) } }, onPlace = { filter = LibraryFilter(it) },
                             onOrganize = { organizing = it }, picked = marked, onPick = { picked = it }, onRename = { renameID = it }, onDelete = { deleteIDs = it })
                     }
                     if (screen.place != Place.Library && screen.place != Place.Reader) Column(motion.entrance(Modifier
@@ -691,7 +705,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         }
                                     })
                             }
-                            NotebookReader(app, clip, state.waveform, motion.closing, motion.continued, { motion.cover }, run?.id, lines, state.moments, readerView.line, !busy && deleteIDs.isEmpty(), reading, back,
+                            NotebookReader(app, clip, state.waveform, motion.closing, motion.continued, { motion.cover }, run?.id, lines, state.moments, state.organization.tags(clip.id), { organizing = Organize(OrganizeKind.Tags, arrayListOf(clip.id)) }, readerView.line, !busy && deleteIDs.isEmpty(), reading, back,
                                 noteActions = noteActions, speakerActions = speakerActions,
                                 onExport = if (run != null && lines.isNotEmpty()) ({ transcriptRunID = run.id; transcriptOptions = true }) else null,
                                 reportError = { app.notices.value = getString(R.string.playback_failed) }, menuItems = { dismiss ->
@@ -828,7 +842,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     }
                 }) { Text(stringResource(R.string.model_remove), color = theme.error) }
             }, dismissButton = { TextButton(onClick = { removeModelID = null }) { Text(stringResource(R.string.model_keep)) } })
-        if (filtering) FilterSheet(state.clips, state.organization, filter, close = { filtering = false }) { filter = it; picked = emptyList(); filtering = false }
+        if (filtering) FilterSheet(state.clips, state.organization, shown, close = { filtering = false }) { filter = it; picked = emptyList(); filtering = false }
         organizing?.let { request ->
             OrganizationSheet(app, request, state.clips, state.organization) { changed -> organizing = null; if (changed) picked = emptyList() }
         }
@@ -945,6 +959,7 @@ private fun SaveReviewSheet(app: PhaseApp, clip: Clip, organization: LibraryOrga
             TitleField(title, done = { keyboard?.hide() }) { title = it }
             if (failed) Text(stringResource(R.string.speaker_save_failed), color = colors.error)
             FolderMenu(app, clip, organization)
+            TagCard(app, clip, organization)
             PeopleChips(people, { people = ArrayList(it); peopleEdited = true }, enabled = !saving)
             if (review != Review.Recorded) Text(stringResource(R.string.saved_on_phone), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }

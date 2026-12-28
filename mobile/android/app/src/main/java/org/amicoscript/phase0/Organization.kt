@@ -7,8 +7,13 @@ import java.util.UUID
 
 internal data class Folder(val id: String, val name: String)
 
-/** One choice at a time: a tag, a folder, or (both null) recordings without a folder. */
-internal data class LibraryFilter(val folder: String? = null, val tag: String? = null) : java.io.Serializable
+/** An opened folder. A null [folder] holds the recordings without one. */
+internal data class LibraryPlace(val folder: String?) : java.io.Serializable
+
+/** What the library shows: everything or one [place], narrowed to the recordings with all of [tags]. */
+internal data class LibraryFilter(val place: LibraryPlace? = null, val tags: List<String> = emptyList()) : java.io.Serializable {
+    fun toggle(tag: String) = copy(tags = if (tag in tags) tags - tag else tags + tag)
+}
 
 internal class FolderExists : IllegalArgumentException()
 
@@ -16,15 +21,17 @@ internal data class LibraryOrganization(val folders: List<Folder> = emptyList(),
                                         val tagsOf: Map<String, List<String>> = emptyMap()) {
     fun folder(clip: String): Folder? = folderOf[clip]?.let { id -> folders.firstOrNull { it.id == id } }
     fun tags(clip: String): List<String> = tagsOf[clip].orEmpty()
-    fun includes(filter: LibraryFilter?, clip: String) = when {
-        filter == null -> true
-        filter.tag != null -> filter.tag in tags(clip)
-        else -> folderOf[clip] == filter.folder
-    }
-    /** False once the folder is deleted or the last recording with the tag is gone. */
-    fun offers(filter: LibraryFilter) = when {
-        filter.tag != null -> tagsOf.values.any { filter.tag in it }
-        else -> filter.folder == null || folders.any { it.id == filter.folder }
+    fun includes(filter: LibraryFilter, clip: String) =
+        (filter.place == null || folderOf[clip] == filter.place.folder) && tags(clip).containsAll(filter.tags)
+    /** Without a deleted folder, or tags no recording has any more. */
+    fun kept(filter: LibraryFilter) = LibraryFilter(
+        filter.place?.takeIf { place -> place.folder == null || folders.any { it.id == place.folder } },
+        filter.tags.filter { tag -> tagsOf.values.any { tag in it } })
+    /** Each tag with the recordings left by choosing it too, most first. A chosen one always stays, so it can be taken off. */
+    fun tagChoices(filter: LibraryFilter, clips: Collection<String>): List<Pair<String, Int>> {
+        val shown = clips.filter { includes(filter, it) }
+        return tagCounts.map { (tag, _) -> tag to shown.count { tag in tags(it) } }.filter { (tag, left) -> left > 0 || tag in filter.tags }
+            .sortedByDescending { it.second }
     }
     /** Most used first. */
     val tagCounts: List<Pair<String, Int>> get() = tagsOf.values.flatten().groupingBy { it }.eachCount().toList()
@@ -86,7 +93,7 @@ internal class Organization(private val db: SQLiteDatabase) {
     }
     fun deleteTag(tag: String) = write { db.delete("clip_tag", "tag=?", arrayOf(tag)) }
 
-    /** Call inside the journal's deletion transaction. */
+    /** Call inside the journal's deletion transaction, or for a discarded draft. */
     fun forget(clip: String) {
         db.delete("clip_folder", "clip=?", arrayOf(clip))
         db.delete("clip_tag", "clip=?", arrayOf(clip))
