@@ -4,9 +4,14 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -88,6 +93,19 @@ internal val notebookDark = darkColorScheme(
 
 /** Filled actions stay cobalt under white text in both appearances. */
 @Composable internal fun cobaltButton() = ButtonDefaults.buttonColors(containerColor = cobalt, contentColor = Color.White)
+
+/** Dropdown menus share the card rounding and normal-weight entries (labelLarge is bold, buttons need it). */
+@Composable internal fun NotebookMenu(expanded: Boolean, onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest, shape = cardShape, content = content)
+}
+
+@Composable internal fun NotebookMenuItem(text: String, modifier: Modifier = Modifier,
+    enabled: Boolean = true, color: Color = Color.Unspecified, bold: Boolean = false,
+    trailingIcon: @Composable (() -> Unit)? = null, onClick: () -> Unit) {
+    DropdownMenuItem(text = { Text(text, style = MaterialTheme.typography.bodyMedium, color = color,
+        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal) },
+        onClick = onClick, modifier = modifier, enabled = enabled, trailingIcon = trailingIcon)
+}
 
 internal class ReadingPalette(dark: Boolean) {
     val field = if (dark) Color(0xFF12294F) else cobalt

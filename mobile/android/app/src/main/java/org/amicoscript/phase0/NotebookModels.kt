@@ -121,10 +121,10 @@ internal fun ModelMenu(enabled: Boolean, @StringRes installLabel: Int = R.string
     var open by remember { mutableStateOf(false) }
     Box {
         NotebookIconButton(Glyph.More, R.string.more, enabled) { open = true }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            install?.let { DropdownMenuItem(text = { Text(stringResource(installLabel)) }, onClick = { open = false; it() }) }
+        NotebookMenu(expanded = open, onDismissRequest = { open = false }) {
+            install?.let { NotebookMenuItem(stringResource(installLabel)) { open = false; it() } }
             remove?.let {
-                DropdownMenuItem(text = { Text(stringResource(R.string.model_remove), color = MaterialTheme.colorScheme.error) }, onClick = { open = false; it() })
+                NotebookMenuItem(stringResource(R.string.model_remove), color = MaterialTheme.colorScheme.error) { open = false; it() }
             }
         }
     }

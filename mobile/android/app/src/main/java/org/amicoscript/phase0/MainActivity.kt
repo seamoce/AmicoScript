@@ -713,17 +713,17 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 noteActions = noteActions, speakerActions = speakerActions,
                                 onExport = if (run != null && lines.isNotEmpty()) ({ transcriptRunID = run.id; transcriptOptions = true }) else null,
                                 reportError = { app.notices.value = getString(R.string.playback_failed) }, menuItems = { dismiss ->
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { dismiss(); renameID = clip.id })
+                                    NotebookMenuItem(stringResource(R.string.rename)) { dismiss(); renameID = clip.id }
                                     if (run != null) {
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.transcribe_again)) }, onClick = {
+                                        NotebookMenuItem(stringResource(R.string.transcribe_again)) {
                                             dismiss(); openRetranscribe(clip, run)
-                                        })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.transcription_details)) }, onClick = {
+                                        }
+                                        NotebookMenuItem(stringResource(R.string.transcription_details)) {
                                             dismiss(); diagnosticRun = run.id; page = SettingsPage.Diagnostics
-                                        })
+                                        }
                                     }
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.models)) }, onClick = { dismiss(); setup = true })
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.delete_recording)) }, onClick = { dismiss(); deleteIDs = listOf(clip.id) })
+                                    NotebookMenuItem(stringResource(R.string.models)) { dismiss(); setup = true }
+                                    NotebookMenuItem(stringResource(R.string.delete_recording)) { dismiss(); deleteIDs = listOf(clip.id) }
                                 }, controls = if (run?.done == true && state.runs.size == 1 && lines.isNotEmpty()) null else ({
                                     if (run != null && !run.done) Text(stringResource(R.string.saved_through, notebookTime(run.completedSeconds)))
                                     if (run?.done == false && !resumable) Text(stringResource(R.string.version_cannot_resume))
@@ -1001,13 +1001,13 @@ private fun SaveReviewSheet(app: PhaseApp, clip: Clip, organization: LibraryOrga
     var open by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { open = true }) { Text(stringResource(R.string.dropdown_label, stringResource(R.string.versions))) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        NotebookMenu(expanded = open, onDismissRequest = { open = false }) {
             runs.forEachIndexed { index, run ->
                 val name = models.firstOrNull { it.id == run.model }?.displayName ?: run.model
                 val status = if (run.done) stringResource(R.string.version_complete) else stringResource(R.string.saved_through, notebookTime(run.completedSeconds))
-                DropdownMenuItem(text = { Text(stringResource(R.string.version_item, runs.size - index, name, status)) },
-                    trailingIcon = if (run.id == current?.id) ({ NotebookIcon(Glyph.Check) }) else null,
-                    onClick = { open = false; select(run) })
+                NotebookMenuItem(stringResource(R.string.version_item, runs.size - index, name, status),
+                    onClick = { open = false; select(run) },
+                    trailingIcon = if (run.id == current?.id) ({ NotebookIcon(Glyph.Check) }) else null)
             }
         }
     }

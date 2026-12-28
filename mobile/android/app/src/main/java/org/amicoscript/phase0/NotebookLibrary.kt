@@ -168,11 +168,11 @@ internal fun NotebookLibrary(
         NotebookIconButton(Glyph.Import, R.string.import_audio, !busy, onImport)
         Box {
             NotebookIconButton(Glyph.More, R.string.more, !busy) { menu = true }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.manage)) }, onClick = { menu = false; onOrganize(Organize(OrganizeKind.Manage)) })
-                DropdownMenuItem(text = { Text(stringResource(R.string.models)) }, onClick = { menu = false; onModels() })
-                DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { menu = false; onSettings() })
-                if (!notificationControls) DropdownMenuItem(text = { Text(stringResource(R.string.notification_controls)) },
+            NotebookMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                NotebookMenuItem(stringResource(R.string.manage)) { menu = false; onOrganize(Organize(OrganizeKind.Manage)) }
+                NotebookMenuItem(stringResource(R.string.models)) { menu = false; onModels() }
+                NotebookMenuItem(stringResource(R.string.settings)) { menu = false; onSettings() }
+                if (!notificationControls) NotebookMenuItem(stringResource(R.string.notification_controls),
                     onClick = { menu = false; onNotifications() })
             }
         }
@@ -371,9 +371,9 @@ private fun SelectionBar(picked: List<String>, total: Int, enabled: Boolean, cle
         }
         if (picked.size == 1 || picked.size < total) Box {
             NotebookIconButton(Glyph.More, R.string.more, enabled) { menu = true }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (picked.size == 1) DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { menu = false; rename() })
-                if (picked.size < total) DropdownMenuItem(text = { Text(stringResource(R.string.select_all)) }, onClick = { menu = false; all() })
+            NotebookMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                if (picked.size == 1) NotebookMenuItem(stringResource(R.string.rename)) { menu = false; rename() }
+                if (picked.size < total) NotebookMenuItem(stringResource(R.string.select_all)) { menu = false; all() }
             }
         }
     }
