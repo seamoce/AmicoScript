@@ -215,7 +215,8 @@ internal fun NotebookLibrary(
         }
     }
     val updateNotice: @Composable (Modifier) -> Unit = { modifier ->
-        LibraryUpdateCard(update, postponeUpdate, downloadUpdate, restartUpdate, modifier)
+        // It stays during selection, so the list does not move.
+        LibraryUpdateCard(update, !selecting, postponeUpdate, downloadUpdate, restartUpdate, modifier)
     }
     val heading: @Composable (String, Boolean) -> Unit = { text, first ->
         // Keep the first heading's key. The card scrolls away with it on a short screen.
@@ -318,7 +319,7 @@ private fun EmptyLibraryFrame(update: @Composable (Modifier) -> Unit, content: @
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LibraryUpdateCard(update: UpdateCard?, later: () -> Unit, download: () -> Unit, restart: () -> Unit, modifier: Modifier) {
+private fun LibraryUpdateCard(update: UpdateCard?, enabled: Boolean, later: () -> Unit, download: () -> Unit, restart: () -> Unit, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     AnimatedContent(update, modifier = modifier, label = "app update", transitionSpec = {
         (fadeIn(tween(200)) togetherWith fadeOut(tween(200))).using(SizeTransform { _, _ -> tween(200) })
@@ -351,11 +352,11 @@ private fun LibraryUpdateCard(update: UpdateCard?, later: () -> Unit, download: 
                     }
                     if (current && (card == UpdateCard.Available || card == UpdateCard.Ready)) FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                        if (card == UpdateCard.Available) TextButton(later, Modifier.heightIn(min = 48.dp),
+                        if (card == UpdateCard.Available) TextButton(later, Modifier.heightIn(min = 48.dp), enabled,
                             colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurfaceVariant)) {
                             Text(stringResource(R.string.update_later), style = MaterialTheme.typography.titleMedium)
                         }
-                        TextButton(if (card == UpdateCard.Ready) restart else download, Modifier.heightIn(min = 48.dp)) {
+                        TextButton(if (card == UpdateCard.Ready) restart else download, Modifier.heightIn(min = 48.dp), enabled) {
                             Text(stringResource(if (card == UpdateCard.Ready) R.string.update_restart else R.string.update_download), style = MaterialTheme.typography.titleMedium)
                         }
                     }

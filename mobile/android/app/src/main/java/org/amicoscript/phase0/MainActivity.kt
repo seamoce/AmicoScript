@@ -404,9 +404,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         else -> Screen(Place.Loading)
     }
     val showUpdate = screen.place == Place.Library && started && !splashShown && !introducing &&
-        !searching && marked == null && review == null && shown.place == null
+        !searching && review == null && shown.place == null
     val update = if (showUpdate) app.updates.card(busy || pausedDraft != null) else null
-    val canOpenUpdate by rememberUpdatedState(showUpdate)
+    val canOpenUpdate by rememberUpdatedState(showUpdate && marked == null)
     val motion = rememberScreenMotion(screen) { recordFrom.also { if (screen.place == Place.Recorder) recordFrom = null } }
     val uncovered by remember { derivedStateOf { motion.cover <= 0f } }
     val kept = remember { arrayOfNulls<ReaderView>(1) }
