@@ -1,31 +1,36 @@
 package org.amicoscript.phase0
 
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -159,9 +164,15 @@ internal fun DrawerHandle(sheet: ReaderSheet, palette: ReadingPalette) {
     val raise = stringResource(R.string.raise_transcript)
     val lower = stringResource(R.string.lower_transcript)
     val drag = rememberDraggableState(sheet::drag)
+    // Only the small line answers the finger: the whole touch area would look like a large button.
+    val touch = remember { MutableInteractionSource() }
+    val pressed by touch.collectIsPressedAsState()
+    val dragged by touch.collectIsDraggedAsState()
+    val focused by touch.collectIsFocusedAsState()
+    val held by animateFloatAsState(if (pressed || dragged || focused) 1f else 0f, tween(200), label = "handle")
     Box(Modifier.fillMaxWidth().height(48.dp)
-        .draggable(drag, Orientation.Vertical, onDragStarted = { sheet.startDrag() }, onDragStopped = { sheet.release(scope, it) })
-        .clip(CircleShape).clickable(role = Role.Button, onClickLabel = label) { sheet.settle(scope, sheet.tapTarget) }
+        .draggable(drag, Orientation.Vertical, interactionSource = touch, onDragStarted = { sheet.startDrag() }, onDragStopped = { sheet.release(scope, it) })
+        .clickable(touch, indication = null, role = Role.Button, onClickLabel = label) { sheet.settle(scope, sheet.tapTarget) }
         .semantics {
             contentDescription = label
             // The same single steps as a drag, for those who cannot drag.
@@ -170,6 +181,9 @@ internal fun DrawerHandle(sheet: ReaderSheet, palette: ReadingPalette) {
                 position.down?.let { CustomAccessibilityAction(lower) { sheet.settle(scope, it); true } },
             )
         }, contentAlignment = Alignment.TopCenter) {
-        Box(Modifier.padding(top = 12.dp).size(32.dp, 4.dp).background(palette.muted, CircleShape))
+        Box(Modifier.padding(top = 12.dp).size(48.dp, 4.dp).drawBehind {
+            val line = Size(lerp(32.dp, 48.dp, held).toPx(), size.height)
+            drawRoundRect(lerp(palette.muted, palette.accent, held), Offset((size.width - line.width) / 2, 0f), line, CornerRadius(size.height / 2))
+        })
     }
 }
