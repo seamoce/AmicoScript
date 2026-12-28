@@ -111,7 +111,9 @@ internal fun ReaderSheetLayout(wide: Boolean, sheet: ReaderSheet, palette: Readi
             // Reaches behind the sheet corners and, in landscape, behind the camera and system bars.
             val corner = 28.dp.toPx()
             val reach = if (wide) fieldReach.toPx() else 0f
-            drawRect(palette.field, Offset(-reach, 0f), Size(size.width + reach + if (wide) corner else 0f, size.height + maxOf(corner, reach)))
+            drawRect(palette.field, Offset(-reach, 0f), Size(size.width + reach, size.height + maxOf(corner, reach)))
+            // Only beside the sheet: further down it would show next to the gesture bar.
+            if (wide) drawRect(palette.field, Offset(size.width, 0f), Size(corner, size.height))
         }, contentAlignment = Alignment.Center) {
             CompositionLocalProvider(LocalContentColor provides Color.White) { player(reduced) }
         }
