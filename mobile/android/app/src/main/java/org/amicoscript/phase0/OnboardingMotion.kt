@@ -22,8 +22,8 @@ private val travel = CubicBezierEasing(.4f, 0f, .2f, 1f)
 /** Everything that moves in the introduction. Messages go 0 (to come), 1 (shown), 2 (gone). */
 internal enum class Part {
     MarkUp, MarkGather, Shown, Zoom, Open, Reach, WaveY, Wave, Heard, Line, Dot, Head, Clock, Seconds, Words, Lines,
-    Card, Ink, Model, Thin, Row, Ring, Press, Percent, Segments, Segment, Actions, Main, Close, Gone,
-    Message1, Message2, Message3, Message4, Message5, Message6;
+    Card, Ink, Model, Thin, Row, Ring, Press, Percent, Check, Segments, Segment, Actions, Main, Close, Gone,
+    Message1, Message2, Message3, Message4, Message5, Message6, Message7;
 
     companion object { fun message(step: Int) = entries[Message1.ordinal + step - 1] }
 }
@@ -81,30 +81,33 @@ private val moves: Map<Pair<Int, Int>, List<Move>> =
             Move(Part.Card, 120, 420), Move(Part.Wave, 10, 440), Move(Part.Open, 720, 440), Move(Part.Percent, 360, 760), Move(Part.Message6, 480, 700)),
         (6 to 5) to listOf(Move(Part.Percent, 180), Move(Part.Open, 360, 0, travel), Move(Part.Wave, 80, 340), Move(Part.Card, 80, 320), Move(Part.Thin, 460, 360, travel),
             Move(Part.Heard, 10, 420), Move(Part.Message5, 480, 560), Move(Part.Actions, 360, 700)),
+        (6 to 7) to listOf(Move(Part.Heard, 250), Move(Part.Percent, 180), Move(Part.Check, 320, 180)),
     )
 
 /** The steps, in the order they are shown. */
-internal object Step { const val Launch = 0; const val Welcome = 1; const val Record = 2; const val Write = 3; const val Reread = 4; const val Model = 5; const val Download = 6; const val Leave = 7 }
+internal object Step { const val Launch = 0; const val Welcome = 1; const val Record = 2; const val Write = 3; const val Reread = 4; const val Model = 5; const val Download = 6; const val Ready = 7; const val Leave = 8 }
 
 /** Where every part rests in [step], before its scene or after it ([told]). */
 internal fun resting(step: Int, told: Boolean): Map<Part, Float> {
     fun yes(value: Boolean) = if (value) 1f else 0f
     val between = step in Step.Record..Step.Reread
+    val downloadScene = step in Step.Download..Step.Ready
     return buildMap {
         put(Part.MarkUp, yes(step > 0)); put(Part.MarkGather, yes(step > 1))
         put(Part.Shown, yes(step > 2 || step == 2 && told)); put(Part.Zoom, yes(step > 2)); put(Part.Open, yes(step != Step.Model))
-        put(Part.Reach, if (step <= 2 || step == Step.Download) 1f else 0f)
+        put(Part.Reach, if (step <= 2 || downloadScene) 1f else 0f)
         put(Part.WaveY, when (step) { in 0..2 -> 0f; 3, 4 -> 1f; else -> 2f })
-        put(Part.Wave, yes(between || step == Step.Download))
+        put(Part.Wave, yes(between || downloadScene))
         put(Part.Heard, when (step) { 3 -> yes(told); 4 -> if (told) .62f else 0f; Step.Model, Step.Download -> 0f; else -> 1f })
         put(Part.Line, yes(step == 2)); put(Part.Dot, yes(step == 2)); put(Part.Head, yes(step == 4))
         put(Part.Clock, when { step < 2 -> 0f; step == 2 -> 1f; else -> 2f }); put(Part.Seconds, if (step > 2 || step == 2 && told) 7f else 0f)
         put(Part.Words, yes(step > 3 || step == 3 && told)); put(Part.Lines, yes(step == 3 || step == 4))
         put(Part.Card, yes(step == 4 || step == Step.Model)); put(Part.Ink, yes(step > 3)); put(Part.Model, yes(step > 4)); put(Part.Thin, yes(step > 5))
         put(Part.Row, yes(step == 4 && told)); put(Part.Ring, 0f); put(Part.Press, 0f)
-        put(Part.Percent, yes(step == Step.Download)); put(Part.Segments, yes(between)); put(Part.Segment, (step - 1f).coerceIn(0f, 3f))
-        put(Part.Actions, yes(step == Step.Model)); put(Part.Main, yes(step in 1..6)); put(Part.Close, 0f); put(Part.Gone, 0f)
-        for (i in 1..6) put(Part.message(i), when { i < step -> 2f; i == step -> 1f; else -> 0f })
+        put(Part.Percent, yes(step == Step.Download)); put(Part.Check, yes(step == Step.Ready))
+        put(Part.Segments, yes(between)); put(Part.Segment, (step - 1f).coerceIn(0f, 3f))
+        put(Part.Actions, yes(step == Step.Model)); put(Part.Main, yes(step in Step.Welcome..Step.Ready)); put(Part.Close, 0f); put(Part.Gone, 0f)
+        for (i in Step.Welcome..Step.Ready) put(Part.message(i), when { i < step -> 2f; i == step -> 1f; else -> 0f })
     }
 }
 
@@ -160,13 +163,23 @@ internal class Introduction(step: Int = Step.Launch) {
         timeline.to(Part.Heard, fraction, 250, 0, LinearEasing)
     }
 
+    fun modelReady() {
+        when (step) {
+            Step.Download -> go(Step.Ready)
+            // Returning from the model list has no introductory scene to animate out.
+            in Step.Welcome..Step.Model -> { step = Step.Ready; rest() }
+        }
+    }
+
     /** Empties the blue, then closes it onto Record like the launch screen. Without the button it only fades. */
     suspend fun leave(record: () -> Boolean) {
         step = Step.Leave
         if (still) { timeline.clear(); timeline[Part.Gone] = 1f; return }
         timeline.clear()
-        for (part in Part.entries) if (part >= Part.Message1 && timeline[part] == 1f) timeline.to(part, 2f, 200)
-        for (part in listOf(Part.Percent, Part.Actions, Part.Main)) timeline.to(part, 0f, 200)
+        for (part in Part.entries) if (part >= Part.Message1 && timeline[part] > 0f && timeline[part] < 2f) {
+            timeline.to(part, if (timeline[part] < 1f) 0f else 2f, 200)
+        }
+        for (part in listOf(Part.Percent, Part.Check, Part.Actions, Part.Main)) timeline.to(part, 0f, 200)
         timeline.to(Part.Card, 0f, 240); timeline.to(Part.Open, 0f, 320, 0, travel); timeline.to(Part.Wave, 0f, 120, 240)
         settled()
         var frames = 0

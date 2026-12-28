@@ -66,6 +66,8 @@ internal sealed interface Preparation {
     data class Failed(override val key: String, val online: Boolean, @get:StringRes val reason: Int) : Preparation
 }
 
+internal fun Preparation.Working.fractionOf(model: Model) = (bytes.toDouble() / model.bytes).toFloat().coerceIn(0f, 1f)
+
 /** One preparation at a time, coupled to the same claim as capture/transcription/model removal. */
 internal class ModelPreparation(private val app: PhaseApp) {
     val state = MutableStateFlow<Preparation?>(null)

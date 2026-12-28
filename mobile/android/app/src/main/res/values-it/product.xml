@@ -99,7 +99,7 @@
     <string name="pack_privacy">Il pacchetto viene verificato e installato su questo telefono. Se lo ZIP è salvato qui, non serve una connessione.</string>
     <string name="model_connecting">Connessione alla fonte del modello…</string>
     <string name="model_downloading">Scaricamento: %1$d%% · %2$s di %3$s</string>
-    <string name="model_verifying">Verifica del pacchetto: %1$d%% · %2$s di %3$s</string>
+    <string name="model_verifying_named">Verifico il pacchetto per %1$s</string>
     <string name="model_testing">Prova del modello su questo telefono…</string>
     <string name="model_testing_detail">La preparazione termina dopo una prova locale. Se annulli, l’app attende la fine dell’operazione in corso.</string>
     <string name="model_preparation_failed">Impossibile preparare il modello</string>

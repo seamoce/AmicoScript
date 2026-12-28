@@ -197,15 +197,16 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val dark = when (appearance) { Appearance.System -> systemDark; Appearance.Light -> false; Appearance.Dark -> true }
     val theme = if (dark) notebookDark else notebookLight
     val reading = remember(dark) { ReadingPalette(dark) }
-    var welcomed by rememberSaveable { mutableStateOf(preferences.getBoolean("welcomed", false)) }
+    var welcomed by remember { mutableStateOf(preferences.getBoolean("welcomed", false)) }
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     var license by rememberSaveable { mutableStateOf(License.Project) }
     var diagnosticRun by rememberSaveable { mutableStateOf<String?>(null) }
     var wordTimings by rememberSaveable { mutableStateOf(preferences.getBoolean("benchmarkWordTimings", true)) }
     var onboardingModels by rememberSaveable { mutableStateOf(false) }
     var introduced by rememberSaveable { mutableStateOf(false) }
-    var introModelReady by rememberSaveable { mutableStateOf(false) }
+    var introModelId by rememberSaveable { mutableStateOf<String?>(null) }
     val intro = rememberSaveable(saver = Introduction.Saver) { Introduction() }
+    var leavingIntroduction by remember { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val rev by app.revision.collectAsStateWithLifecycle()
@@ -286,8 +287,12 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         else micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { uri -> importAudio(app, uri, Review.Imported) } }
+    fun prepareModel(key: String, uri: Uri? = null) {
+        if (introduced && !welcomed && (!setup || onboardingModels)) introModelId = key
+        app.preparation.start(key, uri)
+    }
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null && packID.isNotBlank()) app.preparation.start(packID, uri)
+        if (uri != null && packID.isNotBlank()) prepareModel(packID, uri)
     }
     val readerModelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(app.readerGeneration::install)
@@ -362,11 +367,11 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val welcome = !welcomed && state.loaded && state.clips.isEmpty() && state.drafts.isEmpty() && state.ready.isEmpty() &&
         !modelsOpen && page == null && !recorder && !busy && message == null
     // Its own download makes the app busy, so the introduction stays until it is left. Audio shared meanwhile goes first.
-    val introducing = (welcome || introduced) && wanted.clip == null && (op == null || op?.kind == "model")
+    val introducing = (leavingIntroduction || !welcomed && (welcome || introduced)) && wanted.clip == null && (op == null || op?.kind == "model")
     val introShown = introducing && !modelsOpen
     // Android may open the app without a launch screen.
     val started by produceState(launched) { withTimeoutOrNull(900) { snapshotFlow { launched }.first { it } }; value = true }
-    SideEffect { introduced = introducing; this@Workbench.introducing = introShown }
+    SideEffect { introduced = introducing && !welcomed; this@Workbench.introducing = introShown }
     val library = state.loaded && (selected.clip == null || review != null)
     val shown = remember(state.organization, filter) { if (state.loaded) state.organization.kept(filter) else filter }
     val visible = remember(state.clips, state.organization, shown) { state.clips.filter { state.organization.includes(shown, it.id) } }
@@ -397,6 +402,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val readerView = kept[0].takeIf { screen.place == Place.Reader || (motion.closing && !uncovered) }
     val modelChoices = remember(state.models) { state.models.inGuideOrder() }
     val transcriptionModels = remember(modelChoices) { modelChoices.filterNot(Model::speakers) }
+    val baseModel = transcriptionModels.firstOrNull { it.guide == ModelGuide.Base }
+    val preparingModel = state.models.firstOrNull { it.id == preparation?.key }
+    val modelScene = screen.place == Place.Models && preparingModel != null
     val preferred = transcriptionModels.firstOrNull { it.id == preferredModel }
     val preferredReady = preferred?.takeIf { it.id in state.ready }
     val runModel = state.models.firstOrNull { it.id == run?.model }
@@ -412,7 +420,26 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     }
     fun finishIntroduction() {
         welcomed = true
+        introduced = false
         preferences.edit { putBoolean("welcomed", true) }
+    }
+    fun completeIntroModel(key: String) {
+        introModelId = key
+        selectPrepared(key)
+        intro.modelReady()
+    }
+    fun leaveIntroduction() {
+        if (leavingIntroduction) return
+        leavingIntroduction = true
+        finishIntroduction()
+    }
+    LaunchedEffect(intro) { intro.run() }
+    LaunchedEffect(leavingIntroduction) {
+        if (!leavingIntroduction) return@LaunchedEffect
+        app.preparation.clear() // Later, after a failed download.
+        intro.leave { recordButton != null }
+        introModelId = null
+        leavingIntroduction = false
     }
     fun openRetranscribe(clip: Clip, run: Run) {
         retranscribeClip = clip.id
@@ -427,16 +454,33 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     }
     LaunchedEffect(preparation) {
         (preparation as? Preparation.Ready)?.let {
-            if (it.key != SPEAKER_MODEL) {
+            val introModel = introduced && !welcomed && it.key == introModelId
+            if (introModel) completeIntroModel(it.key)
+            else if (it.key != SPEAKER_MODEL) {
                 if (repeatOpen && !setup) retranscribeModel = it.key else selectPrepared(it.key)
             }
-            val introModel = introduced && !setup
-            if (introModel) introModelReady = true
-            else if (introduced) { finishIntroduction(); introduced = false }
             app.preparation.clear()
             // The drawer already marks its downloaded model ready when it reopens.
             if (!repeatOpen && !introModel) state.models.firstOrNull { model -> model.id == it.key }?.let { model ->
                 app.notices.value = getString(R.string.model_now_ready, if (model.speakers) getString(R.string.speaker_model) else model.displayName)
+            }
+        }
+    }
+    LaunchedEffect(preparation, introShown, introduced, introModelId, state.loaded, state.loadFailed, state.ready) {
+        if (!introduced || welcomed || introModelId == null) return@LaunchedEffect
+        val current = preparation?.takeIf { it.key == introModelId }
+        when {
+            current is Preparation.Working && introShown && baseModel != null -> {
+                if (intro.step == Step.Model) { intro.go(Step.Download); intro.settled() }
+                intro.downloaded(current.fractionOf(baseModel))
+            }
+            // Without a connection it can fail before the download ever shows.
+            current is Preparation.Failed && introShown && intro.step == Step.Model -> intro.go(Step.Download)
+            preparation == null && (state.loaded || state.loadFailed) && intro.step != Step.Ready -> {
+                // The in-memory attempt is gone after process death. The installed pack is not.
+                val key = introModelId
+                if (key != null && key in state.ready) completeIntroModel(key)
+                else if (intro.step == Step.Download) intro.go(Step.Model)
             }
         }
     }
@@ -514,11 +558,12 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         onDispose { view.keepScreenOn = false }
     }
     SideEffect { if (state.loaded || state.loadFailed) ready = true }
-    StatusBarIcons(dark, blueBelow = { splashShown || motion.blueAtBottom || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .1f) }) { splashOnTop || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .85f) || motion.blueAtTop || motion.cover > .1f || motion.listening > .5f || (screen.place == Place.Saved && savedBlue) }
+    StatusBarIcons(dark, blueBelow = { splashShown || modelScene || motion.blueAtBottom || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .1f) }) { splashOnTop || modelScene || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .85f) || motion.blueAtTop || motion.cover > .1f || motion.listening > .5f || (screen.place == Place.Saved && savedBlue) }
 
     MaterialTheme(theme, typography = notebookType) {
         val wide = phoneLandscape()
-        Scaffold(modifier = Modifier.imePadding().then(if (introShown || page == SettingsPage.Welcome) Modifier.clearAndSetSemantics { } else Modifier), contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout), containerColor = theme.surface, contentColor = theme.onSurface,
+        Scaffold(modifier = Modifier.imePadding().then(if (introShown || page == SettingsPage.Welcome) Modifier.clearAndSetSemantics { } else Modifier), contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
+            containerColor = if (modelScene) reading.field else theme.surface, contentColor = theme.onSurface,
             snackbarHost = {
                 SnackbarHost(snackbar, Modifier.widthIn(max = 680.dp).fillMaxWidth().onSizeChanged { snackbarHeight = it.height }) { data ->
                     Snackbar(data, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), shape = cardShape,
@@ -550,7 +595,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     page == SettingsPage.License -> license.label()
                     else -> page?.let { stringResource(it.title) }
                 }
-                if (title != null) TopAppBar(title = { Text(title) }, navigationIcon = {
+                if (title != null) TopAppBar(title = { Text(title) }, colors = if (modelScene)
+                    TopAppBarDefaults.topAppBarColors(containerColor = reading.field, titleContentColor = Color.White, navigationIconContentColor = Color.White)
+                    else TopAppBarDefaults.topAppBarColors(), navigationIcon = {
                     NotebookIconButton(Glyph.Back, R.string.back, !busy || readerWork || preparation is Preparation.Working, back)
                 }) else Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).drawBehind {
                     drawRect(reading.field, alpha = motion.listening)
@@ -590,7 +637,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     }
                     if (screen.place != Place.Library && screen.place != Place.Reader) Column(motion.entrance(Modifier
                         .graphicsLayer { alpha = if (motion.spreadingOverLibrary) 0f else 1f }
-                        .widthIn(max = if (screen.place == Place.Recorder || screen.place == Place.Saved || screen.place == Place.Transcribing) Dp.Unspecified else 680.dp).fillMaxSize())) {
+                        .widthIn(max = if (modelScene || screen.place == Place.Recorder || screen.place == Place.Saved || screen.place == Place.Transcribing) Dp.Unspecified else 680.dp).fillMaxSize())) {
                     when {
                         recorder -> {
                             val recorded = app.recordedFrames.collectAsStateWithLifecycle()
@@ -609,15 +656,16 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                         }
                         modelsOpen && (state.loaded || state.loadFailed) -> {
                             val attempt = preparation
-                            val candidate = state.models.firstOrNull { it.id == attempt?.key }
-                            if (candidate != null && attempt != null) ModelPreparationScreen(candidate, attempt,
+                            val candidate = preparingModel
+                            if (candidate != null && attempt != null) ModelPreparationScreen(candidate, attempt, reading,
                                 cancel = app.preparation::cancel,
-                                retry = { if ((attempt as? Preparation.Failed)?.online == true) app.preparation.start(candidate.id) else pickPack(candidate.id) },
+                                retry = { if ((attempt as? Preparation.Failed)?.online == true) prepareModel(candidate.id) else pickPack(candidate.id) },
                                 later = back)
                             else NotebookModels(if (onboardingModels) transcriptionModels else modelChoices,
                                 state.packs, state.freeModelSpace, !busy && state.freeModelSpace != null, preferredModel,
-                                download = { app.preparation.start(it.id) }, install = { pickPack(it.id) }, select = { selectPrepared(it.id) },
-                                remove = { removeModelID = it.id }, later = if (onboardingModels && !busy) ({ if (introduced) { finishIntroduction(); introduced = false }; leaveModels() }) else null,
+                                download = { prepareModel(it.id) }, install = { pickPack(it.id) },
+                                select = { if (onboardingModels && introduced) completeIntroModel(it.id) else selectPrepared(it.id) },
+                                remove = { removeModelID = it.id }, later = if (onboardingModels && !busy) ({ if (introduced) finishIntroduction(); leaveModels() }) else null,
                                 readerModel = if (setup && !onboardingModels) ({
                                     ReaderModelCard(state.readerModelUnsupported, state.readerModelInstalled, !busy, download = app.readerGeneration::download, install = { readerModelPicker.launch(arrayOf("*/*")) },
                                         remove = { removeReaderModel = true }, linkFailed = { app.notices.value = getString(R.string.external_link_failed) })
@@ -761,38 +809,15 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         Spacer(Modifier.fillMaxSize().drawBehind { with(motion) { drawSpread(reading.field) } })
         // The library is ready underneath, so the blue can close onto its Record button.
         AnimatedVisibility(introShown, enter = fadeIn(tween(180)), exit = if (intro.step == Step.Leave) ExitTransition.None else fadeOut(tween(180))) {
-            val model = transcriptionModels.firstOrNull { it.guide == ModelGuide.Base }
-            LaunchedEffect(Unit) { intro.run() }
             LaunchedEffect(Unit) {
                 if (intro.step != Step.Launch) return@LaunchedEffect
                 withTimeoutOrNull(900) { snapshotFlow { launched }.first { it } } // Android may open the app without a launch screen.
                 intro.go(Step.Welcome)
             }
-            var leaving by remember { mutableStateOf(false) }
-            LaunchedEffect(preparation, introModelReady) {
-                val current = preparation
-                when {
-                    introModelReady -> { intro.downloaded(1f); intro.settled(); delay(300); leaving = true }
-                    current is Preparation.Working -> {
-                        if (intro.step == Step.Model) { intro.go(Step.Download); intro.settled() }
-                        intro.downloaded(if (model == null) 0f else (current.bytes.toDouble() / model.bytes).toFloat().coerceIn(0f, 1f))
-                    }
-                    // Without a connection it fails before the download ever shows.
-                    current is Preparation.Failed && intro.step == Step.Model -> intro.go(Step.Download)
-                    current == null && intro.step == Step.Download -> intro.go(Step.Model) // Canceled, or Android closed the app meanwhile.
-                }
-            }
-            LaunchedEffect(leaving) {
-                if (!leaving) return@LaunchedEffect
-                finishIntroduction()
-                app.preparation.clear() // Later, after a failed download.
-                intro.leave { recordButton != null }
-                introduced = false
-                introModelReady = false
-            }
-            Onboarding(intro, reading, revisit = false, model, preparation, downloadable = model != null && !busy && state.freeModelSpace != null,
-                record = { recordButton }, download = { model?.let { app.preparation.start(it.id) } }, cancel = app.preparation::cancel, dismiss = app.preparation::clear,
-                others = { onboardingModels = true; setup = true }, leave = { leaving = true })
+            val readyName = introModelId?.let { key -> transcriptionModels.firstOrNull { it.id == key }?.displayName ?: ModelGuide.forId(key)?.displayName }
+            Onboarding(intro, reading, revisit = false, baseModel, preparation, downloadable = baseModel != null && !busy && state.freeModelSpace != null,
+                record = { recordButton }, download = { baseModel?.let { prepareModel(it.id) } }, cancel = app.preparation::cancel, dismiss = app.preparation::clear,
+                others = { onboardingModels = true; setup = true }, leave = ::leaveIntroduction, active = introShown, readyModelName = readyName)
         }
         AnimatedVisibility(page == SettingsPage.Welcome, enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
             val again = rememberSaveable(saver = Introduction.Saver) { Introduction() }
