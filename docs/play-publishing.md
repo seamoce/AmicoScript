@@ -44,8 +44,8 @@ curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/j
                        {"language":"en-US","text":"..."}]}]}' \
   "$API/edits/$EDIT/tracks/alpha"
 
-# 4. commit (or DELETE the edit to abort)
-curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/edits/$EDIT:commit"
+# 4. commit (or DELETE the edit to abort). Keep the braces: zsh reads $EDIT:c as a modifier
+curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/edits/${EDIT}:commit"
 ```
 
 The testers' closed test ("Test chiuso Alpha") is the `alpha` track. `internal`
