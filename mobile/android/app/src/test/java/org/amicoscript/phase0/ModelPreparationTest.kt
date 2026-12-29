@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.IOException
 
 class ModelPreparationTest {
     private val ticket = DownloadTicket("token", "parakeet", "adapter-v1:hash", "Parakeet", 100L)
@@ -45,5 +46,45 @@ class ModelPreparationTest {
         assertEquals(ticket, DownloadTicket.decode(ticket.encode()))
         val mobile = ticket.copy(mobileData = true)
         assertEquals(mobile, DownloadTicket.decode(mobile.encode()))
+    }
+
+    @Test fun aLostConnectionIsWaitedForAndProgressStartsThePatienceAgain() {
+        var now = 0L
+        val patience = TransferPatience { now }
+        assertEquals(1500L, patience.after(IOException()))
+        assertFalse(patience.stalled)
+        repeat(30) { now += 15_000; assertNotNull(patience.after(IOException())) }
+        assertTrue(patience.stalled)
+        assertEquals(15_000L, patience.after(IOException()))
+        patience.progressed()
+        assertFalse(patience.stalled)
+        now += 9 * 60_000
+        assertEquals(1500L, patience.after(IOException()))
+        now += 11 * 60_000
+        assertNull(patience.after(IOException()))
+    }
+
+    @Test fun refusalsWrongFilesAndAFullPhoneDoNotWaitForTheConnection() {
+        val patience = TransferPatience { 0L }
+        repeat(5) { assertNotNull(patience.after(ModelRefused())) }
+        assertNull(patience.after(ModelRefused()))
+        assertNull(TransferPatience { 0L }.after(ModelSpace()))
+        val wrong = TransferPatience { 0L }
+        assertEquals(0L, wrong.after(InvalidWeights()))
+        wrong.progressed()
+        assertNull(wrong.after(InvalidWeights()))
+    }
+
+    @Test fun aTestThatClosesTheAppTwiceDoesNotStartAThirdTime() {
+        var disk: String? = null
+        fun reopened() = TestGuard({ disk }) { disk = it; true }
+        assertTrue(reopened().begin("token"))
+        assertTrue(reopened().begin("token"))
+        assertFalse(reopened().begin("token"))
+        // Retry on screen is a new request, and a test that ends leaves nothing behind.
+        assertTrue(reopened().begin("retry"))
+        reopened().end()
+        assertTrue(reopened().begin("retry"))
+        assertTrue(reopened().begin("retry"))
     }
 }

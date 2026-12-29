@@ -58,7 +58,6 @@
     <string name="transcribing_now">Scrivo…</string>
     <string name="loading_model">Preparo il modello…</string>
     <string name="transcription_background">Puoi uscire dall’app, ma se la tieni aperta finisce molto prima. Ogni riga scritta è già salvata.</string>
-    <string name="transcription_foreground">Tieni l’app aperta. Senza i controlli nelle notifiche, la trascrizione si mette in pausa quando esci.</string>
     <string name="playback_position">%1$s di %2$s</string>
     <string name="playback_seek">Posizione di riproduzione</string>
     <string name="playback_speed">Velocità di riproduzione: %1$s</string>

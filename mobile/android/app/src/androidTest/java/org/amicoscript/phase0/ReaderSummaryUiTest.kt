@@ -65,7 +65,11 @@ class ReaderSummaryUiTest {
                 }
                 if (InstrumentationRegistry.getArguments().getString("summaryOffline") == "true") {
                     click(R.string.model_download)
-                    await("actionable offline error") { node(R.string.download_offline) != null }
+                    await("offline download waits for Wi-Fi") { node(R.string.download_wifi) != null }
+                    click(R.string.cancel)
+                    await("Models after canceling") { app.preparation.state.value == null && node(R.string.cancel) == null }
+                    instrumentation.runOnMainSync { (activity as MainActivity).onBackPressedDispatcher.onBackPressed() }
+                    await("the Summary tab again") { selected(R.string.summary_heading) }
                     assertFalse(app.readerModel.ready)
                 }
             } else {

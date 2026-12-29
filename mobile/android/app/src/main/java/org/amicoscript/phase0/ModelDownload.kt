@@ -34,6 +34,7 @@ internal const val MODEL_CHANNEL = "model-download"
 private const val MODEL_NOTIFICATION = 32
 private const val DOWNLOAD_JOB = 320
 private const val TICKET = "download-ticket"
+internal const val EXTRA_MODELS = "models"
 
 internal object ModelDownload {
     fun start(app: PhaseApp, ticket: DownloadTicket, remaining: Long): Boolean = runCatching {
@@ -54,15 +55,16 @@ internal object ModelDownload {
     /** JobScheduler retries its own stops; only the legacy service may need a visible restart. */
     fun restore(app: PhaseApp, ticket: DownloadTicket): Boolean = runCatching {
         if (Build.VERSION.SDK_INT >= 34) {
-            app.getSystemService(JobScheduler::class.java).getPendingJob(DOWNLOAD_JOB)?.extras?.getString(TICKET) == ticket.token
-        } else {
-            val userStopped = Build.VERSION.SDK_INT >= 30 && app.getSystemService(ActivityManager::class.java)
-                .getHistoricalProcessExitReasons(app.packageName, 0, 1).any {
-                    it.timestamp >= ticket.submittedAt && it.reason == ApplicationExitInfo.REASON_USER_REQUESTED
-                }
-            app.visible && !userStopped && startService(app, ticket)
-        }
+            // A restart of the phone or an update of the app loses the job, not the files.
+            app.getSystemService(JobScheduler::class.java).getPendingJob(DOWNLOAD_JOB)?.extras?.getString(TICKET) == ticket.token ||
+                !userStopped(app, ticket) && start(app, ticket, app.pack(ticket.key)?.let(app.store(ticket.key)::remaining) ?: 0L)
+        } else app.visible && !userStopped(app, ticket) && startService(app, ticket)
     }.getOrDefault(false)
+
+    private fun userStopped(app: PhaseApp, ticket: DownloadTicket) = Build.VERSION.SDK_INT >= 30 &&
+        app.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(app.packageName, 0, 1).any {
+            it.timestamp >= ticket.submittedAt && it.reason == ApplicationExitInfo.REASON_USER_REQUESTED
+        }
 
     private fun startService(app: PhaseApp, ticket: DownloadTicket) = app.startForegroundService(
         Intent(app, ModelDownloadService::class.java).putExtra(TICKET, ticket.encode())) != null
@@ -84,7 +86,8 @@ private fun PhaseApp.downloadNote(ticket: DownloadTicket, state: Preparation? = 
     val working = state as? Preparation.Working
     val final = state is Preparation.Ready || state is Preparation.Failed
     val home = PendingIntent.getActivity(this, MODEL_NOTIFICATION, Intent(this, MainActivity::class.java)
-        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
+        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(EXTRA_MODELS, state is Preparation.Failed),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     val progress: Int? = working?.takeIf { total > 0 }?.let { (100.0 * it.bytes / total).toInt().coerceIn(0, 100) }
     val detail = when {
         state is Preparation.Ready -> getString(R.string.download_notice_ready)
@@ -93,7 +96,7 @@ private fun PhaseApp.downloadNote(ticket: DownloadTicket, state: Preparation? = 
         working?.loading == true -> getString(R.string.model_testing)
         working?.waitingForSlot == true -> getString(R.string.download_notice_waiting)
         working?.waitingForWifi == true -> getString(R.string.download_notice_wifi)
-        working?.queued == true -> getString(R.string.download_notice_queued)
+        working?.queued == true || working?.stalled == true -> getString(R.string.download_notice_queued)
         progress != null -> getString(R.string.download_notice_progress, progress)
         else -> getString(R.string.model_connecting)
     }
@@ -149,11 +152,19 @@ internal class ModelDownloadJob : JobService() {
     private val app get() = application as PhaseApp
     private var attempt: DownloadAttempt? = null
     private var observing: Job? = null
+    private var network: Network? = null // The one the attempt uses.
 
     override fun onStartJob(params: JobParameters): Boolean {
         val ticket = app.preparation.pending(params.extras.getString(TICKET)) ?: return false
         // Required even when notification permission is denied; Android can show the job in Task Manager.
         setNotification(params, MODEL_NOTIFICATION, app.downloadNote(ticket), JOB_END_NOTIFICATION_POLICY_DETACH)
+        transfer(params, ticket)
+        observing = app.watchDownload(ticket) { setNotification(params, MODEL_NOTIFICATION, it, JOB_END_NOTIFICATION_POLICY_DETACH) }
+        return true
+    }
+
+    private fun transfer(params: JobParameters, ticket: DownloadTicket) {
+        network = params.network
         val source = params.network?.let(PinnedHttps::open) ?: RangeSource { _, _, _, _ -> throw IOException("No job network") }
         attempt = app.preparation.begin(ticket, source) { result ->
             attempt = null
@@ -161,8 +172,14 @@ internal class ModelDownloadJob : JobService() {
             app.finishDownload(ticket, result)
             jobFinished(params, false)
         }
-        observing = app.watchDownload(ticket) { setNotification(params, MODEL_NOTIFICATION, it, JOB_END_NOTIFICATION_POLICY_DETACH) }
-        return true
+    }
+
+    /** From mobile data to Wi-Fi the job goes on, but the old network is about to disappear: continue on the new one. */
+    override fun onNetworkChanged(params: JobParameters) {
+        val ticket = attempt?.ticket ?: return
+        val working = app.preparation.state.value as? Preparation.Working
+        if (params.network == null || params.network == network || working?.loading == true || working?.waitingForSlot == true) return
+        if (app.preparation.pending(ticket.token) != null) transfer(params, ticket)
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
@@ -171,6 +188,7 @@ internal class ModelDownloadJob : JobService() {
         observing?.cancel()
         val retry = params.stopReason != JobParameters.STOP_REASON_USER && app.preparation.pending(active.ticket.token) != null
         app.preparation.stop(active, retry)
+        if (retry && app.preparation.allHere(active.ticket)) { ModelDownload.finishHere(app, active.ticket); return false }
         if (retry) app.showQueuedDownload(active.ticket)
         else app.finishDownload(active.ticket, app.preparation.state.value as? Preparation.Failed)
         return retry

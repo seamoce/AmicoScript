@@ -119,6 +119,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun receive(incoming: Intent?) {
+        if (incoming?.getBooleanExtra(EXTRA_MODELS, false) == true) {
+            setIntent(Intent(this, MainActivity::class.java))
+            app.modelsRequested.value = true
+            return
+        }
         if (incoming?.action != Intent.ACTION_SEND) return
         setIntent(Intent(this, MainActivity::class.java))
         val uri = runCatching {
@@ -222,6 +227,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val modelDialogs = rememberModelDialogs()
     val repeat = rememberRetranscribeRequest()
     var repeatPreparation by rememberSaveable { mutableStateOf(false) }
+    // The recording that is waiting for the choice of a model. It is written as soon as that model is ready.
+    var transcribeNext by rememberSaveable { mutableStateOf<String?>(null) }
     // The recording whose Summary tab opened the download: Back returns to that tab.
     var summaryClip by rememberSaveable { mutableStateOf<String?>(null) }
     val recording = rememberRecordingActions(this, app, rev) { libraryDialogs.filter.place?.folder }
@@ -230,6 +237,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         if (app.preparation.state.value is Preparation.Working) return
         if (introduced && !welcomed && (!setup || onboardingModels)) introModelId = key
         repeatPreparation = !setup && repeat.clip != null
+        if (transcribes(key) && !repeatPreparation) { app.queuedRecordings.choose(key, transcribeNext); transcribeNext = null }
         app.preparation.start(key, uri)
         if (uri == null) recording.announceDownloads()
     }
@@ -380,6 +388,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     }
     fun selectPrepared(key: String) {
         rememberModel(key)
+        app.queuedRecordings.choose(key, transcribeNext)
+        transcribeNext = null
+        app.changed()
         setup = false
         onboardingModels = false
     }
@@ -469,7 +480,31 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         if (repeatPreparation) { repeatPreparation = false; repeat.close() }
         setup = false
         onboardingModels = false
+        transcribeNext = null
         app.preparation.clear()
+    }
+    val arriving = working?.takeIf { it.online && !it.canceling && transcribes(it.key) }
+    // Android closed the app during the first download: the introduction starts again, but shows the one already running.
+    LaunchedEffect(introduced, welcomed, arriving?.key) {
+        if (introduced && !welcomed && introModelId == null) introModelId = arriving?.key
+    }
+    // Asking for a model from a recording means asking for its text.
+    fun chooseModelFor(clip: Clip) {
+        if (arriving != null) app.queuedRecordings.choose(arriving.key, clip.id) else transcribeNext = clip.id
+        setup = true
+    }
+    val modelsRequested by app.modelsRequested.collectAsStateWithLifecycle()
+    LaunchedEffect(modelsRequested, busy, introShown, state.loaded) {
+        if (!modelsRequested || busy || !state.loaded) return@LaunchedEffect
+        if (!introShown) { page = null; setup = true }
+        app.modelsRequested.value = false
+    }
+    // Whoever left the download screen learns here that it stopped, even with notifications off.
+    LaunchedEffect(preparation) {
+        val failed = preparation as? Preparation.Failed ?: return@LaunchedEffect
+        if (!introShown && !modelsOpen && !modelsRequested) app.pack(failed.key)?.let { model ->
+            app.notices.value = getString(R.string.model_not_ready, if (model.speakers) getString(R.string.speaker_model) else model.displayName)
+        }
     }
     fun screenBack() = ScreenBackState(busy, readerWork, preparation.takeIf { screen.place == Place.Models },
         setup, onboardingModels, page, diagnosticRun != null)
@@ -719,7 +754,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             // Never show the previous version's text while the new run loads.
                             val current = run?.takeIf { wanted.run == null || it.id == wanted.run }
                             TranscribingScreen(clip, state.waveform, { app.clips.measureWaveform(clip) }, current, state.lines.takeIf { current != null }.orEmpty(),
-                            preparing = op?.fraction == null, pausing = op?.pausing == true, backgroundControls = recording.asrControls, palette = reading, notice = noticeParts,
+                            preparing = op?.fraction == null, pausing = op?.pausing == true, palette = reading, notice = noticeParts,
                             pause = { op?.let { app.command(TranscribeService::class.java, it.id, PAUSE) } })
                         }
                         Place.Saved -> RecordedWave(app.levels, state.clip?.takeIf { it.id == wanted.clip },
@@ -811,7 +846,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                                 Text(stringResource(R.string.transcribe))
                                             }
                                         }
-                                        run == null -> TextButton(onClick = { setup = true }, enabled = !busy) { Text(stringResource(R.string.choose_model)) }
+                                        run == null -> TextButton(onClick = { chooseModelFor(clip) }, enabled = !busy) {
+                                            Text(stringResource(if (arriving == null) R.string.choose_model else R.string.summary_model_arriving))
+                                        }
                                         resumeModel != null -> {
                                             TranscriptionEstimate(state.paces[resumeModel.id], run.duration - run.completedSeconds)
                                             Button(enabled = !busy, colors = cobaltButton(), onClick = { app.startRun(clip, resumeModel, run) }) {
@@ -866,9 +903,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         if (clip != null && review != null && showSaveReview(review, busy, modelsOpen, page, raisedClip == clip.id)) {
             val close = { app.selection.value = Selection(); searching = false; query = "" }
             val continuing = run?.takeIf { resumable && it.model == preferredReady?.id }
-            SaveReviewSheet(app, clip, state.organization, state.people, review, close, ready = preferredReady != null,
+            SaveReviewSheet(app, clip, state.organization, state.people, review, close, ready = preferredReady != null, arriving = arriving != null,
                 pace = state.paces[preferredReady?.id], remaining = clip.duration - (continuing?.completedSeconds ?: 0.0), transcribe = {
-                if (preferredReady == null) setup = true
+                if (preferredReady == null) chooseModelFor(clip)
                 else {
                     searching = false; query = ""
                     app.selection.value = selected.copy(review = null)

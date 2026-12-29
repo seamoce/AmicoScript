@@ -8,7 +8,7 @@
     <string name="reader_model_ram_unsupported">Android rileva meno dei 5 GiB di RAM necessari per riassunti e titoli suggeriti. Puoi comunque trascrivere l’audio.</string>
     <string name="reader_model_source">Apri la fonte del modello</string>
     <string name="reader_model_install">Installa da File</string>
-    <string name="reader_model_download_failed">Non è stato possibile scaricare il modello di lettura. Verifica la connessione e lo spazio libero, poi riprova.</string>
+    <string name="reader_model_download_failed">Controlla la connessione e riprova: riparte da dov’era.</string>
     <string name="reader_model_copying">Copio e verifico il modello di lettura…</string>
     <string name="reader_model_testing">Verifico il funzionamento del modello su questo telefono…</string>
     <string name="reader_model_failed">Non è stato possibile preparare il modello di lettura su questo telefono.</string>

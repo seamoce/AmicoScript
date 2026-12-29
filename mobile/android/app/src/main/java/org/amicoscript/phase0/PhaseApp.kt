@@ -64,6 +64,8 @@ internal class PhaseApp : Application() {
     val operation = MutableStateFlow<Operation?>(null)
     val notices = MutableStateFlow<String?>(null)
     val revision = MutableStateFlow(0)
+    /** From the notification of a failed download. */
+    val modelsRequested = MutableStateFlow(false)
     val selection = MutableStateFlow(Selection())
     val pausedCapture = MutableStateFlow<PendingDraft?>(null)
     val micLive = MutableStateFlow(false)

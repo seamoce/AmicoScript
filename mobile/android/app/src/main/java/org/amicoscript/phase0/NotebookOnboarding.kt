@@ -119,7 +119,7 @@ internal fun Onboarding(
         working?.canceling == true -> stringResource(R.string.download_canceling)
         working?.loading == true -> stringResource(R.string.model_testing)
         waiting -> null
-        working?.queued == true && working.bytes > 0 -> stringResource(R.string.download_notice_queued)
+        working?.stalled == true || working?.queued == true && working.bytes > 0 -> stringResource(R.string.download_notice_queued)
         working?.online == true && working.bytes == 0L -> stringResource(R.string.model_connecting)
         else -> null
     }
@@ -232,10 +232,6 @@ internal fun Onboarding(
         }) else if (!preparationOnly) Spacer(Modifier.fillMaxSize().drawBehind {
             if (time[Part.Model] > .5f) drawCard(time, stage, scene, modelCard, colors.surfaceContainerLow, colors.primaryContainer)
         })
-        if (drawn && playable && step == Step.Download && working != null) Spacer(Modifier
-            .offset { IntOffset(stage.left.toInt(), (stage.waveY(2f) - 60 * stage.unit).toInt()) }
-            .size((SCENE_WIDTH * scale).dp, (120 * scale).dp)
-            .pointerInput(touch, ticks) { touchWave(touch, BARS, ticks) })
         if (!preparationOnly) Icon(painterResource(R.drawable.ic_amico_mark), null, Modifier.size(160.dp).graphicsLayer {
             val up = time[Part.MarkUp]
             val gather = time[Part.MarkGather]
@@ -323,7 +319,7 @@ internal fun Onboarding(
                 .heightIn(max = (tallest - later).coerceAtLeast(48.dp)).onSizeChanged { downloadHeight = it.height }) {
                 if (model != null) {
                     val title = when {
-                        failed != null -> R.string.model_preparation_failed
+                        failed != null -> if (failed.stoppedArriving) R.string.model_download_stopped else R.string.model_preparation_failed
                         working?.loading == true -> R.string.model_testing_named
                         working?.online == false -> R.string.model_verifying_named
                         waiting -> R.string.download_wifi
@@ -347,6 +343,12 @@ internal fun Onboarding(
                     if (preparationOnly) name else stringResource(R.string.intro_ready_detail, readyModelName ?: name), palette)
             }
         }
+
+        // Above the words: those of the other steps are invisible, but would still take the touch.
+        if (drawn && playable && step == Step.Download && working != null) Spacer(Modifier
+            .offset { IntOffset(stage.left.toInt(), (stage.waveY(2f) - 60 * stage.unit).toInt()) }
+            .size((SCENE_WIDTH * scale).dp, (120 * scale).dp)
+            .pointerInput(touch, ticks) { touchWave(touch, BARS, ticks) })
 
         // Three short bars, and a way past them.
         val passing = step in Step.Record..Step.Reread && !(revisit && step == last)

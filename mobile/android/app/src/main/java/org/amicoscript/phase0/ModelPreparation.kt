@@ -29,10 +29,15 @@ internal sealed interface Preparation {
     data class Working(override val key: String, val online: Boolean, val bytes: Long = 0, val loading: Boolean = false,
                        val canceling: Boolean = false, val waitingForSlot: Boolean = false, val queued: Boolean = false,
                        /** Queued until there is a connection without a data limit; the person can choose not to wait. */
-                       val waitingForWifi: Boolean = false) : Preparation
+                       val waitingForWifi: Boolean = false,
+                       /** Nothing arrives, but the download goes on by itself as soon as it can. */
+                       val stalled: Boolean = false) : Preparation
     data class Ready(override val key: String) : Preparation
     data class Failed(override val key: String, val online: Boolean, @get:StringRes val reason: Int) : Preparation
 }
+
+/** The files did not all arrive, as opposed to a model that does not work here. */
+internal val Preparation.Failed.stoppedArriving get() = reason in listOf(R.string.download_failed, R.string.download_offline, R.string.reader_model_download_failed)
 
 internal fun Preparation.Working.fractionOf(model: Model) = (bytes.toDouble() / model.bytes).toFloat().coerceIn(0f, 1f)
 
@@ -54,6 +59,45 @@ internal class DownloadAttempt(val ticket: DownloadTicket) {
 /** Hotspots and roaming count as limited, as Android sees them. */
 internal fun NetworkCapabilities.unmetered() = hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
 
+/** What to do after a connection failure. Only failures in a row count: a long download can meet many short ones. */
+internal class TransferPatience(private val now: () -> Long) {
+    private var failures = 0
+    private var since = 0L
+    private var replaced = false
+
+    fun progressed() { failures = 0 }
+
+    /** How long to wait before the next try, or null to give up. */
+    fun after(failure: IOException): Long? {
+        if (failure is ModelSpace) return null
+        // The wrong bytes are already gone from the disk: ask for them once more, not forever.
+        if (failure is InvalidWeights) return if (replaced) null else 0L.also { replaced = true }
+        if (failures++ == 0) since = now()
+        if (failure is ModelRefused && failures > REFUSALS || now() - since > PATIENCE_MS) return null
+        return (failures * 1500L).coerceAtMost(15_000L)
+    }
+
+    /** One failure is a hiccup. After two, say that it is waiting. */
+    val stalled get() = failures > 1
+
+    private companion object {
+        const val REFUSALS = 5
+        const val PATIENCE_MS = 10 * 60 * 1000L
+    }
+}
+
+/** The test loads a whole model, and Android can close the app for it. After two such ends it must not start by itself again. */
+internal class TestGuard(private val read: () -> String?, private val write: (String?) -> Boolean) {
+    fun begin(token: String): Boolean {
+        val ended = read()?.split('\n')?.takeIf { it.size == 2 && it[0] == token }?.get(1)?.toIntOrNull() ?: 0
+        if (ended >= 2) { write(null); return false }
+        write("$token\n${ended + 1}")
+        return true
+    }
+    /** Reached only if the app is still alive. */
+    fun end() { write(null) }
+}
+
 /** Wait without reserving the slot; claim can lose a race after the flow wakes. */
 internal suspend fun <T : Any> awaitProbeSlot(operation: MutableStateFlow<T?>, attempt: DownloadAttempt, claim: () -> String?): String {
     while (true) {
@@ -74,22 +118,25 @@ internal class ModelPreparation(private val app: PhaseApp) {
     private val staging = Mutex()
     private var zipCancel: AtomicBoolean? = null
     private val connectivity = app.getSystemService(ConnectivityManager::class.java)
+    private val tests = TestGuard({ prefs.getString("test", null) }) { prefs.edit().putString("test", it).commit() }
     private var unmetered = connectivity.run { getNetworkCapabilities(activeNetwork)?.unmetered() == true }
-    val state = MutableStateFlow<Preparation?>(ticket?.let { Preparation.Working(it.key, true, canceling = canceling, queued = true, waitingForWifi = needsWifi(it)) })
+    private var online = !offline()
+    val state = MutableStateFlow<Preparation?>(ticket?.let { Preparation.Working(it.key, true, canceling = canceling, queued = true, waitingForWifi = needsWifi(it), stalled = offline()) })
 
     init {
         // Android can stop the job before the active network changes, so what the screen says follows the network itself.
         runCatching {
             connectivity.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-                override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = connected(capabilities.unmetered())
-                override fun onLost(network: Network) = connected(false)
+                override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = connected(capabilities.unmetered(), true)
+                override fun onLost(network: Network) = connected(free = false, any = false)
             }, Handler(Looper.getMainLooper()))
         }
     }
 
-    private fun connected(free: Boolean) {
-        if (unmetered == free) return
+    private fun connected(free: Boolean, any: Boolean) {
+        if (unmetered == free && online == any) return
         unmetered = free
+        online = any
         refreshWaiting()
         app.announceDownload()
     }
@@ -101,11 +148,10 @@ internal class ModelPreparation(private val app: PhaseApp) {
         val store = app.store(key)
         if (store.ready(model)) { state.value = Preparation.Ready(key); return }
         val remaining = store.remaining(model)
-        if (remaining > 0 && offline()) { state.value = Preparation.Failed(key, true, R.string.download_offline); return }
         val next = DownloadTicket(UUID.randomUUID().toString(), key, model.revision,
             if (model.speakers) app.getString(R.string.speaker_model) else model.displayName, System.currentTimeMillis())
         if (!save(next)) { state.value = downloadFailed(key); return }
-        state.value = Preparation.Working(key, true, model.bytes - remaining, queued = true, waitingForWifi = remaining > 0 && needsWifi(next))
+        state.value = Preparation.Working(key, true, model.bytes - remaining, queued = true, waitingForWifi = remaining > 0 && needsWifi(next), stalled = remaining > 0 && offline())
         // An earlier test failed, for instance for lack of memory. The files are here, so no connection is needed.
         if (remaining == 0L) { ModelDownload.finishHere(app, next); return }
         if (!ModelDownload.start(app, next, remaining)) failStart(next)
@@ -124,8 +170,13 @@ internal class ModelPreparation(private val app: PhaseApp) {
 
     fun refreshWaiting() {
         val saved = ticket ?: return
-        state.update { if (it is Preparation.Working && it.queued) it.copy(waitingForWifi = needsWifi(saved)) else it }
+        state.update { if (it is Preparation.Working && it.queued) it.copy(waitingForWifi = needsWifi(saved), stalled = offline()) else it }
     }
+
+    /** Only the local test is left, and that needs no connection. */
+    fun allHere(saved: DownloadTicket): Boolean = runCatching {
+        app.pack(saved.key)?.takeIf { it.revision == saved.revision }?.let { app.store(saved.key).remaining(it) == 0L }
+    }.getOrNull() == true
 
     private fun needsWifi(saved: DownloadTicket) = !saved.mobileData && !unmetered
 
@@ -135,11 +186,9 @@ internal class ModelPreparation(private val app: PhaseApp) {
         refreshWaiting()
         if (!restoring) return
         restoring = false
-        val model = app.pack(saved.key)?.takeIf { it.revision == saved.revision }
-        // Only the local test is left, and that needs no connection.
-        if (current == null && model != null && app.store(saved.key).remaining(model) == 0L) { ModelDownload.finishHere(app, saved); return }
+        if (current == null && allHere(saved)) { ModelDownload.finishHere(app, saved); return }
         if (!ModelDownload.restore(app, saved)) {
-            // A Task Manager stop removes the job. Do not silently schedule it again.
+            // Stopped on purpose, or Android refused it. Do not silently schedule it again.
             app.io.launch {
                 val ready = runCatching { app.pack(saved.key)?.let(app.store(saved.key)::ready) == true }.getOrDefault(false)
                 withContext(Dispatchers.Main.immediate) {
@@ -157,7 +206,7 @@ internal class ModelPreparation(private val app: PhaseApp) {
         val attempt = DownloadAttempt(saved)
         current?.stopped?.value = true
         current = attempt
-        state.update { if (it is Preparation.Working) it.copy(queued = false, waitingForWifi = false) else it }
+        state.update { if (it is Preparation.Working) it.copy(queued = false, waitingForWifi = false, stalled = false) else it }
         app.io.launch {
             val result = staging.withLock { transfer(attempt, source) }
             withContext(Dispatchers.Main.immediate) {
@@ -177,7 +226,7 @@ internal class ModelPreparation(private val app: PhaseApp) {
         if (pending(attempt.ticket.token) == null) return
         if (retry) {
             restoring = true
-            state.update { if (it is Preparation.Working) it.copy(loading = false, waitingForSlot = false, queued = true, waitingForWifi = needsWifi(attempt.ticket)) else it }
+            state.update { if (it is Preparation.Working) it.copy(loading = false, waitingForSlot = false, queued = true, waitingForWifi = needsWifi(attempt.ticket), stalled = offline()) else it }
         } else finish(attempt.ticket, downloadFailed(attempt.ticket.key))
     }
 
@@ -252,9 +301,10 @@ internal class ModelPreparation(private val app: PhaseApp) {
             val model = checkNotNull(app.pack(key))
             val store = app.store(key)
             check(model.revision == attempt.ticket.revision)
-            val progress = modelProgress(model) { update { copy(bytes = it) } }
-            // Short network failures can recover while the service is still active; a system stop is not a failure.
-            var retries = 0
+            val patience = TransferPatience(SystemClock::elapsedRealtime)
+            var shown = model.bytes - store.remaining(model)
+            val progress = modelProgress(model) { update { copy(bytes = it, stalled = stalled && it <= shown) }; shown = it }
+            // Network failures can recover while the service is still active; a system stop is not a failure.
             var left = store.remaining(model)
             while (true) {
                 try {
@@ -263,20 +313,29 @@ internal class ModelPreparation(private val app: PhaseApp) {
                         val slot = awaitProbeSlot(app.operation, attempt) { app.claim("model", app.getString(R.string.prepare_model)) }
                         try {
                             probing = true
-                            update { copy(loading = true, waitingForSlot = false) }
-                            probe()
+                            update { copy(loading = true, waitingForSlot = false, stalled = false) }
+                            check(tests.begin(attempt.ticket.token)) { "The app was closed during the test" }
+                            try {
+                                probe()
+                            } catch (e: Exception) {
+                                // Memory can be short for a moment. The second answer counts.
+                                if (e is CancellationException) throw e
+                                delay(1500)
+                                attempt.checkActive()
+                                probe()
+                            } finally { tests.end() }
                         } finally { app.release(slot) }
                     }
                     break
                 } catch (e: IOException) {
                     attempt.checkActive()
-                    if (probing || e is ModelSpace || e is InvalidWeights) throw e
-                    // Only failures in a row count: a long download can meet many short ones.
+                    if (probing) throw e
                     val now = store.remaining(model)
-                    if (now < left) retries = 0
+                    if (now < left) patience.progressed()
                     left = now
-                    if (retries == 5) throw e
-                    delay(++retries * 1500L)
+                    val wait = patience.after(e) ?: throw e
+                    update { copy(bytes = model.bytes - now, stalled = patience.stalled) }
+                    delay(wait)
                 }
             }
             Preparation.Ready(key)

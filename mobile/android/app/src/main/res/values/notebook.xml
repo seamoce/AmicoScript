@@ -58,7 +58,6 @@
     <string name="transcribing_now">Transcribing…</string>
     <string name="loading_model">Preparing the model…</string>
     <string name="transcription_background">You can leave the app, but it finishes much sooner if you keep it open. Every written line is saved.</string>
-    <string name="transcription_foreground">Keep the app visible. Without notification controls, leaving pauses transcription.</string>
     <string name="playback_position">%1$s of %2$s</string>
     <string name="playback_seek">Playback position</string>
     <string name="playback_speed">Playback speed: %1$s</string>

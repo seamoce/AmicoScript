@@ -8,7 +8,7 @@
     <string name="reader_model_ram_unsupported">Android reports less than the 5 GiB of RAM needed for summaries and suggested titles. You can still transcribe audio.</string>
     <string name="reader_model_source">Open model source</string>
     <string name="reader_model_install">Install from Files</string>
-    <string name="reader_model_download_failed">Could not download the reader model. Check your connection and free space, then try again.</string>
+    <string name="reader_model_download_failed">Check your connection and try again: it continues where it stopped.</string>
     <string name="reader_model_copying">Copying and verifying the reader model…</string>
     <string name="reader_model_testing">Testing the reader model on this phone…</string>
     <string name="reader_model_failed">Could not prepare the reader model on this phone.</string>

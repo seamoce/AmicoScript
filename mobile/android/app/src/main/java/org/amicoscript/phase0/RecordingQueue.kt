@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Only the recording save path adds entries. IDs and model IDs never leave the device. */
+/** Entries come from the recording save path, or from a request to transcribe made before there was a model. IDs and model IDs never leave the device. */
 internal class RecordingQueue(saved: Set<String>, private val persist: (Set<String>) -> Boolean) {
     private val entries = MutableStateFlow(saved.mapNotNull { entry ->
         val clip = entry.substringBefore('/')
@@ -19,6 +19,9 @@ internal class RecordingQueue(saved: Set<String>, private val persist: (Set<Stri
 
     @Synchronized fun add(clip: String, model: String) = replace(pending.value + (clip to model))
     @Synchronized fun drop(clip: String) = replace(pending.value - clip)
+
+    /** Everything that waits, and [clip] if there is one, now waits for the model just chosen. */
+    @Synchronized fun choose(model: String, clip: String? = null) = replace((pending.value.keys + listOfNotNull(clip)).associateWith { model })
 
     fun next(exists: (String) -> Boolean, hasRun: (String) -> Boolean, ready: (String) -> Boolean,
              attempted: Set<String>, snapshot: Map<String, String> = pending.value): Pair<String, String>? {

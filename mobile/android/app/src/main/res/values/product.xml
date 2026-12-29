@@ -153,12 +153,14 @@
         <item>Taking a breath</item>
         <item>Listening to silence</item>
     </string-array>
-    <string name="model_preparation_failed">Could not set up the model</string>
-    <string name="download_offline">No internet connection. Connect and retry, or install a model ZIP from Files.</string>
-    <string name="download_failed">Could not download the model. Check your connection and free space, or try a ZIP from Files.</string>
+    <string name="model_preparation_failed">The model isn’t working yet</string>
+    <string name="model_download_stopped">The download stopped</string>
+    <string name="model_not_ready">%1$s isn’t ready. Open Models to try again.</string>
+    <string name="download_offline">There is no internet. Connect and try again: it continues where it stopped.</string>
+    <string name="download_failed">Check your connection and try again: it continues where it stopped.</string>
     <string name="download_space">There is not enough free space for this model.</string>
-    <string name="download_integrity">The files do not match the pinned model. Nothing was installed.</string>
-    <string name="model_probe_failed">The local model test failed. Nothing was installed.</string>
+    <string name="download_integrity">The files that arrived are not the right ones for this model. Try again.</string>
+    <string name="model_probe_failed">The test on this phone did not work. Close other apps and try again. If that is not enough, choose another model.</string>
     <string name="model_pack_failed">Could not read the model pack. Check the selected file and free space.</string>
     <string name="download_canceling">Canceling model setup…</string>
     <string name="model_now_ready">%1$s is ready offline.</string>
@@ -199,7 +201,6 @@
     <string name="asr_estimate_unavailable">No time estimate yet: there is no completed speech transcription with this model on this phone.</string>
     <string name="asr_notification_progress">%1$s of %2$s saved</string>
     <string name="asr_done">Transcription complete.</string>
-    <string name="asr_paused_notification">Paused because notification controls were unavailable. Resume in the app.</string>
     <string name="asr_paused_timeout">Android ended background processing. Resume in the app.</string>
     <string name="asr_paused">Paused. Committed text is saved.</string>
     <string name="asr_stopped">Transcription stopped. Check storage and the model pack. Previously saved text is unchanged.</string>

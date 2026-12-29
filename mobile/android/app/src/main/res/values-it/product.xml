@@ -151,12 +151,14 @@
         <item>Prendo fiato</item>
         <item>Ascolto il silenzio</item>
     </string-array>
-    <string name="model_preparation_failed">Impossibile preparare il modello</string>
-    <string name="download_offline">Nessuna connessione a internet. Collegati e riprova, oppure installa uno ZIP del modello da File.</string>
-    <string name="download_failed">Impossibile scaricare il modello. Verifica la connessione e lo spazio libero, oppure prova uno ZIP da File.</string>
+    <string name="model_preparation_failed">Il modello non funziona ancora</string>
+    <string name="model_download_stopped">Lo scaricamento si è fermato</string>
+    <string name="model_not_ready">%1$s non è pronto. Apri Modelli per riprovare.</string>
+    <string name="download_offline">Non c’è internet. Collegati e riprova: riparte da dov’era.</string>
+    <string name="download_failed">Controlla la connessione e riprova: riparte da dov’era.</string>
     <string name="download_space">Spazio libero insufficiente per questo modello.</string>
-    <string name="download_integrity">I file non corrispondono alla versione prevista del modello. Non è stato installato nulla.</string>
-    <string name="model_probe_failed">La prova locale del modello non è riuscita. Non è stato installato nulla.</string>
+    <string name="download_integrity">I file arrivati non sono quelli giusti per questo modello. Riprova.</string>
+    <string name="model_probe_failed">La prova su questo telefono non è riuscita. Chiudi le altre app e riprova. Se non basta, scegli un altro modello.</string>
     <string name="model_pack_failed">Impossibile leggere il pacchetto del modello. Controlla il file selezionato e lo spazio libero.</string>
     <string name="download_canceling">Annullamento della preparazione…</string>
     <string name="model_now_ready">%1$s è pronto offline.</string>
@@ -197,7 +199,6 @@
     <string name="asr_estimate_unavailable">Stima non disponibile: su questo telefono non hai ancora completato una trascrizione con questo modello.</string>
     <string name="asr_notification_progress">Salvati %1$s di %2$s</string>
     <string name="asr_done">Trascrizione completata.</string>
-    <string name="asr_paused_notification">In pausa perché i controlli nella notifica non erano disponibili. Riprendi nell’app.</string>
     <string name="asr_paused_timeout">Android ha interrotto la trascrizione in background. Riprendi nell’app.</string>
     <string name="asr_paused">In pausa. Il testo scritto è salvato.</string>
     <string name="asr_stopped">Trascrizione interrotta. Controlla lo spazio e il modello. Il testo già salvato è intatto.</string>

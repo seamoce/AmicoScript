@@ -43,4 +43,13 @@ class RecordingQueueTest {
         assertFalse(transcribes(SPEAKER_MODEL))
         assertFalse(transcribes(READER_MODEL))
     }
+
+    @Test fun aRecordingMadeBeforeAnyModelIsWrittenWithTheOneChosenLater() {
+        val queue = open()
+        assertTrue(queue.choose("parakeet", "first"))
+        assertNull(open().next({ true }, { false }, { false }, emptySet()))
+        // Parakeet was canceled for a smaller model: whatever waited follows the new choice.
+        assertTrue(queue.choose("base"))
+        assertEquals("first" to "base", open().next({ true }, { false }, { it == "base" }, emptySet()))
+    }
 }

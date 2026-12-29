@@ -59,10 +59,8 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
             finish(id)
             return Service.START_NOT_STICKY
         }
-        app.onHidden = {
-            leftScreen = true
-            if (!app.controls(ASR_CHANNEL)) pause("notification_unavailable")
-        }
+        // It goes on without notifications too: it only reads a saved file, and Android still lists it among active apps.
+        app.onHidden = { leftScreen = true }
         app.io.launch {
             try {
                 val model = app.models.get(modelID)
@@ -150,7 +148,6 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                     } catch (e: CancellationException) {
                         outcome = stop.get() ?: "interrupted"
                         app.notices.value = getString(when (outcome) {
-                            "notification_unavailable" -> R.string.asr_paused_notification
                             "foreground_service_timeout" -> R.string.asr_paused_timeout
                             else -> R.string.asr_paused
                         })
@@ -202,10 +199,6 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
         wakeLock.getAndSet(null)?.close()
     }
     private fun checkActive() {
-        if (!app.visible && !app.controls(ASR_CHANNEL)) {
-            stop.compareAndSet(null, "notification_unavailable")
-            releaseWakeLock()
-        }
         if (stop.get() != null) throw CancellationException()
     }
     private fun pause(reason: String) {

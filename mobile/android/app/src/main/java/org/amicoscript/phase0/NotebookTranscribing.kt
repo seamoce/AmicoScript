@@ -50,7 +50,7 @@ private const val BEAT_MS = 50L // Twenty steps a second look smooth here and le
 /** The player before there is anything to play: the wave fills as it is heard, and the text is written underneath. */
 @Composable
 internal fun TranscribingScreen(clip: Clip, waveform: List<Float>, measure: () -> List<Float>, run: Run?, lines: List<Line>, preparing: Boolean,
-                               pausing: Boolean, backgroundControls: Boolean, palette: ReadingPalette, notice: NoticeParts, pause: () -> Unit) {
+                               pausing: Boolean, palette: ReadingPalette, notice: NoticeParts, pause: () -> Unit) {
     val wide = phoneLandscape()
     DisposableEffect(notice) { onDispose { notice.clear() } }
     val separating = run?.done == true
@@ -70,7 +70,7 @@ internal fun TranscribingScreen(clip: Clip, waveform: List<Float>, measure: () -
         Surface(Modifier.noticePart(notice, NoticePart.Transcript), color = palette.canvas, contentColor = palette.ink, shape = RoundedCornerShape(topStart = 28.dp, topEnd = if (wide) 0.dp else 28.dp)) {
             Column(Modifier.fillMaxSize()) {
                 WrittenLines(run, lines, listening = !separating, beat, palette, Modifier.weight(1f))
-                Text(stringResource(if (backgroundControls) R.string.transcription_background else R.string.transcription_foreground),
+                Text(stringResource(R.string.transcription_background),
                     Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), style = MaterialTheme.typography.bodySmall,
                     color = palette.muted, textAlign = TextAlign.Center)
             }

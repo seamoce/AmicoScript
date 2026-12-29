@@ -12,6 +12,8 @@ import javax.net.ssl.HttpsURLConnection
 
 internal class InvalidWeights : IOException()
 internal class ModelSpace : IOException()
+/** The source answered, and said no. Waiting for a better connection does not help. */
+internal class ModelRefused : IOException()
 
 internal fun interface RangeSource {
     fun read(url: String, offset: Long, active: () -> Unit, consume: (TransferResponse) -> Unit)
@@ -42,6 +44,7 @@ internal object PinnedHttps {
                         return@RangeSource
                     }
                     301, 302, 303, 307, 308 -> target = URL(target, response.getHeaderField("Location") ?: throw IOException("Missing model redirect"))
+                    in 400..499 -> throw ModelRefused()
                     else -> throw IOException("Model response was not successful")
                 }
             } finally { response.disconnect() }
