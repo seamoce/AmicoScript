@@ -21,19 +21,27 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-internal class RetranscribeRequest(private val clipState: MutableState<String?>, private val modelState: MutableState<String?>) {
+internal class RetranscribeRequest(clipState: MutableState<String?>, modelState: MutableState<String?>,
+                                   languageState: MutableState<String?>) {
     var clip by clipState
         private set
     var model by modelState
-    fun open(clipID: String, modelID: String?) { clip = clipID; model = modelID }
-    fun close() { clip = null; model = null }
+        private set
+    var language by languageState
+        private set
+
+    fun open(clipID: String, modelID: String?) { clip = clipID; model = modelID; language = null }
+    fun close() { clip = null; model = null; language = null }
+    fun chooseModel(modelID: String) { model = modelID; chooseLanguage(language) }
+    fun chooseLanguage(code: String?) { language = spokenLanguageFor(model, code) }
 }
 
 @Composable
 internal fun rememberRetranscribeRequest(): RetranscribeRequest {
     val clip = rememberSaveable { mutableStateOf<String?>(null) }
     val model = rememberSaveable { mutableStateOf<String?>(null) }
-    return remember { RetranscribeRequest(clip, model) }
+    val language = rememberSaveable { mutableStateOf<String?>(null) }
+    return remember { RetranscribeRequest(clip, model, language) }
 }
 
 internal class ModelInvite(val tryAnother: () -> Unit, val dismiss: () -> Unit)
@@ -50,7 +58,7 @@ internal fun ModelInviteCard(invite: ModelInvite, enabled: Boolean, modifier: Mo
         Text(stringResource(R.string.model_invite_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
         Text(stringResource(R.string.model_invite_detail), Modifier.padding(top = 4.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         FilledTonalButton(onClick = invite.tryAnother, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.primaryContainer, contentColor = colors.primary)) { Text(stringResource(R.string.model_invite_try)) }
+            colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.primaryContainer, contentColor = colors.primary)) { Text(stringResource(R.string.transcribe_again)) }
         TextButton(onClick = invite.dismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.model_invite_dismiss)) }
     }
 }
@@ -60,8 +68,8 @@ internal fun showRetranscribe(place: Place, repeatOpen: Boolean) = place == Plac
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RetranscribeSheet(clip: Clip, models: List<Model>, candidate: Model?, ready: Set<String>, pace: TranscriptionPace?, enabled: Boolean,
-                               close: () -> Unit, select: (Model) -> Unit, transcribe: (Model) -> Unit,
-                               download: (Model) -> Unit, install: (Model) -> Unit) {
+                               language: String?, chooseLanguage: (String?) -> Unit, close: () -> Unit, select: (Model) -> Unit,
+                               transcribe: (Model) -> Unit, download: (Model) -> Unit, install: (Model) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val installed = candidate?.id in ready
@@ -97,6 +105,7 @@ internal fun RetranscribeSheet(clip: Clip, models: List<Model>, candidate: Model
                     }
                 }
             }
+            SpokenLanguageChoice(candidate, language, enabled, chooseLanguage)
             if (installed) TranscriptionEstimate(pace, clip.duration)
             Button(enabled = enabled && candidate != null, onClick = {
                 candidate?.let { if (installed) transcribe(it) else download(it) }

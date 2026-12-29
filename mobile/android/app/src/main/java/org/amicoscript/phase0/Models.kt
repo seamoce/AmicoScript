@@ -217,9 +217,10 @@ internal class Models(private val context: Context, private val root: File) : Pa
         return IdentityEvidence.from(SpeakerNative.embed(weights.path, clip.pcm.path, clip.frames, ranges))
     }
 
-    fun load(model: Model): Decoder {
+    fun load(model: Model, requestedLanguage: String? = null): Decoder {
         check(!model.speakers && ready(model))
-        return openDecoder(model, directory(model))
+        require(requestedLanguage == spokenLanguageFor(model.id, requestedLanguage))
+        return openDecoder(model, directory(model), requestedLanguage)
     }
 }
 
@@ -228,10 +229,10 @@ internal interface Decoder : AutoCloseable {
     fun cancel() {} // Sherpa's blocking offline decode has no abort API; discard its uncommitted output.
 }
 
-private fun openDecoder(model: Model, dir: File): Decoder = when {
+private fun openDecoder(model: Model, dir: File, requestedLanguage: String? = null): Decoder = when {
     model.sherpa -> SherpaDecoder(dir)
-    model.cohere -> CohereDecoder(dir, THREADS)
-    else -> WhisperDecoder(File(dir, model.files.single().name))
+    model.cohere -> CohereDecoder(dir, THREADS, requestedLanguage)
+    else -> WhisperDecoder(File(dir, model.files.single().name), requestedLanguage)
 }
 
 /** Short readable lines when the timed words account for the whole text. */
@@ -279,14 +280,14 @@ private class SherpaDecoder(dir: File) : Decoder {
 
 internal object WhisperNative {
     init { System.loadLibrary("amico_whisper") }
-    external fun open(path: String): Long
+    external fun open(path: String, requestedLanguage: String?): Long
     external fun decode(handle: Long, input: FloatArray, threads: Int): ByteArray?
     external fun cancel(handle: Long)
     external fun close(handle: Long)
 }
 
-private class WhisperDecoder(file: File) : Decoder {
-    private var handle = WhisperNative.open(file.path).also { check(it != 0L) }
+private class WhisperDecoder(file: File, requestedLanguage: String?) : Decoder {
+    private var handle = WhisperNative.open(file.path, requestedLanguage).also { check(it != 0L) }
     private var cancelled = false
     override fun decode(samples: FloatArray): Decoded {
         val bytes = WhisperNative.decode(handle, samples, WHISPER_THREADS) ?: synchronized(this) {

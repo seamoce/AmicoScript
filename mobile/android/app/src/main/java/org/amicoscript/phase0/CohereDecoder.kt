@@ -14,10 +14,8 @@ internal object CohereNative {
     external fun close(handle: Long)
 }
 
-/** ▁ <|startofcontext|> <|startoftranscript|> <|pnc|> <|verbatim|> <|unklang|>, from the pinned tokenizer: detect the language per window. */
-private val PROMPT = intArrayOf(13764, 7, 4, 5, 221, 21)
-
-internal class CohereDecoder(dir: File, threads: Int) : Decoder {
+internal class CohereDecoder(dir: File, threads: Int, requestedLanguage: String?) : Decoder {
+    private val prompt = coherePrompt(requestedLanguage)
     private val text: CohereText
     private val labels: CohereLabels
     private var handle: Long
@@ -39,7 +37,7 @@ internal class CohereDecoder(dir: File, threads: Int) : Decoder {
         val frames = CohereMel.frames(samples.size)
         if (frames < 2) return Decoded(emptyList()) // under 20 ms
         val features = CohereMel.features(samples)
-        val ids = CohereNative.decode(handle, features, PROMPT) ?: if (cancelled) throw CancellationException() else error("Cohere decode failed")
+        val ids = CohereNative.decode(handle, features, prompt) ?: if (cancelled) throw CancellationException() else error("Cohere decode failed")
         val transcript = text.decode(ids)
         if (transcript.isEmpty()) return Decoded(emptyList())
         val words = labeledWords(transcript, labels::encode)

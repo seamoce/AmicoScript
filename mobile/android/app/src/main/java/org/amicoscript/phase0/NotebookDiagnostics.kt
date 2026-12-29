@@ -78,6 +78,7 @@ internal fun NotebookDiagnostics(app: PhaseApp, runId: String?, choice: String, 
             @Composable fun seconds(value: Double?) = value?.let { stringResource(R.string.seconds_value, number.format(it)) }
             val rows = listOf(
                 R.string.model_label to data?.model?.ifBlank { null },
+                R.string.spoken_language to run?.let { spokenLanguageLabel(it.requestedLanguage) },
                 R.string.audio_length to run?.let { notebookTime(it.duration) },
                 R.string.download_time to seconds(setup.measure("downloadAndVerifySeconds")),
                 R.string.pack_copy_time to seconds(setup.measure("verifiedCopySeconds")),

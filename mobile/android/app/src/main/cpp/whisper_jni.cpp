@@ -10,7 +10,8 @@ namespace {
 struct Session {
     whisper_context * ctx;
     std::atomic<bool> stop {false};
-    std::string language {}; // of the previous window
+    std::string language {}; // of the previous window (automatic mode only)
+    std::string requested_language {};
 };
 void discard_log(ggml_log_level, const char *, void *) {}
 void number(std::vector<uint8_t> & out, int32_t n) {
@@ -57,6 +58,11 @@ bool transcribe(Session * s, const float * samples, int size, int threads) {
     params.print_progress = params.print_realtime = params.print_timestamps = params.print_special = false;
     params.abort_callback = [](void * data) { return static_cast<Session *>(data)->stop.load(); };
     params.abort_callback_user_data = s;
+    // A user choice is an instruction, not a guess: no language check or second decode.
+    if (!s->requested_language.empty()) {
+        params.language = s->requested_language.c_str();
+        return whisper_full(s->ctx, params, samples, size) == 0 && !s->stop.load();
+    }
     bool done = false;
     if (!s->language.empty()) {
         Guess guess {s->language, threads};
@@ -87,7 +93,15 @@ int32_t time_cs(int64_t value) {
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_org_amicoscript_phase0_WhisperNative_open(JNIEnv * env, jobject, jstring path) {
+Java_org_amicoscript_phase0_WhisperNative_open(JNIEnv * env, jobject, jstring path, jstring language) {
+    std::string requested;
+    if (language) {
+        const auto code = env->GetStringUTFChars(language, nullptr);
+        if (!code) return 0;
+        requested = code;
+        env->ReleaseStringUTFChars(language, code);
+        if (whisper_lang_id(requested.c_str()) < 0) return 0;
+    }
     whisper_log_set(discard_log, nullptr);
     auto config = whisper_context_default_params();
     config.use_gpu = false;
@@ -96,7 +110,14 @@ Java_org_amicoscript_phase0_WhisperNative_open(JNIEnv * env, jobject, jstring pa
     if (!name) return 0;
     auto ctx = whisper_init_from_file_with_params(name, config);
     env->ReleaseStringUTFChars(path, name);
-    return ctx ? reinterpret_cast<jlong>(new Session{ctx}) : 0;
+    if (!ctx) return 0;
+    if (!requested.empty() && !whisper_is_multilingual(ctx)) {
+        whisper_free(ctx);
+        return 0;
+    }
+    auto s = new Session{ctx};
+    s->requested_language = requested;
+    return reinterpret_cast<jlong>(s);
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -123,7 +144,7 @@ Java_org_amicoscript_phase0_WhisperNative_decode(JNIEnv * env, jobject, jlong ha
 
     std::vector<uint8_t> out;
     const int lang = whisper_full_lang_id(s->ctx);
-    text(out, lang >= 0 ? whisper_lang_str(lang) : nullptr);
+    text(out, s->requested_language.empty() && lang >= 0 ? whisper_lang_str(lang) : nullptr);
     const int segments = whisper_full_n_segments(s->ctx);
     number(out, segments);
     for (int i = 0; i < segments; ++i) {

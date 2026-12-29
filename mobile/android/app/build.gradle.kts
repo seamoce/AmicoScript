@@ -170,6 +170,7 @@ dependencies {
     playUpdateNotices("$playUpdate@aar")
     playServicesNotices("com.google.android.gms:play-services-basement:18.1.0@aar")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.16.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
