@@ -5,6 +5,7 @@
     <string name="previous_result">Risultato precedente</string>
     <string name="next_result">Risultato successivo</string>
     <string name="close_find">Chiudi ricerca</string>
+    <string name="timeline_position">Posizione nel testo</string>
     <string name="correct_line">Correggi riga</string>
     <string name="correct_current_line">Correggi la riga attiva</string>
     <string name="line_text">Testo della riga</string>

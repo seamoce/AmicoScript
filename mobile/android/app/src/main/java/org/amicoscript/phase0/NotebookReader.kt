@@ -212,6 +212,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
         ReaderTab.Moments -> momentsList
         ReaderTab.Summary -> summaryList
     }
+    val timeline = rememberTranscriptTimeline(list, lines, clip.duration, skip).takeIf { showTabs }
     var scrollingDown by remember(full, tab) { mutableStateOf(false) }
     val playbackScroll = remember(full, tab) { object : NestedScrollConnection {
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
@@ -291,10 +292,11 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
             }) { playback, player ->
                 ReaderSheetLayout(wide, sheet, palette, latestArrival, player) {
                     if (wide) Spacer(Modifier.height(12.dp)) else DrawerHandle(sheet, palette)
-                    if (showTabs) ReaderTabs(tab, noteActions != null, ::selectTab)
+                    if (showTabs) TimelineTabs(timeline, palette) { ReaderTabs(tab, noteActions != null, ::selectTab) }
                     if (finding && tab == ReaderTab.Transcript) FindBar(term, { term = it; current = 0 }, if (match == null) 0 else matches.indexOf(match) + 1, matches.size, palette,
                         move = { step -> if (matches.isNotEmpty()) current = (current + step).mod(matches.size) }, close = ::closeFind)
-                    Box(Modifier.weight(1f).fillMaxWidth().then(if (full) Modifier.nestedScroll(playbackScroll) else Modifier)) {
+                    Box(Modifier.weight(1f).fillMaxWidth().then(if (full) Modifier.nestedScroll(playbackScroll) else Modifier)
+                        .then(if (timeline != null && tab == ReaderTab.Transcript) Modifier.timelineTouch(timeline, enabled) { following = false } else Modifier)) {
                         if (tab == ReaderTab.Moments && showTabs) {
                             LazyColumn(Modifier.fillMaxSize(), state = momentsList, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -326,9 +328,9 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                                 playSource(point.start, index.takeIf { it >= 0 })
                             }
                         } else {
+                            val bottom = if (wide) 60.dp else maxOf(60.dp, playbackBottom + readerPlaybackSize + 8.dp)
                             LazyColumn(Modifier.fillMaxSize().nestedScroll(userScroll), state = list,
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp,
-                                    bottom = if (wide) 60.dp else maxOf(60.dp, playbackBottom + readerPlaybackSize + 8.dp))) {
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottom)) {
                                 item(key = "tags") { ReaderTags(tags, palette, enabled, editTags) }
                                 if (showSpeakers) item(key = "speakers") { SpeakerBanner(speakerActions, enabled, ::review) }
                                 if (voicesToConfirm != null) item(key = "voices") { ReaderVoicesChip(voicesToConfirm, enabled, ::review) }
@@ -346,10 +348,12 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                                         bookmark = here.firstOrNull(Moment::bookmarked), hasNote = here.any(Moment::hasNote), play = if (enabled) ({
                                             following = true
                                             request = SeekRequest((line.start * 1000).toLong(), true, ++serial)
-                                        }) else null, longPress = if (enabled && run != null) ({ acting = line.id }) else null)
+                                        }) else null, longPress = if (enabled && run != null) ({ if (timeline?.held != true) acting = line.id }) else null)
                                 }
                                 if (invite != null) item(key = "model-invite") { ModelInviteCard(invite, enabled, Modifier.animateItem().padding(top = 12.dp)) }
                             }
+                            if (timeline != null) TimelineHandle(timeline, moments, { position }, enabled, { following = false },
+                                Modifier.align(Alignment.CenterEnd).padding(top = 8.dp, bottom = bottom))
                         }
                         val returnToLine = tab == ReaderTab.Transcript && !finding && !following && activeIndex >= 0
                         if (full) Row(Modifier.align(Alignment.BottomEnd).onSizeChanged { sheet.controlsHeight = it.height }
