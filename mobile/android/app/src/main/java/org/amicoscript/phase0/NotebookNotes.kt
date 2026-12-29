@@ -1,5 +1,6 @@
 package org.amicoscript.phase0
 
+import android.content.Intent
 import android.text.format.Formatter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -17,35 +18,23 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ReaderModelCard(unsupportedReason: Int?, installed: Boolean, removable: Boolean, enabled: Boolean, download: () -> Unit, install: () -> Unit, remove: () -> Unit, linkFailed: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    SettingsGroup(stringResource(R.string.reader_model_group)) {
-        if (unsupportedReason != null) {
-            Text(stringResource(unsupportedReason), Modifier.padding(16.dp), color = colors.onSurfaceVariant)
-            if (removable) TextButton(onClick = remove, enabled = enabled, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp).heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.model_remove), color = colors.error)
-            }
-            return@SettingsGroup
-        }
-        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Gemma 4 E2B · LiteRT-LM", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            ModelMenu(enabled, R.string.reader_model_install, install.takeIf { !installed }, remove.takeIf { removable })
-        }
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.reader_model_detail), color = colors.onSurfaceVariant)
-            Text(stringResource(R.string.reader_model_ram), color = colors.onSurfaceVariant)
-            val size = Formatter.formatFileSize(LocalContext.current, ReaderModel.BYTES)
-            Text(stringResource(if (installed) R.string.reader_model_ready else R.string.model_pack_size, size),
-                color = if (installed) colors.primary else colors.onSurfaceVariant)
-            if (!installed) FilledTonalButton(onClick = download, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.model_download))
+internal fun ReaderModelRow(unsupportedReason: Int?, installed: Boolean, removable: Boolean, enabled: Boolean, download: () -> Unit, install: () -> Unit, remove: () -> Unit, linkFailed: () -> Unit) {
+    val context = LocalContext.current
+    val title = stringResource(R.string.reader_model_title)
+    val source = { if (!runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, ReaderModel.SOURCE.toUri())) }.isSuccess) linkFailed() }
+    when {
+        unsupportedReason != null -> ModelRow(title, null, stringResource(R.string.reader_model_unavailable),
+            menu = if (removable) ({ ModelMenu(enabled, remove = remove) }) else null)
+        installed -> ModelRow(title, ReaderModel.BYTES, stringResource(R.string.model_ready), menu = { ModelMenu(enabled, source = source, remove = remove) })
+        else -> ModelRow(title, ReaderModel.BYTES, stringResource(R.string.reader_model_brief)) {
+            ModelDetails(enabled, download, menu = { ModelMenu(enabled, R.string.reader_model_install, install, source, remove.takeIf { removable }) }) {
+                Text(stringResource(R.string.reader_model_detail), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.reader_model_space_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        SettingsRule()
-        ExternalLink(stringResource(R.string.reader_model_source), ReaderModel.SOURCE, linkFailed)
     }
 }
 

@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="reader_model_group">Riassunti e titoli · Sperimentale</string>
-    <string name="reader_model_detail">Facoltativo. Genera riassunti e suggerisce titoli su questo telefono. Occupa circa 3,3 GB: puoi uscire dall’app mentre si scarica. Le trascrizioni non vengono inviate.</string>
-    <string name="reader_model_ram">Per riassunti e titoli suggeriti servono almeno 5 GiB di RAM rilevati da Android e memoria libera sufficiente. Questo non influisce sulla trascrizione.</string>
+    <string name="reader_model_detail">Genera riassunti e suggerisce titoli su questo telefono. Le trascrizioni non vengono inviate.</string>
+    <string name="reader_model_title">Riassunti e titoli</string>
+    <string name="reader_model_brief">Creati sul telefono. Sperimentale.</string>
+    <string name="reader_model_unavailable">Non disponibili su questo telefono.</string>
+    <string name="reader_model_space_note">Occupa circa 3,3 GB. Puoi uscire dall’app mentre si scarica.</string>
     <string name="reader_model_ram_unsupported">Android rileva meno dei 5 GiB di RAM necessari per riassunti e titoli suggeriti. Puoi comunque trascrivere l’audio.</string>
     <string name="reader_model_source">Apri la fonte del modello</string>
     <string name="reader_model_install">Installa da File</string>
     <string name="reader_model_download_failed">Non è stato possibile scaricare il modello di lettura. Verifica la connessione e lo spazio libero, poi riprova.</string>
     <string name="reader_model_copying">Copio e verifico il modello di lettura…</string>
     <string name="reader_model_testing">Verifico il funzionamento del modello su questo telefono…</string>
-    <string name="reader_model_ready">Pronto offline · %1$s</string>
     <string name="reader_model_failed">Non è stato possibile preparare il modello di lettura su questo telefono.</string>
     <string name="reader_model_wrong_file">Il file non corrisponde a Gemma 4 E2B. Scegli il file esatto o tocca Scarica.</string>
     <string name="reader_model_space">Libera spazio e riprova a installare il modello.</string>

@@ -12,7 +12,7 @@
     <string name="discard_draft_failed">La rimozione non è stata completata. Controlla la libreria o riavvia l’app per riprovare.</string>
     <string name="keep_draft">Conserva la bozza</string>
     <string name="draft_cleanup_failed">Non è stato possibile liberare tutto lo spazio delle bozze. Riavvia l’app per riprovare.</string>
-    <string name="models_free">%1$s disponibili su questo telefono</string>
+    <string name="models_free">%1$s liberi</string>
     <string name="model_ready">Pronto offline</string>
     <string name="model_missing">Non installato</string>
     <string name="model_needs_install">Pacchetto da reinstallare</string>

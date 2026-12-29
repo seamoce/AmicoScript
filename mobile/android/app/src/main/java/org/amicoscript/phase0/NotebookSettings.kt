@@ -233,10 +233,13 @@ internal fun SettingsColumn(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-internal fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsGroup(title: String, detail: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, Modifier.padding(horizontal = 12.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
+        Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(title, Modifier.weight(1f).alignByBaseline().semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
+            if (detail != null) Text(detail, Modifier.alignByBaseline(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
         Card(Modifier.fillMaxWidth(), shape = cardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow), content = content)
     }
 }

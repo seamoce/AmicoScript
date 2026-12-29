@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="reader_model_group">Summaries and titles · Experimental</string>
-    <string name="reader_model_detail">Optional. Generates summaries and suggests titles on this phone. It needs about 3.3 GB of storage, and you can leave the app while it downloads. Your transcripts are not sent anywhere.</string>
-    <string name="reader_model_ram">Summaries and suggested titles need at least 5 GiB of RAM reported by Android and enough free memory. This does not affect transcription.</string>
+    <string name="reader_model_detail">Generates summaries and suggests titles on this phone. Your transcripts are not sent anywhere.</string>
+    <string name="reader_model_title">Summaries and titles</string>
+    <string name="reader_model_brief">Made on the phone. Experimental.</string>
+    <string name="reader_model_unavailable">Not available on this phone.</string>
+    <string name="reader_model_space_note">Takes about 3.3 GB. You can leave the app while it downloads.</string>
     <string name="reader_model_ram_unsupported">Android reports less than the 5 GiB of RAM needed for summaries and suggested titles. You can still transcribe audio.</string>
     <string name="reader_model_source">Open model source</string>
     <string name="reader_model_install">Install from Files</string>
     <string name="reader_model_download_failed">Could not download the reader model. Check your connection and free space, then try again.</string>
     <string name="reader_model_copying">Copying and verifying the reader model…</string>
     <string name="reader_model_testing">Testing the reader model on this phone…</string>
-    <string name="reader_model_ready">Ready offline · %1$s</string>
     <string name="reader_model_failed">Could not prepare the reader model on this phone.</string>
     <string name="reader_model_wrong_file">This file does not match Gemma 4 E2B. Choose the exact model file or tap Download.</string>
     <string name="reader_model_space">Free up storage, then try installing the model again.</string>

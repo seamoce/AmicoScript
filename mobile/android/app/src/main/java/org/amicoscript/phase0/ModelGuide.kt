@@ -7,11 +7,18 @@ internal enum class ModelGuide(
     val id: String, val displayName: String, @StringRes val useCase: Int, @StringRes val limit: Int,
     /** One minute of audio on the Redmi 10 in BENCHMARKS.md. */
     @StringRes val time: Int,
+    /** The closed row in Models. */
+    @StringRes val brief: Int,
+    /** The open row in Models, under [brief]. */
+    @StringRes val detail: Int = useCase, @StringRes val detailLimit: Int = limit,
+    val shortName: String = displayName,
 ) {
-    Base("whisper-base-q5_1", "Whisper Base", R.string.guide_base, R.string.guide_base_limit, R.string.guide_base_time),
-    Small("whisper-small-q5_1", "Whisper Small", R.string.guide_small, R.string.guide_small_limit, R.string.guide_small_time),
-    Parakeet("parakeet-v3-int8", "Parakeet", R.string.guide_parakeet, R.string.guide_parakeet_limit, R.string.guide_parakeet_time),
-    Cohere("cohere-transcribe-2-nano-q4", "Cohere Transcribe 2 Nano", R.string.guide_cohere, R.string.guide_cohere_limit, R.string.guide_cohere_time);
+    Base("whisper-base-q5_1", "Whisper Base", R.string.guide_base, R.string.guide_base_limit, R.string.guide_base_time, R.string.guide_base_brief),
+    Small("whisper-small-q5_1", "Whisper Small", R.string.guide_small, R.string.guide_small_limit, R.string.guide_small_time, R.string.guide_small_brief,
+        R.string.guide_small_detail, R.string.guide_small_detail_limit),
+    Parakeet("parakeet-v3-int8", "Parakeet", R.string.guide_parakeet, R.string.guide_parakeet_limit, R.string.guide_parakeet_time, R.string.guide_parakeet_brief),
+    Cohere("cohere-transcribe-2-nano-q4", "Cohere Transcribe 2 Nano", R.string.guide_cohere, R.string.guide_cohere_limit, R.string.guide_cohere_time,
+        R.string.guide_cohere_brief, shortName = "Cohere Transcribe 2");
 
     companion object {
         fun forId(id: String) = entries.firstOrNull { it.id == id }

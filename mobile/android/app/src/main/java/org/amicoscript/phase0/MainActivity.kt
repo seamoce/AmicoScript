@@ -641,7 +641,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 select = { if (onboardingModels && introduced) completeIntroModel(it.id) else selectPrepared(it.id) },
                                 remove = { modelDialogs.removeModelID = it.id }, later = if (onboardingModels && !busy) ({ if (introduced) finishIntroduction(); leaveModels() }) else null,
                                 readerModel = if (setup && !onboardingModels) ({
-                                    ReaderModelCard(state.readerModelUnsupported, state.readerModelInstalled, state.readerModelRemovable, !busy, download = { prepareModel(READER_MODEL) }, install = { readerModelPicker.launch(arrayOf("*/*")) },
+                                    ReaderModelRow(state.readerModelUnsupported, state.readerModelInstalled, state.readerModelRemovable, !busy, download = { prepareModel(READER_MODEL) }, install = { readerModelPicker.launch(arrayOf("*/*")) },
                                         remove = { modelDialogs.removeReaderModel = true }, linkFailed = { app.notices.value = getString(R.string.external_link_failed) })
                                 }) else null)
                         }

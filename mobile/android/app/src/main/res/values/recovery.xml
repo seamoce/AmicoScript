@@ -12,7 +12,7 @@
     <string name="discard_draft_failed">Draft removal did not finish. Check the library or restart the app to retry cleanup.</string>
     <string name="keep_draft">Keep draft</string>
     <string name="draft_cleanup_failed">Some draft storage could not be freed. Restart the app to retry cleanup.</string>
-    <string name="models_free">%1$s available on this phone</string>
+    <string name="models_free">%1$s free</string>
     <string name="model_ready">Ready offline</string>
     <string name="model_missing">Not installed</string>
     <string name="model_needs_install">This pack needs reinstalling</string>
