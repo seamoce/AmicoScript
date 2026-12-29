@@ -6,6 +6,17 @@
     <string name="next_result">Risultato successivo</string>
     <string name="close_find">Chiudi ricerca</string>
     <string name="timeline_position">Posizione nel testo</string>
+    <string name="zoom_wave">Ingrandisci l’onda</string>
+    <string name="zoom_in">Ingrandisci</string>
+    <string name="zoom_out">Riduci</string>
+    <string name="zoom_earlier">Vai prima</string>
+    <string name="zoom_later">Vai dopo</string>
+    <string name="zoom_whole">Tutta la registrazione</string>
+    <string name="zoom_show_all">Mostra tutto</string>
+    <string name="zoom_options">Scegli cosa mostrare</string>
+    <string name="zoom_shown">Mostro %1$s</string>
+    <string name="zoom_wave_only">Onda: %1$s</string>
+    <string name="zoom_silence">In questa parte non ci sono parole.</string>
     <string name="correct_line">Correggi riga</string>
     <string name="swipe_correct">Correggi</string>
     <string name="swipe_voice">Voce</string>

@@ -6,6 +6,17 @@
     <string name="next_result">Next result</string>
     <string name="close_find">Close search</string>
     <string name="timeline_position">Position in the text</string>
+    <string name="zoom_wave">Zoom in on the wave</string>
+    <string name="zoom_in">Zoom in</string>
+    <string name="zoom_out">Zoom out</string>
+    <string name="zoom_earlier">Earlier</string>
+    <string name="zoom_later">Later</string>
+    <string name="zoom_whole">Whole recording</string>
+    <string name="zoom_show_all">Show all</string>
+    <string name="zoom_options">Choose what to show</string>
+    <string name="zoom_shown">Showing %1$s</string>
+    <string name="zoom_wave_only">Wave: %1$s</string>
+    <string name="zoom_silence">No words in this part.</string>
     <string name="correct_line">Correct line</string>
     <string name="swipe_correct">Correct</string>
     <string name="swipe_voice">Voice</string>

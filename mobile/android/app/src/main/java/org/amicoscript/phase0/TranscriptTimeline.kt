@@ -136,9 +136,13 @@ internal fun minuteStep(duration: Double, track: Float, gap: Float): Int {
     return step
 }
 
-/** Where the reader is in a long text, and the handle that moves through it. Never touches the audio. */
+/**
+ * Where the reader is in a long text, and the handle that moves through it. Never touches the audio.
+ * With only a part of the recording on screen, times count from [origin] and [duration] is the length of the part.
+ */
 @Stable
-internal class TranscriptTimeline(private val list: LazyListState, private val starts: DoubleArray, val duration: Double) {
+internal class TranscriptTimeline(private val list: LazyListState, private val starts: DoubleArray, val duration: Double,
+                                  val origin: Double = 0.0, val total: Double = duration) {
     /** List items above the first line. */
     var header by mutableIntStateOf(0)
     var shown by mutableStateOf(false)
@@ -172,6 +176,11 @@ internal class TranscriptTimeline(private val list: LazyListState, private val s
     val seconds by derivedStateOf { time.toInt() }
 
     fun place(time: Double, track: Float) = (time / duration * track).toFloat()
+    /** The height of a moment of the recording, or null when it is outside the part on screen. */
+    fun mark(at: Double, track: Float): Float? {
+        val time = at.coerceIn(0.0, total) - origin
+        return if (time < 0.0 || time > duration) null else place(time, track)
+    }
     /** The middle of the pill, kept inside the track: past its end it would cover the play button. */
     fun pill(time: Double, track: Float, half: Float) = place(time, track).coerceIn(half, maxOf(half, track - half))
 
@@ -227,11 +236,16 @@ internal class TranscriptTimeline(private val list: LazyListState, private val s
     }
 }
 
-/** Null when the recording is too short to need a handle. */
+/** Null when the recording, or the [part] on screen, is too short to need a handle. */
 @Composable
-internal fun rememberTranscriptTimeline(list: LazyListState, lines: List<Line>, duration: Double, header: Int): TranscriptTimeline? {
-    if (duration < TIMELINE_MIN_SECONDS || lines.size < TIMELINE_MIN_LINES) return null
-    val timeline = remember(list, lines, duration) { TranscriptTimeline(list, DoubleArray(lines.size) { lines[it].start }, duration) }
+internal fun rememberTranscriptTimeline(list: LazyListState, lines: List<Line>, duration: Double, header: Int, part: TimeRange? = null): TranscriptTimeline? {
+    val origin = part?.from ?: 0.0
+    val length = part?.length ?: duration
+    if (length < TIMELINE_MIN_SECONDS || lines.size < TIMELINE_MIN_LINES) return null
+    // A line that began before the part counts from its edge.
+    val timeline = remember(list, lines, duration, part) {
+        TranscriptTimeline(list, DoubleArray(lines.size) { (lines[it].start - origin).coerceAtLeast(0.0) }, length, origin, duration)
+    }
     SideEffect { timeline.header = header }
     LaunchedEffect(timeline) {
         launch { timeline.followFinger() }
@@ -301,12 +315,13 @@ internal fun TimelineHandle(timeline: TranscriptTimeline, moments: List<Moment>,
     val minutes = ceil(timeline.duration / 60).toInt()
     val density = LocalDensity.current
     // At the largest text sizes the numbers would cover the words. The time above the list grows instead.
-    val numbers = remember(measurer, minutes, density) {
-        measurer.measure((timeline.duration / 60).toInt().toString(), style).size.width <= with(density) { labelRoom.toPx() }
+    val end = timeline.origin + timeline.duration
+    val numbers = remember(measurer, end, density) {
+        measurer.measure((end / 60).toInt().toString(), style).size.width <= with(density) { labelRoom.toPx() }
     }
     Spacer(modifier.width(reachWidth).fillMaxHeight().semantics {
         contentDescription = label
-        stateDescription = resources.getString(R.string.playback_position, notebookTime(timeline.seconds.toDouble()), notebookTime(timeline.duration))
+        stateDescription = resources.getString(R.string.playback_position, notebookTime(timeline.origin + timeline.seconds), notebookTime(timeline.total))
         // One step is one minute.
         progressBarRangeInfo = ProgressBarRangeInfo((timeline.seconds / 60f).coerceIn(0f, minutes.toFloat()), 0f..minutes.toFloat(), minutes - 1)
         if (enabled) setProgress { minute ->
@@ -328,23 +343,24 @@ internal fun TimelineHandle(timeline: TranscriptTimeline, moments: List<Moment>,
             drawRoundRect(colors.outline, Offset(right - 4.dp.toPx(), 0f), Size(2.dp.toPx(), track), CornerRadius(1.dp.toPx()), alpha = line)
             if (numbers) {
                 val step = minuteStep(timeline.duration, track, 40.dp.toPx())
-                for (minute in 0..(timeline.duration / 60).toInt() step step) {
+                for (minute in ceil(timeline.origin / 60 / step).toInt() * step..(end / 60).toInt() step step) {
                     val text = measurer.measure(minute.toString(), style)
-                    val y = timeline.place(minute * 60.0, track)
+                    val y = timeline.place(minute * 60.0 - timeline.origin, track)
                     if (abs(y - middle) < half + text.size.height / 2f) continue
                     val x = maxOf(right - 8.dp.toPx() - text.size.width, right - edgeWidth.toPx())
                     drawText(text, colors.onSurfaceVariant, Offset(x, y - text.size.height / 2f), alpha = line)
                 }
             }
-            for (moment in moments) drawRoundRect(colors.primary, Offset(right - 5.dp.toPx(), timeline.place(moment.at.coerceIn(0.0, timeline.duration), track) - 5.dp.toPx()),
-                Size(4.dp.toPx(), 10.dp.toPx()), CornerRadius(2.dp.toPx()), alpha = line)
-            drawCircle(colors.primary, 4.dp.toPx(), Offset(right - 3.dp.toPx(), timeline.place((playback() / 1000.0).coerceIn(0.0, timeline.duration), track)), alpha = line)
+            for (moment in moments) timeline.mark(moment.at, track)?.let { y ->
+                drawRoundRect(colors.primary, Offset(right - 5.dp.toPx(), y - 5.dp.toPx()), Size(4.dp.toPx(), 10.dp.toPx()), CornerRadius(2.dp.toPx()), alpha = line)
+            }
+            timeline.mark(playback() / 1000.0, track)?.let { drawCircle(colors.primary, 4.dp.toPx(), Offset(right - 3.dp.toPx(), it), alpha = line) }
         }
         val left = right - 2.dp.toPx() - pillWidth.toPx()
         drawRoundRect(lerp(colors.onSurfaceVariant, colors.primary, open.value), Offset(left, middle - half), Size(pillWidth.toPx(), half * 2),
             CornerRadius(pillWidth.toPx() / 2), alpha = alpha)
         if (numbers) {
-            val text = measurer.measure((time / 60).toInt().toString(), style)
+            val text = measurer.measure(((timeline.origin + time) / 60).toInt().toString(), style)
             drawText(text, colors.onPrimary, Offset(left + (pillWidth.toPx() - text.size.width) / 2, middle - text.size.height / 2f), alpha = alpha)
         }
     })
@@ -364,9 +380,9 @@ internal fun TimelineTabs(timeline: TranscriptTimeline?, palette: ReadingPalette
 
 @Composable
 private fun HeldTime(timeline: TranscriptTimeline, palette: ReadingPalette) {
-    val second by remember(timeline) { derivedStateOf { timeline.heldTime.toInt() } }
+    val second by remember(timeline) { derivedStateOf { (timeline.origin + timeline.heldTime).toInt() } }
     val now = notebookTime(second.toDouble())
-    val text = stringResource(R.string.playback_position, now, notebookTime(timeline.duration))
+    val text = stringResource(R.string.playback_position, now, notebookTime(timeline.total))
     Text(buildAnnotatedString {
         append(text)
         val at = text.indexOf(now)
