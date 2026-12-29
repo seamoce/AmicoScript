@@ -70,7 +70,7 @@ internal class WaveTouch {
     }
 }
 
-internal suspend fun PointerInputScope.touchWave(touch: WaveTouch, bars: Int) = awaitEachGesture {
+internal suspend fun PointerInputScope.touchWave(touch: WaveTouch, bars: Int, onTap: () -> Unit) = awaitEachGesture {
     fun bar(x: Float) = (x / size.width * bars - .5f).coerceIn(0f, bars - 1f)
     val first = awaitFirstDown()
     first.consume()
@@ -83,7 +83,10 @@ internal suspend fun PointerInputScope.touchWave(touch: WaveTouch, bars: Int) = 
                 change.uptimeMillis - first.uptimeMillis > viewConfiguration.longPressTimeoutMillis) tap = false
             if (change.changedToUp()) {
                 change.consume()
-                if (tap) touch.tap(bar(change.position.x))
+                if (tap) {
+                    touch.tap(bar(change.position.x))
+                    onTap()
+                }
                 break
             }
             if (!change.pressed) break
