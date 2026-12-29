@@ -254,27 +254,29 @@ internal fun Spotlight(tip: Tip, targets: TipTargets, @StringRes action: Int, on
         }
     })
     if (shown) {
-        // Two fingers may spread past the wave, over the controls next to it.
-        val open = spot?.let { if (wave) it.control.expandedTo(it.around) else it.control } ?: Rect.Zero
-        Layout({ repeat(4) { Spacer(Modifier.pointerInput(Unit) { detectTapGestures { leave() } }) } }, Modifier.fillMaxSize()) { sides, box ->
-            val left = open.left.roundToInt().coerceIn(0, box.maxWidth)
-            val right = open.right.roundToInt().coerceIn(left, box.maxWidth)
-            val top = open.top.roundToInt().coerceIn(0, box.maxHeight)
-            val bottom = open.bottom.roundToInt().coerceIn(top, box.maxHeight)
-            fun side(i: Int, width: Int, height: Int) = sides[i].measure(Constraints.fixed(width, height))
-            val placed = listOf(side(0, box.maxWidth, top), side(1, box.maxWidth, box.maxHeight - bottom),
-                side(2, left, bottom - top), side(3, box.maxWidth - right, bottom - top))
-            layout(box.maxWidth, box.maxHeight) {
-                placed[0].place(0, 0); placed[1].place(0, bottom); placed[2].place(0, top); placed[3].place(right, top)
+        if (wave && spot != null) {
+            // Fingers rest at a slant: one is on the wave, the other may be anywhere, so all touches are read here.
+            Spacer(Modifier.fillMaxSize().then(LitTouchElement(spot.control, wave, { lit() }, { leave() })))
+        } else {
+            val open = spot?.control ?: Rect.Zero
+            Layout({ repeat(4) { Spacer(Modifier.pointerInput(Unit) { detectTapGestures { leave() } }) } }, Modifier.fillMaxSize()) { sides, box ->
+                val left = open.left.roundToInt().coerceIn(0, box.maxWidth)
+                val right = open.right.roundToInt().coerceIn(left, box.maxWidth)
+                val top = open.top.roundToInt().coerceIn(0, box.maxHeight)
+                val bottom = open.bottom.roundToInt().coerceIn(top, box.maxHeight)
+                fun side(i: Int, width: Int, height: Int) = sides[i].measure(Constraints.fixed(width, height))
+                val placed = listOf(side(0, box.maxWidth, top), side(1, box.maxWidth, box.maxHeight - bottom),
+                    side(2, left, bottom - top), side(3, box.maxWidth - right, bottom - top))
+                layout(box.maxWidth, box.maxHeight) {
+                    placed[0].place(0, 0); placed[1].place(0, bottom); placed[2].place(0, top); placed[3].place(right, top)
+                }
             }
+            if (spot != null) Spacer(Modifier.absoluteOffset { IntOffset(open.left.roundToInt(), open.top.roundToInt()) }
+                .layoutSize(open).then(LitTouchElement(spot.control.translate(-open.topLeft), wave, { lit() }, { leave() })))
         }
-        if (spot != null) Spacer(Modifier.absoluteOffset { IntOffset(open.left.roundToInt(), open.top.roundToInt()) }
-            .layoutSize(open).then(LitTouchElement(spot.control.translate(-open.topLeft), wave, { lit() }, { leave() })))
     }
     if (spot != null) SpotlightWords(tip, targets, spot, wave, shown, { shade.value * narrow.value }, action, onAction, closeLabel, close, onLit)
 }
-
-private fun Rect.expandedTo(other: Rect) = Rect(minOf(left, other.left), minOf(top, other.top), maxOf(right, other.right), maxOf(bottom, other.bottom))
 
 @Composable
 private fun Modifier.layoutSize(area: Rect) = with(LocalDensity.current) { size(area.width.toDp(), area.height.toDp()) }

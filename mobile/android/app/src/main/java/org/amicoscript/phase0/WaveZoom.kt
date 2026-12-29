@@ -219,22 +219,25 @@ internal fun rememberWaveZoom(clip: Clip): WaveZoom {
     return zoom
 }
 
-/** Where the wave is inside the controls that take the pinch. */
+/** Where the wave on screen is inside the reader, which takes the pinch. */
 internal class WavePlace {
-    private var controls: LayoutCoordinates? = null
-    private var wave: LayoutCoordinates? = null
-    val inControls = Modifier.onGloballyPositioned { wave = it }
-    val around = Modifier.onGloballyPositioned { controls = it }
+    private var reader: LayoutCoordinates? = null
+    private val waves = mutableMapOf<PlayerPart, LayoutCoordinates>()
+    /** The controls on screen. Null when the text covers them all. */
+    var shown: PlayerPart? = null
+    fun wave(part: PlayerPart) = Modifier.onGloballyPositioned { waves[part] = it }
+    val around = Modifier.onGloballyPositioned { reader = it }
     val bounds: Rect? get() {
-        val outer = controls?.takeIf { it.isAttached } ?: return null
-        return wave?.takeIf { it.isAttached }?.let { outer.localBoundingBoxOf(it, clipBounds = false) }?.takeIf { it.width > 0f }
+        val outer = reader?.takeIf { it.isAttached } ?: return null
+        return waves[shown]?.takeIf { it.isAttached }?.let { outer.localBoundingBoxOf(it, clipBounds = false) }?.takeIf { it.width > 0f }
     }
 }
 
 /**
- * Goes on the controls around the wave: the wave is lower than two fingers are apart, so only one has to be on it.
+ * Goes on the whole reader: fingers rest at a slant and the wave is low, so one is on it and the other wherever it falls,
+ * even on the title or the text.
  * It watches before everything inside and takes all touches once there are two, until the last finger lifts. That cancels
- * a drag on the wave, a press on a button and the scrolling of the controls.
+ * a drag on the wave, a press on a button and any scrolling.
  */
 internal fun Modifier.pinchToZoom(zoom: WaveZoom, place: WavePlace, onPinched: () -> Unit) =
     if (!zoom.possible) this else then(place.around).pointerInput(zoom, place) {

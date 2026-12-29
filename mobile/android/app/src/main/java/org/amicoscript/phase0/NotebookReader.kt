@@ -348,7 +348,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                         menuItems { actions = false }
                     }
                 }
-            }, tips = tips, tipPart = when {
+            }, tips = tips, shownPart = when {
                 wide -> PlayerPart.Whole
                 sheet.position == ReaderPosition.Open -> PlayerPart.Large
                 sheet.position == ReaderPosition.Reduced -> PlayerPart.Small
@@ -621,7 +621,7 @@ internal fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, clos
                          palette: ReadingPalette, speed: Float, onSpeed: (Float) -> Unit,
                          onPosition: (Long) -> Unit, zoom: WaveZoom, onSeek: () -> Unit, onPinched: () -> Unit, reportError: () -> Unit, onSampleEnd: () -> Unit, onBack: () -> Unit,
                          onExport: (() -> Unit)?, menu: @Composable () -> Unit,
-                         tips: TipTargets?, /** The wave on screen, which a tip can light. */ tipPart: PlayerPart?, /** Silent, for the example in the settings. */ example: ReaderPlayback? = null,
+                         tips: TipTargets?, /** The controls on screen, whose wave takes the pinch and the light of a tip. */ shownPart: PlayerPart?, /** Silent, for the example in the settings. */ example: ReaderPlayback? = null,
                          content: @Composable (ReaderPlayback, @Composable (PlayerPart) -> Unit) -> Unit) {
     val playback = example ?: rememberReaderPlayback(app, clip, initialPosition, speed, request, enabled, closing, onPosition, onSpeed, reportError, onSampleEnd)
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
@@ -633,15 +633,16 @@ internal fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, clos
     val detail = remember(clip.id, bars) { WaveDetail(clip.pcm, clip.frames, bars) }
     val pinchEnded by rememberUpdatedState(onPinched)
     val seekEnded by rememberUpdatedState(onSeek)
-    content(playback) { part ->
+    val place = remember { WavePlace() }
+    SideEffect { place.shown = shownPart }
+    Box(Modifier.fillMaxSize().pinchToZoom(zoom, place) { pinchEnded() }) { content(playback) { part ->
         val canPlay = playback.canPlay(enabled)
         val duration = playback.duration
         val positionText = stringResource(R.string.playback_position, notebookTime(playback.position / 1000.0), notebookTime(clip.duration))
         val progress = (playback.position.toFloat() / duration).coerceIn(0f, 1f)
         val edge = if (compact) 2.dp else 10.dp
-        val place = remember { WavePlace() }
-        Column(Modifier.fillMaxWidth().then(if (part == PlayerPart.Header) Modifier else Modifier.pinchToZoom(zoom, place) { pinchEnded() })
-            .then(if (part == tipPart) Modifier.tipGroup(tips, Tip.Pinch) else Modifier)
+        Column(Modifier.fillMaxWidth()
+            .then(if (part == shownPart) Modifier.tipGroup(tips, Tip.Pinch) else Modifier)
             .then(if (wide) Modifier.verticalScroll(rememberScrollState()).animateContentSize(tween(260)) else Modifier)
             .padding(start = 8.dp, end = 8.dp, top = if (part == PlayerPart.Whole || part == PlayerPart.Header) edge else 0.dp, bottom = if (part == PlayerPart.Header) 0.dp else edge)) {
             if (part == PlayerPart.Whole || part == PlayerPart.Header) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -665,9 +666,9 @@ internal fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, clos
                 if (zoom.possible) customActions = steps.map { (name, act) -> CustomAccessibilityAction(name) { act(); true } }
             }
             val small = compact || part == PlayerPart.Small
-            val target = if (part == tipPart) Modifier.tipTarget(tips, Tip.Pinch, seekLabel, stringResource(R.string.zoom_in)) { zoom.closer(playback.position / 1000.0) } else Modifier
+            val target = if (part == shownPart) Modifier.tipTarget(tips, Tip.Pinch, seekLabel, stringResource(R.string.zoom_in)) { zoom.closer(playback.position / 1000.0) } else Modifier
             val wave: @Composable (Modifier) -> Unit = { modifier -> PlaybackWave(bars, Color.White, { playback.head.toFloat() / duration }, modifier
-                .height(if (small) 48.dp else 64.dp).then(place.inControls).then(target).then(waveAccessibility)
+                .height(if (small) 48.dp else 64.dp).then(place.wave(part)).then(target).then(waveAccessibility)
                 .waveSeek(zoom, playback, canPlay) { seekEnded() }, voice = { playback.voice }, ready = arrived, risen = continued, held = playback.held, heldLabel = { notebookTime(playback.head / 1000.0) }, zoom = zoom, detail = detail) }
             val playButton: @Composable () -> Unit = {
                 val size = if (small) 48.dp else 64.dp
@@ -703,7 +704,7 @@ internal fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, clos
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable

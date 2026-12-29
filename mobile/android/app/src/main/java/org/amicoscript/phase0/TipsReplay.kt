@@ -99,7 +99,7 @@ private fun ExampleReader(app: PhaseApp, clip: Clip, palette: ReadingPalette, ta
         Box(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
             ReaderPlayer(app, clip, waveform, closing = false, continued = true, arrived = true, request = null, initialPosition = 9_000, enabled = true, compact = false, wide = wide,
                 palette, speed = 1f, onSpeed = { }, onPosition = { }, zoom = rememberWaveZoom(clip), onSeek = { }, onPinched = next, reportError = { }, onSampleEnd = { },
-                onBack = { }, onExport = { }, menu = { NotebookIconButton(Glyph.More, R.string.more) { } }, tips = targets, tipPart = if (wide) PlayerPart.Whole else PlayerPart.Large,
+                onBack = { }, onExport = { }, menu = { NotebookIconButton(Glyph.More, R.string.more) { } }, tips = targets, shownPart = if (wide) PlayerPart.Whole else PlayerPart.Large,
                 example = playback) { _, player ->
                 ReaderSheetLayout(wide, sheet, palette, { 1f }, 32.dp, shown, player, play = { ReaderPlayButton(false, true, it, sheet, shown) { } }) {
                     if (wide) Spacer(Modifier.height(12.dp)) else DrawerHandle(sheet, palette)
