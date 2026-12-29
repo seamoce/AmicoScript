@@ -43,6 +43,13 @@ class ReaderSummaryUiTest {
                 selected(R.string.transcript) && node(R.string.moments_title) != null && node(R.string.summary_heading) != null
             }
             assertNull(node(R.string.summary_generate))
+            await("one play button with the sheet open") { playButtons() == 1 }
+            click(R.string.full_transcript)
+            await("one play button at full screen") { node(R.string.leave_full_transcript) != null && node(R.string.back) == null && playButtons() == 1 }
+            lowerSheet()
+            await("one play button in the reduced player") { node(R.string.full_transcript) != null && node(R.string.skip_ahead) == null && playButtons() == 1 }
+            lowerSheet()
+            await("the open player again") { node(R.string.skip_ahead) != null && playButtons() == 1 }
             click(R.string.summary_heading)
             if (app.readerModel.supported) {
                 await("setup actions in the Summary tab") { node(R.string.model_download) != null && node(R.string.reader_model_install) != null }
@@ -219,6 +226,19 @@ class ReaderSummaryUiTest {
         var item = node(label)
         while (item != null && !item.isClickable) item = item.parent
         item?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+    }
+
+    private fun lowerSheet() = await("lower the transcript") {
+        val handle = node(R.string.full_transcript) ?: node(R.string.leave_full_transcript)
+        val lower = handle?.actionList?.firstOrNull { it.label == app.getString(R.string.lower_transcript) }
+        lower != null && handle.performAction(lower.id)
+    }
+
+    private fun playButtons(): Int {
+        val labels = listOf(R.string.play, R.string.pause).map(app::getString)
+        fun count(item: AccessibilityNodeInfo?): Int = if (item == null) 0 else
+            (if (item.isVisibleToUser && item.contentDescription?.toString() in labels) 1 else 0) + (0 until item.childCount).sumOf { count(item.getChild(it)) }
+        return count(automation.rootInActiveWindow)
     }
 
     private fun selected(label: Int): Boolean = generateSequence(node(label)) { it.parent }.any { it.isSelected }

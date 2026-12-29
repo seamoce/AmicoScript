@@ -335,8 +335,14 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         remember { ReaderSheet(position, beforeFull) }
     } }
     val wide = phoneLandscape()
+    val statusBar = WindowInsets.statusBars.getTop(LocalDensity.current).toFloat()
     val fullReader by remember(wide, screen.place, readerSheet) { derivedStateOf {
         !wide && screen.place == Place.Reader && readerSheet?.displayed == true && readerSheet.full
+    } }
+    // The sheet climbs through the status bar on its way to full screen. The icons change when it is halfway.
+    val climbingSheet = readerSheet.takeIf { !wide && screen.place == Place.Reader && it?.displayed == true }
+    val sheetBehindIcons by remember(climbingSheet, statusBar) { derivedStateOf {
+        climbingSheet != null && sheetEdge(climbingSheet.offset, climbingSheet.rise, statusBar) <= -statusBar / 2
     } }
     val modelChoices = remember(state.models) { state.models.inGuideOrder() }
     val transcriptionModels = remember(modelChoices) { modelChoices.filterNot(Model::speakers) }
@@ -520,7 +526,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         onDispose { view.keepScreenOn = false }
     }
     SideEffect { if (state.loaded || state.loadFailed) ready = true }
-    StatusBarIcons(dark, blueBelow = { splashShown || modelScene || motion.blueAtBottom || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .1f) }) { splashOnTop || modelScene || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .85f) || motion.blueAtTop || (motion.cover > .1f && !fullReader) || motion.listening > .5f || (screen.place == Place.Saved && savedBlue) }
+    StatusBarIcons(dark, blueBelow = { splashShown || modelScene || motion.blueAtBottom || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .1f) }) { splashOnTop || modelScene || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .85f) || motion.blueAtTop || (motion.cover > .1f && !sheetBehindIcons) || motion.listening > .5f || (screen.place == Place.Saved && savedBlue) }
 
     MaterialTheme(theme, typography = notebookType) {
         val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
@@ -564,9 +570,11 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     else TopAppBarDefaults.topAppBarColors(), navigationIcon = {
                     NotebookIconButton(Glyph.Back, R.string.back, screenBack().enabled, back)
                 }) else Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).drawBehind {
-                    if (fullReader) drawRect(reading.canvas) else {
-                        drawRect(reading.field, alpha = motion.listening)
-                        drawRect(reading.field, size = size.copy(height = size.height * (motion.cover / .12f).coerceIn(0f, 1f))) // The player follows it down.
+                    drawRect(reading.field, alpha = motion.listening)
+                    drawRect(reading.field, size = size.copy(height = size.height * (motion.cover / .12f).coerceIn(0f, 1f))) // The player follows it down.
+                    climbingSheet?.let { sheet ->
+                        val top = size.height + sheetEdge(sheet.offset, sheet.rise, size.height)
+                        if (top < size.height) drawSheet(reading.canvas, top, top)
                     }
                 })
             }
