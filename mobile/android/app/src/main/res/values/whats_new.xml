@@ -21,4 +21,12 @@
     <string name="whats_new_25_record_detail">When the model is ready and you open the app, the transcription starts by itself.</string>
     <string name="whats_new_25_wifi">Wi-Fi first</string>
     <string name="whats_new_25_wifi_detail">Models wait for Wi-Fi. If you’re in a hurry, you can use mobile data.</string>
+    <string name="whats_new_26_zoom">Spread two fingers on the wave</string>
+    <string name="whats_new_26_zoom_detail">See only the lines of that part.</string>
+    <string name="whats_new_26_swipe">Swipe a line sideways</string>
+    <string name="whats_new_26_swipe_detail">Note, correction, voice and bookmark are right there.</string>
+    <string name="whats_new_26_minutes">Drag the minutes</string>
+    <string name="whats_new_26_minutes_detail">In long transcripts, the minute on the edge takes you where you want.</string>
+    <string name="whats_new_26_language">Choose the language</string>
+    <string name="whats_new_26_language_detail">When you transcribe again, some models let you say which language is spoken.</string>
 </resources>

@@ -18,6 +18,11 @@ internal class ReleasePoint(val glyph: Glyph, @get:StringRes val title: Int, @ge
 internal class ReleaseNotes(val versionCode: Int, val versionName: String, val points: List<ReleasePoint>)
 
 private val releaseNotes = listOf(
+    ReleaseNotes(26, "0.26", listOf(
+        ReleasePoint(Glyph.Pinch, R.string.whats_new_26_zoom, R.string.whats_new_26_zoom_detail),
+        ReleasePoint(Glyph.Edit, R.string.whats_new_26_swipe, R.string.whats_new_26_swipe_detail),
+        ReleasePoint(Glyph.List, R.string.whats_new_26_minutes, R.string.whats_new_26_minutes_detail),
+        ReleasePoint(Glyph.Text, R.string.whats_new_26_language, R.string.whats_new_26_language_detail))),
     ReleaseNotes(25, "0.25", listOf(
         ReleasePoint(Glyph.Import, R.string.whats_new_25_download, R.string.whats_new_25_download_detail),
         ReleasePoint(Glyph.Wave, R.string.whats_new_25_record, R.string.whats_new_25_record_detail),

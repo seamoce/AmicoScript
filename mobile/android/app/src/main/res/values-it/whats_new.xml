@@ -21,4 +21,12 @@
     <string name="whats_new_25_record_detail">Quando il modello è pronto e apri l’app, la trascrizione parte da sola.</string>
     <string name="whats_new_25_wifi">Prima il Wi-Fi</string>
     <string name="whats_new_25_wifi_detail">I modelli aspettano il Wi-Fi. Se hai fretta, puoi usare i dati mobili.</string>
+    <string name="whats_new_26_zoom">Allarga l’onda con due dita</string>
+    <string name="whats_new_26_zoom_detail">Vedi solo le righe di quella parte.</string>
+    <string name="whats_new_26_swipe">Scorri una riga di lato</string>
+    <string name="whats_new_26_swipe_detail">Trovi subito nota, correzione, voce e segno.</string>
+    <string name="whats_new_26_minutes">Trascina i minuti</string>
+    <string name="whats_new_26_minutes_detail">Nelle trascrizioni lunghe, il minuto sul bordo ti porta dove vuoi.</string>
+    <string name="whats_new_26_language">Scegli la lingua</string>
+    <string name="whats_new_26_language_detail">Quando trascrivi di nuovo, alcuni modelli ti fanno dire in che lingua si parla.</string>
 </resources>
