@@ -6,12 +6,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -105,6 +103,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
     val scope = rememberCoroutineScope()
     val wide = phoneLandscape()
     val full by remember(wide, sheet) { derivedStateOf { !wide && sheet.full } }
+    val floating by remember(wide, sheet) { derivedStateOf { !wide && sheet.rise > COBALT_STARTS } }
     var following by rememberSaveable { mutableStateOf(true) }
     val userScroll = remember { stopFollowing { following = false } }
     var request by remember { mutableStateOf<SeekRequest?>(null) }
@@ -212,14 +211,15 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
         ReaderTab.Moments -> momentsList
         ReaderTab.Summary -> summaryList
     }
-    var scrollingDown by remember(full, tab) { mutableStateOf(false) }
-    val playbackScroll = remember(full, tab) { object : NestedScrollConnection {
+    // Kept until the sheet changes position, so a pull that goes back leaves the button hidden.
+    var scrollingDown by remember(sheet.position, tab) { mutableStateOf(false) }
+    val playbackScroll = remember(sheet.position, tab) { object : NestedScrollConnection {
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
             if (source == NestedScrollSource.UserInput && consumed.y != 0f) scrollingDown = consumed.y < 0f
             return Offset.Zero
         }
     } }
-    val showPlayback = full && (!scrollingDown || !shownList.canScrollBackward)
+    val playbackShown = animateFloatAsState(if (!scrollingDown || !shownList.canScrollBackward) 1f else 0f, tween(160), label = "playback")
     fun exportMoments() {
         scope.launch {
             val intent = app.shareMoments(clip.id, run)
@@ -289,7 +289,9 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                     }
                 }
             }) { playback, player ->
-                ReaderSheetLayout(wide, sheet, palette, latestArrival, player) {
+                ReaderSheetLayout(wide, sheet, palette, latestArrival, playbackBottom, playbackShown, player, play = {
+                    ReaderPlayButton(playback.playing, playback.canPlay(enabled), it, sheet, playbackShown, playback::toggle)
+                }) {
                     if (wide) Spacer(Modifier.height(12.dp)) else DrawerHandle(sheet, palette)
                     if (showTabs) ReaderTabs(tab, wide, noteActions != null, ::selectTab)
                     if (finding && tab == ReaderTab.Transcript) FindBar(term, { term = it; current = 0 }, if (match == null) 0 else matches.indexOf(match) + 1, matches.size, palette,
@@ -319,7 +321,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                                     }
                                 }
                             }
-                            if (moments.isNotEmpty() && !full) MomentsExportButton(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 24.dp), enabled, ::exportMoments)
+                            if (moments.isNotEmpty() && !floating) MomentsExportButton(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 24.dp), enabled, ::exportMoments)
                         } else if (tab == ReaderTab.Summary && noteActions != null) {
                             ReaderSummary(noteActions, summaryList, enabled) { point ->
                                 val index = lines.indexOfFirst { it.id == point.line }
@@ -352,12 +354,12 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                             }
                         }
                         val returnToLine = tab == ReaderTab.Transcript && !finding && !following && activeIndex >= 0
-                        if (full) Row(Modifier.align(Alignment.BottomEnd).onSizeChanged { sheet.controlsHeight = it.height }
+                        if (floating) Row(Modifier.align(Alignment.BottomEnd).onSizeChanged { sheet.controlsHeight = it.height }
                             .padding(start = 16.dp, end = 16.dp, bottom = playbackBottom),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             if (tab == ReaderTab.Moments && moments.isNotEmpty()) MomentsExportButton(Modifier.weight(1f, fill = false), enabled, ::exportMoments)
                             if (returnToLine) BackToLine(Modifier.weight(1f, fill = false)) { following = true }
-                            FloatingPlayback(playback, enabled, showPlayback)
+                            Spacer(Modifier.size(readerPlaybackSize)) // The play button is above the sheet.
                         } else if (returnToLine) BackToLine(Modifier.align(Alignment.BottomCenter).padding(6.dp)) { following = true }
                     }
                 }
@@ -538,7 +540,7 @@ private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closi
                          palette: ReadingPalette, speed: Float, onSpeed: (Float) -> Unit,
                          onPosition: (Long) -> Unit, reportError: () -> Unit, onSampleEnd: () -> Unit, onBack: () -> Unit,
                          onExport: (() -> Unit)?, menu: @Composable () -> Unit,
-                         content: @Composable (ReaderPlayback, @Composable (Boolean) -> Unit) -> Unit) {
+                         content: @Composable (ReaderPlayback, @Composable (PlayerPart) -> Unit) -> Unit) {
     val playback = rememberReaderPlayback(app, clip, initialPosition, speed, request, enabled, closing, onPosition, onSpeed, reportError, onSampleEnd)
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val speedFormat = remember(locale) { java.text.NumberFormat.getNumberInstance(locale) }
@@ -546,13 +548,15 @@ private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closi
     val bars by produceState(waveform, clip.id) {
         if (value.isEmpty()) value = withContext(Dispatchers.IO) { runCatching { app.clips.measureWaveform(clip) }.getOrDefault(emptyList()) }
     }
-    content(playback) { collapsed ->
+    content(playback) { part ->
         val canPlay = playback.canPlay(enabled)
         val duration = playback.duration
         val positionText = stringResource(R.string.playback_position, notebookTime(playback.position / 1000.0), notebookTime(clip.duration))
         val progress = (playback.position.toFloat() / duration).coerceIn(0f, 1f)
-        Column(Modifier.fillMaxWidth().then(if (wide) Modifier.verticalScroll(rememberScrollState()).animateContentSize(tween(260)) else Modifier).padding(horizontal = 8.dp, vertical = if (compact) 2.dp else 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        val edge = if (compact) 2.dp else 10.dp
+        Column(Modifier.fillMaxWidth().then(if (wide) Modifier.verticalScroll(rememberScrollState()).animateContentSize(tween(260)) else Modifier)
+            .padding(start = 8.dp, end = 8.dp, top = if (part == PlayerPart.Whole || part == PlayerPart.Header) edge else 0.dp, bottom = if (part == PlayerPart.Header) 0.dp else edge)) {
+            if (part == PlayerPart.Whole || part == PlayerPart.Header) Row(verticalAlignment = Alignment.CenterVertically) {
                 NotebookIconButton(Glyph.Back, R.string.back, enabled, onBack)
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(recordingTitle(clip), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
@@ -561,6 +565,7 @@ private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closi
                 }
                 menu()
             }
+            if (part == PlayerPart.Header) return@Column
             val seekLabel = stringResource(R.string.playback_seek)
             val waveAccessibility = Modifier.semantics {
                 contentDescription = seekLabel
@@ -568,7 +573,7 @@ private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closi
                 progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
                 if (canPlay) setProgress { playback.seek((it * duration).toLong()); true } else disabled()
             }
-            val small = compact || collapsed
+            val small = compact || part == PlayerPart.Small
             val wave: @Composable (Modifier) -> Unit = { modifier -> PlaybackWave(bars, Color.White, { playback.head.toFloat() / duration }, modifier
                 .height(if (small) 48.dp else 64.dp).then(waveAccessibility)
                 .pointerInput(playback, canPlay, duration) {
@@ -580,15 +585,16 @@ private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closi
                         onDragEnd = playback::finishScrub, onDragCancel = playback::cancelScrub) { change, _ -> playback.scrubTo(target(change.position.x)) }
                 }, voice = { playback.voice }, ready = arrived, risen = continued, held = playback.held, heldLabel = { notebookTime(playback.head / 1000.0) }) }
             val playButton: @Composable () -> Unit = {
-                PlayButton(playback.playing, canPlay, if (small) 48.dp else 64.dp, playback::toggle)
+                val size = if (small) 48.dp else 64.dp
+                if (part == PlayerPart.Whole) PlayButton(playback.playing, canPlay, size, playback::toggle) else PlayGap(size)
             }
             val exportButton: @Composable () -> Unit = {
                 NotebookIconButton(Glyph.Export, R.string.export_transcript, onExport != null && enabled) { onExport?.invoke() }
             }
-            if (collapsed) Row(Modifier.fillMaxWidth().padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                playButton()
-                wave(Modifier.weight(1f))
+            if (part == PlayerPart.Small) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 exportButton()
+                wave(Modifier.weight(1f))
+                playButton()
             } else {
                 wave(Modifier.padding(horizontal = 14.dp, vertical = if (compact) 0.dp else 10.dp).fillMaxWidth())
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
@@ -618,21 +624,6 @@ private fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closi
 @Composable
 private fun BackToLine(modifier: Modifier, onClick: () -> Unit) {
     FilledTonalButton(onClick, modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.back_to_line)) }
-}
-
-@Composable
-private fun FloatingPlayback(playback: ReaderPlayback, enabled: Boolean, shown: Boolean) {
-    Box(Modifier.size(readerPlaybackSize)) {
-        AnimatedVisibility(shown, enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) {
-            val touch = remember { MutableInteractionSource() }
-            val label = stringResource(if (playback.playing) R.string.pause else R.string.play)
-            Button(onClick = playback::toggle, enabled = playback.canPlay(enabled), interactionSource = touch,
-                modifier = Modifier.fillMaxSize().semantics { contentDescription = label }, shape = CircleShape, colors = cobaltButton(),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp), contentPadding = PaddingValues(0.dp)) {
-                NotebookIcon(if (playback.playing) Glyph.Pause else Glyph.Play, Modifier.iconTouch(Glyph.Play, touch).size(24.dp))
-            }
-        }
-    }
 }
 
 @Composable
