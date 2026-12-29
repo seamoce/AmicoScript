@@ -10,6 +10,7 @@ Keep a Changelog format.
 - **iPhone app (beta)** for iOS 18 and later, in `mobile/ios`. It records, imports and transcribes on the phone with Whisper Small or Parakeet v3, and works offline once the model is downloaded. Search, folders, tags, corrections and export to text, Markdown and SRT are included. Summaries and title suggestions use Apple Intelligence on iOS 26 or later. Build it from source with Xcode; it is not on the App Store yet.
 - An iPhone section in the README, with a demo.
 - **Android 0.26 (closed test)**: pinch the wave to see only that part of the transcript; swipe a line for its note, correction, voice and bookmark; drag the minute on the edge of long transcripts; choose the spoken language when transcribing again; usage tips that light the real control, also in Settings.
+- **Android: report a problem by email.** Settings → About → Report an issue opens a draft with the phone model, versions, recent errors, unexpected closures and the lines of code of the last crash. You can read and change it, and nothing is sent until you send it. Errors stay on the phone for up to 30 days, without audio, text or file names. The session report includes them too.
 
 ### Fixed
 - Linux meeting capture no longer reports missing system audio after a successful recording. On PipeWire without `parec`, the watcher records the output monitor instead of recording the microphone twice.

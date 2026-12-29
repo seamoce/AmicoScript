@@ -38,7 +38,8 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
             // Android 10 predates the microphone FGS type; its foreground recorder still uses RECORD_AUDIO.
             val type = if (Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
             promote(note(getString(R.string.opening_mic), getString(R.string.preparing_capture), actions = listOf(getString(R.string.pause) to PAUSE)), type)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            app.failed(AppError.RecordingStart, ErrorCause.of(e))
             app.notices.value = getString(R.string.microphone_start_failed)
             finish(id)
             return Service.START_NOT_STICKY
@@ -68,10 +69,16 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
                     else -> app.notices.value = getString(when (request.get()) {
                         PAUSE -> R.string.mic_paused
                         "notification_unavailable" -> R.string.mic_paused_notification
-                        else -> R.string.mic_interrupted
+                        else -> {
+                            app.failed(AppError.RecordingInterrupted, ErrorCause.System)
+                            R.string.mic_interrupted
+                        }
                     })
                 }
-            } catch (_: Exception) { app.notices.value = getString(R.string.mic_recover) }
+            } catch (e: Exception) {
+                app.failed(AppError.Recording, ErrorCause.of(e))
+                app.notices.value = getString(R.string.mic_recover)
+            }
             finally {
                 val paused = runCatching { draft?.let(app.drafts::getPending)?.takeIf { it.frames != null } }.getOrNull()
                 withContext(Dispatchers.Main.immediate) {

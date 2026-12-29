@@ -691,6 +691,13 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     preferences.edit { putString("appearance", it.name) }
                                 }, go = { diagnosticRun = null; page = it }, models = { setup = true }, notifications = recording.notifications)
                                 SettingsPage.About -> NotebookAbout(state.models, if (notesFor(BuildConfig.VERSION_CODE) != null) ({ whatsNew = true }) else null, { page = SettingsPage.Licenses },
+                                    report = {
+                                        app.main.launch {
+                                            val email = app.problemEmail()
+                                            if (runCatching { startActivity(email) }.isFailure)
+                                                app.notices.value = getString(R.string.report_failed, SUPPORT_EMAIL)
+                                        }
+                                    },
                                     linkFailed = { app.notices.value = getString(R.string.external_link_failed) })
                                 SettingsPage.Licenses -> NotebookLicenses { license = it; page = SettingsPage.License }
                                 SettingsPage.License -> NotebookLicense(license)

@@ -197,7 +197,8 @@ internal fun rememberReaderPlayback(app: PhaseApp, clip: Clip, initialPosition: 
     val reportError by rememberUpdatedState(onError)
     val playback = remember(clip.id) {
         ReaderPlayback(Media3ReaderAudio(context, clip.source), clip.pcm, (clip.duration * 1000).toLong(), initialPosition,
-            initialSpeed, { positionChanged(it) }, { speedChanged(it) }, app.session::note, { reportError() })
+            initialSpeed, { positionChanged(it) }, { speedChanged(it) }, app.session::note,
+            { app.failed(AppError.Playback, ErrorCause.Other); reportError() })
     }
     DisposableEffect(playback, lifecycle) {
         val watcher = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) playback.pause() }

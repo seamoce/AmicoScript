@@ -262,10 +262,13 @@ internal class ReaderGeneration(
         active = app.main.launch(start = CoroutineStart.UNDISPATCHED) {
             try { withContext(Dispatchers.IO) { work(id) } }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (known: ReaderGenerationError) { app.notices.value = app.getString(known.messageId) }
-            catch (_: Exception) { app.notices.value = app.getString(failure) }
-            catch (_: LinkageError) { app.notices.value = app.getString(failure) }
+            catch (known: ReaderGenerationError) { note(kind, known); app.notices.value = app.getString(known.messageId) }
+            catch (e: Exception) { note(kind, e); app.notices.value = app.getString(failure) }
+            catch (e: LinkageError) { note(kind, e); app.notices.value = app.getString(failure) }
             finally { active = null; app.release(id) }
         }
     }
+
+    private fun note(kind: String, failure: Throwable) =
+        app.failed(if (kind == "reader-install") AppError.ModelImport else AppError.Generation, ErrorCause.of(failure), READER_MODEL)
 }

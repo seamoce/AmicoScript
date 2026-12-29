@@ -227,6 +227,7 @@ internal class ModelPreparation(private val app: PhaseApp) {
 
     private fun finish(saved: DownloadTicket, result: Preparation?) {
         if (ticket != saved) return
+        if (result is Preparation.Failed) app.failed(AppError.ModelDownload, ErrorCause.ofMessage(result.reason), saved.key)
         if (!save(null)) {
             // Keep the process usable if the preferences disk write failed. The old ticket can be reconciled on launch.
             ticket = null
@@ -313,6 +314,7 @@ internal class ModelPreparation(private val app: PhaseApp) {
             withContext(Dispatchers.Main.immediate) {
                 zipCancel = null
                 app.release(id)
+                if (result is Preparation.Failed) app.failed(AppError.ModelImport, ErrorCause.ofMessage(result.reason), key)
                 state.value = result
             }
         }

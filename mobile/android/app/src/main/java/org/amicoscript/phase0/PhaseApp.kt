@@ -59,6 +59,8 @@ internal class PhaseApp : Application() {
     fun pack(key: String): Model? = if (key == READER_MODEL) ReaderModel.PACK else models.items.firstOrNull { it.id == key }
     fun store(key: String): PackStore = if (key == READER_MODEL) readerModel else models
     val session = SessionDiagnostics()
+    val errors by lazy { ErrorLog(File(noBackupFilesDir, "errors.log")) }
+    val crashes by lazy { CrashLog(File(noBackupFilesDir, "crash.log")) }
     val operation = MutableStateFlow<Operation?>(null)
     val notices = MutableStateFlow<String?>(null)
     val revision = MutableStateFlow(0)
@@ -91,10 +93,13 @@ internal class PhaseApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        watchCrashes()
         updateNotificationChannels()
         watchQueuedRecordings()
         io.launch {
             clearShared()
+            errors.prune()
+            crashes.prune()
             if (!runCatching { removals.recover() }.getOrDefault(false)) {
                 notices.value = getString(R.string.deletion_recovery_failed)
             }
@@ -144,7 +149,8 @@ internal class PhaseApp : Application() {
         try {
             check(visible)
             startForegroundService(Intent(this, type).putExtra(EXTRA_TOKEN, id).apply(extras))
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            failed(if (type == TranscribeService::class.java) AppError.TranscriptionStart else AppError.RecordingStart, ErrorCause.of(e))
             notices.value = getString(R.string.service_start_failed)
             release(id)
         }
@@ -154,8 +160,8 @@ internal class PhaseApp : Application() {
         val id = claim(kind, loading) ?: return
         io.launch {
             try { action(id) }
-            catch (_: Exception) { notices.value = error }
-            catch (_: LinkageError) { notices.value = getString(R.string.native_unavailable) }
+            catch (e: Exception) { failed(AppError.ofKind(kind), ErrorCause.of(e)); notices.value = error }
+            catch (e: LinkageError) { failed(AppError.ofKind(kind), ErrorCause.of(e)); notices.value = getString(R.string.native_unavailable) }
             finally { release(id) }
         }
     }
@@ -226,11 +232,11 @@ internal class PhaseApp : Application() {
     suspend fun shareSession(): Intent? = withContext(Dispatchers.IO) {
         runCatching {
             val info = packageManager.getPackageInfo(packageName, 0)
-            val report = JSONObject().put("schema", "amicoscript.android.session.v1").put("version", info.versionName)
+            val report = JSONObject().put("schema", "amicoscript.android.session.v2").put("version", info.versionName)
                 .put("build", info.longVersionCode).put("android", Build.VERSION.RELEASE).put("api", Build.VERSION.SDK_INT)
                 .put("events", session.snapshot())
             // JSON is plain text; the broader share MIME also reaches recipients without an application/json filter.
-            shareFile("amicoscript-session.json", "text/plain", report.toString(2))
+            shareFile("amicoscript-session.json", "text/plain", addProblems(report).toString(2))
         }.getOrNull()
     }
 

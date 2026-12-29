@@ -54,6 +54,7 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
         } catch (failure: Throwable) {
             releaseWakeLock()
             if (failure !is Exception && failure !is LinkageError) throw failure
+            app.failed(AppError.TranscriptionStart, ErrorCause.of(failure), modelID)
             app.notices.value = getString(R.string.asr_start_failed)
             finish(id)
             return Service.START_NOT_STICKY
@@ -150,9 +151,11 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                     }
                 }
                 if (run.done && stop.get() == null) separate(clip, run, id)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                app.failed(AppError.Transcription, ErrorCause.of(e), modelID)
                 app.notices.value = getString(R.string.asr_stopped)
-            } catch (_: LinkageError) {
+            } catch (e: LinkageError) {
+                app.failed(AppError.Transcription, ErrorCause.of(e), modelID)
                 app.notices.value = getString(R.string.asr_native_failed)
             } finally {
                 releaseWakeLock()
@@ -173,9 +176,11 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
             app.changed()
         } catch (_: CancellationException) {
             // Sherpa's native call is blocking. Discard its result on cancel; the transcript is already complete.
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            app.failed(AppError.Speakers, ErrorCause.of(e), SPEAKER_MODEL)
             app.notices.value = getString(R.string.speaker_failed)
-        } catch (_: LinkageError) {
+        } catch (e: LinkageError) {
+            app.failed(AppError.Speakers, ErrorCause.of(e), SPEAKER_MODEL)
             app.notices.value = getString(R.string.speaker_failed)
         }
     }
@@ -202,6 +207,7 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
         if (!timedOut) show(note(getString(R.string.asr_pausing), getString(R.string.asr_saved)))
     }
     override fun onTimeout(startId: Int, fgsType: Int) {
+        app.failed(AppError.TranscriptionTimeout, ErrorCause.System)
         try { pause("foreground_service_timeout") }
         finally { detachOnTimeout() } // sherpa may still be unwinding; never hold the FGS past the deadline
     }

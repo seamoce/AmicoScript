@@ -19,6 +19,8 @@
     <string name="source_code">Codice sorgente</string>
     <string name="benchmarks">Test di prestazioni</string>
     <string name="report_issue">Segnala un problema</string>
+    <string name="problem_prompt">Scrivi qui cosa è successo e cosa stavi facendo:</string>
+    <string name="problem_note">Questi dati aiutano a trovare il problema. Non contengono audio, testo o nomi di file. Puoi cancellarli. Scrivi cosa è successo in fondo a questo messaggio.</string>
     <string name="privacy_policy">Informativa sulla privacy</string>
     <string name="community">Comunità su Telegram</string>
     <string name="transcription_models">Modelli di trascrizione</string>
@@ -69,7 +71,7 @@
     <string name="measurements_saved">Misure salvate nella posizione scelta.</string>
     <string name="measurements_failed">Impossibile salvare le misure. Scegli una destinazione scrivibile.</string>
     <string name="share_session">Condividi resoconto della sessione</string>
-    <string name="session_privacy">Eventi recenti dell’app e della riproduzione, con le versioni dell’app e di Android. Non contiene audio, testo, nomi di file o dettagli degli errori. Gli eventi si cancellano quando termina il processo dell’app.</string>
+    <string name="session_privacy">Errori recenti, chiusure improvvise ed eventi di riproduzione, con il modello del telefono e le versioni dell’app e di Android. Non contiene audio, testo o nomi di file. Gli errori restano su questo telefono al massimo 30 giorni ed escono solo se li condividi tu.</string>
     <string name="session_share_failed">Impossibile condividere il resoconto della sessione.</string>
     <string name="later">Più tardi</string>
     <string name="retry">Riprova</string>

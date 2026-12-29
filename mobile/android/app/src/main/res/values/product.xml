@@ -21,6 +21,8 @@
     <string name="source_code">Source code</string>
     <string name="benchmarks">Benchmarks</string>
     <string name="report_issue">Report an issue</string>
+    <string name="problem_prompt">Write here what happened and what you were doing:</string>
+    <string name="problem_note">These details help find the problem. They have no audio, text or file names. You can delete them. Write what happened at the end of this message.</string>
     <string name="privacy_policy">Privacy policy</string>
     <string name="community">Telegram community</string>
     <string name="transcription_models">Transcription models</string>
@@ -71,7 +73,7 @@
     <string name="measurements_saved">Measurements saved to the location you chose.</string>
     <string name="measurements_failed">Measurements could not be saved. Choose a writable destination.</string>
     <string name="share_session">Share session report</string>
-    <string name="session_privacy">Recent app and playback events plus app and Android versions. No audio, text, file names or error details. Events are cleared when the app process ends.</string>
+    <string name="session_privacy">Recent errors, unexpected closures and playback events, plus the phone model and the app and Android versions. No audio, text or file names. Errors stay on this phone for up to 30 days and leave only if you share them.</string>
     <string name="session_share_failed">Could not share the session report.</string>
     <string name="later">Later</string>
     <string name="retry">Retry</string>
