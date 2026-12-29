@@ -1,18 +1,64 @@
 package org.amicoscript.phase0
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarData
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarVisuals
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.toSize
 import kotlin.math.roundToInt
+
+private class NoticeVisuals(val notice: Notice) : SnackbarVisuals {
+    override val message get() = notice.message
+    override val actionLabel = null
+    override val withDismissAction = true
+    override val duration = SnackbarDuration.Long
+}
+
+internal suspend fun SnackbarHostState.showNotice(notice: Notice) = showSnackbar(NoticeVisuals(notice))
+
+@Composable internal fun NotebookSnackbar(data: SnackbarData, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val glyph = when ((data.visuals as? NoticeVisuals)?.notice?.kind) {
+        NoticeKind.Success -> Glyph.Check
+        NoticeKind.Error -> Glyph.Error
+        NoticeKind.Info, null -> null
+    }
+    Snackbar(modifier = modifier, shape = cardShape, containerColor = colors.onSurface,
+        contentColor = colors.surface, dismissActionContentColor = colors.surface,
+        dismissAction = { NotebookIconButton(Glyph.Clear, R.string.close, onClick = data::dismiss) }) {
+        if (glyph == null) Text(data.visuals.message)
+        else {
+            // Keep the 18 dp glyph centred on the first line as the text grows or wraps.
+            val fontSize = LocalTextStyle.current.fontSize
+            val baselineOffset = with(LocalDensity.current) { (fontSize.toPx() * 3 / 8).roundToInt() }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NotebookIcon(glyph, Modifier.size(18.dp).alignBy { it.measuredHeight / 2 + baselineOffset })
+                Text(data.visuals.message, Modifier.alignBy(FirstBaseline))
+            }
+        }
+    }
+}
 
 /** The parts of the recorder and of the transcription screen that decide where a notice goes. */
 internal enum class NoticePart { Controls, Back, Wave, Clock, Status, Transcript }

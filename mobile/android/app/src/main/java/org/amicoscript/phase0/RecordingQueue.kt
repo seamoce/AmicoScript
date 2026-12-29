@@ -51,7 +51,7 @@ internal fun PhaseApp.saveRecording(draft: String): Clip {
         if (models.items.none { !it.speakers && models.ready(it) } && clips.get(draft) == null) {
             check(queuedRecordings.add(draft, downloading.key))
         }
-    }.onFailure { notices.value = getString(R.string.save_draft_failed) } // Do not lose the recording if the queue cannot be written.
+    }.onFailure { notice(NoticeKind.Error, R.string.save_draft_failed) } // Do not lose the recording if the queue cannot be written.
     return try { drafts.save(draft) }
     catch (e: Exception) {
         if (clips.get(draft) == null) queuedRecordings.drop(draft)

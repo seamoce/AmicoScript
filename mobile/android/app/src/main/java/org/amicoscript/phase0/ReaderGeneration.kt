@@ -262,9 +262,9 @@ internal class ReaderGeneration(
         active = app.main.launch(start = CoroutineStart.UNDISPATCHED) {
             try { withContext(Dispatchers.IO) { work(id) } }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (known: ReaderGenerationError) { note(kind, known); app.notices.value = app.getString(known.messageId) }
-            catch (e: Exception) { note(kind, e); app.notices.value = app.getString(failure) }
-            catch (e: LinkageError) { note(kind, e); app.notices.value = app.getString(failure) }
+            catch (known: ReaderGenerationError) { note(kind, known); app.notice(NoticeKind.Error, known.messageId) }
+            catch (e: Exception) { note(kind, e); app.notice(NoticeKind.Error, failure) }
+            catch (e: LinkageError) { note(kind, e); app.notice(NoticeKind.Error, failure) }
             finally { active = null; app.release(id) }
         }
     }

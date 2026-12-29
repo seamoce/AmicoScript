@@ -162,7 +162,7 @@ internal class ModelPreparation(private val app: PhaseApp) {
         val saved = ticket ?: return
         if (canceling || saved.mobileData || current != null) return
         val next = saved.copy(mobileData = true)
-        if (!save(next)) { app.notices.value = app.getString(R.string.download_failed); return }
+        if (!save(next)) { app.notice(NoticeKind.Error, R.string.download_failed); return }
         restoring = false
         refreshWaiting()
         if (!ModelDownload.start(app, next, app.pack(next.key)?.let(app.store(next.key)::remaining) ?: 0L)) failStart(next)
@@ -240,7 +240,7 @@ internal class ModelPreparation(private val app: PhaseApp) {
     fun cancel(token: String? = ticket?.token) {
         ticket?.let { saved ->
             if (saved.token != token || canceling) return
-            if (!save(saved, canceled = true)) { app.notices.value = app.getString(R.string.model_cleanup_failed); return }
+            if (!save(saved, canceled = true)) { app.notice(NoticeKind.Error, R.string.model_cleanup_failed); return }
             state.update { if (it is Preparation.Working) it.copy(canceling = true) else it }
             current?.stopped?.value = true
             cleanCanceled(saved)
@@ -262,7 +262,7 @@ internal class ModelPreparation(private val app: PhaseApp) {
                 ModelDownload.cancel(app)
                 cleaning = false
                 if (cleaned) finish(saved, null)
-                else app.notices.value = app.getString(R.string.model_cleanup_failed)
+                else app.notice(NoticeKind.Error, R.string.model_cleanup_failed)
             }
         }
     }

@@ -40,7 +40,7 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
             promote(note(getString(R.string.opening_mic), getString(R.string.preparing_capture), actions = listOf(getString(R.string.pause) to PAUSE)), type)
         } catch (e: Exception) {
             app.failed(AppError.RecordingStart, ErrorCause.of(e))
-            app.notices.value = getString(R.string.microphone_start_failed)
+            app.notice(NoticeKind.Error, R.string.microphone_start_failed)
             finish(id)
             return Service.START_NOT_STICKY
         }
@@ -65,19 +65,17 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
                         show(note(getString(R.string.saving_draft), getString(R.string.mic_off_saving)))
                         app.select(app.saveRecording(current), Review.Recorded)
                     }
-                    DISCARD -> { app.discardDraft(current); app.notices.value = getString(R.string.draft_discarded) }
-                    else -> app.notices.value = getString(when (request.get()) {
-                        PAUSE -> R.string.mic_paused
-                        "notification_unavailable" -> R.string.mic_paused_notification
-                        else -> {
-                            app.failed(AppError.RecordingInterrupted, ErrorCause.System)
-                            R.string.mic_interrupted
-                        }
-                    })
+                    DISCARD -> { app.discardDraft(current); app.notice(NoticeKind.Success, R.string.draft_discarded) }
+                    PAUSE -> app.notice(NoticeKind.Info, R.string.mic_paused)
+                    "notification_unavailable" -> app.notice(NoticeKind.Info, R.string.mic_paused_notification)
+                    else -> {
+                        app.failed(AppError.RecordingInterrupted, ErrorCause.System)
+                        app.notice(NoticeKind.Error, R.string.mic_interrupted)
+                    }
                 }
             } catch (e: Exception) {
                 app.failed(AppError.Recording, ErrorCause.of(e))
-                app.notices.value = getString(R.string.mic_recover)
+                app.notice(NoticeKind.Error, R.string.mic_recover)
             }
             finally {
                 val paused = runCatching { draft?.let(app.drafts::getPending)?.takeIf { it.frames != null } }.getOrNull()

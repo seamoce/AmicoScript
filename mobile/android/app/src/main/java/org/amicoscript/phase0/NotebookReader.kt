@@ -187,7 +187,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
     }
     fun review() { preview(null); reviewing = true }
     fun save(moment: Moment) {
-        scope.launch { if (!app.saveMoment(moment)) app.notices.value = app.getString(R.string.moments_save_failed) }
+        scope.launch { if (!app.saveMoment(moment)) app.notice(NoticeKind.Error, R.string.moments_save_failed) }
     }
     fun addBookmark(line: Line, here: List<Moment>) =
         save((here.firstOrNull(Moment::hasNote) ?: Moment(clip = clip.id, at = line.start, bookmarked = true)).copy(bookmarked = true))
@@ -258,7 +258,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
         scope.launch {
             val intent = app.shareMoments(clip.id, run)
             if (intent == null || runCatching { context.startActivity(intent) }.isFailure)
-                app.notices.value = app.getString(R.string.moments_share_failed)
+                app.notice(NoticeKind.Error, R.string.moments_share_failed)
         }
     }
     LaunchedEffect(tab, jumpTo, skip) {
@@ -507,7 +507,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                         TextButton(enabled = voice != labels.assignments[line.id], onClick = {
                             choosing = null
                             scope.launch {
-                                if (!app.saveSpeakers(run, labels.reassign(line, voice))) app.notices.value = app.getString(R.string.speaker_save_failed)
+                                if (!app.saveSpeakers(run, labels.reassign(line, voice))) app.notice(NoticeKind.Error, R.string.speaker_save_failed)
                             }
                         }) { Text(labels.displayName(context, voice)) }
                     }

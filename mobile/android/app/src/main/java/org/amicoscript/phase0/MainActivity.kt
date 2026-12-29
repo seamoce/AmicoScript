@@ -130,14 +130,14 @@ class MainActivity : ComponentActivity() {
             if (Build.VERSION.SDK_INT >= 33) incoming.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
             else @Suppress("DEPRECATION") incoming.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
         }.getOrNull() ?: incoming.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
-        if (uri == null) app.notices.value = getString(R.string.shared_audio_missing)
+        if (uri == null) app.notice(NoticeKind.Error, R.string.shared_audio_missing)
         else importAudio(app, uri, Review.Shared)
     }
 }
 
 private fun importAudio(app: PhaseApp, uri: Uri, review: Review) {
     if (app.operation.value != null) {
-        app.notices.value = app.getString(R.string.import_busy)
+        app.notice(NoticeKind.Info, R.string.import_busy)
         return
     }
     app.local("import", app.getString(R.string.import_loading), app.getString(R.string.import_failed)) {
@@ -217,7 +217,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val wanted by app.selection.collectAsStateWithLifecycle()
     val op by app.operation.collectAsStateWithLifecycle()
     val pausedDraft by app.pausedCapture.collectAsStateWithLifecycle()
-    val message by app.notices.collectAsStateWithLifecycle()
+    val notice by app.notices.collectAsStateWithLifecycle()
     var preferredModel by rememberSaveable { mutableStateOf(preferences.getString("model", null).orEmpty()) }
     val preparation by app.preparation.state.collectAsStateWithLifecycle()
     var packID by rememberSaveable { mutableStateOf("") }
@@ -314,7 +314,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val repeatOpen = navigation.repeatOpen
     val modelsOpen = navigation.modelsOpen
     val welcome = !welcomed && state.loaded && state.clips.isEmpty() && state.drafts.isEmpty() && state.ready.isEmpty() &&
-        !modelsOpen && page == null && !navigation.recorder && !busy && message == null
+        !modelsOpen && page == null && !navigation.recorder && !busy && notice == null
     // The introduction stays until it is left. Audio shared meanwhile goes first.
     val introducing = (leavingIntroduction || !welcomed && (welcome || introduced)) && wanted.clip == null && (op == null || op?.kind == "model")
     val introShown = introducing && !modelsOpen
@@ -454,7 +454,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             app.preparation.clear()
             // The drawer already marks its downloaded model ready when it reopens.
             if (!repeatOpen && !introModel) app.pack(it.key)?.let { model ->
-                app.notices.value = getString(R.string.model_now_ready, if (model.speakers) getString(R.string.speaker_model) else model.displayName)
+                app.notice(NoticeKind.Success, R.string.model_now_ready, if (model.speakers) getString(R.string.speaker_model) else model.displayName)
             }
         }
     }
@@ -503,7 +503,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     LaunchedEffect(preparation) {
         val failed = preparation as? Preparation.Failed ?: return@LaunchedEffect
         if (!introShown && !modelsOpen && !modelsRequested) app.pack(failed.key)?.let { model ->
-            app.notices.value = getString(R.string.model_not_ready, if (model.speakers) getString(R.string.speaker_model) else model.displayName)
+            app.notice(NoticeKind.Error, R.string.model_not_ready, if (model.speakers) getString(R.string.speaker_model) else model.displayName)
         }
     }
     fun screenBack() = ScreenBackState(busy, readerWork, preparation.takeIf { screen.place == Place.Models },
@@ -569,14 +569,14 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 readerTip(preferences.doneTips(), clip.duration, run?.done == true && state.lines.isNotEmpty())
             else -> null
         },
-        calm = tipsCalm(focused, started && !splashShown, still, notice = message != null || snackbar.currentSnackbarData != null),
+        calm = tipsCalm(focused, started && !splashShown, still, notice = notice != null || snackbar.currentSnackbarData != null),
         allowed = tipsNow)
     val canShowNotice = canShowWorkbenchNotice(focused, page, introShown) && lit == null
-    LaunchedEffect(message, canShowNotice) {
+    LaunchedEffect(notice, canShowNotice) {
         // Match the notice stream: a newer message replaces the current one. Wait while a dialog has focus.
-        val current = message ?: return@LaunchedEffect
+        val current = notice ?: return@LaunchedEffect
         if (!canShowNotice) return@LaunchedEffect
-        snackbar.showSnackbar(current, withDismissAction = true, duration = SnackbarDuration.Long)
+        snackbar.showNotice(current)
         app.notices.compareAndSet(current, null)
     }
     val libraryFree = libraryFreeForNews(showRecord, uncovered, introducing, libraryDialogs.asking || captureRequests.asking)
@@ -602,8 +602,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 val controls = if (fullReader) maxOf(playbackBottom + readerPlaybackSize,
                     with(LocalDensity.current) { (readerSheet?.controlsHeight ?: 0).toDp() }) + 6.dp else 0.dp
                 SnackbarHost(snackbar, Modifier.noticePlace(noticeParts, insets).widthIn(max = 680.dp).fillMaxWidth().padding(bottom = controls)) { data ->
-                    Snackbar(data, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), shape = cardShape,
-                        containerColor = theme.onSurface, contentColor = theme.surface, dismissActionContentColor = theme.surface)
+                    NotebookSnackbar(data, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
             },
             floatingActionButtonPosition = FabPosition.Center,
@@ -716,7 +715,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 remove = { modelDialogs.removeModelID = it.id }, later = if (onboardingModels && !busy) ({ if (introduced) finishIntroduction(); leaveModels() }) else null,
                                 readerModel = if (setup && !onboardingModels) ({
                                     ReaderModelRow(state.readerModelUnsupported, state.readerModelInstalled, state.readerModelRemovable, !busy, download = { prepareModel(READER_MODEL) }, install = { readerModelPicker.launch(arrayOf("*/*")) },
-                                        remove = { modelDialogs.removeReaderModel = true }, linkFailed = { app.notices.value = getString(R.string.external_link_failed) })
+                                        remove = { modelDialogs.removeReaderModel = true }, linkFailed = { app.notice(NoticeKind.Error, R.string.external_link_failed) })
                                 }) else null)
                         }
                         Place.Settings -> key(page, license) {
@@ -730,10 +729,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         app.main.launch {
                                             val email = app.problemEmail()
                                             if (runCatching { startActivity(email) }.isFailure)
-                                                app.notices.value = getString(R.string.report_failed, SUPPORT_EMAIL)
+                                                app.notice(NoticeKind.Error, R.string.report_failed, SUPPORT_EMAIL)
                                         }
                                     },
-                                    linkFailed = { app.notices.value = getString(R.string.external_link_failed) })
+                                    linkFailed = { app.notice(NoticeKind.Error, R.string.external_link_failed) })
                                 SettingsPage.Licenses -> NotebookLicenses { license = it; page = SettingsPage.License }
                                 SettingsPage.License -> NotebookLicense(license)
                                 SettingsPage.VoiceProfiles -> NotebookVoiceProfiles(app.voiceIdentity)
@@ -743,7 +742,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         app.main.launch {
                                             val intent = app.shareSession()
                                             if (intent == null || !runCatching { startActivity(intent) }.isSuccess)
-                                                app.notices.value = getString(R.string.session_share_failed)
+                                                app.notice(NoticeKind.Error, R.string.session_share_failed)
                                         }
                                     })
                                 else -> Unit
@@ -799,7 +798,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     }, editTitle = { libraryDialogs.rename(clip.id, fromSuggestion = true) }, dismissTitle = {
                                         app.main.launch {
                                             val ok = withContext(Dispatchers.IO) { runCatching { app.journal.saveSuggestedTitle(finished.id, notes.edit, null) }.getOrDefault(false) }
-                                            if (ok) app.changed() else app.notices.value = getString(R.string.title_suggestion_dismiss_failed)
+                                            if (ok) app.changed() else app.notice(NoticeKind.Error, R.string.title_suggestion_dismiss_failed)
                                         }
                                     })
                             }
@@ -823,7 +822,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     ModelInvite({ tryAnotherModel(clip, run) }, ::answerInvite) else null,
                                 firstTab = if (summaryClip == clip.id) ReaderTab.Summary else ReaderTab.Transcript,
                                 onExport = if (run != null && lines.isNotEmpty()) ({ exports.transcript(run.id) }) else null,
-                                reportError = { app.notices.value = getString(R.string.playback_failed) }, menuItems = { dismiss ->
+                                reportError = { app.notice(NoticeKind.Error, R.string.playback_failed) }, menuItems = { dismiss ->
                                     NotebookMenuItem(stringResource(R.string.rename)) { dismiss(); libraryDialogs.rename(clip.id) }
                                     if (run != null) {
                                         NotebookMenuItem(stringResource(R.string.transcribe_again)) {

@@ -156,7 +156,7 @@ class ReaderSummaryUiTest {
 
                 click(R.string.summary_generate)
                 await("$language Gemma summary", timeoutMs = 360_000) {
-                    check(app.notices.value == null) { app.notices.value.orEmpty() }
+                    check(app.notices.value == null) { app.notices.value?.message.orEmpty() }
                     app.journal.readerNotes(run.id).summary != null && app.operation.value == null
                 }
                 val saved = requireNotNull(app.journal.readerNotes(run.id).summary)
@@ -200,7 +200,7 @@ class ReaderSummaryUiTest {
                 click(R.string.model_download)
             }
             await("Gemma installed", timeoutMs = 360_000) {
-                check(app.notices.value == null) { app.notices.value.orEmpty() }
+                check(app.notices.value == null) { app.notices.value?.message.orEmpty() }
                 app.readerModel.ready && app.operation.value == null
             }
         } finally {

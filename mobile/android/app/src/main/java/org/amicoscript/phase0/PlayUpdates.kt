@@ -163,7 +163,7 @@ internal class PlayUpdates(private val app: PhaseApp) {
     }
 
     private fun reportFailure() {
-        if (fromPlay && installedFromPlay()) app.notices.value = app.getString(R.string.update_failed)
+        if (fromPlay && installedFromPlay()) app.notice(NoticeKind.Error, R.string.update_failed)
     }
 
     private fun track(next: UpdateStatus) {

@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.os.IBinder
 import android.os.PersistableBundle
 import android.os.SystemClock
+import androidx.annotation.StringRes
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +41,8 @@ internal const val ASR_NOTIFICATION = 30
 internal const val MIC_NOTIFICATION = 31
 
 internal data class Operation(val id: String, val kind: String, val message: String, val fraction: Float? = null, val pausing: Boolean = false)
+internal enum class NoticeKind { Success, Error, Info }
+internal data class Notice(val message: String, val kind: NoticeKind)
 internal enum class Review { Imported, Shared, Recorded }
 internal data class Selection(val clip: String? = null, val run: String? = null, val review: Review? = null, val line: Int? = null)
 
@@ -62,7 +65,7 @@ internal class PhaseApp : Application() {
     val errors by lazy { ErrorLog(File(noBackupFilesDir, "errors.log")) }
     val crashes by lazy { CrashLog(File(noBackupFilesDir, "crash.log")) }
     val operation = MutableStateFlow<Operation?>(null)
-    val notices = MutableStateFlow<String?>(null)
+    val notices = MutableStateFlow<Notice?>(null)
     val revision = MutableStateFlow(0)
     /** From the notification of a failed download. */
     val modelsRequested = MutableStateFlow(false)
@@ -79,7 +82,7 @@ internal class PhaseApp : Application() {
     val clips by lazy { Clips(File(noBackupFilesDir, "clips")).also { it.cleanStaging() } }
     val models by lazy {
         Models(this, File(noBackupFilesDir, "models")).also { store ->
-            if (!store.cleanStaging()) notices.value = getString(R.string.model_cleanup_failed)
+            if (!store.cleanStaging()) notice(NoticeKind.Error, R.string.model_cleanup_failed)
         }
     }
     val journal by lazy { Journal(File(noBackupFilesDir, "jobs.sqlite")) }
@@ -87,7 +90,7 @@ internal class PhaseApp : Application() {
     val drafts by lazy {
         Drafts(File(noBackupFilesDir, "drafts"), clips).also { store ->
             // Run before exposing the store to capture or the library. Hidden drafts stay hidden if cleanup fails.
-            if (runCatching { store.recoverCleanup() }.isFailure) notices.value = getString(R.string.draft_cleanup_failed)
+            if (runCatching { store.recoverCleanup() }.isFailure) notice(NoticeKind.Error, R.string.draft_cleanup_failed)
         }
     }
     private val removals by lazy { ClipRemoval(clips, drafts, journal) }
@@ -103,7 +106,7 @@ internal class PhaseApp : Application() {
             errors.prune()
             crashes.prune()
             if (!runCatching { removals.recover() }.getOrDefault(false)) {
-                notices.value = getString(R.string.deletion_recovery_failed)
+                notice(NoticeKind.Error, R.string.deletion_recovery_failed)
             }
             changed()
         }
@@ -130,6 +133,11 @@ internal class PhaseApp : Application() {
             }))
     }
 
+    fun notice(kind: NoticeKind, @StringRes message: Int, vararg args: Any) =
+        notice(kind, if (args.isEmpty()) getString(message) else getString(message, *args))
+
+    fun notice(kind: NoticeKind, message: String) { notices.value = Notice(message, kind) }
+
     fun changed() { revision.update { it + 1 } }
     fun select(clip: Clip, review: Review) { selection.value = Selection(clip.id, review = review); changed() }
     fun claim(kind: String, label: String): String? {
@@ -153,7 +161,7 @@ internal class PhaseApp : Application() {
             startForegroundService(Intent(this, type).putExtra(EXTRA_TOKEN, id).apply(extras))
         } catch (e: Exception) {
             failed(if (type == TranscribeService::class.java) AppError.TranscriptionStart else AppError.RecordingStart, ErrorCause.of(e))
-            notices.value = getString(R.string.service_start_failed)
+            notice(NoticeKind.Error, R.string.service_start_failed)
             release(id)
         }
     }
@@ -162,8 +170,8 @@ internal class PhaseApp : Application() {
         val id = claim(kind, loading) ?: return
         io.launch {
             try { action(id) }
-            catch (e: Exception) { failed(AppError.ofKind(kind), ErrorCause.of(e)); notices.value = error }
-            catch (e: LinkageError) { failed(AppError.ofKind(kind), ErrorCause.of(e)); notices.value = getString(R.string.native_unavailable) }
+            catch (e: Exception) { failed(AppError.ofKind(kind), ErrorCause.of(e)); notice(NoticeKind.Error, error) }
+            catch (e: LinkageError) { failed(AppError.ofKind(kind), ErrorCause.of(e)); notice(NoticeKind.Error, R.string.native_unavailable) }
             finally { release(id) }
         }
     }
@@ -193,7 +201,7 @@ internal class PhaseApp : Application() {
             clearShared()
             try { removals.remove(clipIds) }
             finally { clipIds.filter { clips.get(it) == null }.forEach { queuedRecordings.drop(it) } }
-            notices.value = resources.getQuantityString(R.plurals.deleted, clipIds.size, clipIds.size)
+            notice(NoticeKind.Success, resources.getQuantityString(R.plurals.deleted, clipIds.size, clipIds.size))
         }
     }
 
@@ -201,7 +209,7 @@ internal class PhaseApp : Application() {
         local("export", getString(R.string.export_saving), getString(R.string.export_failed)) {
             val text = transcript(runId, format, includeTimes).second
             requireNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(text.encodeToByteArray()) }
-            notices.value = getString(R.string.export_saved)
+            notice(NoticeKind.Success, R.string.export_saved)
         }
     }
 
@@ -325,7 +333,7 @@ internal class PhaseApp : Application() {
             val includeWords = first?.optBoolean("includeWordTimingsInExport", true) != false
             if (includeText) report.put("segments", JSONArray(lines.map { if (includeWords) it.json() else it.copy(words = emptyList()).json() }))
             requireNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(report.toString(2).encodeToByteArray()) }
-            notices.value = getString(R.string.measurements_saved)
+            notice(NoticeKind.Success, R.string.measurements_saved)
         }
     }
 

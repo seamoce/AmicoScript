@@ -152,7 +152,7 @@ internal fun TagCard(app: PhaseApp, clip: Clip, organization: LibraryOrganizatio
     var offered by rememberSaveable(clip.id) { mutableStateOf(ArrayList((tags + organization.tagCounts.map { it.first }).distinct().take(maxOf(4, tags.size)))) }
     var adding by rememberSaveable { mutableStateOf(false) }
     fun change(action: Organization.() -> Unit) {
-        app.main.launch { app.organize(action)?.let { app.notices.value = app.getString(it) } }
+        app.main.launch { app.organize(action)?.let { app.notice(NoticeKind.Error, it) } }
     }
     Surface(Modifier.fillMaxWidth(), shape = cardShape, color = colors.surfaceContainerLow) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -347,7 +347,7 @@ internal fun FolderMenu(app: PhaseApp, clip: Clip, organization: LibraryOrganiza
             (listOf<Folder?>(null) + organization.folders).forEach { folder ->
                 NotebookMenuItem(folder?.name ?: stringResource(R.string.no_folder)) {
                     open = false
-                    app.main.launch { app.organize { move(listOf(clip.id), folder?.id) }?.let { app.notices.value = app.getString(it) } }
+                    app.main.launch { app.organize { move(listOf(clip.id), folder?.id) }?.let { app.notice(NoticeKind.Error, it) } }
                 }
             }
         }

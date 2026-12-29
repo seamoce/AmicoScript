@@ -132,7 +132,7 @@ internal fun rememberRecordingActions(activity: ComponentActivity, app: PhaseApp
         if (granted) captureOrAsk(requests.captureID)
         // Android no longer asks, so only its settings can turn the microphone back on.
         else if (!activity.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) requests.micBlocked = true
-        else app.notices.value = app.getString(R.string.microphone_permission_denied)
+        else app.notice(NoticeKind.Error, R.string.microphone_permission_denied)
     }
     fun capture(draft: String?) {
         requests.captureID = draft

@@ -45,7 +45,7 @@ internal class ModelDialogs(
                         app.models.remove(packToRemove)
                         withContext(Dispatchers.Main.immediate) {
                             removed(packToRemove.id)
-                            app.notices.value = app.getString(R.string.model_removed)
+                            app.notice(NoticeKind.Success, R.string.model_removed)
                         }
                     }
                 }) { Text(stringResource(R.string.model_remove), color = MaterialTheme.colorScheme.error) }

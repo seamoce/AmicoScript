@@ -55,7 +55,7 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
             releaseWakeLock()
             if (failure !is Exception && failure !is LinkageError) throw failure
             app.failed(AppError.TranscriptionStart, ErrorCause.of(failure), modelID)
-            app.notices.value = getString(R.string.asr_start_failed)
+            app.notice(NoticeKind.Error, R.string.asr_start_failed)
             finish(id)
             return Service.START_NOT_STICKY
         }
@@ -144,10 +144,10 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                             } finally { decoder = null }
                         }
                         outcome = "complete"
-                        app.notices.value = getString(R.string.asr_done)
+                        app.notice(NoticeKind.Success, R.string.asr_done)
                     } catch (e: CancellationException) {
                         outcome = stop.get() ?: "interrupted"
-                        app.notices.value = getString(when (outcome) {
+                        app.notice(NoticeKind.Info, when (outcome) {
                             "foreground_service_timeout" -> R.string.asr_paused_timeout
                             else -> R.string.asr_paused
                         })
@@ -160,10 +160,10 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                 if (run.done && stop.get() == null) separate(clip, run, id)
             } catch (e: Exception) {
                 app.failed(AppError.Transcription, ErrorCause.of(e), modelID)
-                app.notices.value = getString(R.string.asr_stopped)
+                app.notice(NoticeKind.Error, R.string.asr_stopped)
             } catch (e: LinkageError) {
                 app.failed(AppError.Transcription, ErrorCause.of(e), modelID)
-                app.notices.value = getString(R.string.asr_native_failed)
+                app.notice(NoticeKind.Error, R.string.asr_native_failed)
             } finally {
                 releaseWakeLock()
                 withContext(Dispatchers.Main.immediate) { finish(id) }
@@ -185,10 +185,10 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
             // Sherpa's native call is blocking. Discard its result on cancel; the transcript is already complete.
         } catch (e: Exception) {
             app.failed(AppError.Speakers, ErrorCause.of(e), SPEAKER_MODEL)
-            app.notices.value = getString(R.string.speaker_failed)
+            app.notice(NoticeKind.Error, R.string.speaker_failed)
         } catch (e: LinkageError) {
             app.failed(AppError.Speakers, ErrorCause.of(e), SPEAKER_MODEL)
-            app.notices.value = getString(R.string.speaker_failed)
+            app.notice(NoticeKind.Error, R.string.speaker_failed)
         }
     }
 
