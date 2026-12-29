@@ -35,27 +35,27 @@ class RetranscribeLanguageUiTest {
             click(activity.getString(R.string.more))
             click(activity.getString(R.string.transcribe_again))
             bringIntoView(ModelGuide.Base.displayName, forward = false)
-            click(ModelGuide.Base.displayName)
+            choose(ModelGuide.Base.displayName)
             bringIntoView(language)
             await("Automatic is the default") { nodeContaining(language, auto) != null }
             click(language)
-            await("Automatic is selected in the list") { nodeContaining(auto)?.isSelected == true }
+            await("Automatic is selected in the list") { generateSequence(nodeContaining(auto)) { it.parent }.any { it.isSelected || it.isChecked } }
             click(italian)
             await("Italian appears on the row") { nodeContaining(language, italian) != null }
 
             bringIntoView(ModelGuide.Cohere.displayName, forward = false)
-            click(ModelGuide.Cohere.displayName)
+            choose(ModelGuide.Cohere.displayName)
             bringIntoView(language)
             await("Cohere keeps Italian") { nodeContaining(language, italian) != null }
             bringIntoView(ModelGuide.Parakeet.displayName, forward = false)
-            click(ModelGuide.Parakeet.displayName)
+            choose(ModelGuide.Parakeet.displayName)
             bringIntoView(activity.getString(R.string.spoken_language_automatic_only))
             await("Parakeet returns to Automatic and cannot open the list") {
                 nodeContaining(language, auto)?.isClickable == false
             }
             bringIntoView(activity.getString(R.string.spoken_language_mixed))
             bringIntoView(ModelGuide.Base.displayName, forward = false)
-            click(ModelGuide.Base.displayName)
+            choose(ModelGuide.Base.displayName)
             bringIntoView(language)
             await("Returning to Whisper does not restore a discarded choice") { nodeContaining(language, auto) != null }
             assertEquals(listOf(run.id), app.journal.runsFor(id).map(Run::id))
@@ -83,17 +83,24 @@ class RetranscribeLanguageUiTest {
             ?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
     }
 
-    private fun nodeContaining(vararg labels: String) = find { node ->
-        val text = "${node.text ?: ""}\n${node.contentDescription ?: ""}"
-        labels.all { it in text }
+    /** The chosen model is not clickable. */
+    private fun choose(model: String) {
+        if (generateSequence(nodeContaining(model)) { it.parent }.none { it.isSelected || it.isChecked }) click(model)
+    }
+
+    /** The smallest visible node with all the [labels] in it or below it: a row keeps its title and value in separate nodes. */
+    private fun nodeContaining(vararg labels: String): AccessibilityNodeInfo? = find { node -> textOf(node).let { text -> labels.all { it in text } } }
+
+    private fun textOf(node: AccessibilityNodeInfo): String = buildString {
+        append(node.text ?: "").append('\n').append(node.contentDescription ?: "").append('\n')
+        for (i in 0 until node.childCount) node.getChild(i)?.takeIf { it.isVisibleToUser }?.let { append(textOf(it)) }
     }
 
     private fun find(matches: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
         fun walk(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
-            if (node == null) return null
-            if (node.isVisibleToUser && matches(node)) return node
+            if (node == null || !node.isVisibleToUser) return null
             for (i in 0 until node.childCount) walk(node.getChild(i))?.let { return it }
-            return null
+            return node.takeIf(matches)
         }
         return walk(automation.rootInActiveWindow)
     }

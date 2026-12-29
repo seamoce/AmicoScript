@@ -9,7 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -347,9 +347,10 @@ internal fun ZoomStrip(zoom: WaveZoom, part: TimeRange, waveOnly: Boolean, palet
     var open by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().graphicsLayer { alpha = zoom.stripAlpha }.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
-            Row(Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = options) { open = true }
+            // Round for one line, and still clear of the times when large text wraps them.
+            Row(Modifier.clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClickLabel = options) { open = true }
                 .semantics { contentDescription = settled; liveRegion = LiveRegionMode.Polite }
-                .heightIn(min = 48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(now, Modifier.weight(1f, fill = false).clearAndSetSemantics { }, color = palette.muted, fontFamily = plexMono, fontSize = 14.sp)
                 CompositionLocalProvider(LocalContentColor provides palette.muted) { NotebookIcon(Glyph.Down, Modifier.size(18.dp)) }
             }
