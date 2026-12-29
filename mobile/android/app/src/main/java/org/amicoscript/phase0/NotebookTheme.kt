@@ -150,8 +150,8 @@ internal enum class Glyph(path: String) {
     BookmarkOutline("M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15-5-2.18L7 18V5h10z"),
     /** The whole width between two edges: back from a part to everything. */
     ShowAll("M2 4h2.2v16H2zM19.8 4H22v16h-2.2zM9 7.5 5.3 12 9 16.5V13h6v3.5L18.7 12 15 7.5V11H9z"),
-    /** Two fingertips moving apart. */
-    Pinch("M6 1.2v2.3h4.5v2H6v2.3L1.7 4.5zM18 1.2v2.3h-4.5v2H18v2.3l4.3-3.3zM3.4 22.5V12.5A3 3 0 0 1 9.4 12.5V22.5zM4.9 12.86V14.66H7.9V12.86A1.5 1.5 0 0 0 4.9 12.86zM14.6 22.5V12.5A3 3 0 0 1 20.6 12.5V22.5zM16.1 12.86V14.66H19.1V12.86A1.5 1.5 0 0 0 16.1 12.86z"),
+    /** Two fingertips moving apart at a slant, as they rest on the wave. */
+    Pinch("M2 22v-6.5L8.5 22zM22 2v6.5L15.5 2zM5.4 15.6a3 3 0 1 0 6 0 3 3 0 1 0-6 0zM12.6 8.4a3 3 0 1 0 6 0 3 3 0 1 0-6 0z"),
     Edit("M3 17.25V21h3.75L17.81 9.94l-3.75-3.75zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z"),
     Text("M2.5 4v3h5v12h3V7h5V4zm19 5h-9v3h3v7h3v-7h3z"),
     Person("M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"),

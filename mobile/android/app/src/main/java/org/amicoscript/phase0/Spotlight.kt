@@ -246,7 +246,9 @@ internal fun Spotlight(tip: Tip, targets: TipTargets, @StringRes action: Int, on
         val edge = ring(0)
         drawRoundRect(Color.White, Offset(edge.left, edge.top), Size(edge.width, edge.height), edge.topLeftCornerRadius, Stroke(2.dp.toPx()), alpha = shade.value * narrow.value)
         if (wave && marks.value > 0f) for (side in intArrayOf(-1, 1)) {
-            val center = Offset(hole.center.x + side * hole.width * lerp(.08f, .22f, apart.value), hole.center.y)
+            // Thumb low, the other finger high: the way a hand falls on it.
+            val way = side * lerp(.4f, 1f, apart.value)
+            val center = hole.center + Offset(48.dp.toPx() * way, -30.dp.toPx() * way)
             val radius = minOf(21.dp.toPx(), hole.height / 3)
             val alpha = marks.value * shade.value
             drawCircle(Color.White, radius, center, .3f * alpha)
