@@ -6,7 +6,7 @@
     <string name="tip_import_title">Hai già un audio?</string>
     <string name="tip_import_detail">Importalo da qui. Oppure, in un’altra app, tocca Condividi e scegli AmicoScript.</string>
     <string name="tip_pinch_title">Allarga l’onda con due dita</string>
-    <string name="tip_pinch_detail">Sotto restano solo le righe di quella parte.</string>
+    <string name="tip_pinch_detail">Vedi solo quella parte.</string>
     <!-- Invented recordings, for the example that the tips play over. -->
     <string-array name="example_titles">
         <item>Riunione sul budget</item>

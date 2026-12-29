@@ -13,7 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -343,7 +342,6 @@ internal fun ZoomStrip(zoom: WaveZoom, part: TimeRange, waveOnly: Boolean, palet
     val now by remember(zoom, waveOnly, resources) { derivedStateOf { label(zoom.live) } }
     val settled = stringResource(R.string.zoom_shown, label(part))
     val options = stringResource(R.string.zoom_options)
-    val whole = stringResource(R.string.zoom_whole)
     var open by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().graphicsLayer { alpha = zoom.stripAlpha }.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
@@ -359,9 +357,7 @@ internal fun ZoomStrip(zoom: WaveZoom, part: TimeRange, waveOnly: Boolean, palet
                 zoomActions(zoom, head).forEach { (name, act) -> NotebookMenuItem(name, onClick = act) }
             }
         }
-        TextButton({ zoom.go(null) }, Modifier.heightIn(min = 48.dp).semantics { contentDescription = whole }) {
-            Text(stringResource(R.string.zoom_show_all), style = MaterialTheme.typography.labelMedium)
-        }
+        CompositionLocalProvider(LocalContentColor provides palette.accent) { NotebookIconButton(Glyph.ShowAll, R.string.zoom_show_all) { zoom.go(null) } }
     }
 }
 

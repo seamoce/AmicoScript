@@ -6,7 +6,7 @@
     <string name="tip_import_title">Already have some audio?</string>
     <string name="tip_import_detail">Import it from here. Or, in another app, tap Share and choose AmicoScript.</string>
     <string name="tip_pinch_title">Spread two fingers on the wave</string>
-    <string name="tip_pinch_detail">Below you see only the lines of that part.</string>
+    <string name="tip_pinch_detail">See only that part.</string>
     <!-- Invented recordings, for the example that the tips play over. -->
     <string-array name="example_titles">
         <item>Budget meeting</item>

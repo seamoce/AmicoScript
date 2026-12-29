@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -342,8 +343,11 @@ private fun SpotlightWords(tip: Tip, targets: TipTargets, spot: TipSpot, wave: B
         Column(Modifier.graphicsLayer { this.alpha = alpha() }.pointerInput(Unit) { }) {
             Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).semantics { traversalIndex = 0f },
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(title, Modifier.fillMaxWidth().focusRequester(focus).focusable().semantics { heading() },
-                    color = Color.White, textAlign = align, style = MaterialTheme.typography.headlineSmall)
+                val heading = Modifier.focusRequester(focus).focusable().semantics { heading() }
+                // Two fingers say it sooner than words. TalkBack still says the words.
+                if (wave) CompositionLocalProvider(LocalContentColor provides Color.White) {
+                    NotebookIcon(Glyph.Pinch, heading.semantics { contentDescription = title }.size(56.dp))
+                } else Text(title, heading.fillMaxWidth(), color = Color.White, textAlign = align, style = MaterialTheme.typography.headlineSmall)
                 Text(stringResource(tip.detail), Modifier.fillMaxWidth(), color = Color.White, textAlign = align,
                     style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 27.sp))
             }
