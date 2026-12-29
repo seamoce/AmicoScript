@@ -74,7 +74,7 @@ internal data class ReaderNoteActions(val notes: ReaderNotes, val summarize: (()
 internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, continued: Boolean, arrival: () -> Float, run: String?, lines: List<Line>, moments: List<Moment>, tags: List<String>, editTags: () -> Unit, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
                             onBack: () -> Unit, sheet: ReaderSheet, playbackBottom: Dp, onExport: (() -> Unit)?, reportError: () -> Unit,
                             menuItems: @Composable (close: () -> Unit) -> Unit, controls: (@Composable () -> Unit)?,
-                            noteActions: ReaderNoteActions?, speakerActions: ReaderSpeakerActions?, invite: ModelInvite? = null, firstTab: ReaderTab = ReaderTab.Transcript) {
+                            noteActions: ReaderNoteActions?, speakerActions: ReaderSpeakerActions?, invite: ModelInvite? = null, firstTab: ReaderTab = ReaderTab.Transcript, tip: ShownTip? = null) {
     val context = LocalContext.current
     val labels = speakerActions?.labels
     // The transcript shows either speaker setup or a chip to review names.
@@ -347,7 +347,8 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                             val bottom = if (wide) 60.dp else maxOf(60.dp, playbackBottom + readerPlaybackSize + 8.dp)
                             LazyColumn(Modifier.fillMaxSize().nestedScroll(userScroll), state = list,
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottom)) {
-                                item(key = "tags") { ReaderTags(tags, palette, enabled, editTags) }
+                                // Inside the first item, so the lines keep their places in the list.
+                                item(key = "tags") { Column { if (tip != null) TipCard(tip, enabled, Modifier.padding(bottom = 8.dp)); ReaderTags(tags, palette, enabled, editTags) } }
                                 if (showSpeakers) item(key = "speakers") { SpeakerBanner(speakerActions, enabled, ::review) }
                                 if (voicesToConfirm != null) item(key = "voices") { ReaderVoicesChip(voicesToConfirm, enabled, ::review) }
                                 if (title != null) item(key = "suggested-title") {

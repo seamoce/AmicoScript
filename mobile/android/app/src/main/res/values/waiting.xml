@@ -1,0 +1,20 @@
+<resources>
+    <!-- Shown after the plain status while waiting. They may only say what the app is really doing. -->
+    <string-array name="waiting_preparing">
+        <item>Getting ready, one moment.</item>
+        <item>Settling in.</item>
+        <item>Loading what I need.</item>
+        <item>One moment and we begin.</item>
+    </string-array>
+    <string-array name="waiting_transcribing">
+        <item>Listening closely.</item>
+        <item>Every line is already saved.</item>
+        <item>I go at my own pace.</item>
+    </string-array>
+    <string-array name="waiting_separating">
+        <item>Telling the speakers apart.</item>
+        <item>Sorting who said what.</item>
+        <item>Finding the different voices.</item>
+        <item>Separating the voices, unhurried.</item>
+    </string-array>
+</resources>

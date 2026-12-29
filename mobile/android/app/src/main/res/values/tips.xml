@@ -1,0 +1,10 @@
+<resources>
+    <string name="tips">Tips</string>
+    <string name="tip_got_it">Got it</string>
+    <string name="tip_folders_title">Keep things in order</string>
+    <string name="tip_folders_detail">With folders you find your recordings sooner.</string>
+    <string name="tip_import_title">Already have some audio?</string>
+    <string name="tip_import_detail">Open it in another app, tap Share and choose AmicoScript.</string>
+    <string name="tip_pinch_title">Zoom into the wave</string>
+    <string name="tip_pinch_detail">Spread two fingers on the wave to see only that part.</string>
+</resources>
