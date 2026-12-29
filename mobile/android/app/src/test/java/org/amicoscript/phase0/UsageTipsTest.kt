@@ -59,4 +59,26 @@ class UsageTipsTest {
         assertEquals(emptySet<Tip>(), usedTips(imported = false, folders = 0))
         assertEquals(setOf(Tip.Import, Tip.Folders), usedTips(imported = true, folders = 2))
     }
+
+    @Test fun waitsForAStillScreenWithNothingOverIt() {
+        assertTrue(tipsCalm(focused = true, started = true, still = true, notice = false))
+        assertFalse(tipsCalm(focused = false, started = true, still = true, notice = false))
+        assertFalse(tipsCalm(focused = true, started = false, still = true, notice = false))
+        assertFalse(tipsCalm(focused = true, started = true, still = false, notice = false))
+        assertFalse(tipsCalm(focused = true, started = true, still = true, notice = true))
+    }
+
+    @Test fun oneTipInAVisitEvenAfterItCloses() {
+        val lit = TipVisit().at("library").showing(Tip.Folders)
+        assertEquals(Tip.Folders, lit.lit)
+        assertEquals(lit, lit.showing(Tip.Import))
+        assertEquals(lit, lit.at("library"))
+        assertNull(lit.closed().showing(Tip.Import).lit)
+        assertEquals(Tip.Import, lit.closed().at("reader-1").at("library").showing(Tip.Import).lit)
+    }
+
+    @Test fun aTouchFirstEndsTheChanceButNotTheLight() {
+        assertNull(TipVisit("library").touched().showing(Tip.Folders).lit)
+        assertEquals(Tip.Folders, TipVisit("library").showing(Tip.Folders).touched().lit)
+    }
 }

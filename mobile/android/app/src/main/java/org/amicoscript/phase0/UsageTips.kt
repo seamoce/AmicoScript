@@ -2,25 +2,19 @@ package org.amicoscript.phase0
 
 import android.content.SharedPreferences
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
-/** Each shows by itself once. All of them can be read again from the settings. */
-internal enum class Tip(val glyph: Glyph, @get:StringRes val title: Int, @get:StringRes val detail: Int) {
-    Folders(Glyph.Folder, R.string.tip_folders_title, R.string.tip_folders_detail),
-    Import(Glyph.Import, R.string.tip_import_title, R.string.tip_import_detail),
-    Pinch(Glyph.Wave, R.string.tip_pinch_title, R.string.tip_pinch_detail);
+/** Each shows by itself once. All of them can be played again from the settings, in this order. */
+internal enum class Tip(@get:StringRes val title: Int, @get:StringRes val detail: Int) {
+    Folders(R.string.tip_folders_title, R.string.tip_folders_detail),
+    Import(R.string.tip_import_title, R.string.tip_import_detail),
+    Pinch(R.string.tip_pinch_title, R.string.tip_pinch_detail);
 
     val preference get() = "tip$name"
 }
@@ -51,6 +45,9 @@ internal fun readerTip(done: Set<Tip>, seconds: Double, transcribed: Boolean): T
 internal fun tipsAllowed(introducing: Boolean, working: Boolean, interrupted: Boolean) =
     !introducing && !working && !interrupted
 
+/** A tip covers the screen, so it waits: for the launch screen, a dialog or menu, a notice, and everything that moves. */
+internal fun tipsCalm(focused: Boolean, started: Boolean, still: Boolean, notice: Boolean) = focused && started && still && !notice
+
 /** What the user has already done, so its tip has nothing left to say. */
 internal fun usedTips(imported: Boolean, folders: Int): Set<Tip> =
     setOfNotNull(Tip.Import.takeIf { imported }, Tip.Folders.takeIf { folders > 0 })
@@ -62,59 +59,60 @@ internal fun SharedPreferences.markTipUsed(tip: Tip) {
     if (!getBoolean(tip.preference, false)) edit { putBoolean(tip.preference, true) }
 }
 
-internal class ShownTip(val tip: Tip, val dismiss: () -> Unit)
-
-/**
- * The tip of one visit to [place], chosen once, as soon as the screen is [ready], so none appears while the user is reading.
- * Once shown it is spent. A null [place] ends the visit.
- */
-@Composable
-internal fun rememberTip(preferences: SharedPreferences, place: String?, ready: Boolean, choose: (done: Set<Tip>) -> Tip?): ShownTip? {
-    var visit by rememberSaveable { mutableStateOf<String?>(null) }
-    var chosen by rememberSaveable { mutableStateOf<Tip?>(null) }
-    if (place == null) { visit = null; chosen = null }
-    else if (place != visit && ready) {
-        visit = place
-        chosen = choose(preferences.doneTips())?.also(preferences::markTipUsed)
-    }
-    return chosen?.takeIf { place == visit }?.let { tip -> ShownTip(tip) { chosen = null } }
+/** One visit to a screen has one chance for a tip. It is over once a tip shows, or once the user touches the screen first. */
+internal data class TipVisit(val place: String = "", val over: Boolean = false, val lit: Tip? = null) {
+    fun at(next: String) = if (next == place) this else TipVisit(next)
+    fun touched() = if (over) this else copy(over = true)
+    fun showing(tip: Tip) = if (over) this else copy(over = true, lit = tip)
+    fun closed() = copy(lit = null)
 }
 
-/** Lighter than [ModelInviteCard]: the words and one way to close it. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun TipCard(shown: ShownTip, enabled: Boolean, modifier: Modifier = Modifier, action: @Composable () -> Unit = {}) {
-    val colors = MaterialTheme.colorScheme
-    Column(modifier.fillMaxWidth().clip(cardShape).background(colors.surfaceContainerLow).padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
-        TipWords(shown.tip, Modifier.padding(end = 8.dp))
-        FlowRow(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
-            action()
-            TextButton(onClick = shown.dismiss, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.tip_got_it)) }
+/** How long a control must stay where it is before the light goes to it. */
+private const val STILL_MILLIS = 400L
+
+/** The tip that shows by itself, and the controls it can light. */
+@Stable
+internal class TipLight(private val saved: MutableState<TipVisit>) {
+    val targets = TipTargets()
+    val visit get() = saved.value
+    val lit get() = visit.lit
+
+    /** The user got there first: nothing may darken the screen under a finger or in the middle of a read. */
+    fun touched() { saved.value = visit.touched() }
+    fun close() { if (lit != null) saved.value = visit.closed() }
+
+    /**
+     * [place] is null while it is not known yet. [due] shows only when the screen is [calm] and its control has stopped,
+     * all of it in view. Until then it is not spent. When tips are no longer [allowed] the light goes out.
+     */
+    @Composable
+    fun Watch(preferences: SharedPreferences, place: String?, due: Tip?, calm: Boolean, allowed: Boolean) {
+        LaunchedEffect(place, due, calm) {
+            if (place == null) return@LaunchedEffect
+            saved.value = visit.at(place)
+            if (due == null || !calm || visit.over) return@LaunchedEffect
+            targets.settled(due)
+            if (visit.over) return@LaunchedEffect
+            saved.value = visit.showing(due)
+            preferences.markTipUsed(due)
         }
+        LaunchedEffect(allowed) { if (!allowed) close() }
     }
 }
 
+private val visitSaver = listSaver<MutableState<TipVisit>, Any>(
+    save = { listOf(it.value.place, it.value.over, it.value.lit?.name.orEmpty()) },
+    restore = { (place, over, lit) -> mutableStateOf(TipVisit(place as String, over as Boolean, Tip.entries.firstOrNull { it.name == lit })) })
+
 @Composable
-private fun TipWords(tip: Tip, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(tip.title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-        Text(stringResource(tip.detail), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-    }
+internal fun rememberTipLight(): TipLight {
+    val saved = rememberSaveable(saver = visitSaver) { mutableStateOf(TipVisit()) }
+    return remember { TipLight(saved) }
 }
 
-/** All the tips, to read again. Opening it changes nothing about the ones that show by themselves. */
-@Composable
-internal fun NotebookTips() {
-    val colors = MaterialTheme.colorScheme
-    SettingsColumn {
-        Tip.entries.forEach { tip ->
-            Card(Modifier.fillMaxWidth(), shape = cardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) {
-                Row(Modifier.padding(16.dp).semantics(mergeDescendants = true) { }, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    CompositionLocalProvider(LocalContentColor provides colors.primary) { NotebookIcon(tip.glyph) }
-                    TipWords(tip, Modifier.weight(1f))
-                }
-            }
-        }
+private suspend fun TipTargets.settled(tip: Tip) {
+    while (true) {
+        val spot = snapshotFlow { this[tip] }.filterNotNull().first()
+        if (withTimeoutOrNull(STILL_MILLIS) { snapshotFlow { this@settled[tip] }.first { it != spot } } == null) return
     }
 }

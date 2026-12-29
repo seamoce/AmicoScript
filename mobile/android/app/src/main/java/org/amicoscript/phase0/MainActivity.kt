@@ -322,7 +322,16 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val run = state.run?.takeIf { it.clip == clip?.id && (selected.run == null || it.id == selected.run) }
     val showUpdate = screen.place == Place.Library && started && !splashShown && !introducing &&
         !searching && review == null && shown.place == null
-    val update = if (showUpdate) app.updates.card(busy || working != null || pausedDraft != null) else null
+    // Nothing moves the lit control: the card waits for the tip to close.
+    val tips = rememberTipLight()
+    val tipPlace = when (screen.place) {
+        Place.Loading -> null
+        Place.Library -> "library"
+        Place.Reader -> "reader-${selected.clip}"
+        else -> ""
+    }
+    val lit = tips.lit.takeIf { tips.visit.place == tipPlace }
+    val update = if (showUpdate && lit == null) app.updates.card(busy || working != null || pausedDraft != null) else null
     val canOpenUpdate by rememberUpdatedState(showUpdate && marked == null)
     val motion = rememberScreenMotion(screen) { recordFrom.also { if (screen.place == Place.Recorder) recordFrom = null } }
     val uncovered by remember { derivedStateOf { motion.cover <= 0f } }
@@ -509,26 +518,25 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     }
     val tipsNow = tipsAllowed(introducing, working = op != null || pausedDraft != null,
         interrupted = whatsNew || unseenNotes(BuildConfig.VERSION_CODE, notesSeen, welcomed) != null || libraryDialogs.asking || captureRequests.asking)
-    val covered by remember { derivedStateOf { motion.cover >= 1f } }
-    // The library keeps its tip while the reader is still opening over it, so no row moves in sight.
-    val listTip = rememberTip(preferences,
-        "library".takeIf { screen.place == Place.Library || (screen.place == Place.Reader && !covered) },
-        ready = state.loaded && entries != null && screen.place == Place.Library) { done ->
-        // Only where it is seen: the top of the whole list.
-        val atTop = allList.firstVisibleItemIndex == 0 && allList.firstVisibleItemScrollOffset == 0
-        if (!tipsNow || update != null || review != null || searching || foldersView || filter != LibraryFilter() || marked != null || !atTop) null
-        else libraryTip(done + usedTips(state.clips.any { it.imported }, state.organization.folders.size),
-            state.clips.size, state.clips.count { !it.imported }, state.organization.folders.size)
-    }
-    // It stays while the reader shrinks back, like the text around it.
-    val waveTip = rememberTip(preferences, readerView?.let { "reader-${it.clip.id}" }, ready = true) { done ->
-        readerView?.takeIf { tipsNow && selected.line == null && summaryClip != it.clip.id }
-            ?.let { readerTip(done, it.clip.duration, it.run?.done == true && it.state.lines.isNotEmpty()) }
-    }
     val snackbar = remember { SnackbarHostState() }
     val noticeParts: NoticeParts = remember { mutableStateMapOf() }
     val focused = LocalWindowInfo.current.isWindowFocused
-    val canShowNotice = canShowWorkbenchNotice(focused, page, introShown)
+    val atTop by remember { derivedStateOf { allList.firstVisibleItemIndex == 0 && allList.firstVisibleItemScrollOffset == 0 } }
+    val still by remember { derivedStateOf { motion.still } }
+    tips.Watch(preferences, tipPlace,
+        due = when {
+            !tipsNow || !state.loaded -> null
+            // Only where its control is: the top of the whole list.
+            screen.place == Place.Library -> if (entries == null || update != null || review != null || searching || foldersView || filter != LibraryFilter() || marked != null || !atTop) null
+                else libraryTip(preferences.doneTips() + usedTips(state.clips.any { it.imported }, state.organization.folders.size),
+                    state.clips.size, state.clips.count { !it.imported }, state.organization.folders.size)
+            screen.place == Place.Reader && clip != null && selected.line == null && summaryClip != clip.id ->
+                readerTip(preferences.doneTips(), clip.duration, run?.done == true && state.lines.isNotEmpty())
+            else -> null
+        },
+        calm = tipsCalm(focused, started && !splashShown, still, notice = message != null || snackbar.currentSnackbarData != null),
+        allowed = tipsNow)
+    val canShowNotice = canShowWorkbenchNotice(focused, page, introShown) && lit == null
     LaunchedEffect(message, canShowNotice) {
         // Match the notice stream: a newer message replaces the current one. Wait while a dialog has focus.
         val current = message ?: return@LaunchedEffect
@@ -549,12 +557,12 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         onDispose { view.keepScreenOn = false }
     }
     SideEffect { if (state.loaded || state.loadFailed) ready = true }
-    StatusBarIcons(dark, blueBelow = { splashShown || modelScene || motion.blueAtBottom || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .1f) }) { splashOnTop || modelScene || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .85f) || motion.blueAtTop || (motion.cover > .1f && !sheetBehindIcons) || motion.listening > .5f || (screen.place == Place.Saved && savedBlue) }
+    StatusBarIcons(dark, blueBelow = { splashShown || lit != null || page == SettingsPage.Tips || modelScene || motion.blueAtBottom || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .1f) }) { splashOnTop || lit != null || page == SettingsPage.Tips || modelScene || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .85f) || motion.blueAtTop || (motion.cover > .1f && !sheetBehindIcons) || motion.listening > .5f || (screen.place == Place.Saved && savedBlue) }
 
     MaterialTheme(theme, typography = notebookType) {
         val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         val playbackBottom = maxOf(8.dp, 32.dp - insets.asPaddingValues().calculateBottomPadding())
-        Scaffold(modifier = Modifier.imePadding().then(if (introShown || page == SettingsPage.Welcome) Modifier.clearAndSetSemantics { } else Modifier), contentWindowInsets = insets, containerColor = if (modelScene) reading.field else theme.surface, contentColor = theme.onSurface,
+        Scaffold(modifier = Modifier.imePadding().onFirstTouch(tips::touched).then(if (introShown || page == SettingsPage.Welcome || page == SettingsPage.Tips || lit != null) Modifier.clearAndSetSemantics { } else Modifier), contentWindowInsets = insets, containerColor = if (modelScene) reading.field else theme.surface, contentColor = theme.onSurface,
             snackbarHost = {
                 val controls = if (fullReader) maxOf(playbackBottom + readerPlaybackSize,
                     with(LocalDensity.current) { (readerSheet?.controlsHeight ?: 0).toDp() }) + 6.dp else 0.dp
@@ -635,7 +643,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             folders = foldersView, onFolders = { foldersView = it; preferences.edit { putBoolean("libraryFolders", it) } }, onPlace = { libraryDialogs.filter = LibraryFilter(it) },
                             onOrganize = { libraryDialogs.organizing = it }, picked = marked, onPick = { libraryDialogs.picked = it },
                             onRename = { libraryDialogs.rename(it) }, onDelete = { libraryDialogs.deleteIDs = it }, inView = started && !splashShown && !introShown,
-                            tip = listTip, update = update, postponeUpdate = app.updates::postpone,
+                            tips = tips.targets, update = update, postponeUpdate = app.updates::postpone,
                             downloadUpdate = { app.updates.download(updateDialog) { canOpenUpdate && hasWindowFocus() } },
                             restartUpdate = { if (canOpenUpdate && hasWindowFocus()) app.updates.restart() })
                     }
@@ -682,7 +690,6 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     appearance = it
                                     preferences.edit { putString("appearance", it.name) }
                                 }, go = { diagnosticRun = null; page = it }, models = { setup = true }, notifications = recording.notifications)
-                                SettingsPage.Tips -> NotebookTips()
                                 SettingsPage.About -> NotebookAbout(state.models, if (notesFor(BuildConfig.VERSION_CODE) != null) ({ whatsNew = true }) else null, { page = SettingsPage.Licenses },
                                     linkFailed = { app.notices.value = getString(R.string.external_link_failed) })
                                 SettingsPage.Licenses -> NotebookLicenses { license = it; page = SettingsPage.License }
@@ -768,9 +775,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             NotebookReader(app, clip, state.waveform, motion.closing, motion.continued, { motion.cover }, run?.id, lines, state.moments, state.organization.tags(clip.id),
                                 { libraryDialogs.organizing = Organize(OrganizeKind.Tags, arrayListOf(clip.id)) }, readerView.line, !busy && libraryDialogs.deleteIDs.isEmpty(), reading, back,
                                 sheet = readerSheet, playbackBottom = playbackBottom, noteActions = noteActions, speakerActions = speakerActions,
-                                tip = waveTip,
-                                onZoomed = { preferences.markTipUsed(Tip.Pinch); waveTip?.dismiss?.invoke() },
-                                invite = if (waveTip == null && run != null && showModelInvite(run, state.runs.size, hasSpeech, transcriptionModels.map(Model::id), inviteAnswered))
+                                tips = tips.targets,
+                                onZoomed = { preferences.markTipUsed(Tip.Pinch); tips.close() },
+                                invite = if (run != null && showModelInvite(run, state.runs.size, hasSpeech, transcriptionModels.map(Model::id), inviteAnswered))
                                     ModelInvite({ tryAnotherModel(clip, run) }, ::answerInvite) else null,
                                 firstTab = if (summaryClip == clip.id) ReaderTab.Summary else ReaderTab.Transcript,
                                 onExport = if (run != null && lines.isNotEmpty()) ({ exports.transcript(run.id) }) else null,
@@ -842,6 +849,13 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             Onboarding(again, reading, revisit = true, model = null, preparation = null, downloadable = false, record = { null },
                 download = { }, cancel = { }, dismiss = { }, others = { }, leave = { if (page == SettingsPage.Welcome) page = SettingsPage.Home })
         }
+        AnimatedVisibility(page == SettingsPage.Tips, enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
+            TipsReplay(app, reading) { if (page == SettingsPage.Tips) page = SettingsPage.Home }
+        }
+        // It stays while it fades out, without taking touches.
+        var lighting by remember { mutableStateOf<Tip?>(null) }
+        if (lit != null) lighting = lit
+        lighting?.let { Spotlight(it, tips.targets, R.string.tip_got_it, tips::close, tips::close, shown = lit != null) { lighting = null } }
         if (clip != null && review != null && showSaveReview(review, busy, modelsOpen, page, raisedClip == clip.id)) {
             val close = { app.selection.value = Selection(); searching = false; query = "" }
             val continuing = run?.takeIf { resumable && it.model == preferredReady?.id }

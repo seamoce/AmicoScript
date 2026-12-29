@@ -2,9 +2,29 @@
     <string name="tips">Tips</string>
     <string name="tip_got_it">Got it</string>
     <string name="tip_folders_title">Keep things in order</string>
-    <string name="tip_folders_detail">With folders you find your recordings sooner.</string>
+    <string name="tip_folders_detail">Tap here to gather your recordings into folders.</string>
     <string name="tip_import_title">Already have some audio?</string>
-    <string name="tip_import_detail">Open it in another app, tap Share and choose AmicoScript.</string>
-    <string name="tip_pinch_title">Zoom into the wave</string>
-    <string name="tip_pinch_detail">Spread two fingers on the wave to see only that part.</string>
+    <string name="tip_import_detail">Import it from here. Or, in another app, tap Share and choose AmicoScript.</string>
+    <string name="tip_pinch_title">Spread two fingers on the wave</string>
+    <string name="tip_pinch_detail">Below you see only the lines of that part.</string>
+    <!-- Invented recordings, for the example that the tips play over. -->
+    <string-array name="example_titles">
+        <item>Budget meeting</item>
+        <item>Interview with Maria R.</item>
+        <item>Modern history, lesson 6</item>
+        <item>Voice note from Paolo</item>
+    </string-array>
+    <string-array name="example_texts">
+        <item>Let’s start with the costs of the first quarter.</item>
+        <item>Thank you for your time.</item>
+        <item>We left off at the Peace of Westphalia.</item>
+        <item>Two things to remember.</item>
+    </string-array>
+    <string-array name="example_words">
+        <item>Thank you for your time.</item>
+        <item>Not at all, it’s a pleasure.</item>
+        <item>Let’s start with the traffic estimates: where did they come from?</item>
+        <item>From the technical office. But they were three years old, so already out of date.</item>
+        <item>And nobody updated them?</item>
+    </string-array>
 </resources>

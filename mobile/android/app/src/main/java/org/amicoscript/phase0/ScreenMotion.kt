@@ -71,6 +71,8 @@ internal class ScreenMotion {
         current?.place == Place.Reader -> 1f
         else -> 0f
     }
+    /** Nothing is on its way in or out. */
+    val still get() = record == null && !previewing && entrance.value >= 1f && cover == if (current?.place == Place.Reader) 1f else 0f
     /** The back gesture parts the reader a little and shows the library waiting under it. */
     suspend fun previewBack(progress: Float) {
         if (!previewing) {
