@@ -14,6 +14,7 @@ import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.roundToInt
 
 private const val RIPPLE_SECONDS = .7f
 private const val RIPPLE_SPEED = 28f // bars per second
@@ -70,11 +71,12 @@ internal class WaveTouch {
     }
 }
 
-internal suspend fun PointerInputScope.touchWave(touch: WaveTouch, bars: Int, onTap: () -> Unit) = awaitEachGesture {
+internal suspend fun PointerInputScope.touchWave(touch: WaveTouch, bars: Int, ticks: BarTicks) = awaitEachGesture {
     fun bar(x: Float) = (x / size.width * bars - .5f).coerceIn(0f, bars - 1f)
     val first = awaitFirstDown()
     first.consume()
     touch.press(bar(first.position.x))
+    ticks.press(bar(first.position.x).roundToInt(), first.uptimeMillis)
     var tap = true
     try {
         while (true) {
@@ -85,13 +87,14 @@ internal suspend fun PointerInputScope.touchWave(touch: WaveTouch, bars: Int, on
                 change.consume()
                 if (tap) {
                     touch.tap(bar(change.position.x))
-                    onTap()
+                    ticks.tap(bar(change.position.x).roundToInt())
                 }
                 break
             }
             if (!change.pressed) break
             change.consume()
             touch.move(bar(change.position.x))
+            if (!tap) ticks.move(bar(change.position.x).roundToInt(), change.uptimeMillis)
         }
     } finally { touch.release() } // Also when the scene ends under the finger.
 }

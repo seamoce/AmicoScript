@@ -217,6 +217,8 @@ internal fun Onboarding(
         var playable by remember { mutableStateOf(false) }
         LaunchedEffect(touch) { playable = !motionOff(); if (playable) touch.run() }
         val haptics = LocalHapticFeedback.current
+        val context = LocalContext.current
+        val ticks = remember(context) { BarTicks(levels, WaveHaptics(context)::tick) }
         var filling by remember { mutableStateOf(false) }
         LaunchedEffect(working?.bytes) {
             if (working == null || model == null) return@LaunchedEffect
@@ -233,9 +235,7 @@ internal fun Onboarding(
         if (drawn && playable && step == Step.Download && working != null) Spacer(Modifier
             .offset { IntOffset(stage.left.toInt(), (stage.waveY(2f) - 60 * stage.unit).toInt()) }
             .size((SCENE_WIDTH * scale).dp, (120 * scale).dp)
-            .pointerInput(touch, haptics) {
-                touchWave(touch, BARS) { haptics.performHapticFeedback(HapticFeedbackType.ContextClick) }
-            })
+            .pointerInput(touch, ticks) { touchWave(touch, BARS, ticks) })
         if (!preparationOnly) Icon(painterResource(R.drawable.ic_amico_mark), null, Modifier.size(160.dp).graphicsLayer {
             val up = time[Part.MarkUp]
             val gather = time[Part.MarkGather]
