@@ -408,11 +408,11 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
         MomentTextSheet(stringResource(if (moment.hasNote) R.string.note_edit else R.string.note_write), caption(moment), moment.note.orEmpty(),
             stringResource(R.string.note), multiline = true, allowEmpty = false,
             delete = if (moment.hasNote) ({ editingNote = null; save(moment.copy(note = null)) }) else null,
-            save = { editingNote = null; save(moment.copy(note = it)) }, close = { editingNote = null })
+            save = { app.saveMoment(moment.copy(note = it)) }, close = { editingNote = null })
     }
     naming?.let { moment ->
         MomentTextSheet(stringResource(R.string.bookmark_rename), caption(moment), moment.name.orEmpty(), stringResource(R.string.bookmark_name),
-            multiline = false, allowEmpty = true, delete = null, save = { naming = null; save(moment.copy(name = it)) }, close = { naming = null })
+            multiline = false, allowEmpty = true, delete = null, save = { app.saveMoment(moment.copy(name = it)) }, close = { naming = null })
     }
     val line = lines.firstOrNull { it.id == choosing }
     if (line != null && labels != null && run != null) {

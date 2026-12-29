@@ -17,8 +17,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
@@ -26,13 +24,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 internal enum class ReaderTab(val label: Int) {
     Transcript(R.string.transcript), Moments(R.string.moments_title), Summary(R.string.summary_heading)
@@ -185,30 +185,29 @@ internal fun MomentActionsSheet(caption: String, text: String?, close: () -> Uni
     }
 }
 
-/** Write, edit or delete the note of one moment, or name a bookmark. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Write, edit or delete the note of one moment, or name a bookmark. A failed save keeps the sheet and its text. */
 @Composable
 internal fun MomentTextSheet(title: String, caption: String, initial: String, label: String, multiline: Boolean, allowEmpty: Boolean,
-                             delete: (() -> Unit)?, save: (String) -> Unit, close: () -> Unit) {
+                             delete: (() -> Unit)?, save: suspend (String) -> Boolean, close: () -> Unit) {
+    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
+    var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun canSave() = (allowEmpty || text.text.isNotBlank()) && !saving
+    fun submit() {
+        if (!canSave()) return
+        saving = true
+        scope.launch { if (save(text.text)) close() else { saving = false; failed = true } }
+    }
     val colors = MaterialTheme.colorScheme
-    var text by rememberSaveable { mutableStateOf(initial) }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { delay(300); focus.requestFocus() }
-    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.surface, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
-        SheetBars()
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column {
-                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                Text(caption, color = colors.onSurfaceVariant)
-            }
-            OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus).then(if (multiline) Modifier.heightIn(min = 120.dp) else Modifier),
-                label = { Text(label) }, singleLine = !multiline, minLines = if (multiline) 4 else 1, maxLines = if (multiline) 10 else 1)
-            Button(onClick = { save(text) }, enabled = allowEmpty || text.isNotBlank(), colors = cobaltButton(),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(stringResource(R.string.save)) }
-            if (delete != null) TextButton(onClick = delete, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+    val landscape = phoneLandscape()
+    TextEntrySheet(title, close, stringResource(R.string.save), canSave(), ::submit, caption = caption,
+        error = if (failed) stringResource(R.string.moments_save_failed) else null,
+        extra = delete?.let { remove -> {
+            TextButton(onClick = remove, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) { Text(stringResource(R.string.note_delete)) }
-        }
+        } }) { place ->
+        NotebookTextField(text, { text = it }, label, if (multiline && !landscape) place.heightIn(min = 120.dp) else place, multiline = multiline,
+            minLines = if (multiline && !landscape) 4 else 1, maxLines = if (!multiline) 1 else if (landscape) 2 else 10, done = ::submit)
     }
 }

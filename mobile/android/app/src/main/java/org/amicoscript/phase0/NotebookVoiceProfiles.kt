@@ -16,6 +16,7 @@ internal fun NotebookVoiceProfiles(identity: LocalVoiceIdentity) {
     var busy by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<VoiceProfile?>(null) }
+    var renameFailed by remember { mutableStateOf(false) }
     var forgetting by remember { mutableStateOf<VoiceProfile?>(null) }
     suspend fun refresh() {
         roster = identity.roster()
@@ -47,9 +48,17 @@ internal fun NotebookVoiceProfiles(identity: LocalVoiceIdentity) {
         }
     }
     renaming?.let { profile ->
-        SpeakerNameDialog(R.string.identity_rename, profile.name, close = { renaming = null }) { name ->
-            renaming = null
-            change { identity.rename(profile, name) }
+        SpeakerNameDialog(R.string.identity_rename, profile.name, close = { renaming = null; renameFailed = false },
+            error = if (renameFailed) stringResource(R.string.identity_failed) else null) { name ->
+            if (!busy) {
+                busy = true
+                scope.launch {
+                    val renamed = identity.rename(profile, name)
+                    refresh()
+                    if (renamed) renaming = null
+                    renameFailed = !renamed
+                }
+            }
         }
     }
     forgetting?.let { profile ->

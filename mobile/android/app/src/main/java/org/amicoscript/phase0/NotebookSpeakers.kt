@@ -18,6 +18,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -62,15 +65,14 @@ internal fun PeopleChips(people: List<String>, change: (List<String>) -> Unit, e
 }
 
 @Composable
-internal fun SpeakerNameDialog(title: Int, initial: String, close: () -> Unit, save: (String) -> Unit) {
-    var name by rememberSaveable { mutableStateOf(initial) }
-    val trimmed = name.trim().replace(Regex("\\s+"), " ").take(80)
-    AlertDialog(onDismissRequest = close, title = { Text(stringResource(title)) },
-        text = { OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.speaker_name)) }, singleLine = true) },
-        confirmButton = { TextButton(onClick = { save(trimmed) }, enabled = trimmed.isNotEmpty()) {
-            Text(stringResource(if (title == R.string.speaker_add_name) R.string.speaker_add else R.string.save))
-        } },
-        dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.cancel)) } })
+internal fun SpeakerNameDialog(title: Int, initial: String, close: () -> Unit, error: String? = null, save: (String) -> Unit) {
+    var name by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
+    fun trimmed() = name.text.trim().replace(Regex("\\s+"), " ").take(80)
+    fun submit() { trimmed().let { if (it.isNotEmpty()) save(it) } }
+    TextEntrySheet(stringResource(title), close, stringResource(if (title == R.string.speaker_add_name) R.string.speaker_add else R.string.save),
+        trimmed().isNotEmpty(), ::submit, error = error) { place ->
+        NotebookTextField(name, { name = it }, stringResource(R.string.speaker_name), place, capitalization = KeyboardCapitalization.Words, done = ::submit)
+    }
 }
 
 internal data class ReaderSpeakerActions(val labels: SpeakerLabels?, val people: List<String>, val modelReady: Boolean, val modelBytes: Long,
