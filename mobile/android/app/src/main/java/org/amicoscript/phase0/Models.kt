@@ -10,16 +10,12 @@ import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.DataInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
-import java.util.concurrent.CancellationException
 import java.util.zip.ZipInputStream
 
 private const val THREADS = 4
-/** Whisper keeps gaining past 4 threads (one encoder pass on a Redmi 10: 5.8 s with 4, 4.6 s with 6). Leave two cores for the phone. */
-private val WHISPER_THREADS = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(THREADS, 6)
 internal data class Artifact(val name: String, val size: Long, val sha: String, val repo: String?, val revision: String?)
 internal class Model(val pin: JSONObject) {
     val id = pin.getString("id")
@@ -38,6 +34,7 @@ internal class Model(val pin: JSONObject) {
     val revision = "adapter-v1:" + MessageDigest.getInstance("SHA-256").digest(pin.toString().encodeToByteArray()).hex()
     val sherpa = id.startsWith("parakeet")
     val cohere = id.startsWith("cohere")
+    val whisper = id.startsWith("whisper-")
 }
 
 internal data class PackStorage(val ready: Boolean, val bytes: Long, val hasFiles: Boolean, val removalPending: Boolean)
@@ -217,10 +214,10 @@ internal class Models(private val context: Context, private val root: File) : Pa
         return IdentityEvidence.from(SpeakerNative.embed(weights.path, clip.pcm.path, clip.frames, ranges))
     }
 
-    fun load(model: Model, requestedLanguage: String? = null): Decoder {
+    fun load(model: Model, requestedLanguage: String? = null, whisperBackend: WhisperBackend? = null): Decoder {
         check(!model.speakers && ready(model))
         require(requestedLanguage == spokenLanguageFor(model.id, requestedLanguage))
-        return openDecoder(model, directory(model), requestedLanguage)
+        return openDecoder(model, directory(model), requestedLanguage, whisperBackend)
     }
 }
 
@@ -229,10 +226,10 @@ internal interface Decoder : AutoCloseable {
     fun cancel() {} // Sherpa's blocking offline decode has no abort API; discard its uncommitted output.
 }
 
-private fun openDecoder(model: Model, dir: File, requestedLanguage: String? = null): Decoder = when {
+private fun openDecoder(model: Model, dir: File, requestedLanguage: String? = null, whisperBackend: WhisperBackend? = null): Decoder = when {
     model.sherpa -> SherpaDecoder(dir)
     model.cohere -> CohereDecoder(dir, THREADS, requestedLanguage)
-    else -> WhisperDecoder(File(dir, model.files.single().name), requestedLanguage)
+    else -> WhisperDecoder.open(File(dir, model.files.single().name), model.id, requestedLanguage, whisperBackend)
 }
 
 /** Short readable lines when the timed words account for the whole text. */
@@ -276,39 +273,4 @@ private class SherpaDecoder(dir: File) : Decoder {
         } finally { stream.release() }
     }
     override fun close() = recognizer.release()
-}
-
-internal object WhisperNative {
-    init { System.loadLibrary("amico_whisper") }
-    external fun open(path: String, requestedLanguage: String?): Long
-    external fun decode(handle: Long, input: FloatArray, threads: Int): ByteArray?
-    external fun cancel(handle: Long)
-    external fun close(handle: Long)
-}
-
-private class WhisperDecoder(file: File, requestedLanguage: String?) : Decoder {
-    private var handle = WhisperNative.open(file.path, requestedLanguage).also { check(it != 0L) }
-    private var cancelled = false
-    override fun decode(samples: FloatArray): Decoded {
-        val bytes = WhisperNative.decode(handle, samples, WHISPER_THREADS) ?: synchronized(this) {
-            if (cancelled) throw CancellationException() else error("Whisper decode failed")
-        }
-        return DataInputStream(bytes.inputStream()).use { reader ->
-            fun string() = ByteArray(reader.readInt().also { check(it in 0..1_000_000) }).also(reader::readFully).decodeToString()
-            fun time() = reader.readInt() / 100.0
-            val lang = string().ifEmpty { null }
-            val lines = List(reader.readInt().also { check(it in 0..4096) }) {
-                val start = time(); val end = time(); val text = string()
-                val tokens = List(reader.readInt().also { check(it in 0..4096) }) {
-                    val s = time(); val e = time(); Word(string(), s, e)
-                }
-                val words = timedWords(tokens, sentencePiece = false)
-                    .takeIf { w -> w.none { '\uFFFD' in it.word } }.orEmpty()
-                Line(start, end, text, words)
-            }
-            Decoded(lines.mapNotNull(::withoutWhisperBlankAudio), lang)
-        }
-    }
-    @Synchronized override fun cancel() { cancelled = true; if (handle != 0L) WhisperNative.cancel(handle) }
-    @Synchronized override fun close() { WhisperNative.close(handle); handle = 0L }
 }

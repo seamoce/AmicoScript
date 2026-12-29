@@ -2,6 +2,16 @@
 
 **v18: confronto parziale, nessun motore raccomandato.** Il [protocollo telefoni](#physical-phone-collection-required-before-any-model-choice) separa il banco desktop e le fixture congelate dalle misure Android. Non usare emulatore, desktop o un clip di 32 s per scegliere un default. La scelta resta esplicita.
 
+## Whisper Base: scelta del kernel e misure locali
+
+Per una nuova trascrizione con Base Q5_1, l’app prova `armv8-a+dotprod` solo se il kernel Android espone `HWCAP_ASIMDDP`. Il generico `armv8-a` resta disponibile anche se la libreria ottimizzata non si carica. Whisper Small, pesi, lingue e finestre non cambiano. Le riprese mantengono il kernel già usato; un tentativo salvato prima di questa modifica resta sul generico.
+
+Per confrontare i nuovi export, leggere `attempts[].whisperBackend` e `attempts[].whisperThreads`. Il `modelPin` è invariato perché identifica anche i pesi già installati. Il campo del backend registra la scelta effettiva, compreso il ripiego. Le misure restano locali e non vengono inviate automaticamente.
+
+Il breve confronto sul Redmi 10 che ha motivato il cambio usava il banco isolato 0.25: sul [dialogo YouTube](https://www.youtube.com/watch?v=D_LYDTFt8wQ&t=355s) da 134,61 s, 73,97 → 66,43 s, primo testo 17,22 → 15,40 s, 114 → 115 errori su 376 parole dei sottotitoli. Una sola coppia, USB e schermo acceso. Sui 10 min sintetici il guadagno osservato è stato del 4,7% in una sola coppia.
+
+La release 0.26 installata via USB sullo stesso Redmi ha scelto `dotprod` da sola, con 6 thread, e completato tutte le 6 finestre del dialogo: 72,06 s (RTF 0,535), primo testo a 15,30 s, 424 MB di RSS, 115/376 errori, termica massima 0. Una prova con schermo acceso e alimentazione USB, non appaiata al banco 0.25. Verifica funzionale, non misura del guadagno nella 0.26. Restano da verificare la tenuta a batteria, l’ora, lo schermo bloccato e il ripiego su un telefono senza `dotprod`.
+
 ## Cohere Transcribe 2 Nano — motore opzionale, non raccomandato
 
 - **Runtime:** [Nano 450M](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano/tree/d99838e261282b5198596c33d7a106ca66230ff0), [export ONNX Q4](https://huggingface.co/onnx-community/cohere-transcribe-2.0-nano-ONNX/tree/772ddbc4c50b683b944afd58dc48e1bbc9040797), Apache-2.0, pacchetto da 547.265.390 byte. `cohere_jni.cpp` usa con `dlopen` lo stesso ONNX Runtime 1.28.2 già incluso in sherpa 2.0.4: nessuna seconda libreria e nessuna dipendenza cambiata. Su 7 finestre, token e tensori di allineamento sono identici byte per byte a quelli di ORT Android 1.32.0.

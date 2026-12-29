@@ -1,0 +1,6 @@
+{
+    global:
+        Java_org_amicoscript_phase0_WhisperNative_*;
+        Java_org_amicoscript_phase0_WhisperDotNative_*;
+    local: *;
+};

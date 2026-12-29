@@ -90,8 +90,9 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                     return@launch
                 }
                 check(!run.done)
+                val priorAttempts = if (runID == null) emptyList() else app.journal.attempts(run.id)
                 val includeWords = if (runID == null) app.preferences.getBoolean("benchmarkWordTimings", true)
-                    else app.journal.attempts(run.id).firstOrNull()?.optBoolean("includeWordTimingsInExport", true) ?: true
+                    else priorAttempts.firstOrNull()?.optBoolean("includeWordTimingsInExport", true) ?: true
                 AttemptMonitor(this@TranscribeService, started).use { monitor ->
                     val payload = JSONObject().put("attemptId", id).put("status", "running_or_system_interrupted")
                         .put("includeWordTimingsInExport", includeWords)
@@ -104,10 +105,19 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                     try {
                         checkActive()
                         val load = SystemClock.elapsedRealtime()
-                        app.models.load(model, original.requestedLanguage).use { loaded ->
+                        val pinnedBackend = if (runID != null && model.whisper) {
+                            WhisperBackend.forResume(priorAttempts.firstNotNullOfOrNull {
+                                it.optString("whisperBackend").ifEmpty { null }
+                            })
+                        } else null
+                        app.models.load(model, original.requestedLanguage, pinnedBackend).use { loaded ->
                             decoder = loaded
                             try {
                                 payload.put("loadSeconds", elapsed(load))
+                                if (loaded is WhisperDecoder) {
+                                    payload.put("whisperBackend", loaded.backend.reportName).put("whisperThreads", loaded.threads)
+                                }
+                                // Persist the backend before committing any output. Resume never mixes kernels.
                                 app.journal.attempt(run.id, id, payload)
                                 app.update(id, getString(R.string.asr_processing), (run.completedSeconds / run.duration).toFloat())
                                 PcmSource(clip).use { pcm ->

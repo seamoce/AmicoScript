@@ -1,0 +1,6 @@
+// Same adapter and decoding settings, linked to the isolated dotprod kernels.
+#define Java_org_amicoscript_phase0_WhisperNative_open Java_org_amicoscript_phase0_WhisperDotNative_open
+#define Java_org_amicoscript_phase0_WhisperNative_decode Java_org_amicoscript_phase0_WhisperDotNative_decode
+#define Java_org_amicoscript_phase0_WhisperNative_cancel Java_org_amicoscript_phase0_WhisperDotNative_cancel
+#define Java_org_amicoscript_phase0_WhisperNative_close Java_org_amicoscript_phase0_WhisperDotNative_close
+#include "whisper_jni.cpp"
