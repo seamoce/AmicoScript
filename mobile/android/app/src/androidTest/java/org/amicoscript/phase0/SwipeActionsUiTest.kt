@@ -110,6 +110,27 @@ class SwipeActionsUiTest {
         }
     }
 
+    @Test fun lineSwipeOffersItsActionsAndAddsABookmark() = withRecording { clip ->
+        val text = "Synthetic transcript line."
+        val line = Line(1.0, 2.0, text, id = 0)
+        val run = app.journal.create(clip.id, clip.duration, "test-model", "test-revision")
+            .let { app.journal.commit(it, Stitched(listOf(line), emptyList()), Decoded(listOf(line)), Window.at(0, clip.duration), 1.0) }
+        app.changed()
+        app.selection.value = Selection(clip.id, run.id)
+        await("transcript line") { node(text) != null }
+
+        swipe(text, towardsEnd = true)
+        await("Note and Correct are revealed") { action(R.string.note_write) != null && action(R.string.correct_line) != null }
+        automation.waitForIdle(350, 4_000)
+        back()
+        await("Back closes the line without leaving the reader") { node(text) != null && action(R.string.note_write) == null }
+
+        swipe(text, towardsEnd = false)
+        await("Bookmark is revealed, without Voice") { action(R.string.bookmark_add) != null && action(R.string.speaker_choose_voice) == null }
+        tap(action(R.string.bookmark_add)!!)
+        await("the line is bookmarked") { app.journal.moments(clip.id).singleOrNull()?.bookmarked == true }
+    }
+
     private fun withRecording(test: (Clip) -> Unit) {
         val clip = recording(title)
         val previous = app.selection.value

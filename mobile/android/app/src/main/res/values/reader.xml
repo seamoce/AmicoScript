@@ -5,7 +5,10 @@
     <string name="previous_result">Previous result</string>
     <string name="next_result">Next result</string>
     <string name="close_find">Close search</string>
+    <string name="timeline_position">Position in the text</string>
     <string name="correct_line">Correct line</string>
+    <string name="swipe_correct">Correct</string>
+    <string name="swipe_voice">Voice</string>
     <string name="correct_current_line">Correct the current line</string>
     <string name="line_text">Line text</string>
     <string name="restore_original">Restore original</string>
