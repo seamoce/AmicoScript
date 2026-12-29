@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -33,8 +34,11 @@ internal fun TipsReplay(app: PhaseApp, palette: ReadingPalette, leave: () -> Uni
     fun next() { if (last) leave() else step++ }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).clearAndSetSemantics { }) {
-            Crossfade(tip == Tip.Pinch, animationSpec = tween(200), label = "example") { reader ->
-                if (reader) ExampleReader(app, clips[1], palette, targets, ::next) else ExampleLibrary(app, clips, targets)
+            // No Scaffold here to set it, and the default is black in the dark theme too.
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                Crossfade(tip == Tip.Pinch, animationSpec = tween(200), label = "example") { reader ->
+                    if (reader) ExampleReader(app, clips[1], palette, targets, ::next) else ExampleLibrary(app, clips, targets)
+                }
             }
         }
         Spotlight(tip, targets, if (last) R.string.done else R.string.intro_next, ::next, leave,
