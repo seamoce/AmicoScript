@@ -13,8 +13,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -86,7 +89,11 @@ internal fun CorrectionPane(app: PhaseApp, clip: Clip, run: String, line: Line, 
     }
     if (landscape) Row(Modifier.fillMaxSize().background(palette.field)) {
         CompositionLocalProvider(LocalContentColor provides Color.White) {
-            Column(Modifier.width(272.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
+            Column(Modifier.width(272.dp).fillMaxHeight().drawBehind {
+                // Reaches behind the camera and the system bars, like the reader.
+                val reach = fieldReach.toPx()
+                drawRect(palette.field, Offset(-reach, 0f), Size(size.width + reach, size.height + reach))
+            }.verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
                 top()
                 timeRow(Color.White)
             }
