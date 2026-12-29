@@ -120,7 +120,7 @@ internal fun NotebookLibrary(
     resumeDraft: (String) -> Unit, saveDraft: (String) -> Unit, discardDraft: (String) -> Unit,
     organization: LibraryOrganization, filter: LibraryFilter, onFilter: () -> Unit, onTag: (String) -> Unit, folders: Boolean, onFolders: (Boolean) -> Unit, onPlace: (LibraryPlace?) -> Unit, onOrganize: (Organize) -> Unit,
     picked: List<String>?, onPick: (List<String>?) -> Unit, onRename: (String) -> Unit, onDelete: (List<String>) -> Unit, inView: Boolean,
-    tip: ShownTip?, update: UpdateCard?, postponeUpdate: () -> Unit, downloadUpdate: () -> Unit, restartUpdate: () -> Unit,
+    tips: TipTargets?, update: UpdateCard?, postponeUpdate: () -> Unit, downloadUpdate: () -> Unit, restartUpdate: () -> Unit,
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -182,7 +182,7 @@ internal fun NotebookLibrary(
                     Text(stringResource(R.string.search_recordings), color = colors.onSurfaceVariant,
                         maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
                 }
-                NotebookIconButton(Glyph.Import, R.string.import_audio, !busy, onImport)
+                Box(Modifier.tipTarget(tips, Tip.Import, stringResource(R.string.import_audio), act = onImport)) { NotebookIconButton(Glyph.Import, R.string.import_audio, !busy, onImport) }
                 Box {
                     val arriving = modelArriving(app)
                     NotebookIconButton(Glyph.More, if (arriving != null) R.string.more_downloading else R.string.more, !busy) { menu = true }
@@ -214,7 +214,7 @@ internal fun NotebookLibrary(
     LaunchedEffect(appear) { appear.animateTo(1f, tween(220)) }
     val fade = Modifier.graphicsLayer { alpha = appear.value }
     val switch: @Composable () -> Unit = {
-        ViewSwitch(folders, { slide }, !busy && !selecting) { next ->
+        ViewSwitch(folders, { slide }, !busy && !selecting, tips) { next ->
             // The switch heads both lists, so the other one opens with it in the same spot.
             (if (next) folderList else list).requestScrollToItem(0)
             onFolders(next)
@@ -227,10 +227,6 @@ internal fun NotebookLibrary(
     val heading: @Composable (String, Boolean) -> Unit = { text, first ->
         // Keep the first heading's key. The card scrolls away with it on a short screen.
         if (first) updateNotice(Modifier)
-        if (first && tip != null && update == null && place == null && filter.tags.isEmpty() && !folders) TipCard(tip, !busy && !selecting, fade.padding(bottom = 4.dp)) {
-            if (tip.tip == Tip.Folders) TextButton(onClick = { tip.dismiss(); onOrganize(Organize(OrganizeKind.Create)) }, enabled = !busy && !selecting,
-                modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.new_folder)) }
-        }
         if (first && place == null && filter.tags.isEmpty()) Row(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 2.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(text, Modifier.weight(1f).semantics { heading() }, color = colors.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
             switch()
@@ -423,7 +419,7 @@ private fun FilterButton(active: Boolean, enabled: Boolean, open: () -> Unit) {
 
 /** One list or folders. [slide] goes from 0 to 1 and moves the light pill. */
 @Composable
-private fun ViewSwitch(folders: Boolean, slide: () -> Float, enabled: Boolean, change: (Boolean) -> Unit) {
+private fun ViewSwitch(folders: Boolean, slide: () -> Float, enabled: Boolean, tips: TipTargets?, change: (Boolean) -> Unit) {
     val colors = MaterialTheme.colorScheme
     // A raised white pill would look sunken in the dark theme.
     val chosen = if (colors.surface.luminance() < .5f) colors.primaryContainer else colors.surfaceContainerLowest
@@ -439,7 +435,8 @@ private fun ViewSwitch(folders: Boolean, slide: () -> Float, enabled: Boolean, c
         for ((glyph, label, value) in listOf(Triple(Glyph.List, R.string.view_list, false), Triple(Glyph.Folder, R.string.view_folders, true))) {
             val on = folders == value
             val name = stringResource(label)
-            Box(Modifier.size(48.dp).clip(CircleShape).selectable(on, enabled = enabled, role = Role.RadioButton) { if (!on) change(value) }
+            val target = if (value && !on) Modifier.tipTarget(tips, Tip.Folders, name) { change(true) } else Modifier
+            Box(target.size(48.dp).clip(CircleShape).selectable(on, enabled = enabled, role = Role.RadioButton) { if (!on) change(value) }
                 .semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
                 CompositionLocalProvider(LocalContentColor provides if (on) colors.primary else colors.onSurfaceVariant) { NotebookIcon(glyph, Modifier.graphicsLayer {
                     // Follows the pill, not the tap: each view has its own switch, so the tapped one is gone by now.

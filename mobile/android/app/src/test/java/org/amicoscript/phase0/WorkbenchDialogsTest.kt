@@ -8,6 +8,7 @@ class WorkbenchDialogsTest {
         assertTrue(canShowWorkbenchNotice(focused = true, page = null, introduction = false))
         assertFalse(canShowWorkbenchNotice(focused = false, page = null, introduction = false))
         assertFalse(canShowWorkbenchNotice(focused = true, page = SettingsPage.Welcome, introduction = false))
+        assertFalse(canShowWorkbenchNotice(focused = true, page = SettingsPage.Tips, introduction = false))
         assertFalse(canShowWorkbenchNotice(focused = true, page = null, introduction = true))
     }
 

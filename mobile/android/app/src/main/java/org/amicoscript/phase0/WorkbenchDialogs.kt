@@ -12,7 +12,7 @@ import kotlinx.coroutines.withContext
 
 /** Focus, rather than a list of known dialogs, also covers menus and Android permission windows. */
 internal fun canShowWorkbenchNotice(focused: Boolean, page: SettingsPage?, introduction: Boolean) =
-    focused && page != SettingsPage.Welcome && !introduction
+    focused && page != SettingsPage.Welcome && page != SettingsPage.Tips && !introduction
 
 internal fun libraryFreeForNews(recordVisible: Boolean, uncovered: Boolean, introducing: Boolean, asking: Boolean) =
     recordVisible && uncovered && !introducing && !asking
