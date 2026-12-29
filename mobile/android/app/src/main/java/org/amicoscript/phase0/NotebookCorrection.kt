@@ -7,8 +7,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,16 +16,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -49,39 +44,72 @@ internal fun CorrectionPane(app: PhaseApp, clip: Clip, run: String, line: Line, 
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    val landscape = phoneLandscape()
+    LaunchedEffect(landscape) { withFrameNanos { }; runCatching { focus.requestFocus() } }
     BackHandler(onBack = close)
     fun save(value: String?) {
         if (saving) return
         saving = true
         app.main.launch { if (app.correct(run, line.id, value)) close() else { saving = false; failed = true } }
     }
-    Column(Modifier.fillMaxSize().background(palette.field)) {
+    // Turning the phone moves the player without restarting it.
+    val player = remember(clip.id, line.id) { movableContentOf { LinePlayer(clip, line, reportError) } }
+    val top: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.correct_line), Modifier.weight(1f).semantics { heading() },
+                style = if (landscape) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall)
+            NotebookIconButton(Glyph.Clear, R.string.close, onClick = close)
+        }
+        player()
+    }
+    val timeRow: @Composable (Color) -> Unit = { color ->
+        FlowRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = if (landscape) 12.dp else 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+            Text(notebookTime(line.start), color = color, fontFamily = plexMono, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            if (line.edited) TextButton(onClick = { save(null) }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = color)) { Text(stringResource(R.string.restore_original)) }
+        }
+    }
+    val field: @Composable (Modifier) -> Unit = { modifier ->
+        val label = stringResource(R.string.line_text)
+        NotebookTextField(text, { text = it }, null, modifier.focusRequester(focus).semantics { contentDescription = label }, multiline = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 20.sp, lineHeight = 29.sp),
+            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = palette.ink, unfocusedTextColor = palette.ink, cursorColor = palette.accent,
+                focusedBorderColor = palette.accent, unfocusedBorderColor = palette.muted))
+    }
+    val error: @Composable () -> Unit = {
+        if (failed) Text(stringResource(R.string.correct_failed), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
+    }
+    val button: @Composable (Modifier) -> Unit = { modifier ->
+        Button(onClick = { save(text.text) }, enabled = text.text.isNotBlank() && !saving, colors = cobaltButton(),
+            modifier = modifier.heightIn(min = 52.dp)) { Text(stringResource(R.string.save)) }
+    }
+    if (landscape) Row(Modifier.fillMaxSize().background(palette.field)) {
         CompositionLocalProvider(LocalContentColor provides Color.White) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val white = ButtonDefaults.textButtonColors(contentColor = Color.White, disabledContentColor = Color.White.copy(alpha = .5f))
-                    TextButton(onClick = close, modifier = Modifier.heightIn(min = 48.dp), colors = white) { Text(stringResource(R.string.cancel)) }
-                    Text(stringResource(R.string.correct_line), Modifier.weight(1f).semantics { heading() }, textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = { save(text.text) }, enabled = text.text.isNotBlank() && !saving, modifier = Modifier.heightIn(min = 48.dp), colors = white) {
-                        Text(stringResource(R.string.save))
-                    }
-                }
-                LinePlayer(clip, line, reportError)
+            Column(Modifier.width(272.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
+                top()
+                timeRow(Color.White)
             }
         }
-        Surface(Modifier.fillMaxWidth().weight(1f), color = palette.canvas, contentColor = palette.ink, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(notebookTime(line.start), color = palette.accent, fontFamily = plexMono, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                val label = stringResource(R.string.line_text)
-                BasicTextField(text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = label },
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.ink, fontSize = 20.sp, lineHeight = 29.sp),
-                    cursorBrush = SolidColor(palette.accent), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
-                if (failed) Text(stringResource(R.string.correct_failed), color = MaterialTheme.colorScheme.error)
-                if (line.edited) TextButton(onClick = { save(null) }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.restore_original))
+        Surface(Modifier.weight(1f).fillMaxHeight(), color = palette.canvas, contentColor = palette.ink, shape = RoundedCornerShape(topStart = 28.dp)) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
+                    field(Modifier.weight(1f).fillMaxHeight())
+                    button(Modifier)
                 }
+                error()
+            }
+        }
+    } else Column(Modifier.fillMaxSize().background(palette.field)) {
+        CompositionLocalProvider(LocalContentColor provides Color.White) {
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp)) { top() }
+        }
+        Surface(Modifier.fillMaxWidth().weight(1f), color = palette.canvas, contentColor = palette.ink, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                timeRow(palette.accent)
+                field(Modifier.fillMaxWidth().weight(1f))
+                error()
+                button(Modifier.fillMaxWidth())
             }
         }
     }

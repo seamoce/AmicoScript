@@ -37,7 +37,7 @@ class SwipeActionsUiTest {
             await("only the second rail is open") { action(R.string.rename) != null && action(R.string.delete_recording) == null }
             tap(action(R.string.rename)!!)
             await("existing rename editor") { findNode { it.isEditable }?.text?.toString() == secondTitle }
-            tap(R.string.cancel)
+            tap(R.string.close)
 
             swipe(title, towardsEnd = false)
             await("Delete is revealed again") { action(R.string.delete_recording) != null }
@@ -59,7 +59,7 @@ class SwipeActionsUiTest {
             val rename = row.actionList.single { it.label == app.getString(R.string.rename) }
             assertTrue(row.performAction(rename.id))
             await("rename without swiping") { findNode { it.isEditable }?.text?.toString() == title }
-            tap(R.string.cancel)
+            tap(R.string.close)
             val bounds = rowBounds(title)
             val x = bounds.centerX()
             val y = bounds.centerY()

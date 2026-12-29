@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,8 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -26,7 +22,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,20 +66,20 @@ private fun TagChip(tag: String, chosen: Boolean, enabled: Boolean, label: Strin
 /** [nested] is read on dismissal: Material keeps the Back callback from when the drawer opened. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OrganizationDrawer(title: String, close: () -> Unit, nested: () -> Boolean = { false }, footer: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+private fun OrganizationDrawer(title: String, close: () -> Unit, nested: () -> Boolean = { false }, footer: (@Composable () -> Unit)? = null,
+                               entry: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     // Back, a swipe or a tap outside has already hidden the drawer. One step back opens it afresh.
     var opening by remember { mutableIntStateOf(0) }
     key(opening) {
         ModalBottomSheet(onDismissRequest = { if (nested()) opening++; close() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+            containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), dragHandle = { EntryHandle() }) {
             SheetBars()
-            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                NotebookIconButton(Glyph.Clear, R.string.close, onClick = close)
+            Column(Modifier.fillMaxWidth().imePadding()) {
+                EntryHeader(title, close)
+                if (entry != null) entry() else Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
+                    .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp), content = content)
+                footer?.invoke()
             }
-            Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
-                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp), content = content)
-            footer?.invoke()
         }
     }
 }
@@ -175,17 +170,22 @@ internal fun TagCard(app: PhaseApp, clip: Clip, organization: LibraryOrganizatio
     }
     if (adding) {
         var text by rememberSaveable { mutableStateOf("") }
+        var saving by remember { mutableStateOf(false) }
+        var error by remember { mutableStateOf<Int?>(null) }
         fun add() {
             val tag = cleanTag(text)
-            if (tag.isEmpty()) return
-            offered = ArrayList((offered + tag).distinct())
-            change { addTag(tag, listOf(clip.id)) }
-            adding = false
+            if (tag.isEmpty() || saving) return
+            saving = true
+            app.main.launch {
+                error = app.organize { addTag(tag, listOf(clip.id)) }
+                saving = false
+                if (error == null) { offered = ArrayList((offered + tag).distinct()); adding = false }
+            }
         }
-        AlertDialog(onDismissRequest = { adding = false }, title = { Text(stringResource(R.string.add_tag)) },
-            text = { NameField(text, R.string.tag_name, KeyboardCapitalization.None, Modifier.fillMaxWidth(), ::add) { text = it } },
-            confirmButton = { TextButton(onClick = ::add, enabled = cleanTag(text).isNotEmpty()) { Text(stringResource(R.string.speaker_add)) } },
-            dismissButton = { TextButton(onClick = { adding = false }) { Text(stringResource(R.string.cancel)) } })
+        TextEntrySheet(stringResource(R.string.add_tag), { adding = false }, stringResource(R.string.speaker_add), cleanTag(text).isNotEmpty() && !saving, ::add,
+            error = error?.let { stringResource(it) }) { place ->
+            NotebookTextField(text, { text = it }, stringResource(R.string.tag_name), place, KeyboardCapitalization.None, ::add)
+        }
     }
 }
 
@@ -210,12 +210,14 @@ internal fun OrganizationSheet(app: PhaseApp, request: Organize, clips: List<Cli
     var creating by rememberSaveable { mutableStateOf(request.kind == OrganizeKind.Create) }
     var text by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<Int?>(null) }
+    var saving by remember { mutableStateOf(false) }
     var deletingFolder by rememberSaveable { mutableStateOf<String?>(null) }
     var deletingTag by rememberSaveable { mutableStateOf<String?>(null) }
     val ids = request.clips
     fun apply(change: Organization.() -> Unit, then: () -> Unit = {}) {
         app.main.launch {
             error = app.organize(change)
+            saving = false
             if (error == null) { changed = true; then() }
         }
     }
@@ -223,19 +225,33 @@ internal fun OrganizationSheet(app: PhaseApp, request: Organize, clips: List<Cli
     fun leave() { if (nested()) { creating = false; text = ""; error = null } else close(changed) }
     fun create() {
         val name = text
-        if (name.isNotBlank()) apply({ createFolder(name) }) { if (request.kind == OrganizeKind.Create) close(true) else { creating = false; text = "" } }
+        if (name.isBlank() || saving) return
+        saving = true
+        apply({ createFolder(name) }) { if (request.kind == OrganizeKind.Create) close(true) else { creating = false; text = "" } }
     }
     fun add() {
         val name = text
-        if (cleanTag(name).isNotEmpty()) apply({ addTag(name, ids) }) { text = "" }
+        if (cleanTag(name).isEmpty() || saving) return
+        saving = true
+        apply({ addTag(name, ids) }) { creating = false; text = "" }
     }
+    val addingTag = request.kind == OrganizeKind.Tags
     val title = when {
-        creating -> R.string.new_folder
+        creating -> if (addingTag) R.string.add_tag else R.string.new_folder
         request.kind == OrganizeKind.Move -> R.string.move_to_folder
         request.kind == OrganizeKind.Tags -> R.string.tags
         else -> R.string.manage
     }
-    OrganizationDrawer(stringResource(title), { leave() }, ::nested) {
+    val entry: (@Composable ColumnScope.() -> Unit)? = if (!creating) null else ({
+        TextEntryBody(stringResource(if (addingTag) R.string.speaker_add else R.string.create_folder),
+            !saving && if (addingTag) cleanTag(text).isNotEmpty() else text.isNotBlank(), { if (addingTag) add() else create() },
+            Modifier.weight(1f, fill = false).padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = if (phoneLandscape()) 12.dp else 24.dp),
+            error?.let { stringResource(it) }) { place ->
+            NotebookTextField(text, { text = it }, stringResource(if (addingTag) R.string.tag_name else R.string.folder_name), place,
+                if (addingTag) KeyboardCapitalization.None else KeyboardCapitalization.Sentences) { if (addingTag) add() else create() }
+        }
+    })
+    OrganizationDrawer(stringResource(title), { leave() }, ::nested, entry = entry) {
         val inset = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
         error?.let { Text(stringResource(it), inset.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.error) }
         val newFolder: @Composable () -> Unit = {
@@ -246,14 +262,6 @@ internal fun OrganizationSheet(app: PhaseApp, request: Organize, clips: List<Cli
             }
         }
         when {
-            creating -> {
-                val focus = remember { FocusRequester() }
-                LaunchedEffect(Unit) { withFrameNanos { }; runCatching { focus.requestFocus() } } // The sheet places its field first.
-                NameField(text, R.string.folder_name, KeyboardCapitalization.Sentences, inset.focusRequester(focus), { create() }) { text = it }
-                Button(onClick = { create() }, enabled = text.isNotBlank(), modifier = inset.padding(top = 16.dp).heightIn(min = 52.dp), colors = cobaltButton()) {
-                    Text(stringResource(R.string.create_folder))
-                }
-            }
             request.kind == OrganizeKind.Move -> {
                 ids.singleOrNull()?.let { id -> clips.firstOrNull { it.id == id } }?.let { DrawerNote(recordingTitle(it)) }
                 (listOf<Folder?>(null) + organization.folders).forEach { folder ->
@@ -277,11 +285,11 @@ internal fun OrganizationSheet(app: PhaseApp, request: Organize, clips: List<Cli
                         others.forEach { tag -> TagChip(tag, false, true, stringResource(R.string.add_named_tag, tag), Glyph.Add) { apply({ addTag(tag, ids) }) } }
                     }
                 }
-                NameField(text, R.string.add_tag, KeyboardCapitalization.None, inset.padding(top = 12.dp), { add() }, {
-                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
-                        NotebookIconButton(Glyph.Add, R.string.add_tag, cleanTag(text).isNotEmpty()) { add() }
-                    }
-                }) { text = it }
+                FilledTonalButton(onClick = { text = ""; error = null; creating = true }, modifier = inset.padding(top = 12.dp).heightIn(min = 52.dp)) {
+                    NotebookIcon(Glyph.Add)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.add_tag))
+                }
             }
             else -> {
                 newFolder()
@@ -321,13 +329,6 @@ private fun ManageRow(glyph: Glyph, name: String, deleteLabel: String, delete: (
             CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.error) { NotebookIcon(Glyph.Trash) }
         }
     }
-}
-
-@Composable
-private fun NameField(value: String, label: Int, capitalization: KeyboardCapitalization, modifier: Modifier, done: () -> Unit,
-                      trailing: (@Composable () -> Unit)? = null, change: (String) -> Unit) {
-    OutlinedTextField(value, change, modifier, label = { Text(stringResource(label)) }, singleLine = true, trailingIcon = trailing,
-        keyboardOptions = KeyboardOptions(capitalization = capitalization, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { done() }))
 }
 
 /** In the save sheet, once there is a folder to choose. */
