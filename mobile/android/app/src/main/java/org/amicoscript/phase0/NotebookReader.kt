@@ -291,7 +291,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
             }) { playback, player ->
                 ReaderSheetLayout(wide, sheet, palette, latestArrival, player) {
                     if (wide) Spacer(Modifier.height(12.dp)) else DrawerHandle(sheet, palette)
-                    if (showTabs) ReaderTabs(tab, noteActions != null, ::selectTab)
+                    if (showTabs) ReaderTabs(tab, wide, noteActions != null, ::selectTab)
                     if (finding && tab == ReaderTab.Transcript) FindBar(term, { term = it; current = 0 }, if (match == null) 0 else matches.indexOf(match) + 1, matches.size, palette,
                         move = { step -> if (matches.isNotEmpty()) current = (current + step).mod(matches.size) }, close = ::closeFind)
                     Box(Modifier.weight(1f).fillMaxWidth().then(if (full) Modifier.nestedScroll(playbackScroll) else Modifier)) {
