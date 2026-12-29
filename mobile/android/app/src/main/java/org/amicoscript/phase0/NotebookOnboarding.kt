@@ -234,7 +234,7 @@ internal fun Onboarding(
             .offset { IntOffset(stage.left.toInt(), (stage.waveY(2f) - 60 * stage.unit).toInt()) }
             .size((SCENE_WIDTH * scale).dp, (120 * scale).dp)
             .pointerInput(touch, haptics) {
-                touchWave(touch, BARS) { haptics.performHapticFeedback(HapticFeedbackType.GestureStart) }
+                touchWave(touch, BARS) { haptics.performHapticFeedback(HapticFeedbackType.ContextClick) }
             })
         if (!preparationOnly) Icon(painterResource(R.drawable.ic_amico_mark), null, Modifier.size(160.dp).graphicsLayer {
             val up = time[Part.MarkUp]
