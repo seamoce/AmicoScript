@@ -502,6 +502,28 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var savedBlue by remember { mutableStateOf(false) }
     var raisedClip by rememberSaveable { mutableStateOf<String?>(null) }
     var recorderWave by remember { mutableStateOf<Rect?>(null) }
+    // What the user has already done needs no tip.
+    LaunchedEffect(state.clips, state.organization) {
+        usedTips(state.clips.any { it.imported }, state.organization.folders.size).forEach(preferences::markTipUsed)
+    }
+    val tipsNow = tipsAllowed(introducing, working = op != null || pausedDraft != null,
+        interrupted = whatsNew || unseenNotes(BuildConfig.VERSION_CODE, notesSeen, welcomed) != null || libraryDialogs.asking || captureRequests.asking)
+    val covered by remember { derivedStateOf { motion.cover >= 1f } }
+    // The library keeps its tip while the reader is still opening over it, so no row moves in sight.
+    val listTip = rememberTip(preferences,
+        "library".takeIf { screen.place == Place.Library || (screen.place == Place.Reader && !covered) },
+        ready = state.loaded && entries != null && screen.place == Place.Library) { done ->
+        // Only where it is seen: the top of the whole list.
+        val atTop = allList.firstVisibleItemIndex == 0 && allList.firstVisibleItemScrollOffset == 0
+        if (!tipsNow || update != null || review != null || searching || foldersView || filter != LibraryFilter() || marked != null || !atTop) null
+        else libraryTip(done + usedTips(state.clips.any { it.imported }, state.organization.folders.size),
+            state.clips.size, state.clips.count { !it.imported }, state.organization.folders.size)
+    }
+    // It stays while the reader shrinks back, like the text around it.
+    val waveTip = rememberTip(preferences, readerView?.let { "reader-${it.clip.id}" }, ready = true) { done ->
+        readerView?.takeIf { tipsNow && selected.line == null && summaryClip != it.clip.id }
+            ?.let { readerTip(done, it.clip.duration, it.run?.done == true && it.state.lines.isNotEmpty()) }
+    }
     val snackbar = remember { SnackbarHostState() }
     val noticeParts: NoticeParts = remember { mutableStateMapOf() }
     val focused = LocalWindowInfo.current.isWindowFocused
@@ -612,7 +634,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             folders = foldersView, onFolders = { foldersView = it; preferences.edit { putBoolean("libraryFolders", it) } }, onPlace = { libraryDialogs.filter = LibraryFilter(it) },
                             onOrganize = { libraryDialogs.organizing = it }, picked = marked, onPick = { libraryDialogs.picked = it },
                             onRename = { libraryDialogs.rename(it) }, onDelete = { libraryDialogs.deleteIDs = it }, inView = started && !splashShown && !introShown,
-                            update = update, postponeUpdate = app.updates::postpone,
+                            tip = listTip, update = update, postponeUpdate = app.updates::postpone,
                             downloadUpdate = { app.updates.download(updateDialog) { canOpenUpdate && hasWindowFocus() } },
                             restartUpdate = { if (canOpenUpdate && hasWindowFocus()) app.updates.restart() })
                     }
@@ -659,6 +681,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     appearance = it
                                     preferences.edit { putString("appearance", it.name) }
                                 }, go = { diagnosticRun = null; page = it }, models = { setup = true }, notifications = recording.notifications)
+                                SettingsPage.Tips -> NotebookTips()
                                 SettingsPage.About -> NotebookAbout(state.models, if (notesFor(BuildConfig.VERSION_CODE) != null) ({ whatsNew = true }) else null, { page = SettingsPage.Licenses },
                                     linkFailed = { app.notices.value = getString(R.string.external_link_failed) })
                                 SettingsPage.Licenses -> NotebookLicenses { license = it; page = SettingsPage.License }
@@ -744,7 +767,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             NotebookReader(app, clip, state.waveform, motion.closing, motion.continued, { motion.cover }, run?.id, lines, state.moments, state.organization.tags(clip.id),
                                 { libraryDialogs.organizing = Organize(OrganizeKind.Tags, arrayListOf(clip.id)) }, readerView.line, !busy && libraryDialogs.deleteIDs.isEmpty(), reading, back,
                                 sheet = readerSheet, playbackBottom = playbackBottom, noteActions = noteActions, speakerActions = speakerActions,
-                                invite = if (run != null && showModelInvite(run, state.runs.size, hasSpeech, transcriptionModels.map(Model::id), inviteAnswered))
+                                tip = waveTip,
+                                invite = if (waveTip == null && run != null && showModelInvite(run, state.runs.size, hasSpeech, transcriptionModels.map(Model::id), inviteAnswered))
                                     ModelInvite({ tryAnotherModel(clip, run) }, ::answerInvite) else null,
                                 firstTab = if (summaryClip == clip.id) ReaderTab.Summary else ReaderTab.Transcript,
                                 onExport = if (run != null && lines.isNotEmpty()) ({ exports.transcript(run.id) }) else null,

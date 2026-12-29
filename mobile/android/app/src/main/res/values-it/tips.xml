@@ -1,0 +1,10 @@
+<resources>
+    <string name="tips">Suggerimenti</string>
+    <string name="tip_got_it">Ho capito</string>
+    <string name="tip_folders_title">Metti in ordine</string>
+    <string name="tip_folders_detail">Con le cartelle ritrovi prima le tue registrazioni.</string>
+    <string name="tip_import_title">Hai già un audio?</string>
+    <string name="tip_import_detail">Aprilo in un’altra app, tocca Condividi e scegli AmicoScript.</string>
+    <string name="tip_pinch_title">Ingrandisci l’onda</string>
+    <string name="tip_pinch_detail">Allarga l’onda con due dita per vedere solo quella parte.</string>
+</resources>

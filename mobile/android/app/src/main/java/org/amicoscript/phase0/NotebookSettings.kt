@@ -42,7 +42,7 @@ internal enum class Appearance(@get:StringRes val title: Int) {
 }
 
 internal enum class SettingsPage(@get:StringRes val title: Int) {
-    Home(R.string.settings), Welcome(R.string.welcome), About(R.string.about), Licenses(R.string.licenses),
+    Home(R.string.settings), Welcome(R.string.welcome), Tips(R.string.tips), About(R.string.about), Licenses(R.string.licenses),
     License(R.string.licenses), Diagnostics(R.string.diagnostics), VoiceProfiles(R.string.identity_profiles)
 }
 
@@ -82,6 +82,8 @@ internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Un
                 SettingsRule()
             }
             SettingsLink(stringResource(R.string.welcome), { go(SettingsPage.Welcome) })
+            SettingsRule()
+            SettingsLink(stringResource(R.string.tips), { go(SettingsPage.Tips) })
             SettingsRule()
             SettingsLink(stringResource(R.string.about), { go(SettingsPage.About) })
         }

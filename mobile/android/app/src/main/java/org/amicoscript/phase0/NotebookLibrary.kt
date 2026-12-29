@@ -120,7 +120,7 @@ internal fun NotebookLibrary(
     resumeDraft: (String) -> Unit, saveDraft: (String) -> Unit, discardDraft: (String) -> Unit,
     organization: LibraryOrganization, filter: LibraryFilter, onFilter: () -> Unit, onTag: (String) -> Unit, folders: Boolean, onFolders: (Boolean) -> Unit, onPlace: (LibraryPlace?) -> Unit, onOrganize: (Organize) -> Unit,
     picked: List<String>?, onPick: (List<String>?) -> Unit, onRename: (String) -> Unit, onDelete: (List<String>) -> Unit, inView: Boolean,
-    update: UpdateCard?, postponeUpdate: () -> Unit, downloadUpdate: () -> Unit, restartUpdate: () -> Unit,
+    tip: ShownTip?, update: UpdateCard?, postponeUpdate: () -> Unit, downloadUpdate: () -> Unit, restartUpdate: () -> Unit,
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -227,6 +227,10 @@ internal fun NotebookLibrary(
     val heading: @Composable (String, Boolean) -> Unit = { text, first ->
         // Keep the first heading's key. The card scrolls away with it on a short screen.
         if (first) updateNotice(Modifier)
+        if (first && tip != null && update == null && place == null && filter.tags.isEmpty() && !folders) TipCard(tip, !busy && !selecting, fade.padding(bottom = 4.dp)) {
+            if (tip.tip == Tip.Folders) TextButton(onClick = { tip.dismiss(); onOrganize(Organize(OrganizeKind.Create)) }, enabled = !busy && !selecting,
+                modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.new_folder)) }
+        }
         if (first && place == null && filter.tags.isEmpty()) Row(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 2.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(text, Modifier.weight(1f).semantics { heading() }, color = colors.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
             switch()
