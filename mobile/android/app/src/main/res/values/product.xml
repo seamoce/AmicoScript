@@ -83,6 +83,7 @@
     <string name="spoken_language">Spoken language</string>
     <string name="spoken_language_auto">Automatic</string>
     <string name="spoken_language_automatic_only">This model recognises the language on its own. To choose it yourself, use Whisper or Cohere.</string>
+    <string name="spoken_language_hint">Choose the language being spoken, not one to translate into.</string>
     <string name="spoken_language_mixed">If you hear more than one language, leave it on Automatic.</string>
     <string name="versions">Versions</string>
     <string name="version_complete">Complete</string>

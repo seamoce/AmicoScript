@@ -57,6 +57,8 @@ internal fun SpokenLanguageChoice(model: Model?, language: String?, enabled: Boo
         }
         if (model != null && !canChoose) Text(stringResource(R.string.spoken_language_automatic_only),
             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        if (canChoose) Text(stringResource(R.string.spoken_language_hint),
+            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         Text(stringResource(R.string.spoken_language_mixed), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
     }
 }

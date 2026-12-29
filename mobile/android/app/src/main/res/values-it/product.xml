@@ -81,6 +81,7 @@
     <string name="spoken_language">Lingua dell’audio</string>
     <string name="spoken_language_auto">Automatica</string>
     <string name="spoken_language_automatic_only">Questo modello riconosce la lingua da solo. Per sceglierla tu, usa Whisper o Cohere.</string>
+    <string name="spoken_language_hint">Scegli la lingua in cui si parla, non quella della traduzione.</string>
     <string name="spoken_language_mixed">Se senti più lingue, lascia Automatica.</string>
     <string name="versions">Versioni</string>
     <string name="version_complete">Completata</string>
