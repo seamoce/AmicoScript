@@ -9,15 +9,24 @@ import androidx.compose.foundation.gestures.DraggableAnchors
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.animateTo
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalDensity
@@ -32,13 +41,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 internal class SwipeRevealGroup {
     private var closeRow by mutableStateOf<(() -> Unit)?>(null)
+    private val moved = mutableStateSetOf<Any>()
     val isOpen get() = closeRow != null
+    /** A row is away from its place: dragged, open or still closing. */
+    val busy get() = moved.isNotEmpty()
+
+    fun moved(row: Any, away: Boolean) { if (away) moved.add(row) else moved.remove(row) }
 
     fun opened(close: () -> Unit) {
         if (closeRow === close) return
@@ -78,7 +93,14 @@ internal data class SwipeRowAction(
 
 private enum class Reveal { Closed, Start, End }
 
-/** A swipe only opens an action rail. Even a full swipe never runs an action. */
+private val blockCorner = 14.dp
+private val blockGap = 4.dp
+private val blockInset = 2.dp
+
+/**
+ * A swipe only opens an action rail. Even a full swipe never runs an action.
+ * With [block] the buttons are a rounded block, a little apart from a row that has a colour of its own.
+ */
 @Composable
 internal fun SwipeActionRow(
     group: SwipeRevealGroup,
@@ -88,6 +110,7 @@ internal fun SwipeActionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    block: Boolean = false,
     content: @Composable (Modifier, () -> Unit) -> Unit,
 ) {
     if (!enabled || (start.isEmpty() && end.isEmpty())) {
@@ -98,21 +121,23 @@ internal fun SwipeActionRow(
     val showLabels = density.fontScale <= 1.4f
     val buttonWidth = if (showLabels) 80.dp else 64.dp
     val widthPx = with(density) { buttonWidth.roundToPx() }
+    val gapPx = if (block) with(density) { blockGap.roundToPx() } else 0
     val state = remember(widthPx, start.size, end.size) {
         AnchoredDraggableState(Reveal.Closed, DraggableAnchors {
             Reveal.Closed at 0f
-            if (start.isNotEmpty()) Reveal.Start at (start.size * widthPx).toFloat()
-            if (end.isNotEmpty()) Reveal.End at -(end.size * widthPx).toFloat()
+            if (start.isNotEmpty()) Reveal.Start at (start.size * widthPx + gapPx).toFloat()
+            if (end.isNotEmpty()) Reveal.End at -(end.size * widthPx + gapPx).toFloat()
         })
     }
     val scope = rememberCoroutineScope()
     val close = remember(state, scope) { fun() { scope.launch { state.animateTo(Reveal.Closed) } } }
     LaunchedEffect(state, group) {
+        launch { snapshotFlow { state.offset != 0f }.collect { group.moved(state, it) } }
         snapshotFlow { state.settledValue }.collect { reveal ->
             if (reveal == Reveal.Closed) group.closed(close) else group.opened(close)
         }
     }
-    DisposableEffect(group, close) { onDispose { group.closed(close) } }
+    DisposableEffect(group, close) { onDispose { group.closed(close); group.moved(state, false) } }
 
     fun run(action: SwipeRowAction) {
         group.dismiss()
@@ -132,7 +157,7 @@ internal fun SwipeActionRow(
         } }
         if (side != Reveal.Closed) {
             val leading = side == Reveal.Start
-            SwipeActionRail(if (leading) start else end, buttonWidth, showLabels, state.settledValue == side && !state.isAnimationRunning,
+            SwipeActionRail(if (leading) start else end, buttonWidth, showLabels, block, state.settledValue == side && !state.isAnimationRunning,
                 Modifier.matchParentSize(), if (leading) Arrangement.Start else Arrangement.End, ::run)
         }
         Box(Modifier.offset { IntOffset(state.requireOffset().roundToInt(), 0) }.fillMaxWidth().background(foreground)) {
@@ -147,19 +172,27 @@ internal fun SwipeActionRow(
 
 @Composable
 private fun SwipeActionRail(
-    actions: List<SwipeRowAction>, width: Dp, showLabels: Boolean, enabled: Boolean,
+    actions: List<SwipeRowAction>, width: Dp, showLabels: Boolean, block: Boolean, enabled: Boolean,
     modifier: Modifier, arrangement: Arrangement.Horizontal, run: (SwipeRowAction) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Row(modifier, horizontalArrangement = arrangement) {
+    Row(modifier.then(if (block) Modifier.drawBehind {
+        val inset = blockInset.toPx()
+        val fill = Size(actions.size * width.toPx(), size.height - inset * 2)
+        val left = if ((arrangement == Arrangement.Start) == (layoutDirection == LayoutDirection.Ltr)) 0f else size.width - fill.width
+        drawRoundRect(colors.primaryContainer, Offset(left, inset), fill, CornerRadius(blockCorner.toPx()))
+    } else Modifier), horizontalArrangement = arrangement) {
         actions.forEach { action ->
+            val touch = remember { MutableInteractionSource() }
+            // The whole height answers the finger, only the block shows it.
+            val look = if (block) Modifier.padding(vertical = blockInset).clip(RoundedCornerShape(blockCorner)).indication(touch, ripple()) else Modifier
             val label = stringResource(action.label)
             val surface = if (action.destructive) colors.errorContainer else colors.primaryContainer
             val ink = if (action.destructive) colors.onErrorContainer else colors.onPrimaryContainer
-            val button = if (enabled) Modifier.clickable(role = Role.Button) { run(action) }
+            val button = if (enabled) Modifier.clickable(touch, if (block) null else ripple(), role = Role.Button) { run(action) }
                 .semantics(mergeDescendants = true) { contentDescription = label }
             else Modifier.clearAndSetSemantics { hideFromAccessibility() }
-            Column(Modifier.width(width).fillMaxHeight().background(surface).then(button).padding(horizontal = 4.dp),
+            Column(Modifier.width(width).fillMaxHeight().then(if (block) Modifier else Modifier.background(surface)).then(button).then(look).padding(horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
                 Icon(rememberVectorPainter(action.glyph.vector), null, Modifier.size(20.dp), tint = ink)

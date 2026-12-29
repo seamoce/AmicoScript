@@ -61,6 +61,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -169,6 +170,11 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
     fun save(moment: Moment) {
         scope.launch { if (!app.saveMoment(moment)) app.notices.value = app.getString(R.string.moments_save_failed) }
     }
+    fun addBookmark(line: Line, here: List<Moment>) =
+        save((here.firstOrNull(Moment::hasNote) ?: Moment(clip = clip.id, at = line.start, bookmarked = true)).copy(bookmarked = true))
+    fun editNote(line: Line, here: List<Moment>) {
+        editingNote = here.firstOrNull(Moment::hasNote) ?: here.firstOrNull(Moment::bookmarked) ?: Moment(clip = clip.id, at = line.start, bookmarked = false)
+    }
     fun removeBookmark(moment: Moment) = save(moment.copy(bookmarked = false))
     fun speakerOf(line: Line?) = line?.let { labels?.assignments?.get(it.id) }?.let { labels?.displayName(context, it) }
     fun caption(moment: Moment): String {
@@ -207,12 +213,18 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
         }
     }
     val momentReveals = rememberSwipeRevealGroup(momentsList, enabled = enabled && tab == ReaderTab.Moments && showTabs)
+    val lineReveals = rememberSwipeRevealGroup(list, enabled = enabled && tab == ReaderTab.Transcript && showTabs)
     val shownList = when (tab) {
         ReaderTab.Transcript -> list
         ReaderTab.Moments -> momentsList
         ReaderTab.Summary -> summaryList
     }
     val timeline = rememberTranscriptTimeline(list, lines, clip.duration, skip).takeIf { showTabs }
+    // The time handle and an open row are never on screen together.
+    if (timeline != null) LaunchedEffect(timeline, lineReveals) {
+        launch { snapshotFlow { lineReveals.busy }.collect { if (it) timeline.hide() } }
+        snapshotFlow { timeline.held }.collect { if (it) lineReveals.dismiss() }
+    }
     var scrollingDown by remember(full, tab) { mutableStateOf(false) }
     val playbackScroll = remember(full, tab) { object : NestedScrollConnection {
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
@@ -248,6 +260,8 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
         }
     }
     LaunchedEffect(activeIndex, following, skip, tab, jumpTo) {
+        // Scrolling closes an open row: wait for it, then catch up.
+        snapshotFlow { lineReveals.busy }.first { !it }
         if (tab == ReaderTab.Transcript && jumpTo == null && activeIndex >= 0 && following &&
             list.layoutInfo.visibleItemsInfo.none { it.index == activeIndex + skip }) {
             val next = activeIndex + skip
@@ -343,12 +357,22 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                                 itemsIndexed(lines, key = { _, line -> line.id }) { index, line ->
                                     val voice = labels?.assignments?.get(line.id)
                                     val here = marks[line.id].orEmpty()
-                                    TranscriptRow(line, palette, index == activeIndex, inLine[index].orEmpty(), match,
-                                        speaker = voice?.let { labels.displayName(context, it) }, me = labels?.names?.get(voice) == "",
-                                        bookmark = here.firstOrNull(Moment::bookmarked), hasNote = here.any(Moment::hasNote), play = if (enabled) ({
-                                            following = true
-                                            request = SeekRequest((line.start * 1000).toLong(), true, ++serial)
-                                        }) else null, longPress = if (enabled && run != null) ({ if (timeline?.held != true) acting = line.id }) else null)
+                                    TranscriptLineSwipe(lineReveals, palette.canvas, here, labels?.voices?.size ?: 0, enabled && showTabs, act = { action ->
+                                        when (action) {
+                                            LineAction.Note -> editNote(line, here)
+                                            LineAction.Correct -> correct(line)
+                                            LineAction.Voice -> choosing = line.id
+                                            LineAction.Bookmark -> addBookmark(line, here)
+                                        }
+                                    }, onClick = {
+                                        following = true
+                                        request = SeekRequest((line.start * 1000).toLong(), true, ++serial)
+                                    }) { actions, open ->
+                                        TranscriptRow(line, palette, index == activeIndex, inLine[index].orEmpty(), match,
+                                            speaker = voice?.let { labels.displayName(context, it) }, me = labels?.names?.get(voice) == "",
+                                            bookmark = here.firstOrNull(Moment::bookmarked), hasNote = here.any(Moment::hasNote), play = if (enabled) open else null,
+                                            longPress = if (enabled && run != null) ({ if (timeline?.held != true) { lineReveals.dismiss(); acting = line.id } }) else null, modifier = actions)
+                                    }
                                 }
                                 if (invite != null) item(key = "model-invite") { ModelInviteCard(invite, enabled, Modifier.animateItem().padding(top = 12.dp)) }
                             }
@@ -380,12 +404,12 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
         fun done(next: () -> Unit = {}) { acting = null; next() }
         MomentActionsSheet(listOfNotNull(notebookTime(line.start), speakerOf(line)).joinToString(" · "), line.text, close = { acting = null }) {
             if (bookmarks.isEmpty()) SheetAction(Glyph.Bookmark, stringResource(R.string.bookmark_add)) {
-                done { save((noted ?: Moment(clip = clip.id, at = line.start, bookmarked = true)).copy(bookmarked = true)) }
+                done { addBookmark(line, here) }
             } else SheetAction(Glyph.BookmarkOutline, stringResource(R.string.bookmark_remove)) {
                 done { bookmarks.forEach { save(it.copy(bookmarked = false)) } }
             }
             SheetAction(Glyph.Edit, stringResource(if (noted == null) R.string.note_write else R.string.note_edit)) {
-                done { editingNote = noted ?: bookmarks.firstOrNull() ?: Moment(clip = clip.id, at = line.start, bookmarked = false) }
+                done { editNote(line, here) }
             }
             bookmarks.firstOrNull()?.let { bookmark ->
                 SheetAction(Glyph.Tag, stringResource(R.string.bookmark_rename)) { done { naming = bookmark } }
@@ -447,7 +471,7 @@ internal fun stopFollowing(stop: () -> Unit) = object : NestedScrollConnection {
 
 @Composable
 private fun TranscriptRow(line: Line, palette: ReadingPalette, highlight: Boolean, matches: List<TextMatch>, match: TextMatch?,
-                          speaker: String?, me: Boolean, bookmark: Moment?, hasNote: Boolean, play: (() -> Unit)?, longPress: (() -> Unit)?) {
+                          speaker: String?, me: Boolean, bookmark: Moment?, hasNote: Boolean, play: (() -> Unit)?, longPress: (() -> Unit)?, modifier: Modifier = Modifier) {
     val time = notebookTime(line.start)
     val label = stringResource(R.string.play_from, time)
     val state = listOfNotNull(stringResource(R.string.current_line).takeIf { highlight }, bookmark?.name,
@@ -459,7 +483,7 @@ private fun TranscriptRow(line: Line, palette: ReadingPalette, highlight: Boolea
         }).joinToString(", ")
     val ground by animateColorAsState(if (highlight) palette.highlight else palette.highlight.copy(alpha = 0f), tween(220), label = "line")
     val lineShape = RoundedCornerShape(14.dp)
-    Row(Modifier.fillMaxWidth().background(ground, lineShape).clip(lineShape)
+    Row(modifier.fillMaxWidth().background(ground, lineShape).clip(lineShape)
         .then(if (state.isNotEmpty()) Modifier.semantics { stateDescription = state } else Modifier)
         .then(if (play != null) Modifier.combinedClickable(onClickLabel = label,
             onLongClickLabel = stringResource(R.string.line_actions), onLongClick = longPress, onClick = play) else Modifier)
