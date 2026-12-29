@@ -143,9 +143,10 @@ private fun importAudio(app: PhaseApp, uri: Uri, review: Review) {
 private fun PhaseApp.command(type: Class<out Service>, id: String, action: String) {
     startService(Intent(this, type).setAction(action).putExtra(EXTRA_TOKEN, id))
 }
-private fun PhaseApp.startRun(clip: Clip, model: Model, run: Run?) {
+private fun PhaseApp.startRun(clip: Clip, model: Model, run: Run?, language: String? = null) {
     serviceStart(TranscribeService::class.java, "asr", getString(R.string.loading_model)) {
-        putExtra("clip", clip.id); putExtra("model", model.id); run?.let { putExtra("run", it.id) }
+        putExtra("clip", clip.id); putExtra("model", model.id)
+        if (run != null) putExtra("run", run.id) else putExtra(EXTRA_SPOKEN_LANGUAGE, language)
     }
 }
 
@@ -426,7 +427,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             val introModel = introduced && !welcomed && it.key == introModelId
             if (introModel) completeIntroModel(it.key)
             else if (transcribes(it.key)) {
-                if (repeatOpen && repeatPreparation && !setup) repeat.model = it.key else selectPrepared(it.key)
+                if (repeatOpen && repeatPreparation && !setup) repeat.chooseModel(it.key) else selectPrepared(it.key)
             }
             // Opened from a transcript: back to it, where the summary can now be generated.
             if (it.key == READER_MODEL && wanted.clip != null) setup = false
@@ -848,12 +849,14 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         exports.Measurements()
         if (clip != null && showRetranscribe(screen.place, repeatOpen)) {
             val candidate = transcriptionModels.firstOrNull { it.id == repeat.model }
-            RetranscribeSheet(clip, transcriptionModels, candidate, state.ready, state.paces[candidate?.id], !busy, close = repeat::close,
-                select = { repeat.model = it.id },
+            RetranscribeSheet(clip, transcriptionModels, candidate, state.ready, state.paces[candidate?.id], !busy,
+                language = repeat.language, chooseLanguage = repeat::chooseLanguage, close = repeat::close,
+                select = { repeat.chooseModel(it.id) },
                 transcribe = { model ->
+                    val language = repeat.language
                     repeat.close()
                     rememberModel(model.id)
-                    app.startRun(clip, model, null)
+                    app.startRun(clip, model, null, language)
                 }, download = { prepareModel(it.id) }, install = { pickPack(it.id) })
         }
     }

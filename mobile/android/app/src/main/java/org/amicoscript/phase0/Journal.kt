@@ -20,7 +20,8 @@ internal fun JSONObject.word() = Word(getString("word"), getDouble("start"), get
 internal fun JSONObject.line() = Line(getDouble("start"), getDouble("end"), getString("text"), optJSONArray("words")?.list { it.word() }.orEmpty(), getInt("id"))
 
 internal data class Run(val id: String, val clip: String, val model: String, val revision: String, val version: Int,
-                        val duration: Double, val cursor: Int, val nextID: Int, val processingSeconds: Double) {
+                        val duration: Double, val cursor: Int, val nextID: Int, val processingSeconds: Double,
+                        val requestedLanguage: String? = null) {
     val completedSeconds get() = minOf(duration, cursor * OWNED.toDouble())
     val done get() = completedSeconds >= duration
 }
@@ -34,7 +35,17 @@ internal class Journal(file: File) : AutoCloseable {
         .addOpenFlags(SQLiteDatabase.CREATE_IF_NECESSARY or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)
         .setSynchronousMode("FULL").build())
     init {
-        db.execSQL("CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, clip TEXT NOT NULL, model TEXT NOT NULL, revision TEXT NOT NULL, version INTEGER NOT NULL, duration REAL NOT NULL, cursor INTEGER NOT NULL DEFAULT 0, nextID INTEGER NOT NULL DEFAULT 0, seconds REAL NOT NULL DEFAULT 0)")
+        db.beginTransaction()
+        try {
+            db.execSQL("CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, clip TEXT NOT NULL, model TEXT NOT NULL, revision TEXT NOT NULL, version INTEGER NOT NULL, duration REAL NOT NULL, cursor INTEGER NOT NULL DEFAULT 0, nextID INTEGER NOT NULL DEFAULT 0, seconds REAL NOT NULL DEFAULT 0, requestedLanguage TEXT)")
+            // This journal had no schema version. A missing column identifies the old runs; NULL means automatic.
+            val hasLanguage = db.rawQuery("PRAGMA table_info(runs)", null).use { cursor ->
+                val name = cursor.getColumnIndexOrThrow("name")
+                generateSequence { if (cursor.moveToNext()) cursor.getString(name) else null }.any { it == "requestedLanguage" }
+            }
+            if (!hasLanguage) db.execSQL("ALTER TABLE runs ADD COLUMN requestedLanguage TEXT")
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
         db.execSQL("CREATE TABLE IF NOT EXISTS windows(run TEXT NOT NULL, ordinal INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(run,ordinal))")
         db.execSQL("CREATE TABLE IF NOT EXISTS attempts(id TEXT PRIMARY KEY, run TEXT NOT NULL, payload TEXT NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS edits(run TEXT NOT NULL, line INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY(run,line))")
@@ -49,12 +60,13 @@ internal class Journal(file: File) : AutoCloseable {
     }
     val organization = Organization(db)
 
-    fun create(clip: String, duration: Double, model: String, revision: String): Run {
+    fun create(clip: String, duration: Double, model: String, revision: String, requestedLanguage: String? = null): Run {
         require(duration.isFinite() && duration > 0)
+        require(requestedLanguage == spokenLanguageFor(model, requestedLanguage))
         val id = UUID.randomUUID().toString()
         db.insertOrThrow("runs", null, ContentValues().apply {
             put("id", id); put("clip", clip); put("model", model); put("revision", revision)
-            put("version", CHECKPOINT_VERSION); put("duration", duration)
+            put("version", CHECKPOINT_VERSION); put("duration", duration); put("requestedLanguage", requestedLanguage)
         })
         return requireNotNull(run(id))
     }
@@ -88,9 +100,9 @@ internal class Journal(file: File) : AutoCloseable {
     }
 
     private fun runs(where: String, arg: String?, limit: String = "") = db.rawQuery(
-        "SELECT id,clip,model,revision,version,duration,cursor,nextID,seconds FROM runs WHERE $where ORDER BY rowid DESC$limit", arg?.let { arrayOf(it) }
+        "SELECT id,clip,model,revision,version,duration,cursor,nextID,seconds,requestedLanguage FROM runs WHERE $where ORDER BY rowid DESC$limit", arg?.let { arrayOf(it) }
     ).use { c -> buildList {
-        while (c.moveToNext()) add(Run(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4), c.getDouble(5), c.getInt(6), c.getInt(7), c.getDouble(8)))
+        while (c.moveToNext()) add(Run(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4), c.getDouble(5), c.getInt(6), c.getInt(7), c.getDouble(8), c.getString(9)))
     } }
 
     fun checkpoints(run: String): List<JSONObject> = db.rawQuery("SELECT payload FROM windows WHERE run=? ORDER BY ordinal", arrayOf(run)).use { c ->

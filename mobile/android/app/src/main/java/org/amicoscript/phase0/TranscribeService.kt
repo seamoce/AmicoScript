@@ -25,6 +25,7 @@ private const val WINDOW_LEASE_MS = 10 * 60 * 1000L
 private const val SPEAKER_LEASE_MS = 60 * 60 * 1000L
 // About three and a half hours of audio at the slowest background pace measured. Only such runs pass Play’s two-hour daily mark.
 private const val WAKE_LIMIT_MS = 3 * 60 * 60 * 1000L
+internal const val EXTRA_SPOKEN_LANGUAGE = "spokenLanguage"
 
 internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
     private val stop = AtomicReference<String?>(null)
@@ -74,8 +75,8 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                     if (app.queuedRecordings.pending.value[clipID] != modelID || !app.models.ready(model)) return@launch
                 }
                 requireNotNull(clip)
-                val original = if (runID == null) app.journal.create(clipID, clip.duration, modelID, model.revision)
-                    else requireNotNull(app.journal.run(runID))
+                val original = if (runID == null) app.journal.create(clipID, clip.duration, modelID, model.revision,
+                    intent?.getStringExtra(EXTRA_SPOKEN_LANGUAGE)) else requireNotNull(app.journal.run(runID))
                 app.queuedRecordings.drop(clipID) // A durable run now owns recovery, manual or automatic.
                 var run = original
                 check(run.clip == clip.id && run.duration == clip.duration && run.model == model.id && run.revision == model.revision)
@@ -94,6 +95,7 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                     val payload = JSONObject().put("attemptId", id).put("status", "running_or_system_interrupted")
                         .put("includeWordTimingsInExport", includeWords)
                         .put("fromWindow", run.cursor).put("startedAtEpochMs", System.currentTimeMillis())
+                        .put("requestedLanguage", original.requestedLanguage)
                         .put("platform", app.platform()).put("notificationControlsAtStart", app.controls(ASR_CHANNEL))
                         .put("modelPin", model.pin).put("modelPreparation", app.models.receipt(model) ?: JSONObject.NULL)
                     var outcome = "failed"
@@ -101,7 +103,7 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                     try {
                         checkActive()
                         val load = SystemClock.elapsedRealtime()
-                        app.models.load(model).use { loaded ->
+                        app.models.load(model, original.requestedLanguage).use { loaded ->
                             decoder = loaded
                             try {
                                 payload.put("loadSeconds", elapsed(load))

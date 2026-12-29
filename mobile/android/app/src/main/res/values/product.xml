@@ -77,10 +77,13 @@
     <string name="retry">Retry</string>
     <string name="transcribe_again">Transcribe again</string>
     <string name="model_invite_title">Too many mistakes?</string>
-    <string name="model_invite_detail">Another model may understand this voice better. The text you have now stays saved.</string>
-    <string name="model_invite_try">Try another model</string>
+    <string name="model_invite_detail">Try another model or choose the spoken language. The text you have now stays saved.</string>
     <string name="model_invite_dismiss">It’s fine as it is</string>
     <string name="keep_transcription_versions">This makes a new version and keeps the existing transcript.</string>
+    <string name="spoken_language">Spoken language</string>
+    <string name="spoken_language_auto">Automatic</string>
+    <string name="spoken_language_automatic_only">This model recognises the language on its own. To choose it yourself, use Whisper or Cohere.</string>
+    <string name="spoken_language_mixed">If you hear more than one language, leave it on Automatic.</string>
     <string name="versions">Versions</string>
     <string name="version_complete">Complete</string>
     <string name="version_cannot_resume">This version cannot resume with the current model or checkpoint format. Transcribe again to start a new version.</string>
