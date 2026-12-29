@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -35,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.floor
@@ -151,40 +155,82 @@ internal fun RecordedWave(levels: LiveLevels, clip: Clip?, waveform: List<Float>
 /**
  * Bars fill with [progress], swell around the playhead with [voice], and grow while [held].
  * Lambdas are read only while drawing, so playback redraws the wave without recomposing the screen.
+ * With [zoom] it shows that part of the recording: bars keep their place in time and split in two as they get far apart.
+ * A playhead outside the part is not drawn; the bars before it are still the bright ones.
  */
 @Composable
 internal fun PlaybackWave(waveform: List<Float>, color: Color, progress: () -> Float, modifier: Modifier,
-                          voice: () -> Float = { 0f }, ready: Boolean = true, risen: Boolean = false, held: Boolean = false, heldLabel: () -> String = { "" }) {
+                          voice: () -> Float = { 0f }, ready: Boolean = true, risen: Boolean = false, held: Boolean = false, heldLabel: () -> String = { "" },
+                          zoom: WaveZoom? = null, detail: WaveDetail? = null) {
     val rise = remember { Animatable(if (risen) 1f else 0f) } // Already up when the transcription screen showed it.
     LaunchedEffect(waveform.isNotEmpty(), ready) { if (waveform.isNotEmpty() && ready) rise.animateTo(1f, tween(500, easing = LinearEasing)) }
     val lens by animateFloatAsState(if (held) 1f else 0f, tween(180), label = "wave held")
+    val pinching by animateFloatAsState(if (zoom?.touching == true) 1f else 0f, tween(180), label = "wave pinched")
+    val target by remember(zoom) { derivedStateOf { if (zoom == null) 0 else barDepth(zoom.duration, zoom.live.length) } }
+    val depth by animateFloatAsState(target.toFloat(), tween(180), label = "wave bars")
+    val sums = remember(waveform, zoom != null) { if (zoom != null) WaveSums(waveform) else null }
+    var width by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    if (zoom != null && detail != null) LaunchedEffect(zoom, detail, width, density) {
+        val whole = minOf(waveform.size, with(density) { floor(width / 6.dp.toPx()).toInt() })
+        if (whole > 0) snapshotFlow { zoom.live }.collectLatest { range ->
+            delay(180) // The audio is read only once the view rests.
+            val count = whole shl barDepth(zoom.duration, range.length)
+            detail.load(barsIn(range, zoom.duration, count), count)
+        }
+    }
     val measurer = rememberTextMeasurer()
     val label = TextStyle(color = cobalt, fontFamily = plexMono, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-    Spacer(modifier.drawWithCache {
+    Spacer(modifier.onSizeChanged { width = it.width }.drawWithCache {
         val bars = waveBars(waveform, floor(size.width / 6.dp.toPx()).toInt())
         onDrawBehind {
-            val head = progress().coerceIn(0f, 1f) * size.width
+            val part = zoom?.takeIf { !it.whole || depth > 0f }
+            val at = progress().coerceIn(0f, 1f)
+            val head = if (part == null) at * size.width else part.place(at.toDouble() * part.duration) * size.width
             val swell = voice()
-            fun bars(alpha: Float) = bars.forEachIndexed { i, level ->
-                val x = (i + .5f) / bars.size * size.width
+            fun one(x: Float, level: Float, alpha: Float, edge: Float = 1f) {
                 val near = (x - head) / 20.dp.toPx()
-                val up = ramp(rise.value * 1.6f - .6f * i / bars.size)
-                bar(x, center.y, level * size.height / 2 * .8f * up * (1 + .2f * lens + swell * .5f * exp(-near * near)), color.copy(alpha = alpha))
+                val up = ramp(rise.value * 1.6f - .6f * x / size.width)
+                bar(x, center.y, level * size.height / 2 * .8f * up * edge * (1 + .2f * lens + swell * .5f * exp(-near * near)), color.copy(alpha = alpha))
             }
-            clipRect(right = head, top = -size.height, bottom = size.height * 2) { bars(1f) }
-            clipRect(left = head, top = -size.height, bottom = size.height * 2) { bars(.38f) }
-            if (bars.isNotEmpty()) {
+            fun bars(alpha: Float) {
+                if (part == null || sums == null) return bars.forEachIndexed { i, level -> one((i + .5f) / bars.size * size.width, level, alpha) }
+                // Zooming out fast must not draw the many bars of a level that is no longer needed.
+                val now = minOf(depth, target + 1f)
+                val deep = ceil(now).toInt()
+                val split = if (deep == 0) 1f else now - (deep - 1)
+                val count = bars.size shl deep
+                fun level(i: Int, count: Int) = sums.level(i, count).let { detail?.level(i, count, it) ?: it }
+                for (i in barsIn(part.live, part.duration, count)) {
+                    var x = part.place((i + .5) / count * part.duration)
+                    var level = level(i, count)
+                    if (split < 1f) {
+                        x = lerp(part.place((i / 2 + .5) / (count / 2) * part.duration), x, split)
+                        level = lerp(level(i / 2, count / 2), level, split)
+                    }
+                    x *= size.width
+                    // Bars shrink into the ends instead of being cut.
+                    one(x, level, alpha, ramp(minOf(x, size.width - x) / 6.dp.toPx() + .5f))
+                }
+            }
+            val heard = head.coerceIn(0f, size.width)
+            if (heard > 0f) clipRect(right = heard, top = -size.height, bottom = size.height * 2) { bars(1f) }
+            if (heard < size.width) clipRect(left = heard, top = -size.height, bottom = size.height * 2) { bars(.38f) }
+            if (bars.isNotEmpty() && head in 0f..size.width) {
                 val reach = size.height / 2 * lerp(.62f, 1f, lens)
                 drawRoundRect(color, Offset(head - 1.25.dp.toPx(), center.y - reach), Size(2.5.dp.toPx(), reach * 2), CornerRadius(2.dp.toPx()))
             }
-            if (lens > .01f) {
-                val text = measurer.measure(heldLabel(), label)
+            fun pill(text: String, center: Float, alpha: Float) {
+                if (alpha <= .01f) return
+                val text = measurer.measure(text, label)
                 val pill = Size(text.size.width + 20.dp.toPx(), 26.dp.toPx())
-                val left = (head - pill.width / 2).coerceIn(0f, maxOf(0f, size.width - pill.width))
+                val left = (center - pill.width / 2).coerceIn(0f, maxOf(0f, size.width - pill.width))
                 val top = -pill.height - 2.dp.toPx() // Above the finger.
-                drawRoundRect(color, Offset(left, top), pill, CornerRadius(pill.height / 2), alpha = lens)
-                drawText(text, topLeft = Offset(left + 10.dp.toPx(), top + (pill.height - text.size.height) / 2), alpha = lens)
+                drawRoundRect(color, Offset(left, top), pill, CornerRadius(pill.height / 2), alpha = alpha)
+                drawText(text, topLeft = Offset(left + 10.dp.toPx(), top + (pill.height - text.size.height) / 2), alpha = alpha)
             }
+            if (lens > .01f) pill(heldLabel(), head, lens)
+            if (zoom != null && pinching > .01f) pill(rangeLabel(zoom.live), size.width / 2, pinching)
         }
     })
 }

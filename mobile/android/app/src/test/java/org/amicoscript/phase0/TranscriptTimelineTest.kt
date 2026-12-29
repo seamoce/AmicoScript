@@ -1,6 +1,8 @@
 package org.amicoscript.phase0
 
+import androidx.compose.foundation.lazy.LazyListState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -99,5 +101,13 @@ class TranscriptTimelineTest {
         assertEquals(15, minuteStep(3600 * 3.0, 564f, 40f))
         assertEquals(30, minuteStep(3600 * 6.0, 564f, 40f))
         assertEquals(60, minuteStep(3600 * 5.0, 208f, 40f))
+    }
+
+    @Test fun aPartMarksOnlyWhatIsInside() {
+        val part = TranscriptTimeline(LazyListState(), doubleArrayOf(0.0, 100.0), duration = 600.0, origin = 1200.0, total = 2832.0)
+        assertEquals(300f, part.mark(1500.0, track))
+        assertEquals(0f, part.mark(1200.0, track))
+        assertNull(part.mark(1100.0, track))
+        assertNull(part.mark(2000.0, track))
     }
 }

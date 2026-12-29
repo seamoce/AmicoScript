@@ -769,6 +769,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 { libraryDialogs.organizing = Organize(OrganizeKind.Tags, arrayListOf(clip.id)) }, readerView.line, !busy && libraryDialogs.deleteIDs.isEmpty(), reading, back,
                                 sheet = readerSheet, playbackBottom = playbackBottom, noteActions = noteActions, speakerActions = speakerActions,
                                 tip = waveTip,
+                                onZoomed = { preferences.markTipUsed(Tip.Pinch); waveTip?.dismiss?.invoke() },
                                 invite = if (waveTip == null && run != null && showModelInvite(run, state.runs.size, hasSpeech, transcriptionModels.map(Model::id), inviteAnswered))
                                     ModelInvite({ tryAnotherModel(clip, run) }, ::answerInvite) else null,
                                 firstTab = if (summaryClip == clip.id) ReaderTab.Summary else ReaderTab.Transcript,
