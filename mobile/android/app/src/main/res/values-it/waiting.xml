@@ -1,0 +1,19 @@
+<resources>
+    <string-array name="waiting_preparing">
+        <item>Mi preparo, un attimo.</item>
+        <item>Mi metto comodo.</item>
+        <item>Carico quello che serve.</item>
+        <item>Un attimo e partiamo.</item>
+    </string-array>
+    <string-array name="waiting_transcribing">
+        <item>Sto ascoltando bene.</item>
+        <item>Ogni riga è già salvata.</item>
+        <item>Vado al mio ritmo.</item>
+    </string-array>
+    <string-array name="waiting_separating">
+        <item>Distinguo chi parla.</item>
+        <item>Sistemo chi ha detto cosa.</item>
+        <item>Cerco le voci diverse.</item>
+        <item>Divido le voci, con calma.</item>
+    </string-array>
+</resources>

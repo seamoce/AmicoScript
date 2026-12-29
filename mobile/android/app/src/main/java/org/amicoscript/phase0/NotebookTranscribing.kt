@@ -129,7 +129,7 @@ private fun ListeningPanel(clip: Clip, bars: List<Float>, run: Run?, preparing: 
                     progressBarRangeInfo = if (preparing) ProgressBarRangeInfo.Indeterminate else ProgressBarRangeInfo(target, 0f..1f)
                 })
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(status, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.weight(1f))
                 val label = stringResource(if (separating) R.string.cancel else R.string.pause)
                 Button(onClick = pause, enabled = !pausing, modifier = Modifier.size(64.dp).noticePart(notice, NoticePart.Controls).semantics { contentDescription = label },
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = cobalt,
@@ -140,6 +140,8 @@ private fun ListeningPanel(clip: Clip, bars: List<Float>, run: Run?, preparing: 
                 Text(if (preparing || separating) "" else percent.format(heard), Modifier.weight(1f), textAlign = TextAlign.End,
                     fontFamily = plexMono, fontWeight = FontWeight.Medium, fontSize = 17.sp)
             }
+            // Below the button, which stays where the player has it, and as wide as the phone.
+            WaitingPhrase(status, pausing, separating, preparing, Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp))
         }
     }
 }
