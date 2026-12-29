@@ -21,7 +21,9 @@ class WhatsNewTest {
         assertEquals(24, unseenNotes(24, seen = 22, welcomed = true)?.versionCode) // 23 was skipped.
         assertEquals(25, unseenNotes(25, seen = 24, welcomed = true)?.versionCode)
         assertEquals(26, unseenNotes(26, seen = 25, welcomed = true)?.versionCode)
-        assertEquals(26, unseenNotes(27, seen = 25, welcomed = true)?.versionCode) // 27 has no notes of its own.
+        assertEquals(27, unseenNotes(27, seen = 26, welcomed = true)?.versionCode)
+        assertEquals(27, unseenNotes(28, seen = 26, welcomed = true)?.versionCode) // 28 has no notes of its own.
+        assertEquals(26, notesFor(26)?.versionCode) // Never the next version's.
     }
 
     @Test fun seenNotesDoNotComeBack() {
@@ -31,7 +33,7 @@ class WhatsNewTest {
     @Test fun aVersionWithoutNotesShowsNothing() {
         assertNull(notesFor(22))
         assertNull(unseenNotes(22, seen = null, welcomed = true))
-        assertNull(unseenNotes(27, seen = 26, welcomed = true))
+        assertNull(unseenNotes(28, seen = 27, welcomed = true))
     }
 
     @Test fun notesHaveTwoToFourPoints() {

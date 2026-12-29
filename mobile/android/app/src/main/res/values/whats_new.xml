@@ -29,4 +29,8 @@
     <string name="whats_new_26_minutes_detail">In long transcripts, the minute on the edge takes you where you want.</string>
     <string name="whats_new_26_language">Choose the language</string>
     <string name="whats_new_26_language_detail">When you transcribe again, some models let you say which language is spoken.</string>
+    <string name="whats_new_27_report">Something wrong? Write to us</string>
+    <string name="whats_new_27_report_detail">In Settings, open About and tap Report an issue. An email opens, almost ready.</string>
+    <string name="whats_new_27_choice">You decide what to send</string>
+    <string name="whats_new_27_choice_detail">The email lists recent errors, without audio, text or file names. Read it, change it, then send it if you want.</string>
 </resources>

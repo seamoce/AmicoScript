@@ -29,4 +29,8 @@
     <string name="whats_new_26_minutes_detail">Nelle trascrizioni lunghe, il minuto sul bordo ti porta dove vuoi.</string>
     <string name="whats_new_26_language">Scegli la lingua</string>
     <string name="whats_new_26_language_detail">Quando trascrivi di nuovo, alcuni modelli ti fanno dire in che lingua si parla.</string>
+    <string name="whats_new_27_report">Qualcosa non va? Scrivici</string>
+    <string name="whats_new_27_report_detail">Nelle Impostazioni apri Informazioni e tocca Segnala un problema. Si apre un’email quasi pronta.</string>
+    <string name="whats_new_27_choice">Decidi tu cosa inviare</string>
+    <string name="whats_new_27_choice_detail">L’email elenca gli errori recenti, senza audio, testo o nomi di file. Leggila, cambiala e inviala solo se vuoi.</string>
 </resources>
