@@ -225,16 +225,21 @@ private fun ExampleReader(app: PhaseApp, clip: Clip, palette: ReadingPalette, ta
                 onBack = { }, onExport = { }, menu = { NotebookIconButton(Glyph.More, R.string.more) { } }, tips = targets, shownPart = if (wide) PlayerPart.Whole else PlayerPart.Large,
                 example = playback) { _, player ->
                 ReaderSheetLayout(wide, sheet, palette, { 1f }, 32.dp, shown, player, play = { ReaderPlayButton(false, true, it, sheet, shown) { } }) {
-                    if (wide) Spacer(Modifier.height(12.dp)) else DrawerHandle(sheet, palette, targets)
-                    TimelineTabs(timeline, palette) { ReaderTabs(ReaderTab.Transcript, wide, hasSummary = true) { } }
+                    SheetTop(wide, sheet, palette, targets) {
+                        TimelineTabs(timeline, palette) { ReaderTabs(ReaderTab.Transcript, wide, hasSummary = true) { } }
+                    }
                     if (part != null) ZoomStrip(zoom, part, waveOnly = false, palette) { 0.0 }
                     Box(Modifier.weight(1f).fillMaxWidth().then(if (timeline != null) Modifier.timelineTouch(timeline, true) { } else Modifier)) {
                         LazyColumn(Modifier.fillMaxSize().graphicsLayer { alpha = zoom.veil.value }, list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
+                            if (tip == Tip.Tags) item {
+                                ReaderTags(if (done) listOf(stringResource(R.string.example_tag)) else emptyList(), palette, enabled = true,
+                                    Modifier.tipTarget(targets, tip, stringResource(R.string.add_tag), act = finish), edit = finish)
+                            }
                             // For this one the end of the transcript is what counts, so it comes after two lines.
                             itemsIndexed(if (tip == Tip.OtherModel) lines.take(2) else inPart) { i, line ->
                                 TranscriptLineSwipe(reveals, palette.canvas, emptyList(), voices = 2, enabled = tip == Tip.Swipe, act = { }, onClick = { },
                                     modifier = if (i == lit) Modifier.lineTips(targets, line, finish, finish) else Modifier, reveal = done && tip == Tip.Swipe && i == lit) { actions, _ ->
-                                    TranscriptRow(line, palette, highlight = line.id == if (done && tip == Tip.Listen) lit else 0, emptyList(), null, speaker = null, me = false,
+                                    TranscriptRow(line, palette, highlight = line.id == if (done && tip == Tip.Listen) lit else 0, emptyList(), null, voices = false, speaker = null, me = false,
                                         bookmark = null, hasNote = false, play = null, longPress = null, modifier = actions)
                                 }
                             }

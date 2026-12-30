@@ -1,6 +1,7 @@
 package org.amicoscript.phase0
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -23,6 +26,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -189,16 +193,44 @@ internal fun TagCard(app: PhaseApp, clip: Clip, organization: LibraryOrganizatio
     }
 }
 
-/** Above the transcript, and scrolls away with it. */
+/** How many tags show in one line [room] wide. The others are counted by a label as wide as [more] says. The first always shows. */
+internal fun tagsThatFit(widths: List<Int>, gap: Int, room: Int, more: (Int) -> Int): Int {
+    fun taken(count: Int) = widths.take(count).sum() + gap * (count - 1)
+    if (widths.isEmpty() || taken(widths.size) <= room) return widths.size
+    return (widths.size - 1 downTo 2).firstOrNull { taken(it) + gap + more(widths.size - it) <= room } ?: 1
+}
+
+/** Above the transcript, and scrolls away with it. Lower than a button: Compose widens its touch area to 48 dp by itself. */
 @Composable
-internal fun ReaderTags(tags: List<String>, palette: ReadingPalette, enabled: Boolean, edit: () -> Unit) {
+internal fun ReaderTags(tags: List<String>, palette: ReadingPalette, enabled: Boolean, modifier: Modifier = Modifier, edit: () -> Unit) {
     val action = stringResource(if (tags.isEmpty()) R.string.add_tag else R.string.edit_tags)
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled, onClickLabel = action, role = Role.Button, onClick = edit)
-        .heightIn(min = 48.dp).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        CompositionLocalProvider(LocalContentColor provides palette.muted) { NotebookIcon(Glyph.Tag, Modifier.size(20.dp)) }
-        if (tags.isNotEmpty()) Text(tags.joinToString(" ") { "#$it" }, Modifier.weight(1f), color = palette.accent,
-            style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(action, color = palette.accent, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+    val all = tags.joinToString(" ") { "#$it" }
+    val style = MaterialTheme.typography.bodySmall
+    val gap = 8.dp
+    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
+        val measurer = rememberTextMeasurer()
+        val resources = LocalResources.current
+        fun more(hidden: Int) = resources.getQuantityString(R.plurals.more_tags, hidden, hidden)
+        val room = with(LocalDensity.current) { (maxWidth - 16.dp - gap - 24.dp).roundToPx() }
+        val gapWidth = with(LocalDensity.current) { gap.roundToPx() }
+        fun width(text: String) = measurer.measure(text, style, maxLines = 1).size.width
+        val shown = remember(tags, room, gapWidth, style, measurer, resources) {
+            tagsThatFit(tags.map { width("#$it") }, gapWidth, room) { width(more(it)) }
+        }
+        Row(modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled, onClickLabel = action, role = Role.Button, onClick = edit)
+            .then(if (tags.isEmpty()) Modifier else Modifier.semantics { contentDescription = all })
+            .heightIn(min = 36.dp).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
+            tags.take(shown).forEachIndexed { i, tag ->
+                Text("#$tag", if (i == 0) Modifier.weight(1f, fill = false) else Modifier, color = palette.muted, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (shown < tags.size) Text(more(tags.size - shown), color = palette.muted, style = style, maxLines = 1)
+            val shape = RoundedCornerShape(8.dp)
+            Row(Modifier.border(1.dp, MaterialTheme.colorScheme.outline, shape).heightIn(min = 24.dp).widthIn(min = 24.dp)
+                .padding(start = 4.dp, end = if (tags.isEmpty()) 8.dp else 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                CompositionLocalProvider(LocalContentColor provides palette.accent) { NotebookIcon(Glyph.Add, Modifier.size(16.dp)) }
+                if (tags.isEmpty()) Text(stringResource(R.string.tag), color = palette.muted, style = style, maxLines = 1)
+            }
+        }
     }
 }
 

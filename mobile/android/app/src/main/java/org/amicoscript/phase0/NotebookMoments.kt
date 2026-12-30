@@ -95,7 +95,6 @@ internal fun ReaderTabs(tab: ReaderTab, wide: Boolean, hasSummary: Boolean, choo
             }
         }
     }
-    HorizontalDivider()
 }
 
 @Composable

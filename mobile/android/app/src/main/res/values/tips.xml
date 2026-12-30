@@ -2,6 +2,8 @@
     <string name="tip_got_it">Got it</string>
     <string name="tip_folders_title">Keep things in order</string>
     <string name="tip_folders_detail">Tap here to gather your recordings into folders.</string>
+    <string name="tip_tags_title">Add a tag</string>
+    <string name="tip_tags_detail">Tap + above the text. Then you can filter your library by tag.</string>
     <string name="tip_import_title">Already have some audio?</string>
     <string name="tip_import_detail">Import it from here. Or, in another app, tap Share and choose AmicoScript.</string>
     <string name="tip_pinch_title">Spread two fingers on the wave</string>
@@ -30,12 +32,14 @@
     <string name="tip_other_model_done">Choose the model and transcribe again.</string>
     <string name="tip_language_done">Here you choose the language, for example Italian.</string>
     <string name="tip_folders_done">Your folders are here. You can also make new ones.</string>
+    <string name="tip_tags_done">The tag you choose stays here, above the text.</string>
     <string name="tip_import_done">From here you choose the audio file.</string>
     <string name="tip_select_done">The recording is selected. Tap the others to add them.</string>
     <string name="tip_report_done">An email opens, almost ready.</string>
     <string name="tip_report_choice_done">You can change or remove every line.</string>
     <!-- Invented recordings, for the example that the tips play over. -->
     <string name="example_folder">Work</string>
+    <string name="example_tag">work</string>
     <string name="example_mail">New email</string>
     <string name="example_mail_body">Write here what happened.</string>
     <string name="example_mail_errors">Recent errors</string>

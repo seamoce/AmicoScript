@@ -219,22 +219,32 @@ internal fun DrawScope.drawSheet(color: Color, top: Float, toScreenTop: Float) {
     }
 }
 
+/** The handle and the [tabs] under it. The handle is low, so the sheet can be dragged by the tabs too. */
 @Composable
-internal fun DrawerHandle(sheet: ReaderSheet, palette: ReadingPalette, tips: TipTargets? = null) {
+internal fun SheetTop(wide: Boolean, sheet: ReaderSheet, palette: ReadingPalette, tips: TipTargets?, tabs: @Composable () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val drag = rememberDraggableState(sheet::drag)
+    // Shared, so the small line answers wherever the drag starts.
+    val touch = remember { MutableInteractionSource() }
+    val dragging = Modifier.draggable(drag, Orientation.Vertical, enabled = !wide, interactionSource = touch,
+        onDragStarted = { sheet.startDrag() }, onDragStopped = { sheet.release(scope, it) })
+    if (wide) Spacer(Modifier.height(12.dp)) else DrawerHandle(sheet, palette, touch, dragging, tips)
+    Box(dragging) { tabs() }
+}
+
+@Composable
+private fun DrawerHandle(sheet: ReaderSheet, palette: ReadingPalette, touch: MutableInteractionSource, dragging: Modifier, tips: TipTargets?) {
     val scope = rememberCoroutineScope()
     val position = sheet.position
     val label = stringResource(if (position == ReaderPosition.Full) R.string.leave_full_transcript else R.string.full_transcript)
     val raise = stringResource(R.string.raise_transcript)
     val lower = stringResource(R.string.lower_transcript)
-    val drag = rememberDraggableState(sheet::drag)
     // Only the small line answers the finger: the whole touch area would look like a large button.
-    val touch = remember { MutableInteractionSource() }
     val pressed by touch.collectIsPressedAsState()
     val dragged by touch.collectIsDraggedAsState()
     val focused by touch.collectIsFocusedAsState()
     val held by animateFloatAsState(if (pressed || dragged || focused) 1f else 0f, tween(200), label = "handle")
-    Box(Modifier.fillMaxWidth().height(48.dp)
-        .draggable(drag, Orientation.Vertical, interactionSource = touch, onDragStarted = { sheet.startDrag() }, onDragStopped = { sheet.release(scope, it) })
+    Box(Modifier.fillMaxWidth().height(28.dp).then(dragging)
         .clickable(touch, indication = null, role = Role.Button, onClickLabel = label) { sheet.settle(scope, sheet.tapTarget) }
         .semantics {
             contentDescription = label
@@ -244,7 +254,7 @@ internal fun DrawerHandle(sheet: ReaderSheet, palette: ReadingPalette, tips: Tip
                 position.down?.let { CustomAccessibilityAction(lower) { sheet.settle(scope, it); true } },
             )
         }, contentAlignment = Alignment.TopCenter) {
-        Spacer(Modifier.size(96.dp, 32.dp).tipTarget(tips, Tip.Full, label) { sheet.settle(scope, sheet.tapTarget) })
+        Spacer(Modifier.size(96.dp, 28.dp).tipTarget(tips, Tip.Full, label) { sheet.settle(scope, sheet.tapTarget) })
         Box(Modifier.padding(top = 12.dp).size(48.dp, 4.dp).drawBehind {
             val line = Size(lerp(32.dp, 48.dp, held).toPx(), size.height)
             drawRoundRect(lerp(palette.muted, palette.accent, held), Offset((size.width - line.width) / 2, 0f), line, CornerRadius(size.height / 2))

@@ -357,8 +357,9 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                 ReaderSheetLayout(wide, sheet, palette, latestArrival, playbackBottom, playbackShown, player, play = {
                     ReaderPlayButton(playback.playing, playback.canPlay(enabled), it, sheet, playbackShown, playback::toggle)
                 }) {
-                    if (wide) Spacer(Modifier.height(12.dp)) else DrawerHandle(sheet, palette, tips)
-                    if (showTabs) TimelineTabs(timeline, palette) { ReaderTabs(tab, wide, noteActions != null, ::selectTab) }
+                    SheetTop(wide, sheet, palette, tips) {
+                        if (showTabs) TimelineTabs(timeline, palette) { ReaderTabs(tab, wide, noteActions != null, ::selectTab) }
+                    }
                     if (finding && tab == ReaderTab.Transcript) FindBar(term, { term = it; current = -1 }, if (match == null) 0 else matches.indexOf(match) + 1, matches.size, palette,
                         move = { step -> if (matches.isNotEmpty()) current = (matches.indexOf(match) + step).mod(matches.size) }, close = ::closeFind)
                     zoom.part?.let { ZoomStrip(zoom, it, waveOnly = tab != ReaderTab.Transcript || lines.isEmpty(), palette) { position / 1000.0 } }
@@ -398,7 +399,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                             val bottom = if (wide) 60.dp else maxOf(60.dp, playbackBottom + readerPlaybackSize + 8.dp)
                             LazyColumn(Modifier.fillMaxSize().graphicsLayer { alpha = zoom.veil.value }.nestedScroll(userScroll), state = list,
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottom)) {
-                                item(key = "tags") { ReaderTags(tags, palette, enabled, editTags) }
+                                item(key = "tags") { ReaderTags(tags, palette, enabled, edit = editTags) }
                                 if (showSpeakers) item(key = "speakers") { SpeakerBanner(speakerActions, enabled, ::review) }
                                 if (voicesToConfirm != null) item(key = "voices") { ReaderVoicesChip(voicesToConfirm, enabled, ::review) }
                                 if (title != null) item(key = "suggested-title") {
@@ -424,7 +425,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                                             LineAction.Bookmark -> addBookmark(line, here)
                                         }
                                     }, onClick = play, modifier = if (place == 0) Modifier.lineTips(tips, line, play) { acting = line.id } else Modifier) { actions, open ->
-                                        TranscriptRow(line, palette, index == activeIndex, inLine[index].orEmpty(), match,
+                                        TranscriptRow(line, palette, index == activeIndex, inLine[index].orEmpty(), match, voices = labels != null,
                                             speaker = voice?.let { labels.displayName(context, it) }, me = labels?.names?.get(voice) == "",
                                             bookmark = here.firstOrNull(Moment::bookmarked), hasNote = here.any(Moment::hasNote), play = if (enabled) open else null,
                                             longPress = if (enabled && run != null) ({ if (timeline?.held != true) { lineReveals.dismiss(); acting = line.id } }) else null, modifier = actions.fadeOutside(zoom, line))
@@ -529,8 +530,10 @@ internal fun stopFollowing(stop: () -> Unit) = object : NestedScrollConnection {
 internal fun Modifier.lineTips(targets: TipTargets?, line: Line, play: () -> Unit, actions: () -> Unit) =
     tipTarget(targets, Tip.Listen, line.text, act = play).tipTarget(targets, Tip.Swipe, line.text, act = actions)
 
+/** With [voices] the name and the time share a line and the words take the whole width. Without, the time stays beside the words. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TranscriptRow(line: Line, palette: ReadingPalette, highlight: Boolean, matches: List<TextMatch>, match: TextMatch?,
+internal fun TranscriptRow(line: Line, palette: ReadingPalette, highlight: Boolean, matches: List<TextMatch>, match: TextMatch?, voices: Boolean,
                           speaker: String?, me: Boolean, bookmark: Moment?, hasNote: Boolean, play: (() -> Unit)?, longPress: (() -> Unit)?, modifier: Modifier = Modifier) {
     val time = notebookTime(line.start)
     val label = stringResource(R.string.play_from, time)
@@ -543,37 +546,53 @@ internal fun TranscriptRow(line: Line, palette: ReadingPalette, highlight: Boole
         }).joinToString(", ")
     val ground by animateColorAsState(if (highlight) palette.highlight else palette.highlight.copy(alpha = 0f), tween(220), label = "line")
     val lineShape = RoundedCornerShape(14.dp)
-    Row(modifier.fillMaxWidth().background(ground, lineShape).clip(lineShape)
+    val surface = modifier.fillMaxWidth().background(ground, lineShape).clip(lineShape)
         .then(if (state.isNotEmpty()) Modifier.semantics { stateDescription = state } else Modifier)
         .then(if (play != null) Modifier.combinedClickable(onClickLabel = label,
             onLongClickLabel = stringResource(R.string.line_actions), onLongClick = longPress, onClick = play) else Modifier)
-        .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.widthIn(min = 40.dp).padding(top = 3.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(time, color = if (highlight) palette.accent else palette.muted,
-                fontFamily = plexMono, fontSize = 14.sp, fontWeight = if (highlight) FontWeight.Bold else FontWeight.Medium)
-            if (bookmark != null) Icon(androidx.compose.ui.graphics.vector.rememberVectorPainter(Glyph.Bookmark.vector), null,
-                Modifier.size(14.dp), tint = palette.accent)
-            if (hasNote) Icon(androidx.compose.ui.graphics.vector.rememberVectorPainter(Glyph.Edit.vector), null,
-                Modifier.size(14.dp), tint = palette.muted)
-        }
-        val text = remember(line.text, matches, match) {
-            buildAnnotatedString {
-                append(line.text)
-                matches.filter { it.range.last < line.text.length }.forEach {
-                    addStyle(SpanStyle(color = onSearchMatch, background = searchMatch, fontWeight = if (it == match) FontWeight.Bold else null,
-                        textDecoration = if (it == match) TextDecoration.Underline else null), it.range.first, it.range.last + 1)
-                }
+        .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 10.dp)
+    val text = remember(line.text, matches, match) {
+        buildAnnotatedString {
+            append(line.text)
+            matches.filter { it.range.last < line.text.length }.forEach {
+                addStyle(SpanStyle(color = onSearchMatch, background = searchMatch, fontWeight = if (it == match) FontWeight.Bold else null,
+                    textDecoration = if (it == match) TextDecoration.Underline else null), it.range.first, it.range.last + 1)
             }
         }
-        Column(Modifier.weight(1f)) {
-            val name = bookmark?.name
-            if (speaker != null || name != null) Text(buildAnnotatedString {
-                if (speaker != null) append(speaker)
-                if (name != null) withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = palette.accent)) {
-                    append(if (speaker != null) " · $name" else name)
-                }
-            }, Modifier.padding(bottom = 2.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (me) palette.muted else palette.accent)
-            Text(text, fontSize = 18.sp, lineHeight = 27.sp, color = palette.ink)
+    }
+    val timeText = @Composable {
+        Text(time, color = if (highlight) palette.accent else palette.muted,
+            fontFamily = plexMono, fontSize = 14.sp, fontWeight = if (highlight) FontWeight.Bold else FontWeight.Medium)
+    }
+    val bookmarkIcon = @Composable {
+        if (bookmark != null) Icon(androidx.compose.ui.graphics.vector.rememberVectorPainter(Glyph.Bookmark.vector), null, Modifier.size(14.dp), tint = palette.accent)
+    }
+    val bookmarkName = @Composable {
+        bookmark?.name?.let { Text(it, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = palette.accent) }
+    }
+    val noteIcon = @Composable {
+        if (hasNote) Icon(androidx.compose.ui.graphics.vector.rememberVectorPainter(Glyph.Edit.vector), null, Modifier.size(14.dp), tint = palette.muted)
+    }
+    val words = @Composable { Text(text, fontSize = 18.sp, lineHeight = 27.sp, color = palette.ink) }
+    if (voices) Column(surface, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        // Wraps, so a long name or large text never pushes the time out.
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            if (speaker != null) Text(speaker, style = MaterialTheme.typography.labelMedium, color = if (me && !highlight) palette.muted else palette.accent)
+            timeText()
+            bookmarkIcon()
+            bookmarkName()
+            noteIcon()
+        }
+        words()
+    } else Row(surface, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.widthIn(min = 40.dp).padding(top = 3.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            timeText()
+            bookmarkIcon()
+            noteIcon()
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            bookmarkName()
+            words()
         }
     }
 }

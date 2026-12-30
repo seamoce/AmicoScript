@@ -2,6 +2,8 @@
     <string name="tip_got_it">Ho capito</string>
     <string name="tip_folders_title">Metti in ordine</string>
     <string name="tip_folders_detail">Tocca qui per raccogliere le registrazioni in cartelle.</string>
+    <string name="tip_tags_title">Aggiungi un tag</string>
+    <string name="tip_tags_detail">Tocca + sopra il testo. Poi puoi filtrare la libreria per tag.</string>
     <string name="tip_import_title">Hai già un audio?</string>
     <string name="tip_import_detail">Importalo da qui. Oppure, in un’altra app, tocca Condividi e scegli AmicoScript.</string>
     <string name="tip_pinch_title">Allarga l’onda con due dita</string>
@@ -30,12 +32,14 @@
     <string name="tip_other_model_done">Scegli il modello e trascrivi di nuovo.</string>
     <string name="tip_language_done">Qui scegli la lingua, per esempio l’italiano.</string>
     <string name="tip_folders_done">Qui trovi le tue cartelle. Puoi anche crearne altre.</string>
+    <string name="tip_tags_done">Il tag che scegli resta qui, sopra il testo.</string>
     <string name="tip_import_done">Da qui scegli il file audio.</string>
     <string name="tip_select_done">La registrazione è scelta. Tocca le altre per aggiungerle.</string>
     <string name="tip_report_done">Si apre un’email, quasi pronta.</string>
     <string name="tip_report_choice_done">Puoi cambiare o togliere ogni riga.</string>
     <!-- Invented recordings, for the example that the tips play over. -->
     <string name="example_folder">Lavoro</string>
+    <string name="example_tag">lavoro</string>
     <string name="example_mail">Nuova email</string>
     <string name="example_mail_body">Scrivi qui che cosa è successo.</string>
     <string name="example_mail_errors">Errori recenti</string>

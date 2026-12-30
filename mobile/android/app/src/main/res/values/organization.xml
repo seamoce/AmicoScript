@@ -30,6 +30,8 @@
     <string name="filter_tags">Filter by tag</string>
     <string name="tag_name">Tag name</string>
     <string name="edit_tags">Edit tags</string>
+    <string name="tag">Tag</string>
+    <plurals name="more_tags"><item quantity="one">%d more</item><item quantity="other">%d more</item></plurals>
     <string name="view_list">Show one list</string>
     <string name="view_folders">Show folders</string>
     <string name="latest_recording">Latest: %1$s</string>
