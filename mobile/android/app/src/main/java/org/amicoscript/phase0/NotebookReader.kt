@@ -738,12 +738,20 @@ private fun BackToLine(modifier: Modifier, onClick: () -> Unit) {
     FilledTonalButton(onClick, modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.back_to_line)) }
 }
 
+/** A control that is off, on the blue field. Material's own is dark in the light theme and looks black there. */
+private val offOnField = Color.White.copy(alpha = .38f)
+
+/** The play button on the blue field. */
+@Composable
+internal fun whiteButton() = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = cobalt,
+    disabledContainerColor = Color.White.copy(alpha = .12f), disabledContentColor = offOnField)
+
 @Composable
 internal fun PlayButton(playing: Boolean, enabled: Boolean, size: Dp, click: () -> Unit) {
     val label = stringResource(if (playing) R.string.pause else R.string.play)
     val touch = remember { MutableInteractionSource() }
     Button(onClick = click, enabled = enabled, interactionSource = touch, modifier = Modifier.size(size).semantics { contentDescription = label },
-        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = cobalt), contentPadding = PaddingValues(0.dp)) {
+        colors = whiteButton(), contentPadding = PaddingValues(0.dp)) {
         NotebookIcon(if (playing) Glyph.Pause else Glyph.Play, Modifier.iconTouch(Glyph.Play, touch).size(28.dp))
     }
 }
@@ -752,7 +760,7 @@ internal fun PlayButton(playing: Boolean, enabled: Boolean, size: Dp, click: () 
 private fun PlayerTextButton(text: String, description: String, enabled: Boolean, click: () -> Unit) {
     TextButton(onClick = click, enabled = enabled, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
         .clearAndSetSemantics { contentDescription = description; role = Role.Button; if (enabled) onClick { click(); true } else disabled() },
-        colors = ButtonDefaults.textButtonColors(contentColor = Color.White), contentPadding = PaddingValues(horizontal = 4.dp)) {
+        colors = ButtonDefaults.textButtonColors(contentColor = Color.White, disabledContentColor = offOnField), contentPadding = PaddingValues(horizontal = 4.dp)) {
         Text(text)
     }
 }

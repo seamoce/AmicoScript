@@ -100,7 +100,7 @@ internal fun ReaderPlayButton(playing: Boolean, enabled: Boolean, floating: Bool
     } }
     val label = stringResource(if (playing) R.string.pause else R.string.play)
     val touch = remember { MutableInteractionSource() }
-    val colors = if (floating) cobaltButton() else ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = cobalt)
+    val colors = if (floating) cobaltButton() else whiteButton()
     CompositionLocalProvider(LocalContentColor provides if (enabled) colors.contentColor else colors.disabledContentColor) {
         Box(Modifier.padding(if (floating) playShadowRoom else 0.dp).fillMaxSize()
             .then(if (current) Modifier.semantics(mergeDescendants = true) {
