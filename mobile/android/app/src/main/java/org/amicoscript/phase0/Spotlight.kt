@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -170,11 +171,11 @@ private fun DrawScope.around(control: Rect, wave: Boolean) =
  * Darkens the screen except the control of [tip], which stays the real one and keeps working. The words are beside it.
  * Goes at the root, right above the screen it darkens: the lit control gets its touches from there, and nothing else does.
  * Only its buttons, and Back, put the light out: a touch in the dark does nothing. In the light only the gesture of [tip]
- * gets through, and [onLit] is a tap there. [steps] says how many tips are left. [gone] follows the fade when it is no longer [shown].
+ * gets through, and [onLit] is a tap there. Not [dark], it lets the screen be seen while the finger is still down. [steps] says how many tips are left. [gone] follows the fade when it is no longer [shown].
  */
 @Composable
 internal fun Spotlight(tip: Tip, targets: TipTargets, @StringRes action: Int, onAction: () -> Unit, close: () -> Unit,
-                       shown: Boolean = true, closeLabel: Int? = null, steps: String? = null, onLit: () -> Unit = close, gone: () -> Unit = {}) {
+                       shown: Boolean = true, dark: Boolean = true, closeLabel: Int? = null, steps: String? = null, onLit: () -> Unit = close, gone: () -> Unit = {}) {
     val gesture = tip.gesture ?: TipGesture.Tap
     val wave = gesture == TipGesture.Pinch
     val measured = targets[tip]
@@ -237,9 +238,11 @@ internal fun Spotlight(tip: Tip, targets: TipTargets, @StringRes action: Int, on
 
     BackHandler(shown) { leave() }
     val scrim = MaterialTheme.colorScheme.scrim
-    val dark = MaterialTheme.colorScheme.surface.luminance() < .5f
+    val darkTheme = MaterialTheme.colorScheme.surface.luminance() < .5f
+    // The layers that take the touches must stay: without them the gesture would stop halfway.
+    val veil = animateFloatAsState(if (dark) 1f else 0f, tween(160), label = "veil")
     val path = remember { Path() }
-    Spacer(Modifier.fillMaxSize().drawBehind {
+    Spacer(Modifier.fillMaxSize().graphicsLayer { alpha = veil.value }.drawBehind {
         val hole = spot?.let { around(it.control, wave) }
         if (hole == null) {
             drawRect(scrim, alpha = .93f * shade.value)
@@ -257,7 +260,7 @@ internal fun Spotlight(tip: Tip, targets: TipTargets, @StringRes action: Int, on
         }
         val edge = ring(0)
         for (steps in 2 downTo 0) fill(null, ring(steps), scrim, shades[steps] * shade.value)
-        if (dark) {
+        if (darkTheme) {
             // Black on a dark screen has no steps to see, so here the light itself shows.
             val glow = shade.value * narrow.value
             fill(ring(2), ring(1), Color.White, .07f * glow)
@@ -307,7 +310,7 @@ internal fun Spotlight(tip: Tip, targets: TipTargets, @StringRes action: Int, on
                 .layoutSize(open).then(LitTouchElement(spot.control.translate(-open.topLeft), gesture) { lit() }))
         }
     }
-    if (spot != null) SpotlightWords(tip, targets, spot, wave, shown, { shade.value * narrow.value }, action, onAction, closeLabel, close, steps, onLit)
+    if (spot != null) SpotlightWords(tip, targets, spot, wave, shown, { shade.value * narrow.value * veil.value }, action, onAction, closeLabel, close, steps, onLit)
 }
 
 @Composable

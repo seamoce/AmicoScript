@@ -63,6 +63,9 @@ private val reachWidth = 48.dp
 /** The free space right of the words: 16 of list margin and 12 of row padding. */
 private val edgeWidth = 28.dp
 private val labelRoom = 22.dp
+/** How far the time stays from the pill, to the side and above: a finger covers what is nearer. */
+private val fingerSide = 64.dp
+private val fingerAbove = 56.dp
 
 /** The part of a transcript row on screen, in pixels from the top of the track, and the time it stands for. */
 internal data class RowSpan(val from: Double, val to: Double, val top: Float, val bottom: Float)
@@ -312,6 +315,7 @@ internal fun TimelineHandle(timeline: TranscriptTimeline, moments: List<Moment>,
     val shown = animateFloatAsState(if (timeline.shown) 1f else 0f, tween(200), label = "timeline")
     val open = animateFloatAsState(if (timeline.held) 1f else 0f, tween(200), label = "timeline held")
     val style = remember { TextStyle(fontFamily = plexMono, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium) }
+    val heldStyle = remember { TextStyle(fontFamily = plexMono, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
     val measurer = rememberTextMeasurer(cacheSize = 64)
     val minutes = ceil(timeline.duration / 60).toInt()
     val density = LocalDensity.current
@@ -363,6 +367,14 @@ internal fun TimelineHandle(timeline: TranscriptTimeline, moments: List<Moment>,
         if (numbers) {
             val text = measurer.measure(((timeline.origin + time) / 60).toInt().toString(), style)
             drawText(text, colors.onPrimary, Offset(left + (pillWidth.toPx() - text.size.width) / 2, middle - text.size.height / 2f), alpha = alpha)
+        }
+        if (line > 0f) {
+            // The finger hides the pill, so the time also shows beside and above it.
+            val text = measurer.measure(notebookTime(timeline.origin + timeline.heldTime), heldStyle)
+            val bubble = Size(text.size.width + 28.dp.toPx(), text.size.height + 16.dp.toPx())
+            val corner = Offset(right - fingerSide.toPx() - bubble.width, maxOf(0f, middle - fingerAbove.toPx() - bubble.height / 2))
+            drawRoundRect(colors.primary, corner, bubble, CornerRadius(bubble.height / 2), alpha = line)
+            drawText(text, colors.onPrimary, corner + Offset(14.dp.toPx(), 8.dp.toPx()), alpha = line)
         }
     })
 }

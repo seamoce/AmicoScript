@@ -44,17 +44,19 @@ internal fun GuideDemo(app: PhaseApp, palette: ReadingPalette, models: List<Mode
     var done by rememberSaveable(tip) { mutableStateOf(false) }
     var turn by rememberSaveable(tip) { mutableIntStateOf(0) }
     val targets = remember(tip, turn) { TipTargets() }
+    /** The finger is moving the text, so the screen must be seen. */
+    var moving by remember(tip, turn) { mutableStateOf(false) }
     val finish = { done = true }
     BackHandler(done, leave)
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).clearAndSetSemantics { }) {
             // No Scaffold here to set it, and the default is black in the dark theme too.
             CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-                key(tip, turn) { Example(app, palette, models, tip, targets, done, finish) }
+                key(tip, turn) { Example(app, palette, models, tip, targets, done, { moving = it }, finish) }
             }
         }
         if (done) Spacer(Modifier.fillMaxSize().pointerInput(Unit) { })
-        else key(turn) { Spotlight(tip, targets, R.string.guide_show, finish, leave, closeLabel = R.string.close, onLit = finish) }
+        else key(turn) { Spotlight(tip, targets, R.string.guide_show, finish, leave, dark = !moving, closeLabel = R.string.close, onLit = finish) }
         // At the top when it would cover what was in the light. Settled with its first size, before it can be seen.
         var top by remember(turn) { mutableStateOf(false) }
         val screen = LocalWindowInfo.current.containerSize.height
@@ -85,7 +87,7 @@ private fun DemoResult(tip: Tip, again: () -> Unit, leave: () -> Unit) {
 
 /** The screen for [tip], built from the real ones. [done] is how it looks after the gesture, also for who only watches. */
 @Composable
-private fun Example(app: PhaseApp, palette: ReadingPalette, models: List<Model>, tip: Tip, targets: TipTargets, done: Boolean, finish: () -> Unit) {
+private fun Example(app: PhaseApp, palette: ReadingPalette, models: List<Model>, tip: Tip, targets: TipTargets, done: Boolean, move: (Boolean) -> Unit, finish: () -> Unit) {
     val clips = exampleClips()
     val transcribers = remember(models) { models.filterNot(Model::speakers) }
     // Two are enough, so what comes after them is in view. The last one lets the user choose the language.
@@ -101,12 +103,12 @@ private fun Example(app: PhaseApp, palette: ReadingPalette, models: List<Model>,
         }
         Tip.Language -> ExampleRetranscribe(clips[1], choices, choices.lastOrNull(),
             language = if (done) "it" else null, done, Modifier.tipTarget(targets, tip, stringResource(R.string.spoken_language), act = finish))
-        Tip.OtherModel -> if (done) ExampleRetranscribe(clips[1], choices, choices.firstOrNull(), null, done) else ExampleReader(app, clips[1], palette, targets, tip, false, finish)
+        Tip.OtherModel -> if (done) ExampleRetranscribe(clips[1], choices, choices.firstOrNull(), null, done) else ExampleReader(app, clips[1], palette, targets, tip, false, move, finish)
         Tip.Report -> if (done) ExampleMail(null, true) else Page(padded = false) {
             NotebookAbout(models, { }, { }, { }, Modifier.tipTarget(targets, tip, stringResource(R.string.report_issue), act = finish))
         }
         Tip.ReportChoice -> ExampleMail(Modifier.tipTarget(targets, tip, stringResource(R.string.example_mail_errors), act = finish), errors = !done)
-        else -> ExampleReader(app, clips[1], palette, targets, tip, done, finish)
+        else -> ExampleReader(app, clips[1], palette, targets, tip, done, move, finish)
     }
 }
 
@@ -176,7 +178,7 @@ private fun ExampleLibrary(app: PhaseApp, clips: List<Clip>, targets: TipTargets
 
 /** The real player over a recording that is not there, so it makes no sound. */
 @Composable
-private fun ExampleReader(app: PhaseApp, clip: Clip, palette: ReadingPalette, targets: TipTargets, tip: Tip, done: Boolean, finish: () -> Unit) {
+private fun ExampleReader(app: PhaseApp, clip: Clip, palette: ReadingPalette, targets: TipTargets, tip: Tip, done: Boolean, move: (Boolean) -> Unit, finish: () -> Unit) {
     val words = stringArrayResource(R.array.example_words)
     // For these two the text covers the whole recording, with enough lines for the handle of the minutes.
     val long = tip == Tip.Minutes || tip == Tip.Pinch
@@ -202,6 +204,7 @@ private fun ExampleReader(app: PhaseApp, clip: Clip, palette: ReadingPalette, ta
         launch { snapshotFlow { reveals.isOpen }.first { it }; over() }
         launch { snapshotFlow { sheet.position }.first { it == ReaderPosition.Full }; over() }
         if (timeline != null) {
+            launch { snapshotFlow { timeline.held }.collect(move) }
             launch { snapshotFlow { timeline.shown }.collect { if (!it) timeline.show() } }
             snapshotFlow { !timeline.held && timeline.heldTime > 0.0 }.first { it }
             over()
