@@ -167,7 +167,7 @@ private data class Snapshot(val selection: Selection = Selection(), val models: 
                             val readerModelReady: Boolean = false, val readerModelInstalled: Boolean = false, val readerModelRemovable: Boolean = false, val readerModelUnsupported: Int? = null,
                             val notes: ReaderNotes = ReaderNotes(), val people: List<String>? = null,
                             val speakers: SpeakerLabels? = null, val moments: List<Moment> = emptyList(), val waveform: List<Float> = emptyList(),
-                            val loaded: Boolean = false, val loadFailed: Boolean = false)
+                            val exampleEligible: Boolean = false, val loaded: Boolean = false, val loadFailed: Boolean = false)
 
 /** Reads the animation on its own, so changing the icons never recomposes the screen halfway through it. */
 @Composable
@@ -227,6 +227,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val op by app.operation.collectAsStateWithLifecycle()
     val pausedDraft by app.pausedCapture.collectAsStateWithLifecycle()
     val notice by app.notices.collectAsStateWithLifecycle()
+    val exampleAnswer by app.exampleAnswer.collectAsStateWithLifecycle()
     var preferredModel by rememberSaveable { mutableStateOf(preferences.getString("model", null).orEmpty()) }
     val preparation by app.preparation.state.collectAsStateWithLifecycle()
     var packID by rememberSaveable { mutableStateOf("") }
@@ -282,11 +283,12 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     people = clip?.let { app.journal.people(it.id) }, speakers = run?.let { app.journal.speakers(it.id) },
                     moments = clip?.let { app.journal.moments(it.id) }.orEmpty(), waveform = clip?.let(app.clips::waveform).orEmpty(),
                     readerModelReady = app.readerModel.ready, readerModelInstalled = app.readerModel.installed, readerModelRemovable = app.readerModel.removable, readerModelUnsupported = app.readerModel.unsupportedReason,
-                    notes = run?.takeIf(Run::done)?.let { app.journal.readerNotes(it.id) } ?: ReaderNotes(), loaded = true)
+                    notes = run?.takeIf(Run::done)?.let { app.journal.readerNotes(it.id) } ?: ReaderNotes(),
+                    exampleEligible = app.canOfferExample(), loaded = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                Snapshot(loadFailed = true)
+                Snapshot(selection = wanted, loadFailed = true)
             }
         }
     }
@@ -438,8 +440,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         preferences.edit { putBoolean("modelInviteAnswered", true) }
     }
     fun openRetranscribe(clip: Clip, run: Run) {
-        answerInvite() // Whoever finds the menu entry needs no invitation.
-        repeat.open(clip.id, preferredReady?.id ?: run.model)
+        if (!run.isExample) answerInvite() // The example doesn't use up the invitation for a real transcription.
+        repeat.open(clip.id, if (run.isExample) null else preferredReady?.id ?: run.model)
     }
     fun tryAnotherModel(clip: Clip, run: Run) {
         answerInvite()
@@ -592,32 +594,60 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var savedBlue by remember { mutableStateOf(false) }
     var raisedClip by rememberSaveable { mutableStateOf<String?>(null) }
     var recorderWave by remember { mutableStateOf<Rect?>(null) }
-    // What the user has already done needs no tip.
-    val transcripts = entries?.count { it.run?.done == true }
-    LaunchedEffect(state.clips, state.organization, transcripts) {
-        usedTips(state.clips.any { it.imported }, state.organization.folders.size, transcripts ?: 0).forEach(preferences::markTipUsed)
+    // The example can show the tour, but adding it isn't an import or a transcription the user made.
+    val ownClips = remember(state.clips) { state.clips.filter { it.id != EXAMPLE_CLIP } }
+    val transcripts = entries?.count { it.clip.id != EXAMPLE_CLIP && it.run?.done == true }
+    LaunchedEffect(ownClips, state.organization, transcripts) {
+        usedTips(ownClips.any { it.imported }, state.organization.folders.size, transcripts ?: 0).forEach(preferences::markTipUsed)
     }
-    val tipsNow = tipsAllowed(introducing, working = op != null || pausedDraft != null,
-        interrupted = whatsNew || voices.open || unseenNotes(BuildConfig.VERSION_CODE, notesSeen, welcomed) != null || libraryDialogs.asking || captureRequests.asking)
     val snackbar = remember { SnackbarHostState() }
     val noticeParts: NoticeParts = remember { mutableStateMapOf() }
     val focused = LocalWindowInfo.current.isWindowFocused
     val atTop by remember { derivedStateOf { allList.firstVisibleItemIndex == 0 && allList.firstVisibleItemScrollOffset == 0 } }
     val still by remember { derivedStateOf { motion.still } }
+    val calm = tipsCalm(focused, started && !splashShown, still, notice = notice != null || snackbar.currentSnackbarData != null)
+    val asking = libraryDialogs.asking || captureRequests.asking
+    val interrupted = whatsNew || voices.open || unseenNotes(BuildConfig.VERSION_CODE, notesSeen, welcomed) != null || asking
+    val libraryFree = libraryFreeForNews(showRecord, uncovered, introducing, asking)
+    val exampleWindow = ExampleOfferWindow(eligible = state.exampleEligible && exampleAnswer != ExampleAnswer.Answered,
+        welcomed = welcomed, empty = state.clips.isEmpty() && state.drafts.isEmpty(),
+        library = state.loaded && screen.place == Place.Library && wanted.clip == null && !busy && !searching && marked == null && shown == LibraryFilter(),
+        interrupted = interrupted || introducing || trying != null || lit != null || update != null)
+    var exampleOpened by remember { mutableStateOf(false) }
+    val exampleReady = exampleWindow.ready(libraryFree, calm && atTop, preparation)
+    LaunchedEffect(exampleWindow.available, exampleReady) {
+        if (!exampleWindow.available) exampleOpened = false
+        else if (exampleReady) exampleOpened = true
+    }
+    // The question owns its window until the selected reader is ready behind it and the sheet has animated away.
+    val openingExample = exampleAnswer as? ExampleAnswer.Opening
+    var exampleReplaced by remember(openingExample) { mutableStateOf(false) }
+    LaunchedEffect(openingExample, wanted) {
+        // Observe the current selection after both app flows have had a chance to deliver their updates.
+        if (openingExample != null) exampleReplaced = app.selection.value != openingExample.selection
+    }
+    val exampleLoad = openingExample?.readerLoad(state.selection, state.clip?.id, state.run?.id, state.loadFailed, exampleReplaced)
+    val examplePresentation = exampleWindow.presentation(exampleOpened, exampleAnswer, exampleLoad)
+    val showExample = examplePresentation != ExampleOfferPresentation.Hidden
+    var exampleFocused by remember { mutableStateOf(false) }
+    val tipsNow = tipsAllowed(introducing, working = op != null || pausedDraft != null, interrupted = interrupted || showExample || exampleReady)
     tips.Watch(preferences, tipPlace,
         due = when {
             !tipsNow || !state.loaded -> emptyList()
             // Only where its control is: the top of the whole list.
             screen.place == Place.Library -> if (entries == null || update != null || review != null || searching || foldersView || filter != LibraryFilter() || marked != null || !atTop) emptyList()
-                else listOfNotNull(libraryTip(preferences.doneTips() + usedTips(state.clips.any { it.imported }, state.organization.folders.size),
-                    state.clips.size, state.clips.count { !it.imported }, state.organization.folders.size))
+                else listOfNotNull(libraryTip(preferences.doneTips() + usedTips(ownClips.any { it.imported }, state.organization.folders.size),
+                    ownClips.size, ownClips.count { !it.imported }, state.organization.folders.size))
             screen.place == Place.Reader && clip != null && selected.line == null && summaryClip != clip.id && transcripts != null ->
                 readerTips(preferences.doneTips() + usedTips(false, 0, transcripts), clip.duration, run?.done == true && state.lines.isNotEmpty(), wide)
             else -> emptyList()
         },
-        calm = tipsCalm(focused, started && !splashShown, still, notice = notice != null || snackbar.currentSnackbarData != null),
-        allowed = tipsNow)
-    val canShowNotice = canShowWorkbenchNotice(focused, page, introShown) && !voicesShown && lit == null && trying == null
+        calm = calm, allowed = tipsNow)
+    val canShowNotice = canShowWorkbenchNotice(if (showExample) exampleFocused else focused, page, introShown) &&
+        !voicesShown && lit == null && trying == null
+    val noticeHost: @Composable (Modifier) -> Unit = { modifier ->
+        SnackbarHost(snackbar, modifier) { data -> NotebookSnackbar(data, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+    }
     LaunchedEffect(notice, canShowNotice) {
         // Match the notice stream: a newer message replaces the current one. Wait while a dialog has focus.
         val current = notice ?: return@LaunchedEffect
@@ -625,8 +655,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         snackbar.showNotice(current)
         app.notices.compareAndSet(current, null)
     }
-    val libraryFree = libraryFreeForNews(showRecord, uncovered, introducing, libraryDialogs.asking || captureRequests.asking)
-    val canShowNews = canOfferWhatsNew(libraryFree, started, splashShown, focused)
+    val canShowNews = canOfferWhatsNew(libraryFree && !showExample, started, splashShown, focused)
     LaunchedEffect(canShowNews) {
         if (!canShowNews) return@LaunchedEffect
         if (unseenNotes(BuildConfig.VERSION_CODE, notesSeen, welcomed) != null) whatsNew = true
@@ -647,9 +676,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             snackbarHost = {
                 val controls = if (fullReader) maxOf(playbackBottom + readerPlaybackSize,
                     with(LocalDensity.current) { (readerSheet?.controlsHeight ?: 0).toDp() }) + 6.dp else 0.dp
-                SnackbarHost(snackbar, Modifier.noticePlace(noticeParts, insets).widthIn(max = 680.dp).fillMaxWidth().padding(bottom = controls)) { data ->
-                    NotebookSnackbar(data, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                }
+                if (!showExample) noticeHost(Modifier.noticePlace(noticeParts, insets).widthIn(max = 680.dp).fillMaxWidth().padding(bottom = controls))
             },
             floatingActionButtonPosition = FabPosition.Center,
             floatingActionButton = {
@@ -880,7 +907,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         NotebookMenuItem(stringResource(R.string.transcribe_again)) {
                                             dismiss(); openRetranscribe(clip, run)
                                         }
-                                        NotebookMenuItem(stringResource(R.string.transcription_details)) {
+                                        if (!run.isExample) NotebookMenuItem(stringResource(R.string.transcription_details)) {
                                             dismiss(); diagnosticRun = run.id; page = SettingsPage.Diagnostics
                                         }
                                     }
@@ -1000,7 +1027,15 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 preferences.edit { remove("model") }
             }
         }
-        if (showWhatsNew(whatsNew, libraryFree, trying != null)) notesFor(BuildConfig.VERSION_CODE)?.let { notes ->
+        if (showExample) ExampleOfferSheet(italianAudio = app.exampleLanguage == "it", presentation = examplePresentation,
+            failed = exampleAnswer == ExampleAnswer.Failed, decline = { app.answerExample(accept = false) },
+            accept = { app.answerExample(accept = true) },
+            closed = { app.finishExampleAnswer(exampleAnswer, loadFailed = exampleLoad == ExampleReaderLoad.Failed) }, notice = { modifier ->
+                val sheetFocused = LocalWindowInfo.current.isWindowFocused
+                SideEffect { exampleFocused = sheetFocused }
+                noticeHost(modifier)
+            })
+        if (showWhatsNew(whatsNew, libraryFree && !showExample, trying != null)) notesFor(BuildConfig.VERSION_CODE)?.let { notes ->
             val seen = { whatsNew = false; markNotesSeen() }
             WhatsNewSheet(notes, tryOut = { trying = it }, earlier = { seen(); guideTab = GuideTab.News; page = SettingsPage.Guide }, close = seen)
         }
@@ -1031,7 +1066,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         TextButton(onClick = { open = true }) { Text(stringResource(R.string.dropdown_label, stringResource(R.string.versions))) }
         NotebookMenu(expanded = open, onDismissRequest = { open = false }) {
             runs.forEachIndexed { index, run ->
-                val name = models.firstOrNull { it.id == run.model }?.displayName ?: run.model
+                val name = if (run.isExample) stringResource(R.string.example_run)
+                    else models.firstOrNull { it.id == run.model }?.displayName ?: run.model
                 val status = if (run.done) stringResource(R.string.version_complete) else stringResource(R.string.saved_through, notebookTime(run.completedSeconds))
                 NotebookMenuItem(stringResource(R.string.version_item, runs.size - index, name, status),
                     onClick = { open = false; select(run) },

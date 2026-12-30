@@ -210,9 +210,18 @@ internal fun NotebookLicense(item: License) {
     val unavailable = stringResource(R.string.license_unavailable)
     val blocks by produceState<List<String>?>(null, item, unavailable) {
         value = withContext(Dispatchers.IO) {
-            runCatching { assets.open(item.file).bufferedReader().useLines { lines ->
+            val license = runCatching { assets.open(item.file).bufferedReader().useLines { lines ->
                 lines.chunked(40).map { it.joinToString("\n") }.toList()
             } }.getOrElse { listOf(unavailable) }
+            // These excerpts ship with the project. Read the credits from the same data as the recording.
+            license + if (item != License.Project) emptyList() else runCatching {
+                val manifest = assets.open(EXAMPLE_MANIFEST).bufferedReader().use { it.readText() }
+                ExampleAsset.read(manifest).values.map { asset ->
+                    val credit = asset.credit
+                    listOfNotNull(asset.title, credit.author, credit.source, credit.license, credit.licenseLink, credit.notice)
+                        .joinToString("\n")
+                }
+            }.getOrElse { emptyList() }
         }
     }
     val text = blocks
