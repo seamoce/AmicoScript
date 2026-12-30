@@ -37,6 +37,8 @@ internal enum class Tip(val glyph: Glyph, @get:StringRes val title: Int, @get:St
     Select(Glyph.Check, R.string.whats_new_23_selection, R.string.whats_new_23_selection_detail, 23, GuideTopic.Tidy, TipGesture.Hold, R.string.tip_select_done),
     Report(Glyph.Edit, R.string.whats_new_27_report, R.string.whats_new_27_report_detail, 27, GuideTopic.Help),
     ReportChoice(Glyph.Lock, R.string.whats_new_27_choice, R.string.whats_new_27_choice_detail, 27, GuideTopic.Help),
+    MovingGuide(Glyph.Play, R.string.whats_new_29_guide, R.string.whats_new_29_guide_detail, 29),
+    RoundActions(Glyph.Check, R.string.whats_new_29_actions, R.string.whats_new_29_actions_detail, 29),
     Guide(Glyph.List, R.string.whats_new_28_guide, R.string.whats_new_28_guide_detail, 28),
     WideText(Glyph.Text, R.string.whats_new_28_text, R.string.whats_new_28_text_detail, 28),
     MinutesInView(Glyph.List, R.string.whats_new_28_minutes, R.string.whats_new_28_minutes_detail, 28),

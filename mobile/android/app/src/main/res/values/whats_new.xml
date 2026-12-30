@@ -39,4 +39,8 @@
     <string name="whats_new_28_minutes_detail">In long transcripts, the time shows beside your finger.</string>
     <string name="whats_new_28_wave">Feel the wave</string>
     <string name="whats_new_28_wave_detail">Drag your finger on the wave: light vibrations follow it.</string>
+    <string name="whats_new_29_guide">The guide moves</string>
+    <string name="whats_new_29_guide_detail">Open an example: a finger shows you the gesture. Then try it yourself.</string>
+    <string name="whats_new_29_actions">Clearer buttons</string>
+    <string name="whats_new_29_actions_detail">Swipe a line or a recording: each button has its own circle.</string>
 </resources>

@@ -39,4 +39,8 @@
     <string name="whats_new_28_minutes_detail">Nelle trascrizioni lunghe, il tempo compare accanto al dito.</string>
     <string name="whats_new_28_wave">Senti l’onda</string>
     <string name="whats_new_28_wave_detail">Trascina il dito sull’onda: piccole vibrazioni lo seguono.</string>
+    <string name="whats_new_29_guide">La guida si muove</string>
+    <string name="whats_new_29_guide_detail">Apri un esempio: un dito ti mostra il gesto. Poi prova tu.</string>
+    <string name="whats_new_29_actions">Comandi più chiari</string>
+    <string name="whats_new_29_actions_detail">Scorri una riga o una registrazione: ogni comando ha il suo cerchio.</string>
 </resources>

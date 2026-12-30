@@ -26,8 +26,8 @@ android {
         applicationId = "org.amicoscript"
         minSdk = 29
         targetSdk = 36
-        versionCode = 28
-        versionName = "0.28-beta"
+        versionCode = 29
+        versionName = "0.29-beta"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "VOICE_IDENTITY_PROTOTYPE", "false")
         ndk { abiFilters.add("arm64-v8a") }
