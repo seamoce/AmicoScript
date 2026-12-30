@@ -40,5 +40,5 @@ internal fun TranscriptLineSwipe(group: SwipeRevealGroup, ground: Color, here: L
         snapshotFlow { group.busy }.first { !it }
         actions = lineActions(bookmarked, hasNote, voices) { latest(it) }
     }
-    SwipeActionRow(group, ground, actions.start, actions.end, onClick, modifier, enabled = enabled, block = true, reveal = reveal, content = content)
+    SwipeActionRow(group, ground, actions.start, actions.end, onClick, modifier, enabled = enabled, reveal = reveal, content = content)
 }

@@ -34,6 +34,14 @@ class TranscriptLineActionsTest {
         assertFalse(lineActions(false, true, 2) { }.run { start + end }.any { it.destructive })
     }
 
+    @Test fun visibleLabelsAreShortButTalkBackGetsTheFullActions() {
+        val actions = lineActions(false, hasNote = false, voices = 2) { }
+        assertEquals(listOf(R.string.note, R.string.swipe_correct, R.string.swipe_voice, R.string.bookmark),
+            (actions.start + actions.end).map { it.shortLabel })
+        assertEquals(listOf(R.string.note_write, R.string.correct_line, R.string.speaker_choose_voice, R.string.bookmark_add),
+            (actions.start + actions.end).map { it.label })
+    }
+
     @Test fun aGroupIsBusyUntilEveryRowIsBack() {
         val group = SwipeRevealGroup()
         group.moved("first", true)

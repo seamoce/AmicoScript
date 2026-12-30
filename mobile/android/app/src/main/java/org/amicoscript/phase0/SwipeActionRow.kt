@@ -19,8 +19,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,12 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -50,13 +43,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -125,10 +115,6 @@ internal fun Density.swipeActionFit(rowHeight: Int, labelHeight: Int?): SwipeAct
     return SwipeActionFit(diameter, labelFits)
 }
 
-private val blockCorner = 14.dp
-private val blockGap = 4.dp
-private val blockInset = 2.dp
-
 /** How much further than usual a finger goes sideways before the row follows it. A slanted scroll stays with the list. */
 private const val swipeSlop = 2f
 /** A flick opens or closes a row only if it is this fast, per second, and moved the row this far. */
@@ -160,7 +146,6 @@ private fun Modifier.ignoreSlidTaps(slop: Float) = pointerInput(slop) {
 
 /**
  * A swipe only opens an action rail. Even a full swipe never runs an action.
- * With [block] the buttons are a rounded block, a little apart from a row that has a colour of its own.
  */
 @Composable
 internal fun SwipeActionRow(
@@ -171,7 +156,6 @@ internal fun SwipeActionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    block: Boolean = false,
     /** Opens the row by itself, for the example in the guide. */
     reveal: Boolean = false,
     content: @Composable (Modifier, () -> Unit) -> Unit,
@@ -182,9 +166,8 @@ internal fun SwipeActionRow(
     }
     val density = LocalDensity.current
     val showLabels = density.fontScale <= 1.4f
-    val buttonWidth = if (block) { if (showLabels) 80.dp else 64.dp } else actionWidth
-    val widthPx = with(density) { buttonWidth.roundToPx() }
-    val gapPx = with(density) { (if (block) blockGap else railInset).roundToPx() }
+    val widthPx = with(density) { actionWidth.roundToPx() }
+    val gapPx = with(density) { railInset.roundToPx() }
     val state = remember(widthPx, gapPx, start.size, end.size) {
         AnchoredDraggableState(Reveal.Closed, DraggableAnchors {
             Reveal.Closed at 0f
@@ -243,9 +226,7 @@ internal fun SwipeActionRow(
                 val leading = side == Reveal.Start
                 val actions = if (leading) start else end
                 val ready = state.settledValue == side && !state.isAnimationRunning
-                if (block) SwipeActionBlock(actions, buttonWidth, showLabels, ready,
-                    Modifier.matchParentSize(), if (leading) Arrangement.Start else Arrangement.End, ::run)
-                else SwipeActionRail(actions, showLabels, ready, leading,
+                SwipeActionRail(actions, showLabels, ready, leading,
                     Modifier.matchParentSize().background(foreground), ::run)
             }
             Box(Modifier.offset { IntOffset(state.requireOffset().roundToInt(), 0) }.fillMaxWidth().background(foreground)) {
@@ -299,38 +280,6 @@ private fun SwipeActionRail(
                     circle.placeRelative((width - circle.width) / 2, top)
                     visibleText?.placeRelative((width - visibleText.width) / 2, top + circle.height + gap)
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SwipeActionBlock(
-    actions: List<SwipeRowAction>, width: Dp, showLabels: Boolean, enabled: Boolean,
-    modifier: Modifier, arrangement: Arrangement.Horizontal, run: (SwipeRowAction) -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    Row(modifier.drawBehind {
-        val inset = blockInset.toPx()
-        val fill = Size(actions.size * width.toPx(), size.height - inset * 2)
-        val left = if ((arrangement == Arrangement.Start) == (layoutDirection == LayoutDirection.Ltr)) 0f else size.width - fill.width
-        drawRoundRect(colors.primaryContainer, Offset(left, inset), fill, CornerRadius(blockCorner.toPx()))
-    }, horizontalArrangement = arrangement) {
-        actions.forEach { action ->
-            val touch = remember { MutableInteractionSource() }
-            // The whole height answers the finger, only the block shows it.
-            val look = Modifier.padding(vertical = blockInset).clip(RoundedCornerShape(blockCorner)).indication(touch, ripple())
-            val label = stringResource(action.label)
-            val ink = if (action.destructive) colors.onErrorContainer else colors.onPrimaryContainer
-            val button = if (enabled) Modifier.clickable(touch, indication = null, role = Role.Button) { run(action) }
-                .semantics(mergeDescendants = true) { contentDescription = label }
-            else Modifier.clearAndSetSemantics { hideFromAccessibility() }
-            Column(Modifier.width(width).fillMaxHeight().then(button).then(look).padding(horizontal = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
-                Icon(rememberVectorPainter(action.glyph.vector), null, Modifier.size(20.dp), tint = ink)
-                if (showLabels) Text(stringResource(action.shortLabel), Modifier.clearAndSetSemantics { }, color = ink,
-                    style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
             }
         }
     }
