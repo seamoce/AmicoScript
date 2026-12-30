@@ -48,7 +48,7 @@ internal class ReaderInvite(val title: String, val detail: String, val action: S
 
 /** Until it is [answered] once, for people who have not made a second version of this transcript. */
 internal fun showModelInvite(run: Run?, versions: Int, hasSpeech: Boolean, models: List<String>, answered: Boolean) =
-    !answered && run?.done == true && hasSpeech && versions == 1 && models.any { it != run.model }
+    !answered && run != null && !run.isExample && run.done && hasSpeech && versions == 1 && models.any { it != run.model }
 
 /** After the last line, where it moves nothing and the text has been read. */
 @Composable

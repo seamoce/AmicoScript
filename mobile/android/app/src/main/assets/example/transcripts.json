@@ -1,0 +1,1378 @@
+{
+ "en": {
+  "title": "Example: a call from the White House",
+  "audio": "call-en.m4a",
+  "duration": 40.72,
+  "credit": {
+   "author": "White House Tapes, Richard Nixon Presidential Library",
+   "source": "https://commons.wikimedia.org/wiki/File:Tape_037,_Conversation_048_(037-048)_-_DPLA_-_ead75f82c0a2e74b3d7181cd9e3ce69c.mp3",
+   "license": "Public domain",
+   "notice": "4 March 1973"
+  },
+  "speakers": {
+   "759841e0-b9b5-4954-9a35-4bc2e221fc4e": "Richard Nixon",
+   "9208fa49-eb8c-4449-b209-c5cb852ce720": "Tricia Nixon Cox"
+  },
+  "lines": [
+   {
+    "speaker": "9208fa49-eb8c-4449-b209-c5cb852ce720",
+    "words": [
+     {
+      "word": "Daddy,",
+      "start": 0.06,
+      "end": 0.38
+     },
+     {
+      "word": "hi.",
+      "start": 0.5,
+      "end": 0.54
+     }
+    ],
+    "id": 0,
+    "start": 0.06,
+    "end": 0.54,
+    "text": "Daddy, hi."
+   },
+   {
+    "speaker": "759841e0-b9b5-4954-9a35-4bc2e221fc4e",
+    "words": [
+     {
+      "word": "When",
+      "start": 0.66,
+      "end": 0.96
+     },
+     {
+      "word": "is",
+      "start": 0.96,
+      "end": 1.2
+     },
+     {
+      "word": "Eddie",
+      "start": 1.2,
+      "end": 2.06
+     },
+     {
+      "word": "going",
+      "start": 2.06,
+      "end": 2.28
+     },
+     {
+      "word": "back?",
+      "start": 2.28,
+      "end": 2.62
+     }
+    ],
+    "id": 1,
+    "start": 0.66,
+    "end": 2.62,
+    "text": "When is Eddie going back?"
+   },
+   {
+    "speaker": "9208fa49-eb8c-4449-b209-c5cb852ce720",
+    "words": [
+     {
+      "word": "I",
+      "start": 3.02,
+      "end": 3.42
+     },
+     {
+      "word": "think",
+      "start": 3.42,
+      "end": 3.58
+     },
+     {
+      "word": "he’s",
+      "start": 3.58,
+      "end": 3.84
+     },
+     {
+      "word": "going",
+      "start": 3.84,
+      "end": 4.08
+     },
+     {
+      "word": "back",
+      "start": 4.08,
+      "end": 4.44
+     },
+     {
+      "word": "this",
+      "start": 4.44,
+      "end": 4.72
+     },
+     {
+      "word": "evening",
+      "start": 4.72,
+      "end": 5.16
+     },
+     {
+      "word": "at",
+      "start": 5.16,
+      "end": 5.5
+     },
+     {
+      "word": "about",
+      "start": 5.5,
+      "end": 5.8
+     },
+     {
+      "word": "7",
+      "start": 5.8,
+      "end": 6.14
+     },
+     {
+      "word": "o’clock.",
+      "start": 6.14,
+      "end": 6.58
+     }
+    ],
+    "id": 2,
+    "start": 3.02,
+    "end": 6.58,
+    "text": "I think he’s going back this evening at about 7 o’clock."
+   },
+   {
+    "speaker": "759841e0-b9b5-4954-9a35-4bc2e221fc4e",
+    "words": [
+     {
+      "word": "Oh,",
+      "start": 6.7,
+      "end": 6.8
+     },
+     {
+      "word": "yeah.",
+      "start": 6.84,
+      "end": 6.96
+     },
+     {
+      "word": "Yeah.",
+      "start": 7.6,
+      "end": 7.84
+     },
+     {
+      "word": "Well,",
+      "start": 8.28,
+      "end": 8.56
+     },
+     {
+      "word": "fine.",
+      "start": 8.6,
+      "end": 8.88
+     },
+     {
+      "word": "Then",
+      "start": 8.98,
+      "end": 9.1
+     },
+     {
+      "word": "you",
+      "start": 9.1,
+      "end": 9.28
+     },
+     {
+      "word": "won’t",
+      "start": 9.28,
+      "end": 9.52
+     },
+     {
+      "word": "want",
+      "start": 9.52,
+      "end": 9.66
+     },
+     {
+      "word": "to",
+      "start": 9.66,
+      "end": 9.78
+     },
+     {
+      "word": "go",
+      "start": 9.78,
+      "end": 9.88
+     },
+     {
+      "word": "to",
+      "start": 9.88,
+      "end": 10.0
+     },
+     {
+      "word": "Camp",
+      "start": 10.0,
+      "end": 10.2
+     },
+     {
+      "word": "David",
+      "start": 10.2,
+      "end": 10.44
+     },
+     {
+      "word": "then.",
+      "start": 10.44,
+      "end": 10.68
+     }
+    ],
+    "id": 3,
+    "start": 6.7,
+    "end": 10.68,
+    "text": "Oh, yeah. Yeah. Well, fine. Then you won’t want to go to Camp David then."
+   },
+   {
+    "speaker": "9208fa49-eb8c-4449-b209-c5cb852ce720",
+    "words": [
+     {
+      "word": "Oh,",
+      "start": 10.94,
+      "end": 11.28
+     },
+     {
+      "word": "you’re",
+      "start": 11.28,
+      "end": 11.46
+     },
+     {
+      "word": "going",
+      "start": 11.46,
+      "end": 11.64
+     },
+     {
+      "word": "up",
+      "start": 11.64,
+      "end": 11.78
+     },
+     {
+      "word": "to",
+      "start": 11.78,
+      "end": 11.84
+     },
+     {
+      "word": "Camp",
+      "start": 11.84,
+      "end": 12.04
+     },
+     {
+      "word": "David?",
+      "start": 12.04,
+      "end": 12.4
+     }
+    ],
+    "id": 4,
+    "start": 10.94,
+    "end": 12.4,
+    "text": "Oh, you’re going up to Camp David?"
+   },
+   {
+    "speaker": "759841e0-b9b5-4954-9a35-4bc2e221fc4e",
+    "words": [
+     {
+      "word": "Yeah,",
+      "start": 12.46,
+      "end": 12.74
+     },
+     {
+      "word": "but",
+      "start": 12.9,
+      "end": 13.06
+     },
+     {
+      "word": "I’m",
+      "start": 13.06,
+      "end": 13.26
+     },
+     {
+      "word": "going",
+      "start": 13.26,
+      "end": 13.38
+     },
+     {
+      "word": "to",
+      "start": 13.38,
+      "end": 13.44
+     },
+     {
+      "word": "spend",
+      "start": 13.44,
+      "end": 13.78
+     },
+     {
+      "word": "the",
+      "start": 13.78,
+      "end": 13.92
+     },
+     {
+      "word": "night,",
+      "start": 13.92,
+      "end": 14.12
+     },
+     {
+      "word": "so.",
+      "start": 14.2,
+      "end": 14.44
+     }
+    ],
+    "id": 5,
+    "start": 12.46,
+    "end": 14.44,
+    "text": "Yeah, but I’m going to spend the night, so."
+   },
+   {
+    "speaker": "9208fa49-eb8c-4449-b209-c5cb852ce720",
+    "words": [
+     {
+      "word": "Right.",
+      "start": 14.68,
+      "end": 15.08
+     }
+    ],
+    "id": 6,
+    "start": 14.68,
+    "end": 15.08,
+    "text": "Right."
+   },
+   {
+    "speaker": "759841e0-b9b5-4954-9a35-4bc2e221fc4e",
+    "words": [
+     {
+      "word": "Well,",
+      "start": 15.58,
+      "end": 15.96
+     },
+     {
+      "word": "that’s",
+      "start": 15.98,
+      "end": 16.18
+     },
+     {
+      "word": "good.",
+      "start": 16.18,
+      "end": 16.38
+     },
+     {
+      "word": "I’m",
+      "start": 16.5,
+      "end": 16.68
+     },
+     {
+      "word": "glad",
+      "start": 16.68,
+      "end": 16.84
+     },
+     {
+      "word": "he",
+      "start": 16.84,
+      "end": 17.0
+     },
+     {
+      "word": "got",
+      "start": 17.0,
+      "end": 17.2
+     },
+     {
+      "word": "up",
+      "start": 17.2,
+      "end": 17.4
+     },
+     {
+      "word": "for",
+      "start": 17.4,
+      "end": 17.54
+     },
+     {
+      "word": "last",
+      "start": 17.54,
+      "end": 17.84
+     },
+     {
+      "word": "night.",
+      "start": 17.84,
+      "end": 18.04
+     }
+    ],
+    "id": 7,
+    "start": 15.58,
+    "end": 18.04,
+    "text": "Well, that’s good. I’m glad he got up for last night."
+   },
+   {
+    "speaker": "9208fa49-eb8c-4449-b209-c5cb852ce720",
+    "words": [
+     {
+      "word": "He’s",
+      "start": 18.16,
+      "end": 18.36
+     },
+     {
+      "word": "so",
+      "start": 18.36,
+      "end": 19.04
+     },
+     {
+      "word": "glad",
+      "start": 19.04,
+      "end": 19.3
+     },
+     {
+      "word": "to",
+      "start": 19.3,
+      "end": 19.42
+     },
+     {
+      "word": "be",
+      "start": 19.42,
+      "end": 19.62
+     },
+     {
+      "word": "there.",
+      "start": 19.62,
+      "end": 19.74
+     }
+    ],
+    "id": 8,
+    "start": 18.16,
+    "end": 19.74,
+    "text": "He’s so glad to be there."
+   },
+   {
+    "speaker": "759841e0-b9b5-4954-9a35-4bc2e221fc4e",
+    "words": [
+     {
+      "word": "He’s",
+      "start": 19.74,
+      "end": 19.92
+     },
+     {
+      "word": "going",
+      "start": 19.92,
+      "end": 19.98
+     },
+     {
+      "word": "to",
+      "start": 19.98,
+      "end": 20.04
+     },
+     {
+      "word": "be",
+      "start": 20.04,
+      "end": 20.14
+     },
+     {
+      "word": "here",
+      "start": 20.14,
+      "end": 20.24
+     },
+     {
+      "word": "for",
+      "start": 20.24,
+      "end": 20.36
+     },
+     {
+      "word": "the",
+      "start": 20.36,
+      "end": 20.46
+     },
+     {
+      "word": "Gridiron,",
+      "start": 20.46,
+      "end": 20.76
+     },
+     {
+      "word": "you",
+      "start": 20.92,
+      "end": 20.98
+     },
+     {
+      "word": "know.",
+      "start": 20.98,
+      "end": 21.08
+     }
+    ],
+    "id": 9,
+    "start": 19.74,
+    "end": 21.08,
+    "text": "He’s going to be here for the Gridiron, you know."
+   },
+   {
+    "speaker": "9208fa49-eb8c-4449-b209-c5cb852ce720",
+    "words": [
+     {
+      "word": "I",
+      "start": 21.22,
+      "end": 21.5
+     },
+     {
+      "word": "know.",
+      "start": 21.5,
+      "end": 21.76
+     },
+     {
+      "word": "How’d",
+      "start": 21.88,
+      "end": 22.12
+     },
+     {
+      "word": "you",
+      "start": 22.12,
+      "end": 22.18
+     },
+     {
+      "word": "know",
+      "start": 22.18,
+      "end": 22.34
+     },
+     {
+      "word": "that?",
+      "start": 22.34,
+      "end": 22.66
+     }
+    ],
+    "id": 10,
+    "start": 21.22,
+    "end": 22.66,
+    "text": "I know. How’d you know that?"
+   },
+   {
+    "speaker": "759841e0-b9b5-4954-9a35-4bc2e221fc4e",
+    "words": [
+     {
+      "word": "Well,",
+      "start": 23.04,
+      "end": 23.34
+     },
+     {
+      "word": "the",
+      "start": 23.84,
+      "end": 24.0
+     },
+     {
+      "word": "Gridiron",
+      "start": 24.0,
+      "end": 24.38
+     },
+     {
+      "word": "officers",
+      "start": 24.38,
+      "end": 24.76
+     },
+     {
+      "word": "told",
+      "start": 24.76,
+      "end": 24.96
+     },
+     {
+      "word": "me.",
+      "start": 24.96,
+      "end": 25.1
+     }
+    ],
+    "id": 11,
+    "start": 23.04,
+    "end": 25.1,
+    "text": "Well, the Gridiron officers told me."
+   },
+   {
+    "speaker": "9208fa49-eb8c-4449-b209-c5cb852ce720",
+    "words": [
+     {
+      "word": "Oh,",
+      "start": 25.22,
+      "end": 25.36
+     },
+     {
+      "word": "I",
+      "start": 25.38,
+      "end": 25.56
+     },
+     {
+      "word": "see.",
+      "start": 25.56,
+      "end": 25.84
+     },
+     {
+      "word": "Yeah,",
+      "start": 25.96,
+      "end": 26.12
+     },
+     {
+      "word": "he’s",
+      "start": 26.18,
+      "end": 26.38
+     },
+     {
+      "word": "looking",
+      "start": 26.38,
+      "end": 26.54
+     },
+     {
+      "word": "forward",
+      "start": 26.54,
+      "end": 26.76
+     },
+     {
+      "word": "to",
+      "start": 26.76,
+      "end": 26.88
+     },
+     {
+      "word": "that.",
+      "start": 26.88,
+      "end": 27.0
+     },
+     {
+      "word": "That’s",
+      "start": 27.04,
+      "end": 27.3
+     },
+     {
+      "word": "next",
+      "start": 27.3,
+      "end": 27.46
+     },
+     {
+      "word": "weekend.",
+      "start": 27.46,
+      "end": 27.9
+     }
+    ],
+    "id": 12,
+    "start": 25.22,
+    "end": 27.9,
+    "text": "Oh, I see. Yeah, he’s looking forward to that. That’s next weekend."
+   },
+   {
+    "speaker": "759841e0-b9b5-4954-9a35-4bc2e221fc4e",
+    "words": [
+     {
+      "word": "Yeah,",
+      "start": 28.0,
+      "end": 28.3
+     },
+     {
+      "word": "and",
+      "start": 28.56,
+      "end": 28.86
+     },
+     {
+      "word": "it’ll",
+      "start": 28.86,
+      "end": 30.94
+     },
+     {
+      "word": "be",
+      "start": 30.94,
+      "end": 31.04
+     },
+     {
+      "word": "interesting,",
+      "start": 31.04,
+      "end": 31.42
+     },
+     {
+      "word": "his",
+      "start": 31.5,
+      "end": 31.66
+     },
+     {
+      "word": "first",
+      "start": 31.66,
+      "end": 31.9
+     },
+     {
+      "word": "Gridiron.",
+      "start": 31.9,
+      "end": 32.34
+     }
+    ],
+    "id": 13,
+    "start": 28.0,
+    "end": 32.34,
+    "text": "Yeah, and it’ll be interesting, his first Gridiron."
+   },
+   {
+    "speaker": "9208fa49-eb8c-4449-b209-c5cb852ce720",
+    "words": [
+     {
+      "word": "His",
+      "start": 32.6,
+      "end": 32.82
+     },
+     {
+      "word": "first",
+      "start": 32.82,
+      "end": 33.06
+     },
+     {
+      "word": "Gridiron,",
+      "start": 33.06,
+      "end": 33.54
+     },
+     {
+      "word": "yeah.",
+      "start": 33.76,
+      "end": 33.84
+     }
+    ],
+    "id": 14,
+    "start": 32.6,
+    "end": 33.84,
+    "text": "His first Gridiron, yeah."
+   },
+   {
+    "speaker": "759841e0-b9b5-4954-9a35-4bc2e221fc4e",
+    "words": [
+     {
+      "word": "You",
+      "start": 33.84,
+      "end": 34.08
+     },
+     {
+      "word": "should",
+      "start": 34.08,
+      "end": 34.32
+     },
+     {
+      "word": "plan,",
+      "start": 34.32,
+      "end": 34.72
+     },
+     {
+      "word": "incidentally,",
+      "start": 34.8,
+      "end": 35.26
+     },
+     {
+      "word": "and",
+      "start": 35.44,
+      "end": 35.52
+     },
+     {
+      "word": "he",
+      "start": 35.52,
+      "end": 35.7
+     },
+     {
+      "word": "as",
+      "start": 35.7,
+      "end": 35.92
+     },
+     {
+      "word": "well,",
+      "start": 35.92,
+      "end": 36.16
+     },
+     {
+      "word": "to",
+      "start": 36.28,
+      "end": 36.36
+     },
+     {
+      "word": "go",
+      "start": 36.36,
+      "end": 36.5
+     },
+     {
+      "word": "to",
+      "start": 36.5,
+      "end": 36.64
+     },
+     {
+      "word": "the",
+      "start": 36.64,
+      "end": 36.8
+     },
+     {
+      "word": "afternoon.",
+      "start": 36.8,
+      "end": 37.46
+     }
+    ],
+    "id": 15,
+    "start": 33.84,
+    "end": 37.46,
+    "text": "You should plan, incidentally, and he as well, to go to the afternoon."
+   },
+   {
+    "speaker": "9208fa49-eb8c-4449-b209-c5cb852ce720",
+    "words": [
+     {
+      "word": "Oh,",
+      "start": 37.92,
+      "end": 38.14
+     },
+     {
+      "word": "do",
+      "start": 38.18,
+      "end": 38.26
+     },
+     {
+      "word": "you",
+      "start": 38.26,
+      "end": 38.36
+     },
+     {
+      "word": "think",
+      "start": 38.36,
+      "end": 38.52
+     },
+     {
+      "word": "so?",
+      "start": 38.52,
+      "end": 38.84
+     }
+    ],
+    "id": 16,
+    "start": 37.92,
+    "end": 38.84,
+    "text": "Oh, do you think so?"
+   },
+   {
+    "speaker": "759841e0-b9b5-4954-9a35-4bc2e221fc4e",
+    "words": [
+     {
+      "word": "Oh,",
+      "start": 38.88,
+      "end": 39.04
+     },
+     {
+      "word": "by",
+      "start": 39.04,
+      "end": 39.22
+     },
+     {
+      "word": "all",
+      "start": 39.22,
+      "end": 39.34
+     },
+     {
+      "word": "means.",
+      "start": 39.34,
+      "end": 39.64
+     },
+     {
+      "word": "Absolutely.",
+      "start": 39.9,
+      "end": 40.24
+     }
+    ],
+    "id": 17,
+    "start": 38.88,
+    "end": 40.24,
+    "text": "Oh, by all means. Absolutely."
+   }
+  ]
+ },
+ "it": {
+  "title": "Esempio: Federico Zampaglione",
+  "audio": "interview-it.m4a",
+  "duration": 42.721,
+  "credit": {
+   "author": "Kaspo, Luca Landucci",
+   "source": "https://commons.wikimedia.org/wiki/File:Intervista_a_Federico_Zampaglione.webm",
+   "license": "CC BY-SA 4.0",
+   "licenseLink": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "notice": "Estratto con volume modificato. La trascrizione dell’estratto è distribuita con la stessa licenza."
+  },
+  "speakers": {
+   "c32f96ac-34ee-44c5-b152-2bda5525e5bc": "Luca Landucci",
+   "170209d5-5ba7-478f-997d-9b0fd282b708": "Federico Zampaglione"
+  },
+  "lines": [
+   {
+    "speaker": "c32f96ac-34ee-44c5-b152-2bda5525e5bc",
+    "words": [
+     {
+      "word": "Allora,",
+      "start": 0.0,
+      "end": 0.88
+     },
+     {
+      "word": "immagino",
+      "start": 0.88,
+      "end": 1.38
+     },
+     {
+      "word": "che",
+      "start": 1.38,
+      "end": 1.54
+     },
+     {
+      "word": "ti",
+      "start": 1.54,
+      "end": 1.88
+     },
+     {
+      "word": "capita",
+      "start": 1.88,
+      "end": 2.22
+     },
+     {
+      "word": "anche",
+      "start": 2.22,
+      "end": 2.64
+     },
+     {
+      "word": "di",
+      "start": 2.64,
+      "end": 2.94
+     },
+     {
+      "word": "leggere",
+      "start": 2.94,
+      "end": 3.34
+     },
+     {
+      "word": "delle",
+      "start": 3.34,
+      "end": 3.54
+     },
+     {
+      "word": "pagine",
+      "start": 3.54,
+      "end": 3.92
+     },
+     {
+      "word": "su",
+      "start": 3.92,
+      "end": 4.16
+     },
+     {
+      "word": "Wikipedia",
+      "start": 4.16,
+      "end": 4.6
+     },
+     {
+      "word": "e",
+      "start": 4.6,
+      "end": 4.94
+     },
+     {
+      "word": "di",
+      "start": 4.94,
+      "end": 5.02
+     },
+     {
+      "word": "imbatterti",
+      "start": 5.02,
+      "end": 5.78
+     },
+     {
+      "word": "in",
+      "start": 5.78,
+      "end": 6.16
+     },
+     {
+      "word": "biografia",
+      "start": 6.16,
+      "end": 6.68
+     },
+     {
+      "word": "online.",
+      "start": 6.68,
+      "end": 7.1
+     }
+    ],
+    "id": 0,
+    "start": 0.0,
+    "end": 7.1,
+    "text": "Allora, immagino che ti capita anche di leggere delle pagine su Wikipedia e di imbatterti in biografia online."
+   },
+   {
+    "speaker": "c32f96ac-34ee-44c5-b152-2bda5525e5bc",
+    "words": [
+     {
+      "word": "Quanto",
+      "start": 7.1,
+      "end": 8.16
+     },
+     {
+      "word": "pensi",
+      "start": 8.16,
+      "end": 8.6
+     },
+     {
+      "word": "che",
+      "start": 8.6,
+      "end": 8.72
+     },
+     {
+      "word": "l’enciclopedia",
+      "start": 8.72,
+      "end": 9.34
+     },
+     {
+      "word": "libera",
+      "start": 9.34,
+      "end": 9.88
+     },
+     {
+      "word": "e",
+      "start": 9.88,
+      "end": 10.04
+     },
+     {
+      "word": "aperta",
+      "start": 10.04,
+      "end": 10.42
+     },
+     {
+      "word": "riesca",
+      "start": 10.58,
+      "end": 10.84
+     },
+     {
+      "word": "a",
+      "start": 10.84,
+      "end": 11.08
+     },
+     {
+      "word": "restituire",
+      "start": 11.08,
+      "end": 11.66
+     },
+     {
+      "word": "l’anima",
+      "start": 11.66,
+      "end": 12.14
+     },
+     {
+      "word": "e",
+      "start": 12.14,
+      "end": 12.22
+     },
+     {
+      "word": "la",
+      "start": 12.22,
+      "end": 12.3
+     },
+     {
+      "word": "complessità",
+      "start": 12.3,
+      "end": 12.9
+     },
+     {
+      "word": "di",
+      "start": 12.9,
+      "end": 13.04
+     },
+     {
+      "word": "un",
+      "start": 13.04,
+      "end": 13.14
+     },
+     {
+      "word": "artista",
+      "start": 13.14,
+      "end": 13.76
+     }
+    ],
+    "id": 1,
+    "start": 7.1,
+    "end": 13.76,
+    "text": "Quanto pensi che l’enciclopedia libera e aperta riesca a restituire l’anima e la complessità di un artista"
+   },
+   {
+    "speaker": "c32f96ac-34ee-44c5-b152-2bda5525e5bc",
+    "words": [
+     {
+      "word": "e",
+      "start": 13.76,
+      "end": 14.28
+     },
+     {
+      "word": "quanto",
+      "start": 14.28,
+      "end": 14.66
+     },
+     {
+      "word": "invece",
+      "start": 14.66,
+      "end": 15.1
+     },
+     {
+      "word": "rischia",
+      "start": 15.1,
+      "end": 15.76
+     },
+     {
+      "word": "di",
+      "start": 15.76,
+      "end": 15.88
+     },
+     {
+      "word": "cristallizzare",
+      "start": 15.88,
+      "end": 16.78
+     },
+     {
+      "word": "una",
+      "start": 16.78,
+      "end": 17.04
+     },
+     {
+      "word": "fredda",
+      "start": 17.04,
+      "end": 17.76
+     },
+     {
+      "word": "sequenza",
+      "start": 17.76,
+      "end": 18.22
+     },
+     {
+      "word": "di",
+      "start": 18.22,
+      "end": 18.38
+     },
+     {
+      "word": "dati",
+      "start": 18.38,
+      "end": 18.86
+     },
+     {
+      "word": "e",
+      "start": 18.86,
+      "end": 19.1
+     },
+     {
+      "word": "di",
+      "start": 19.1,
+      "end": 19.28
+     },
+     {
+      "word": "date?",
+      "start": 19.28,
+      "end": 19.78
+     }
+    ],
+    "id": 2,
+    "start": 13.76,
+    "end": 19.78,
+    "text": "e quanto invece rischia di cristallizzare una fredda sequenza di dati e di date?"
+   },
+   {
+    "speaker": "170209d5-5ba7-478f-997d-9b0fd282b708",
+    "words": [
+     {
+      "word": "Beh,",
+      "start": 21.46,
+      "end": 22.1
+     },
+     {
+      "word": "che",
+      "start": 22.96,
+      "end": 23.1
+     },
+     {
+      "word": "dire,",
+      "start": 23.1,
+      "end": 23.5
+     },
+     {
+      "word": "chiaro",
+      "start": 23.98,
+      "end": 24.46
+     },
+     {
+      "word": "che",
+      "start": 24.46,
+      "end": 24.58
+     },
+     {
+      "word": "la",
+      "start": 24.58,
+      "end": 24.72
+     },
+     {
+      "word": "biografia",
+      "start": 24.72,
+      "end": 25.6
+     },
+     {
+      "word": "ti",
+      "start": 25.6,
+      "end": 26.74
+     },
+     {
+      "word": "parla",
+      "start": 26.74,
+      "end": 27.84
+     },
+     {
+      "word": "di",
+      "start": 27.84,
+      "end": 28.04
+     },
+     {
+      "word": "date,",
+      "start": 28.04,
+      "end": 28.42
+     },
+     {
+      "word": "ti",
+      "start": 28.6,
+      "end": 28.62
+     },
+     {
+      "word": "parla",
+      "start": 28.62,
+      "end": 28.94
+     },
+     {
+      "word": "di",
+      "start": 28.94,
+      "end": 29.18
+     },
+     {
+      "word": "eventi",
+      "start": 29.18,
+      "end": 29.84
+     },
+     {
+      "word": "ben",
+      "start": 29.84,
+      "end": 30.1
+     },
+     {
+      "word": "precisi.",
+      "start": 30.1,
+      "end": 30.9
+     }
+    ],
+    "id": 3,
+    "start": 21.46,
+    "end": 30.9,
+    "text": "Beh, che dire, chiaro che la biografia ti parla di date, ti parla di eventi ben precisi."
+   },
+   {
+    "speaker": "170209d5-5ba7-478f-997d-9b0fd282b708",
+    "words": [
+     {
+      "word": "Ovviamente",
+      "start": 30.9,
+      "end": 31.82
+     },
+     {
+      "word": "non",
+      "start": 31.82,
+      "end": 32.1
+     },
+     {
+      "word": "può",
+      "start": 32.1,
+      "end": 32.36
+     },
+     {
+      "word": "raccontare",
+      "start": 32.36,
+      "end": 33.42
+     },
+     {
+      "word": "tutta",
+      "start": 33.42,
+      "end": 34.26
+     },
+     {
+      "word": "la",
+      "start": 34.26,
+      "end": 34.38
+     },
+     {
+      "word": "vita,",
+      "start": 34.38,
+      "end": 34.66
+     },
+     {
+      "word": "tutte",
+      "start": 34.76,
+      "end": 35.0
+     },
+     {
+      "word": "le",
+      "start": 35.0,
+      "end": 35.16
+     },
+     {
+      "word": "emozioni,",
+      "start": 35.16,
+      "end": 35.86
+     }
+    ],
+    "id": 4,
+    "start": 30.9,
+    "end": 35.86,
+    "text": "Ovviamente non può raccontare tutta la vita, tutte le emozioni,"
+   },
+   {
+    "speaker": "170209d5-5ba7-478f-997d-9b0fd282b708",
+    "words": [
+     {
+      "word": "tutte",
+      "start": 35.98,
+      "end": 36.18
+     },
+     {
+      "word": "le",
+      "start": 36.18,
+      "end": 36.32
+     },
+     {
+      "word": "sofferenze,",
+      "start": 36.32,
+      "end": 37.18
+     },
+     {
+      "word": "tutte",
+      "start": 37.34,
+      "end": 37.56
+     },
+     {
+      "word": "le",
+      "start": 37.56,
+      "end": 38.32
+     },
+     {
+      "word": "gioie",
+      "start": 38.32,
+      "end": 38.78
+     },
+     {
+      "word": "che",
+      "start": 38.78,
+      "end": 39.0
+     },
+     {
+      "word": "poi",
+      "start": 39.0,
+      "end": 39.32
+     },
+     {
+      "word": "ci",
+      "start": 39.32,
+      "end": 39.98
+     },
+     {
+      "word": "sono",
+      "start": 39.98,
+      "end": 40.36
+     },
+     {
+      "word": "dentro",
+      "start": 40.36,
+      "end": 40.94
+     },
+     {
+      "word": "quelle",
+      "start": 40.94,
+      "end": 41.94
+     },
+     {
+      "word": "cose.",
+      "start": 41.94,
+      "end": 42.24
+     }
+    ],
+    "id": 5,
+    "start": 35.98,
+    "end": 42.24,
+    "text": "tutte le sofferenze, tutte le gioie che poi ci sono dentro quelle cose."
+   }
+  ]
+ }
+}

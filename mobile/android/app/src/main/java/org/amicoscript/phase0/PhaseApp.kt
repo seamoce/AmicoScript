@@ -10,6 +10,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Resources
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -18,10 +19,12 @@ import android.os.PersistableBundle
 import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,10 +88,18 @@ internal class PhaseApp : Application() {
         val restored = runCatching { recoverLibraryBackup(it, { journal }) }.isSuccess
         val cleared = runCatching { cleanBackupSave(it) }.isSuccess
         if (!restored || !cleared) notice(NoticeKind.Error, R.string.backup_cleanup_failed)
+        example.recover(it)
     } }
     private val reportedUnreadableClip = java.util.concurrent.atomic.AtomicBoolean()
     fun libraryClips(): List<Clip> = clips.list {
         if (reportedUnreadableClip.compareAndSet(false, true)) notice(NoticeKind.Error, R.string.backup_library_unreadable)
+    }
+    private val example by lazy {
+        val eligible = runCatching { packageManager.getPackageInfo(packageName, 0) }.getOrNull()?.let { info ->
+            isNewExampleInstall(info.firstInstallTime, info.lastUpdateTime, preferences.getBoolean("welcomed", false))
+        } ?: false
+        journal.initializeExampleOffer(eligible)
+        ExampleRecording(journal) { assets.open(it) }
     }
     val models by lazy {
         Models(this, File(noBackupFilesDir, "models")).also { store ->
@@ -165,6 +176,57 @@ internal class PhaseApp : Application() {
     fun notice(kind: NoticeKind, message: String) { notices.value = Notice(message, kind) }
 
     fun changed() { revision.update { it + 1 } }
+
+    /** The caller decides when to show the offer; checking never adds a recording. */
+    suspend fun canOfferExample(): Boolean = withContext(Dispatchers.IO) { example.canOffer() }
+    suspend fun declineExample(): Boolean = withContext(Dispatchers.IO) { example.decline() }
+    val exampleLanguage get() = Resources.getSystem().configuration.locales[0].language
+
+    /** Returns what the caller can open via [selection]; null if unavailable or already deleted. */
+    suspend fun acceptExample(): Selection? = withContext(Dispatchers.IO) {
+        example.accept(clips, exampleLanguage)
+    }
+
+    private val exampleReply = MutableStateFlow<ExampleAnswer>(ExampleAnswer.Awaiting)
+    val exampleAnswer = exampleReply.asStateFlow()
+
+    /** Keep the button busy and open the result even if the activity is recreated while saving. */
+    fun answerExample(accept: Boolean) {
+        val before = exampleReply.value
+        if (before != ExampleAnswer.Awaiting && before != ExampleAnswer.Failed) return
+        if (!exampleReply.compareAndSet(before, ExampleAnswer.Saving)) return
+        notices.value = null
+        main.launch {
+            try {
+                exampleReply.value = if (accept) {
+                    val recording = requireNotNull(acceptExample())
+                    selection.value = recording
+                    ExampleAnswer.Opening(recording)
+                } else {
+                    declineExample()
+                    ExampleAnswer.Declined
+                }
+                changed()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                notice(NoticeKind.Error, if (accept) R.string.example_add_failed else R.string.example_no_failed)
+                exampleReply.value = ExampleAnswer.Failed
+            } finally {
+                exampleReply.compareAndSet(ExampleAnswer.Saving, ExampleAnswer.Awaiting)
+            }
+        }
+    }
+
+    fun finishExampleAnswer(answer: ExampleAnswer, loadFailed: Boolean) {
+        if (answer !is ExampleAnswer.Opening && answer != ExampleAnswer.Declined) return
+        if (!exampleReply.compareAndSet(answer, ExampleAnswer.Answered)) return
+        if (loadFailed && answer is ExampleAnswer.Opening && selection.compareAndSet(answer.selection, Selection())) {
+            notice(NoticeKind.Error, R.string.example_open_failed)
+            changed()
+        }
+    }
+
     fun select(clip: Clip, review: Review) { selection.value = Selection(clip.id, review = review); changed() }
     fun claim(kind: String, label: String): String? {
         val id = UUID.randomUUID().toString()
@@ -338,6 +400,7 @@ internal class PhaseApp : Application() {
     fun export(runId: String, uri: Uri, includeText: Boolean) {
         local("export", getString(R.string.measurements_saving), getString(R.string.measurements_failed)) {
             val run = requireNotNull(journal.run(runId))
+            check(!run.isExample)
             val clip = requireNotNull(clips.get(run.clip))
             val model = models.get(run.model)
             val attempts = journal.attempts(run.id)

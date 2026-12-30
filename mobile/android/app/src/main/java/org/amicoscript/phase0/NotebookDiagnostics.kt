@@ -49,7 +49,7 @@ internal fun NotebookDiagnostics(app: PhaseApp, runId: String?, choice: String, 
     val data by produceState<Measurement?>(null, runId, choice, revision) {
         value = withContext(Dispatchers.IO) {
             runCatching {
-                val run = if (runId == null) app.journal.latestRun() else app.journal.run(runId)
+                val run = if (runId == null) app.journal.latestTranscriptionRun() else app.journal.run(runId)?.takeUnless(Run::isExample)
                 val attempts = run?.let { app.journal.attempts(it.id) }.orEmpty()
                 val model = app.models.items.firstOrNull { it.id == (run?.model ?: choice) }
                 val setup = attempts.firstOrNull()?.optJSONObject("modelPreparation")
