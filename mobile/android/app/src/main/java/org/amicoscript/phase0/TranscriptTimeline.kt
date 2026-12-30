@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -40,7 +41,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -58,14 +61,14 @@ internal const val TIMELINE_MIN_LINES = 40
 private const val LINGER_MILLIS = 1500L
 private const val HOLD_MILLIS = 150L
 private val pillWidth = 24.dp
+/** What the finger can take. The pill itself is as high as it is wide. */
 private val pillHeight = 48.dp
 private val reachWidth = 48.dp
 /** The free space right of the words: 16 of list margin and 12 of row padding. */
 private val edgeWidth = 28.dp
 private val labelRoom = 22.dp
-/** How far the time stays from the pill, to the side and above: a finger covers what is nearer. */
-private val fingerSide = 64.dp
-private val fingerAbove = 56.dp
+/** How far from the edge the held pill floats: a finger covers what is nearer. */
+private val fingerReach = 72.dp
 
 /** The part of a transcript row on screen, in pixels from the top of the track, and the time it stands for. */
 internal data class RowSpan(val from: Double, val to: Double, val top: Float, val bottom: Float)
@@ -130,6 +133,12 @@ internal fun timeBeside(rows: List<RowSpan>, track: Float, duration: Double, nea
     return if (best.isNaN()) near.coerceIn(0.0, duration) else best.coerceIn(0.0, duration)
 }
 
+/**
+ * The finger rarely takes the pill by its middle. Each movement [by] also closes up to half its length of the [gap] between
+ * them, so they end on the same line and the text never jumps. It is what to add to the movement.
+ */
+internal fun catchUp(by: Float, gap: Float): Float = gap.coerceIn(-abs(by) / 2, abs(by) / 2)
+
 /** Minutes between two labels: the smallest step that leaves [gap] between them. */
 internal fun minuteStep(duration: Double, track: Float, gap: Float): Int {
     if (track <= 0f) return 30
@@ -155,6 +164,9 @@ internal class TranscriptTimeline(private val list: LazyListState, private val s
         private set
     /** Stays after letting go, so the time above can fade out unchanged. */
     var heldTime by mutableDoubleStateOf(0.0)
+        private set
+    /** From the held time on the track to the finger. Stays after letting go, so the pill can go back from there. */
+    var gap by mutableFloatStateOf(0f)
         private set
     private var target by mutableStateOf<Double?>(null)
 
@@ -190,15 +202,19 @@ internal class TranscriptTimeline(private val list: LazyListState, private val s
 
     fun show() { shown = true }
     fun hide() { if (!held) shown = false }
-    fun grab() {
+    /** [finger] counts from the top of the track. */
+    fun grab(finger: Float) {
         heldTime = time
+        gap = finger - place(heldTime, track)
         target = null
         held = true
         shown = true
     }
     fun drag(by: Float) {
         if (by == 0f || track <= 0f) return
-        heldTime = (heldTime + by / track * duration).coerceIn(0.0, duration)
+        val caught = catchUp(by, gap)
+        gap -= caught
+        heldTime = (heldTime + (by + caught) / track * duration).coerceIn(0.0, duration)
         target = heldTime
     }
     fun release() { held = false }
@@ -289,7 +305,7 @@ internal fun Modifier.timelineTouch(timeline: TranscriptTimeline, enabled: Boole
             } ?: true // Held still.
             if (!taken) return@awaitEachGesture
             onGrab()
-            timeline.grab()
+            timeline.grab(y - timeline.inset)
             try {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -305,7 +321,10 @@ internal fun Modifier.timelineTouch(timeline: TranscriptTimeline, enabled: Boole
         }
     }
 
-/** The pill with the minute; held, it opens into the minutes of the whole recording. Everything that moves is only drawn. */
+/**
+ * The pill with the minute. Held, the same pill widens to the full time and floats out from under the finger, on its line, tied to
+ * the time it stands for on the track, which shows the minutes of the whole recording. Everything that moves is only drawn.
+ */
 @Composable
 internal fun TimelineHandle(timeline: TranscriptTimeline, moments: List<Moment>, playback: () -> Long, enabled: Boolean, onMove: () -> Unit, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
@@ -315,7 +334,8 @@ internal fun TimelineHandle(timeline: TranscriptTimeline, moments: List<Moment>,
     val shown = animateFloatAsState(if (timeline.shown) 1f else 0f, tween(200), label = "timeline")
     val open = animateFloatAsState(if (timeline.held) 1f else 0f, tween(200), label = "timeline held")
     val style = remember { TextStyle(fontFamily = plexMono, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium) }
-    val heldStyle = remember { TextStyle(fontFamily = plexMono, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+    val heldStyle = remember { TextStyle(fontFamily = plexMono, fontSize = 21.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold) }
+    val tie = remember { Path() }
     val measurer = rememberTextMeasurer(cacheSize = 64)
     val minutes = ceil(timeline.duration / 60).toInt()
     val density = LocalDensity.current
@@ -361,20 +381,42 @@ internal fun TimelineHandle(timeline: TranscriptTimeline, moments: List<Moment>,
             }
             timeline.mark(playback() / 1000.0, track)?.let { drawCircle(colors.primary, 4.dp.toPx(), Offset(right - 3.dp.toPx(), it), alpha = line) }
         }
-        val left = right - 2.dp.toPx() - pillWidth.toPx()
-        drawRoundRect(lerp(colors.onSurfaceVariant, colors.primary, open.value), Offset(left, middle - half), Size(pillWidth.toPx(), half * 2),
-            CornerRadius(pillWidth.toPx() / 2), alpha = alpha)
-        if (numbers) {
-            val text = measurer.measure(((timeline.origin + time) / 60).toInt().toString(), style)
-            drawText(text, colors.onPrimary, Offset(left + (pillWidth.toPx() - text.size.width) / 2, middle - text.size.height / 2f), alpha = alpha)
-        }
+        val out = open.value
+        // The longest time decides the size, so it never changes under the finger.
+        val longest = measurer.measure(notebookTime(end), heldStyle).size
+        val rest = pillWidth.toPx()
+        val restWide = if (numbers) maxOf(rest, measurer.measure((end / 60).toInt().toString(), style).size.width + 6.dp.toPx()) else rest
+        val pill = Size(lerp(restWide, longest.width + 26.dp.toPx(), out), lerp(rest, longest.height + 16.dp.toPx(), out))
+        val side = right - lerp(2.dp, fingerReach, out).toPx()
+        val finger = (timeline.place(timeline.heldTime, track) + timeline.gap).coerceIn(pill.height / 2, maxOf(pill.height / 2, track - pill.height / 2))
+        val center = Offset(side - pill.width / 2, lerp(middle, finger, out))
+        val color = lerp(colors.onSurfaceVariant, colors.primary, out)
         if (line > 0f) {
-            // The finger hides the pill, so the time also shows beside and above it.
-            val text = measurer.measure(notebookTime(timeline.origin + timeline.heldTime), heldStyle)
-            val bubble = Size(text.size.width + 28.dp.toPx(), text.size.height + 16.dp.toPx())
-            val corner = Offset(right - fingerSide.toPx() - bubble.width, maxOf(0f, middle - fingerAbove.toPx() - bubble.height / 2))
-            drawRoundRect(colors.primary, corner, bubble, CornerRadius(bubble.height / 2), alpha = line)
-            drawText(text, colors.onPrimary, corner + Offset(14.dp.toPx(), 8.dp.toPx()), alpha = line)
+            // A thin string, a little wider at the pill. On the track it points at the exact time.
+            val knot = Offset(right - 3.dp.toPx(), timeline.place(time, track))
+            val thin = 1.25.dp.toPx()
+            val neck = pill.height * .12f
+            val from = side - 3.dp.toPx()
+            val bend = lerp(from, knot.x, .45f)
+            tie.rewind()
+            tie.moveTo(from, center.y - neck)
+            tie.cubicTo(bend, center.y - thin, bend, knot.y - thin, knot.x, knot.y - thin)
+            tie.lineTo(knot.x, knot.y + thin)
+            tie.cubicTo(bend, knot.y + thin, bend, center.y + thin, from, center.y + neck)
+            tie.close()
+            drawPath(tie, color, alpha = line)
+            drawCircle(color, 4.dp.toPx(), knot, alpha = line)
+        }
+        drawRoundRect(color, Offset(center.x - pill.width / 2, center.y - pill.height / 2), pill, CornerRadius(pill.height / 2), alpha = alpha)
+        val at = timeline.origin + time
+        // One number leaves before the other comes.
+        if (numbers && out < .4f) {
+            val text = measurer.measure((at / 60).toInt().toString(), style)
+            drawText(text, colors.onPrimary, center - Offset(text.size.width / 2f, text.size.height / 2f), alpha = alpha * (1 - out / .4f))
+        }
+        if (out > .4f) {
+            val text = measurer.measure(notebookTime(at), heldStyle)
+            drawText(text, colors.onPrimary, center - Offset(text.size.width / 2f, text.size.height / 2f), alpha = alpha * (out - .4f) / .6f)
         }
     })
 }

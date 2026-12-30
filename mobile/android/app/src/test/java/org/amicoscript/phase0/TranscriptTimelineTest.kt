@@ -94,6 +94,16 @@ class TranscriptTimelineTest {
         assertEquals(0.0, timeBeside(listOf(RowSpan(1.0, 2.0, 0f, 10f)), 0f, duration, 0.0), 0.0)
     }
 
+    @Test fun theHandleReachesTheFingerWithoutAJump() {
+        assertEquals(0f, catchUp(0f, 20f), 0f) // Held still, nothing moves.
+        assertEquals(4f, catchUp(8f, 20f), 0f)
+        assertEquals(-4f, catchUp(8f, -20f), 0f) // Slower, but never backwards.
+        assertEquals(1f, catchUp(-8f, 1f), 0f)
+        var gap = 20f
+        repeat(10) { gap -= catchUp(-6f, gap) }
+        assertEquals(0f, gap, 0f)
+    }
+
     @Test fun labelsUseTheSmallestStepThatFits() {
         assertEquals(5, minuteStep(2832.0, 564f, 40f)) // 47:12 on a phone, as designed.
         assertEquals(10, minuteStep(2832.0, 208f, 40f)) // The same on its side.
