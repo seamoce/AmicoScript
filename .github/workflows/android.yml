@@ -1,0 +1,59 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['mobile/android/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['mobile/android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request replaces the run in progress. Every push to main is checked.
+concurrency:
+  group: android-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Unit tests and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile/android
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            mobile/android/**/*.gradle.kts
+            mobile/android/gradle/wrapper/gradle-wrapper.properties
+
+      # Not in Git: the speech library the app compiles against. The script checks every SHA-256.
+      - name: Download native libraries
+        run: ./Tools/bootstrap-native.sh
+
+      # No signing key, no device and no native build: these tasks need none of them.
+      - name: Unit tests and lint
+        run: ./gradlew --continue :app:testDebugUnitTest :app:lintRelease
+
+      - name: Keep the reports of a failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-reports
+          path: |
+            mobile/android/app/build/reports/tests/
+            mobile/android/app/build/reports/lint-results-release.*
+          if-no-files-found: ignore
+          retention-days: 7
