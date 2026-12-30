@@ -46,7 +46,9 @@ internal const val MIC_NOTIFICATION = 31
 internal data class Operation(val id: String, val kind: String, val message: String, val fraction: Float? = null, val pausing: Boolean = false,
                               val separating: Boolean = false)
 internal enum class NoticeKind { Success, Error, Info }
-internal data class Notice(val message: String, val kind: NoticeKind)
+internal data class Notice(val message: String, val kind: NoticeKind, val summarizedOn: SettingsPage? = null) {
+    fun duplicates(page: SettingsPage?) = page != null && page == summarizedOn
+}
 internal enum class Review { Imported, Shared, Recorded }
 internal data class Selection(val clip: String? = null, val run: String? = null, val review: Review? = null, val line: Int? = null)
 
@@ -83,6 +85,17 @@ internal class PhaseApp : Application() {
         get() = visibility.value
         set(value) { visibility.value = value }
     var onHidden: (() -> Unit)? = null // main thread only; bound to current service instance
+    val clips by lazy { Clips(File(noBackupFilesDir, "clips")).also {
+        it.cleanStaging()
+        val restored = runCatching { recoverLibraryBackup(it, { journal }) }.isSuccess
+        val cleared = runCatching { cleanBackupSave(it) }.isSuccess
+        if (!restored || !cleared) notice(NoticeKind.Error, R.string.backup_cleanup_failed)
+        example.recover(it)
+    } }
+    private val reportedUnreadableClip = java.util.concurrent.atomic.AtomicBoolean()
+    fun libraryClips(): List<Clip> = clips.list {
+        if (reportedUnreadableClip.compareAndSet(false, true)) notice(NoticeKind.Error, R.string.backup_library_unreadable)
+    }
     private val example by lazy {
         val eligible = runCatching { packageManager.getPackageInfo(packageName, 0) }.getOrNull()?.let { info ->
             isNewExampleInstall(info.firstInstallTime, info.lastUpdateTime, preferences.getBoolean("welcomed", false))
@@ -90,7 +103,6 @@ internal class PhaseApp : Application() {
         journal.initializeExampleOffer(eligible)
         ExampleRecording(journal) { assets.open(it) }
     }
-    val clips by lazy { Clips(File(noBackupFilesDir, "clips")).also { it.cleanStaging(); example.recover(it) } }
     val models by lazy {
         Models(this, File(noBackupFilesDir, "models")).also { store ->
             if (!store.cleanStaging()) notice(NoticeKind.Error, R.string.model_cleanup_failed)
@@ -105,6 +117,18 @@ internal class PhaseApp : Application() {
         }
     }
     private val removals by lazy { ClipRemoval(clips, drafts, journal) }
+    private val libraryBackup by lazy { LibraryBackup(clips, journal, { drafts.getPending(it) != null }) }
+    private val backupOperations = BackupOperations(this) { libraryBackup }
+    val backupRestoreResult get() = backupOperations.result
+    val backupProgress get() = backupOperations.progress
+    fun openBackupPage() = backupOperations.clearResult()
+
+    /** Use a fresh CreateDocument URI to save, and an OpenDocument URI to restore. */
+    fun saveBackup(uri: Uri): Boolean = backupOperations.save(uri)
+    fun restoreBackup(uri: Uri): Boolean = backupOperations.restore(uri)
+    fun cancelBackup(): Boolean = backupOperations.cancel()
+    suspend fun backupSizeEstimate(): Long? = withContext(Dispatchers.IO) { runCatching { libraryBackup.estimateBytes() }.getOrNull() }
+
     val notifications get() = getSystemService(NotificationManager::class.java)
 
     private val mainProcess get() = Application.getProcessName() == packageName
@@ -151,7 +175,9 @@ internal class PhaseApp : Application() {
     fun notice(kind: NoticeKind, @StringRes message: Int, vararg args: Any) =
         notice(kind, if (args.isEmpty()) getString(message) else getString(message, *args))
 
-    fun notice(kind: NoticeKind, message: String) { notices.value = Notice(message, kind) }
+    fun notice(kind: NoticeKind, message: String, summarizedOn: SettingsPage? = null) {
+        notices.value = Notice(message, kind, summarizedOn)
+    }
 
     fun changed() { revision.update { it + 1 } }
 

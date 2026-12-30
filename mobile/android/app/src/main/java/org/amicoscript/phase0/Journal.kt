@@ -31,7 +31,7 @@ internal data class ReaderNotes(val edit: Long = 0, val summary: SummaryNotes? =
                                 val summaryDeclined: Boolean = false)
 
 /** A checkpoint row and its cursor advance in one SQLite transaction. No service callback is needed for recovery. */
-internal class Journal(file: File) : AutoCloseable {
+internal class Journal(private val file: File) : AutoCloseable {
     private val db = SQLiteDatabase.openDatabase(file, SQLiteDatabase.OpenParams.Builder()
         .addOpenFlags(SQLiteDatabase.CREATE_IF_NECESSARY or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)
         .setSynchronousMode("FULL").build())
@@ -58,6 +58,8 @@ internal class Journal(file: File) : AutoCloseable {
         // Bookmarks and notes belong to the clip, by audio time, so a new run or a correction keeps them.
         db.execSQL("CREATE TABLE IF NOT EXISTS clip_moments(id TEXT PRIMARY KEY NOT NULL, clip TEXT NOT NULL, at REAL NOT NULL, bookmarked INTEGER NOT NULL, name TEXT, note TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL)")
         db.execSQL("CREATE INDEX IF NOT EXISTS clip_moments_by_clip ON clip_moments(clip, at)")
+        // A local crash receipt for publishing a restore. It is not part of the backup format.
+        db.execSQL("CREATE TABLE IF NOT EXISTS library_restore_commit(token TEXT PRIMARY KEY NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS example_offer(id INTEGER PRIMARY KEY CHECK(id=1), state TEXT NOT NULL)")
     }
     val organization = Organization(db)
@@ -343,6 +345,47 @@ internal class Journal(file: File) : AutoCloseable {
             db.delete("windows", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("runs", "clip=?", args)
             organization.forget(clip)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    fun backupBytes() = file.length() + File(file.path + "-wal").length()
+
+    /** One SQLite snapshot per recording. Hand records to the writer one run at a time. */
+    fun backupRows(clip: String, active: () -> Unit, write: (String?, JSONObject) -> Unit): List<String> {
+        db.beginTransactionNonExclusive()
+        try {
+            val runs = runsFor(clip).asReversed().map { backupId(it.id) }
+            backupCheck(runs.size <= BACKUP_RUNS)
+            write(null, readBackupRows(db, clip, null, active))
+            for (run in runs) {
+                active()
+                write(run, readBackupRows(db, clip, run, active))
+            }
+            db.setTransactionSuccessful()
+            return runs
+        } finally { db.endTransaction() }
+    }
+
+    fun committedBackup(token: String): Boolean {
+        val cursor = db.rawQuery("SELECT 1 FROM library_restore_commit WHERE token=?", arrayOf(token))
+        try { return cursor.moveToFirst() } finally { cursor.close() }
+    }
+
+    fun restoreBackup(token: String?, folders: List<Folder>, active: () -> Unit = {},
+                      install: ((String, BackupClipData) -> Unit, (String, String, JSONObject) -> Unit) -> Unit) {
+        db.beginTransactionNonExclusive()
+        try {
+            val placed = organization.restoreFolders(folders, active)
+            install({ clip, data ->
+                insertBackupRows(db, clip, data.records, null, active)
+                organization.restoreLinks(clip, data.folder?.let(placed::getValue), data.tags, active)
+            }, { clip, run, rows -> insertBackupRows(db, clip, rows, run, active) })
+            // Exactly one token. It is committed with the rows, not with the filesystem renames.
+            if (token != null) {
+                db.delete("library_restore_commit", null, null)
+                db.execSQL("INSERT INTO library_restore_commit(token) VALUES (?)", arrayOf(token))
+            }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
     }

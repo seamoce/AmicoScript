@@ -50,7 +50,11 @@ internal const val RECORDING_NAME = "Recording · "
 private val fileExtension = Regex("\\.[A-Za-z0-9]{1,5}$")
 
 /** A published directory is the import receipt. No URI grants or content provider are needed after publication. */
-internal class Clips(private val root: File) {
+internal class Clips(internal val root: File) {
+    // If filesystem recovery itself fails, never show recordings whose restore did not commit.
+    private val backupHidden = mutableSetOf<String>()
+    @Synchronized fun hideIncompleteBackup(ids: Collection<String>) { backupHidden.addAll(ids) }
+    @Synchronized fun forgetIncompleteBackup(ids: Collection<String>) { backupHidden.removeAll(ids.toSet()) }
     init { check(root.mkdirs() || root.isDirectory) }
     private fun valid(id: String) = runCatching { UUID.fromString(id).toString() }.getOrNull() == id
     private fun removalPath(id: String): File {
@@ -78,7 +82,7 @@ internal class Clips(private val root: File) {
     }
 
     @Synchronized fun get(id: String): Clip? {
-        if (!valid(id)) return null
+        if (!valid(id) || id in backupHidden) return null
         val dir = File(root, id)
         return if (dir.isDirectory) read(id, dir) else null
     }
@@ -128,7 +132,16 @@ internal class Clips(private val root: File) {
         }
         return waveLevels(bytes)
     }
-    fun list(): List<Clip> = root.listFiles().orEmpty().sortedByDescending(File::lastModified).mapNotNull { get(it.name) }
+    @Synchronized fun backupCandidates(): List<File> = root.listFiles().orEmpty()
+        .filter { it.isDirectory && valid(it.name) && it.name !in backupHidden }.sortedByDescending(File::lastModified)
+
+    fun list(onUnreadable: ((Exception) -> Unit)? = null): List<Clip> = backupCandidates().mapNotNull {
+        try { get(it.name) } catch (e: Exception) {
+            if (onUnreadable == null) throw e
+            onUnreadable(e)
+            null
+        }
+    }
 
     fun importUri(resolver: ContentResolver, uri: Uri, fallbackName: String): Clip {
         require(uri.scheme == ContentResolver.SCHEME_CONTENT)

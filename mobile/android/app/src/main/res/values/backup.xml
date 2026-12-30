@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_title">Backup</string>
+    <string name="backup_from_here">From this phone</string>
+    <string name="backup_other_phone">On another phone</string>
+    <string name="backup_save_title">Save everything to a file</string>
+    <string name="backup_save_detail">Recordings, transcripts, corrections, notes, folders and tags. You choose where to save it.</string>
+    <plurals name="backup_recordings">
+        <item quantity="one">%d recording</item>
+        <item quantity="other">%d recordings</item>
+    </plurals>
+    <string name="backup_estimate">about %s</string>
+    <string name="backup_save">Save backup</string>
+    <string name="backup_privacy">The file has no password. Anyone who opens it can listen to and read everything. Models and voice profiles are not included.</string>
+    <string name="backup_restore_title">Restore from a file</string>
+    <string name="backup_restore_detail">Move the file to your new phone, install AmicoScript and open it from here. Anything already there stays as it is.</string>
+    <string name="backup_choose">Choose file</string>
+    <string name="backup_saving_count">Saving %1$d of %2$d</string>
+    <string name="backup_restoring_count">Restoring %1$d of %2$d</string>
+    <string name="backup_restored_title">Backup restored</string>
+    <plurals name="backup_added">
+        <item quantity="one">I added %d recording.</item>
+        <item quantity="other">I added %d recordings.</item>
+    </plurals>
+    <plurals name="backup_skipped">
+        <item quantity="one">%d was already there and stayed as it was.</item>
+        <item quantity="other">%d were already there and stayed as they were.</item>
+    </plurals>
+    <string name="backup_added_none">I didn’t add any recordings.</string>
+    <string name="backup_restored_empty">There were no recordings in the backup.</string>
+    <string name="backup_counts">%1$s %2$s</string>
+    <string name="backup_go_library">Go to library</string>
+    <string name="backup_filename">AmicoScript %s.zip</string>
+    <string name="backup_busy">Finish or pause the current operation, then try again.</string>
+    <string name="backup_library_unreadable">Couldn’t read some recordings.</string>
+    <plurals name="backup_save_partial">
+        <item quantity="one">Backup saved, but %d recording was left out.</item>
+        <item quantity="other">Backup saved, but %d recordings were left out.</item>
+    </plurals>
+    <string name="backup_saving">Saving your backup…</string>
+    <string name="backup_reading">Reading the backup…</string>
+    <string name="backup_restoring">Restoring recordings…</string>
+    <string name="backup_finishing">Finishing…</string>
+    <string name="backup_canceling">Canceling…</string>
+    <string name="backup_canceled">Backup stopped.</string>
+    <string name="backup_saved">Backup saved.</string>
+    <string name="backup_save_failed">Couldn’t save the backup.</string>
+    <string name="backup_restore_failed">Couldn’t restore the backup.</string>
+    <string name="backup_invalid">This backup is damaged or isn’t an AmicoScript backup.</string>
+    <string name="backup_newer">Update AmicoScript to open this backup.</string>
+    <string name="backup_no_space">There isn’t enough space for the backup.</string>
+    <string name="backup_cleanup_failed">Couldn’t finish cleaning up the restore.</string>
+</resources>

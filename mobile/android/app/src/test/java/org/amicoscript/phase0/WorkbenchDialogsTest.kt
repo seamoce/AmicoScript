@@ -11,6 +11,15 @@ class WorkbenchDialogsTest {
         assertFalse(canShowWorkbenchNotice(focused = true, page = null, introduction = true))
     }
 
+    @Test fun restoreSuccessIsRedundantOnlyWhereItsSummaryIsAlreadyShown() {
+        val success = Notice("I added 4 recordings.", NoticeKind.Success, summarizedOn = SettingsPage.Backup)
+        assertTrue(success.duplicates(SettingsPage.Backup))
+        assertFalse(success.duplicates(SettingsPage.Home))
+        assertFalse(success.duplicates(null))
+        val error = Notice("This backup is damaged.", NoticeKind.Error)
+        assertFalse(error.duplicates(SettingsPage.Backup))
+    }
+
     @Test fun automaticNewsNeedsTheLibraryAndItsWindowToBeReady() {
         assertTrue(libraryFreeForNews(recordVisible = true, uncovered = true, introducing = false, asking = false))
         assertFalse(libraryFreeForNews(recordVisible = false, uncovered = true, introducing = false, asking = false))
