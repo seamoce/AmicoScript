@@ -42,45 +42,40 @@ import kotlin.math.sin
 @Composable
 internal fun GuideDemo(app: PhaseApp, palette: ReadingPalette, models: List<Model>, tip: Tip, leave: () -> Unit) {
     var done by rememberSaveable(tip) { mutableStateOf(false) }
-    var turn by rememberSaveable(tip) { mutableIntStateOf(0) }
-    val targets = remember(tip, turn) { TipTargets() }
+    val targets = remember(tip) { TipTargets() }
     /** The finger is moving the text, so the screen must be seen. */
-    var moving by remember(tip, turn) { mutableStateOf(false) }
+    var moving by remember(tip) { mutableStateOf(false) }
     val finish = { done = true }
     BackHandler(done, leave)
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).clearAndSetSemantics { }) {
             // No Scaffold here to set it, and the default is black in the dark theme too.
             CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-                key(tip, turn) { Example(app, palette, models, tip, targets, done, { moving = it }, finish) }
+                key(tip) { Example(app, palette, models, tip, targets, done, { moving = it }, finish) }
             }
         }
         if (done) Spacer(Modifier.fillMaxSize().pointerInput(Unit) { })
-        else key(turn) { Spotlight(tip, targets, R.string.guide_show, finish, leave, dark = !moving, closeLabel = R.string.close, onLit = finish) }
+        else Spotlight(tip, targets, R.string.guide_show, finish, leave, dark = !moving, closeLabel = R.string.close, onLit = finish)
         // At the top when it would cover what was in the light. Settled with its first size, before it can be seen.
-        var top by remember(turn) { mutableStateOf(false) }
+        var top by remember(tip) { mutableStateOf(false) }
         val screen = LocalWindowInfo.current.containerSize.height
         AnimatedVisibility(done, Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter).onSizeChanged { size ->
             top = targets[tip]?.let { it.control.bottom > screen - size.height } == true
         }, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
-            DemoResult(tip, again = { done = false; turn++ }, leave)
+            DemoResult(tip, leave)
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DemoResult(tip: Tip, again: () -> Unit, leave: () -> Unit) {
+private fun DemoResult(tip: Tip, leave: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Surface(Modifier.safeDrawingPadding().padding(16.dp).widthIn(max = 480.dp).fillMaxWidth(), shape = cardShape, color = colors.inverseSurface, contentColor = colors.inverseOnSurface, shadowElevation = 6.dp) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(tip.done ?: tip.detail), Modifier.focusRequester(focus).focusable(), style = MaterialTheme.typography.titleMedium)
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                TextButton(again, Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.textButtonColors(contentColor = colors.inverseOnSurface)) { Text(stringResource(R.string.retry)) }
-                Button(leave, Modifier.heightIn(min = 48.dp), colors = cobaltButton()) { Text(stringResource(R.string.guide_back)) }
-            }
+            Button(leave, Modifier.align(Alignment.End).heightIn(min = 48.dp), colors = cobaltButton()) { Text(stringResource(R.string.guide_close_example)) }
         }
     }
 }

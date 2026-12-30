@@ -17,7 +17,7 @@
     <string name="guide_tidy">Keep things in order</string>
     <string name="guide_help">Ask for help</string>
     <string name="guide_show">Show me</string>
-    <string name="guide_back">Go back</string>
+    <string name="guide_close_example">Close example</string>
     <string name="guide_step">%1$d of %2$d</string>
     <string name="tip_listen_title">Hear a sentence again</string>
     <string name="tip_listen_detail">Tap a line: the audio starts from there.</string>

@@ -17,7 +17,7 @@
     <string name="guide_tidy">Mettere in ordine</string>
     <string name="guide_help">Chiedere aiuto</string>
     <string name="guide_show">Fammi vedere</string>
-    <string name="guide_back">Torna indietro</string>
+    <string name="guide_close_example">Chiudi l’esempio</string>
     <string name="guide_step">%1$d di %2$d</string>
     <string name="tip_listen_title">Riascolta una frase</string>
     <string name="tip_listen_detail">Tocca una riga: l’audio riparte da lì.</string>
