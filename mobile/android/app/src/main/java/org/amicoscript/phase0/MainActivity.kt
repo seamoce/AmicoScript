@@ -703,11 +703,12 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     page == SettingsPage.License -> license.label()
                     else -> page?.let { stringResource(it.title) }
                 }
-                if (title != null) TopAppBar(title = { Text(title) }, colors = if (modelScene)
+                // key(dark) remounts the bar on a theme flip: its container colour snaps with the theme, while its own spring still eases modelScene in and out.
+                if (title != null) key(dark) { TopAppBar(title = { Text(title) }, colors = if (modelScene)
                     TopAppBarDefaults.topAppBarColors(containerColor = reading.field, titleContentColor = Color.White, navigationIconContentColor = Color.White)
                     else TopAppBarDefaults.topAppBarColors(), navigationIcon = {
                     NotebookIconButton(Glyph.Back, R.string.back, screenBack().enabled, back)
-                }) else Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).drawBehind {
+                }) } else Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).drawBehind {
                     drawRect(reading.field, alpha = motion.listening)
                     drawRect(reading.field, size = size.copy(height = size.height * (motion.cover / .12f).coerceIn(0f, 1f))) // The player follows it down.
                     climbingSheet?.let { sheet ->
