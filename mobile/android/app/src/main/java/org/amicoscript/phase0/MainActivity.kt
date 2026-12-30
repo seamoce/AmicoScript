@@ -286,7 +286,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                Snapshot(loadFailed = true)
+                Snapshot(selection = wanted, loadFailed = true)
             }
         }
     }
@@ -617,8 +617,16 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         if (!exampleWindow.available) exampleOpened = false
         else if (exampleReady) exampleOpened = true
     }
-    // Once open, its own window takes focus and can show a notice without dismissing the question.
-    val showExample = exampleOpened && exampleWindow.available
+    // The question owns its window until the selected reader is ready behind it and the sheet has animated away.
+    val openingExample = exampleAnswer as? ExampleAnswer.Opening
+    var exampleReplaced by remember(openingExample) { mutableStateOf(false) }
+    LaunchedEffect(openingExample, wanted) {
+        // Observe the current selection after both app flows have had a chance to deliver their updates.
+        if (openingExample != null) exampleReplaced = app.selection.value != openingExample.selection
+    }
+    val exampleLoad = openingExample?.readerLoad(state.selection, state.clip?.id, state.run?.id, state.loadFailed, exampleReplaced)
+    val examplePresentation = exampleWindow.presentation(exampleOpened, exampleAnswer, exampleLoad)
+    val showExample = examplePresentation != ExampleOfferPresentation.Hidden
     var exampleFocused by remember { mutableStateOf(false) }
     val tipsNow = tipsAllowed(introducing, working = op != null || pausedDraft != null, interrupted = interrupted || showExample || exampleReady)
     tips.Watch(preferences, tipPlace,
@@ -1015,8 +1023,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 preferences.edit { remove("model") }
             }
         }
-        if (showExample) ExampleOfferSheet(italianAudio = app.exampleLanguage == "it", answer = exampleAnswer,
-            decline = { app.answerExample(accept = false) }, accept = { app.answerExample(accept = true) }, notice = { modifier ->
+        if (showExample) ExampleOfferSheet(italianAudio = app.exampleLanguage == "it", presentation = examplePresentation,
+            failed = exampleAnswer == ExampleAnswer.Failed, decline = { app.answerExample(accept = false) },
+            accept = { app.answerExample(accept = true) },
+            closed = { app.finishExampleAnswer(exampleAnswer, loadFailed = exampleLoad == ExampleReaderLoad.Failed) }, notice = { modifier ->
                 val sheetFocused = LocalWindowInfo.current.isWindowFocused
                 SideEffect { exampleFocused = sheetFocused }
                 noticeHost(modifier)

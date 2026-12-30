@@ -12,7 +12,14 @@ internal const val EXAMPLE_ASSETS = "example"
 internal const val EXAMPLE_MANIFEST = "$EXAMPLE_ASSETS/transcripts.json"
 
 internal enum class ExampleOffer { Unavailable, Offered, Declined, Accepted }
-internal enum class ExampleAnswer { Awaiting, Saving, Failed, Answered }
+internal sealed interface ExampleAnswer {
+    data object Awaiting : ExampleAnswer
+    data object Saving : ExampleAnswer
+    data object Failed : ExampleAnswer
+    data object Declined : ExampleAnswer
+    data class Opening(val selection: Selection) : ExampleAnswer
+    data object Answered : ExampleAnswer
+}
 
 internal fun isNewExampleInstall(firstInstall: Long, lastUpdate: Long, welcomed: Boolean) =
     firstInstall > 0 && firstInstall == lastUpdate && !welcomed

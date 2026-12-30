@@ -15,10 +15,33 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
+
+internal enum class ExampleOfferPresentation { Hidden, Asking, Waiting, Closing }
+internal enum class ExampleReaderLoad { Loading, Ready, Failed, Replaced }
+
+/** A successful store write isn't a loaded reader. Only the snapshot for this selection can finish the handoff. */
+internal fun ExampleAnswer.Opening.readerLoad(snapshot: Selection, clip: String?, run: String?, loadFailed: Boolean,
+                                              replaced: Boolean = false): ExampleReaderLoad = when {
+    replaced -> ExampleReaderLoad.Replaced
+    snapshot != selection -> ExampleReaderLoad.Loading
+    loadFailed || clip != selection.clip || run != selection.run -> ExampleReaderLoad.Failed
+    else -> ExampleReaderLoad.Ready
+}
 
 internal data class ExampleOfferWindow(val eligible: Boolean, val welcomed: Boolean, val empty: Boolean,
                                        val library: Boolean, val interrupted: Boolean) {
     val available get() = eligible && welcomed && empty && library && !interrupted
+
+    fun presentation(opened: Boolean, answer: ExampleAnswer, reader: ExampleReaderLoad? = null): ExampleOfferPresentation = when (answer) {
+        ExampleAnswer.Awaiting, ExampleAnswer.Failed -> if (opened && available) ExampleOfferPresentation.Asking else ExampleOfferPresentation.Hidden
+        ExampleAnswer.Saving -> ExampleOfferPresentation.Waiting
+        is ExampleAnswer.Opening -> if (reader == null || reader == ExampleReaderLoad.Loading)
+            ExampleOfferPresentation.Waiting else ExampleOfferPresentation.Closing
+        ExampleAnswer.Declined -> ExampleOfferPresentation.Closing
+        ExampleAnswer.Answered -> ExampleOfferPresentation.Hidden
+    }
 
     /** Network transfer can carry on behind the library; local setup must finish first. */
     fun ready(libraryFree: Boolean, calm: Boolean, preparation: Preparation?) = available && libraryFree && calm &&
@@ -27,15 +50,24 @@ internal data class ExampleOfferWindow(val eligible: Boolean, val welcomed: Bool
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ExampleOfferSheet(italianAudio: Boolean, answer: ExampleAnswer, decline: () -> Unit, accept: () -> Unit,
-                               notice: @Composable (Modifier) -> Unit) {
+internal fun ExampleOfferSheet(italianAudio: Boolean, presentation: ExampleOfferPresentation, failed: Boolean,
+                               decline: () -> Unit, accept: () -> Unit, closed: () -> Unit, notice: @Composable (Modifier) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val answering = answer == ExampleAnswer.Saving
-    val waiting by rememberUpdatedState(answering)
+    val answering = presentation != ExampleOfferPresentation.Asking
+    val waiting by rememberUpdatedState(presentation == ExampleOfferPresentation.Waiting)
+    val latestClosed by rememberUpdatedState(closed)
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !waiting })
-    // Android can already have slid the sheet away before it asks us to save a dismissal.
-    LaunchedEffect(answer) { if (answer == ExampleAnswer.Failed && !sheet.isVisible) sheet.show() }
-    ModalBottomSheet(onDismissRequest = { if (!waiting) decline() }, sheetState = sheet,
+    LaunchedEffect(presentation, failed) {
+        if (presentation == ExampleOfferPresentation.Closing) {
+            // A gesture or anchor change may interrupt hide(). Still remove the dialog, unless the screen itself was disposed.
+            supervisorScope { launch { sheet.hide() }.join() }
+            latestClosed()
+        } else if (failed && !sheet.isVisible) {
+            // Android can have slid the sheet away before it asks us to save a dismissal.
+            sheet.show()
+        }
+    }
+    ModalBottomSheet(onDismissRequest = { if (!answering) decline() }, sheetState = sheet,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !answering),
         containerColor = colors.surface, scrimColor = colors.scrim.copy(alpha = .32f),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {

@@ -162,10 +162,10 @@ internal class PhaseApp : Application() {
 
     /** Returns what the caller can open via [selection]; null if unavailable or already deleted. */
     suspend fun acceptExample(): Selection? = withContext(Dispatchers.IO) {
-        example.accept(clips, exampleLanguage).also { if (it != null) changed() }
+        example.accept(clips, exampleLanguage)
     }
 
-    private val exampleReply = MutableStateFlow(ExampleAnswer.Awaiting)
+    private val exampleReply = MutableStateFlow<ExampleAnswer>(ExampleAnswer.Awaiting)
     val exampleAnswer = exampleReply.asStateFlow()
 
     /** Keep the button busy and open the result even if the activity is recreated while saving. */
@@ -176,8 +176,14 @@ internal class PhaseApp : Application() {
         notices.value = null
         main.launch {
             try {
-                if (accept) acceptExample()?.let { selection.value = it } else declineExample()
-                exampleReply.value = ExampleAnswer.Answered
+                exampleReply.value = if (accept) {
+                    val recording = requireNotNull(acceptExample())
+                    selection.value = recording
+                    ExampleAnswer.Opening(recording)
+                } else {
+                    declineExample()
+                    ExampleAnswer.Declined
+                }
                 changed()
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -187,6 +193,15 @@ internal class PhaseApp : Application() {
             } finally {
                 exampleReply.compareAndSet(ExampleAnswer.Saving, ExampleAnswer.Awaiting)
             }
+        }
+    }
+
+    fun finishExampleAnswer(answer: ExampleAnswer, loadFailed: Boolean) {
+        if (answer !is ExampleAnswer.Opening && answer != ExampleAnswer.Declined) return
+        if (!exampleReply.compareAndSet(answer, ExampleAnswer.Answered)) return
+        if (loadFailed && answer is ExampleAnswer.Opening && selection.compareAndSet(answer.selection, Selection())) {
+            notice(NoticeKind.Error, R.string.example_open_failed)
+            changed()
         }
     }
 

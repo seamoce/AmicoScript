@@ -24,6 +24,41 @@ class ExampleOfferWindowTest {
         assertTrue(firstLibrary.available)
     }
 
+    @Test fun publishingTheExampleDoesNotUncoverTheEmptyLibraryBeforeTheReaderLoads() {
+        val selected = Selection(EXAMPLE_CLIP, "example-run")
+        val opening = ExampleAnswer.Opening(selected)
+        val noLongerOffered = firstLibrary.copy(eligible = false, library = false)
+        assertEquals(ExampleOfferPresentation.Waiting, noLongerOffered.presentation(opened = false, ExampleAnswer.Saving))
+        val loading = opening.readerLoad(Selection(), null, null, loadFailed = false)
+        assertEquals(ExampleOfferPresentation.Waiting, noLongerOffered.presentation(opened = true, opening, loading))
+        val ready = opening.readerLoad(selected, selected.clip, selected.run, loadFailed = false)
+        assertEquals(ExampleOfferPresentation.Closing, noLongerOffered.presentation(opened = false, opening, ready))
+        assertEquals(ExampleOfferPresentation.Hidden, noLongerOffered.presentation(opened = false, ExampleAnswer.Answered))
+    }
+
+    @Test fun incompleteOrFailedSelectionDoesNotKeepTheSheetAround() {
+        val selected = Selection(EXAMPLE_CLIP, "example-run")
+        val opening = ExampleAnswer.Opening(selected)
+        val noLongerOffered = firstLibrary.copy(eligible = false, library = false)
+        val staleFailure = opening.readerLoad(Selection(), null, null, loadFailed = true)
+        val failed = opening.readerLoad(selected, null, null, loadFailed = true)
+        val missingRun = opening.readerLoad(selected, selected.clip, null, loadFailed = false)
+        val switchedAway = opening.readerLoad(selected, selected.clip, selected.run, loadFailed = false, replaced = true)
+        assertEquals(ExampleReaderLoad.Loading, staleFailure)
+        assertEquals(ExampleReaderLoad.Failed, failed)
+        assertEquals(ExampleReaderLoad.Failed, missingRun)
+        assertEquals(ExampleReaderLoad.Replaced, switchedAway)
+        for (result in listOf(failed, missingRun, switchedAway)) {
+            assertEquals(ExampleOfferPresentation.Closing, noLongerOffered.presentation(opened = true, opening, result))
+        }
+    }
+
+    @Test fun declineKeepsTheSheetMountedUntilTheClosingAnimationFinishes() {
+        val declined = firstLibrary.copy(eligible = false)
+        assertEquals(ExampleOfferPresentation.Closing, declined.presentation(opened = true, ExampleAnswer.Declined))
+        assertEquals(ExampleOfferPresentation.Hidden, declined.presentation(opened = true, ExampleAnswer.Answered))
+    }
+
     @Test fun onlyAnOnlineDownloadCanContinueBehindTheQuestion() {
         val download = Preparation.Working("transcription", online = true)
         assertTrue(firstLibrary.due(preparation = download))
