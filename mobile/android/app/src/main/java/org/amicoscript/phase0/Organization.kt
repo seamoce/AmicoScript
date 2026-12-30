@@ -67,11 +67,35 @@ internal class Organization(private val db: SQLiteDatabase) {
     }
 
     fun createFolder(name: String): Folder = write {
-        val clean = name.replace(blanks, " ").trim()
+        val clean = cleanFolderName(name)
         require(clean.isNotEmpty())
-        if (folders().any { it.name.equals(clean, ignoreCase = true) }) throw FolderExists()
-        Folder(UUID.randomUUID().toString(), clean).also { folder ->
-            db.insertOrThrow("folders", null, ContentValues().apply { put("id", folder.id); put("name", folder.name) })
+        if (folders().any { sameFolderName(it.name, clean) }) throw FolderExists()
+        insertFolder(clean)
+    }
+
+    private fun insertFolder(name: String) = Folder(UUID.randomUUID().toString(), name).also { folder ->
+        db.insertOrThrow("folders", null, ContentValues().apply { put("id", folder.id); put("name", folder.name) })
+    }
+
+    /** Inside the journal restore transaction. The backup's IDs are only keys into this map. */
+    fun restoreFolders(incoming: List<Folder>, active: () -> Unit): Map<String, String> {
+        val local = folders().toMutableList()
+        return incoming.associate { folder ->
+            active()
+            val name = cleanFolderName(folder.name)
+            val destination = local.firstOrNull { sameFolderName(it.name, name) } ?: insertFolder(name).also(local::add)
+            folder.id to destination.id
+        }
+    }
+
+    /** New clip only. Insert the exact stored tags, without transforming or replacing anything. */
+    fun restoreLinks(clip: String, folder: String?, tags: List<String>, active: () -> Unit) {
+        val cursor = db.rawQuery("SELECT 1 FROM clip_folder WHERE clip=? UNION ALL SELECT 1 FROM clip_tag WHERE clip=? LIMIT 1", arrayOf(clip, clip))
+        try { backupCheck(!cursor.moveToFirst()) } finally { cursor.close() }
+        folder?.let { db.execSQL("INSERT INTO clip_folder(clip,folder) VALUES (?,?)", arrayOf(clip, it)) }
+        for (tag in tags) {
+            active()
+            db.execSQL("INSERT INTO clip_tag(clip,tag) VALUES (?,?)", arrayOf(clip, tag))
         }
     }
 
@@ -109,6 +133,8 @@ internal class Organization(private val db: SQLiteDatabase) {
 }
 
 private val blanks = Regex("[\\s\\p{Cntrl}]+")
+internal fun cleanFolderName(name: String) = name.replace(blanks, " ").trim()
+private fun sameFolderName(a: String, b: String) = a.equals(b, ignoreCase = true)
 
 /** Same rule as iOS: no leading #, lower case, hyphens for spaces. */
 internal fun cleanTag(name: String) = name.lowercase(Locale.ROOT).trim().trimStart('#').replace(blanks, " ").trim().replace(' ', '-')

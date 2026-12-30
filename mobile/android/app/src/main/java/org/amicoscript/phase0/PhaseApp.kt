@@ -80,7 +80,10 @@ internal class PhaseApp : Application() {
         get() = visibility.value
         set(value) { visibility.value = value }
     var onHidden: (() -> Unit)? = null // main thread only; bound to current service instance
-    val clips by lazy { Clips(File(noBackupFilesDir, "clips")).also { it.cleanStaging() } }
+    val clips by lazy { Clips(File(noBackupFilesDir, "clips")).also {
+        it.cleanStaging()
+        if (runCatching { recoverLibraryBackup(it, { journal }) }.isFailure) notice(NoticeKind.Error, R.string.backup_cleanup_failed)
+    } }
     val models by lazy {
         Models(this, File(noBackupFilesDir, "models")).also { store ->
             if (!store.cleanStaging()) notice(NoticeKind.Error, R.string.model_cleanup_failed)
@@ -95,6 +98,16 @@ internal class PhaseApp : Application() {
         }
     }
     private val removals by lazy { ClipRemoval(clips, drafts, journal) }
+    private val libraryBackup by lazy { LibraryBackup(clips, journal, { drafts.getPending(it) != null }) }
+    private val backupOperations = BackupOperations(this) { libraryBackup }
+    val backupRestoreResult get() = backupOperations.result
+
+    /** Use a fresh CreateDocument URI to save, and an OpenDocument URI to restore. */
+    fun saveBackup(uri: Uri): Boolean = backupOperations.save(uri)
+    fun restoreBackup(uri: Uri): Boolean = backupOperations.restore(uri)
+    fun cancelBackup(): Boolean = backupOperations.cancel()
+    suspend fun backupSizeEstimate(): Long? = withContext(Dispatchers.IO) { runCatching { libraryBackup.estimateBytes() }.getOrNull() }
+
     val notifications get() = getSystemService(NotificationManager::class.java)
 
     private val mainProcess get() = Application.getProcessName() == packageName

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_saving">Salvataggio del backup…</string>
+    <string name="backup_reading">Lettura del backup…</string>
+    <string name="backup_restoring">Ripristino delle registrazioni…</string>
+    <string name="backup_finishing">Quasi fatto…</string>
+    <string name="backup_canceling">Interruzione in corso…</string>
+    <string name="backup_canceled">Backup interrotto.</string>
+    <string name="backup_saved">Backup salvato.</string>
+    <string name="backup_restored">Aggiunte: %1$d. Già presenti: %2$d.</string>
+    <string name="backup_save_failed">Non è stato possibile salvare il backup.</string>
+    <string name="backup_restore_failed">Non è stato possibile ripristinare il backup.</string>
+    <string name="backup_invalid">Il file è danneggiato o non è un backup di AmicoScript.</string>
+    <string name="backup_newer">Aggiorna AmicoScript per aprire questo backup.</string>
+    <string name="backup_no_space">Non c’è abbastanza spazio per il backup.</string>
+    <string name="backup_cleanup_failed">Non è stato possibile rimuovere tutti i file temporanei del ripristino.</string>
+</resources>

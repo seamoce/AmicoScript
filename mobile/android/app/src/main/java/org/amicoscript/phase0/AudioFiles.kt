@@ -50,7 +50,11 @@ internal const val RECORDING_NAME = "Recording · "
 private val fileExtension = Regex("\\.[A-Za-z0-9]{1,5}$")
 
 /** A published directory is the import receipt. No URI grants or content provider are needed after publication. */
-internal class Clips(private val root: File) {
+internal class Clips(internal val root: File) {
+    // If filesystem recovery itself fails, never show recordings whose restore did not commit.
+    private val backupHidden = mutableSetOf<String>()
+    @Synchronized fun hideIncompleteBackup(ids: Collection<String>) { backupHidden.addAll(ids) }
+    @Synchronized fun forgetIncompleteBackup(ids: Collection<String>) { backupHidden.removeAll(ids.toSet()) }
     init { check(root.mkdirs() || root.isDirectory) }
     private fun valid(id: String) = runCatching { UUID.fromString(id).toString() }.getOrNull() == id
     private fun removalPath(id: String): File {
@@ -78,7 +82,7 @@ internal class Clips(private val root: File) {
     }
 
     @Synchronized fun get(id: String): Clip? {
-        if (!valid(id)) return null
+        if (!valid(id) || id in backupHidden) return null
         val dir = File(root, id)
         if (!dir.isDirectory) return null
         val manifest = JSONObject(File(dir, "receipt.json").readText())

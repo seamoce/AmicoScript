@@ -30,7 +30,7 @@ internal data class ReaderNotes(val edit: Long = 0, val summary: SummaryNotes? =
                                 val summaryDeclined: Boolean = false)
 
 /** A checkpoint row and its cursor advance in one SQLite transaction. No service callback is needed for recovery. */
-internal class Journal(file: File) : AutoCloseable {
+internal class Journal(private val file: File) : AutoCloseable {
     private val db = SQLiteDatabase.openDatabase(file, SQLiteDatabase.OpenParams.Builder()
         .addOpenFlags(SQLiteDatabase.CREATE_IF_NECESSARY or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)
         .setSynchronousMode("FULL").build())
@@ -57,6 +57,8 @@ internal class Journal(file: File) : AutoCloseable {
         // Bookmarks and notes belong to the clip, by audio time, so a new run or a correction keeps them.
         db.execSQL("CREATE TABLE IF NOT EXISTS clip_moments(id TEXT PRIMARY KEY NOT NULL, clip TEXT NOT NULL, at REAL NOT NULL, bookmarked INTEGER NOT NULL, name TEXT, note TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL)")
         db.execSQL("CREATE INDEX IF NOT EXISTS clip_moments_by_clip ON clip_moments(clip, at)")
+        // A local crash receipt for publishing a restore. It is not part of the backup format.
+        db.execSQL("CREATE TABLE IF NOT EXISTS library_restore_commit(token TEXT PRIMARY KEY NOT NULL)")
     }
     val organization = Organization(db)
 
@@ -307,6 +309,37 @@ internal class Journal(file: File) : AutoCloseable {
             db.delete("windows", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("runs", "clip=?", args)
             organization.forget(clip)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    fun backupBytes() = file.length() + File(file.path + "-wal").length()
+
+    fun backupRows(clip: String, active: () -> Unit): JSONObject {
+        db.beginTransactionNonExclusive()
+        try {
+            return readBackupRows(db, clip, active).also { db.setTransactionSuccessful() }
+        } finally { db.endTransaction() }
+    }
+
+    fun committedBackup(token: String): Boolean {
+        val cursor = db.rawQuery("SELECT 1 FROM library_restore_commit WHERE token=?", arrayOf(token))
+        try { return cursor.moveToFirst() } finally { cursor.close() }
+    }
+
+    fun restoreBackup(token: String?, folders: List<Folder>, active: () -> Unit = {}, install: ((String, BackupClipData) -> Unit) -> Unit) {
+        db.beginTransactionNonExclusive()
+        try {
+            val placed = organization.restoreFolders(folders, active)
+            install { clip, data ->
+                insertBackupRows(db, clip, data.records, active)
+                organization.restoreLinks(clip, data.folder?.let(placed::getValue), data.tags, active)
+            }
+            // Exactly one token. It is committed with the rows, not with the filesystem renames.
+            if (token != null) {
+                db.delete("library_restore_commit", null, null)
+                db.execSQL("INSERT INTO library_restore_commit(token) VALUES (?)", arrayOf(token))
+            }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
     }
