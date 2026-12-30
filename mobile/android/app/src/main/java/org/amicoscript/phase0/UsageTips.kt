@@ -18,7 +18,7 @@ internal enum class TipGesture { Tap, Hold, Swipe, Drag, Pinch }
 
 /**
  * Every entry of the guide, once. The guide page, what's new and the tips that show by themselves all read it from here.
- * With a [gesture] it can be tried on an example, and [done] says what happened. Without one it is only text.
+ * A [done] sentence identifies a guide example. A [gesture] can also belong to a tip that only shows in the app.
  * [release] is the version that brought it, null for what was there before the notes. Only entries with a [topic] are in "What you can do".
  */
 internal enum class Tip(val glyph: Glyph, @get:StringRes val title: Int, @get:StringRes val detail: Int, val release: Int? = null,
@@ -28,15 +28,15 @@ internal enum class Tip(val glyph: Glyph, @get:StringRes val title: Int, @get:St
     Full(Glyph.Text, R.string.whats_new_24_full, R.string.whats_new_24_full_detail, 24, GuideTopic.Read, TipGesture.Tap, R.string.tip_full_done),
     Minutes(Glyph.List, R.string.whats_new_26_minutes, R.string.whats_new_26_minutes_detail, 26, GuideTopic.Read, TipGesture.Drag, R.string.tip_minutes_done),
     Pinch(Glyph.Pinch, R.string.tip_pinch_title, R.string.tip_pinch_detail, 26, GuideTopic.Read, TipGesture.Pinch, R.string.tip_pinch_done),
-    Models(Glyph.Wave, R.string.whats_new_23_models, R.string.whats_new_23_models_detail, 23, GuideTopic.Write, TipGesture.Tap, R.string.tip_models_done),
-    OtherModel(Glyph.Wave, R.string.whats_new_24_model, R.string.whats_new_24_model_detail, 24, GuideTopic.Write, TipGesture.Tap, R.string.tip_other_model_done),
-    Language(Glyph.Text, R.string.whats_new_26_language, R.string.whats_new_26_language_detail, 26, GuideTopic.Write, TipGesture.Tap, R.string.tip_language_done),
-    Folders(Glyph.Folder, R.string.tip_folders_title, R.string.tip_folders_detail, null, GuideTopic.Tidy, TipGesture.Tap, R.string.tip_folders_done),
-    Tags(Glyph.Tag, R.string.tip_tags_title, R.string.tip_tags_detail, null, GuideTopic.Tidy, TipGesture.Tap, R.string.tip_tags_done),
-    Import(Glyph.Import, R.string.tip_import_title, R.string.tip_import_detail, null, GuideTopic.Tidy, TipGesture.Tap, R.string.tip_import_done),
+    Models(Glyph.Wave, R.string.whats_new_23_models, R.string.whats_new_23_models_detail, 23, GuideTopic.Write),
+    OtherModel(Glyph.Wave, R.string.whats_new_24_model, R.string.whats_new_24_model_detail, 24, GuideTopic.Write),
+    Language(Glyph.Text, R.string.whats_new_26_language, R.string.whats_new_26_language_detail, 26, GuideTopic.Write),
+    Folders(Glyph.Folder, R.string.tip_folders_title, R.string.tip_folders_detail, null, GuideTopic.Tidy, TipGesture.Tap),
+    Tags(Glyph.Tag, R.string.tip_tags_title, R.string.tip_tags_detail, null, GuideTopic.Tidy),
+    Import(Glyph.Import, R.string.tip_import_title, R.string.tip_import_detail, null, GuideTopic.Tidy, TipGesture.Tap),
     Select(Glyph.Check, R.string.whats_new_23_selection, R.string.whats_new_23_selection_detail, 23, GuideTopic.Tidy, TipGesture.Hold, R.string.tip_select_done),
-    Report(Glyph.Edit, R.string.whats_new_27_report, R.string.whats_new_27_report_detail, 27, GuideTopic.Help, TipGesture.Tap, R.string.tip_report_done),
-    ReportChoice(Glyph.Lock, R.string.whats_new_27_choice, R.string.whats_new_27_choice_detail, 27, GuideTopic.Help, TipGesture.Tap, R.string.tip_report_choice_done),
+    Report(Glyph.Edit, R.string.whats_new_27_report, R.string.whats_new_27_report_detail, 27, GuideTopic.Help),
+    ReportChoice(Glyph.Lock, R.string.whats_new_27_choice, R.string.whats_new_27_choice_detail, 27, GuideTopic.Help),
     Guide(Glyph.List, R.string.whats_new_28_guide, R.string.whats_new_28_guide_detail, 28),
     WideText(Glyph.Text, R.string.whats_new_28_text, R.string.whats_new_28_text_detail, 28),
     MinutesInView(Glyph.List, R.string.whats_new_28_minutes, R.string.whats_new_28_minutes_detail, 28),
@@ -49,8 +49,10 @@ internal enum class Tip(val glyph: Glyph, @get:StringRes val title: Int, @get:St
 
     val preference get() = "tip$name"
 
+    fun playable(wide: Boolean) = done != null && gestureFits(wide)
+
     /** Beside the player, in landscape, the transcript has no handle to light. */
-    fun playable(wide: Boolean) = gesture != null && !(wide && this == Full)
+    fun gestureFits(wide: Boolean) = !(wide && this == Full)
 }
 
 /** One after another, the first time there is a transcript to read. */
@@ -78,7 +80,7 @@ internal fun libraryTip(done: Set<Tip>, recordings: Int, recorded: Int, folders:
 /** Those for the first transcript come together. Any other tip comes alone, on a later visit. */
 internal fun readerTips(done: Set<Tip>, seconds: Double, transcribed: Boolean, wide: Boolean): List<Tip> = when {
     !transcribed -> emptyList()
-    Tip.Listen !in done -> firstTranscriptTips.filter { it !in done && it.playable(wide) }
+    Tip.Listen !in done -> firstTranscriptTips.filter { it !in done && it.gestureFits(wide) }
     Tip.Pinch !in done && pinchTipDue(seconds, transcribed = true) -> listOf(Tip.Pinch)
     else -> emptyList()
 }

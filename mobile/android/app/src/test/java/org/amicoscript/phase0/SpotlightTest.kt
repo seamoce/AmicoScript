@@ -1,6 +1,7 @@
 package org.amicoscript.phase0
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.IntSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -10,6 +11,16 @@ import org.junit.Test
 class SpotlightTest {
     private val phone = Rect(0f, 0f, 360f, 800f)
     private val turned = Rect(0f, 0f, 740f, 320f)
+
+    @Test fun onlyAnExampleCanPointAtTheVisiblePartOfAClippedRow() {
+        val row = IntSize(320, 80)
+        val whole = Rect(0f, 600f, 320f, 680f)
+        val clipped = Rect(0f, 600f, 320f, 650f)
+        assertTrue(visibleTipControl(whole, row))
+        assertFalse(visibleTipControl(clipped, row))
+        assertTrue(visibleTipControl(clipped, row, allowClipped = true))
+        assertFalse(visibleTipControl(Rect.Zero, row, allowClipped = true))
+    }
 
     @Test fun wordsGoUnderAControlAtTheTopAndOverOneAtTheBottom() {
         val top = Rect(300f, 60f, 348f, 108f)

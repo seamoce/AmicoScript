@@ -202,7 +202,7 @@ internal fun tagsThatFit(widths: List<Int>, gap: Int, room: Int, more: (Int) -> 
 
 /** Above the transcript, and scrolls away with it. Lower than a button: Compose widens its touch area to 48 dp by itself. */
 @Composable
-internal fun ReaderTags(tags: List<String>, palette: ReadingPalette, enabled: Boolean, modifier: Modifier = Modifier, edit: () -> Unit) {
+internal fun ReaderTags(tags: List<String>, palette: ReadingPalette, enabled: Boolean, edit: () -> Unit) {
     val action = stringResource(if (tags.isEmpty()) R.string.add_tag else R.string.edit_tags)
     val all = tags.joinToString(" ") { "#$it" }
     val style = MaterialTheme.typography.bodySmall
@@ -217,7 +217,7 @@ internal fun ReaderTags(tags: List<String>, palette: ReadingPalette, enabled: Bo
         val shown = remember(tags, room, gapWidth, style, measurer, resources) {
             tagsThatFit(tags.map { width("#$it") }, gapWidth, room) { width(more(it)) }
         }
-        Row(modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled, onClickLabel = action, role = Role.Button, onClick = edit)
+        Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled, onClickLabel = action, role = Role.Button, onClick = edit)
             .then(if (tags.isEmpty()) Modifier else Modifier.semantics { contentDescription = all })
             .heightIn(min = 36.dp).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
             tags.take(shown).forEachIndexed { i, tag ->

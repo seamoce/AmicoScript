@@ -18,7 +18,8 @@
     <string name="guide_write">Transcribe better</string>
     <string name="guide_tidy">Keep things in order</string>
     <string name="guide_help">Ask for help</string>
-    <string name="guide_show">Show me</string>
+    <string name="guide_open_example">Open example</string>
+    <string name="guide_replay">Play again</string>
     <string name="guide_close_example">Close example</string>
     <string name="guide_step">%1$d of %2$d</string>
     <string name="tip_listen_title">Hear a sentence again</string>
@@ -28,23 +29,8 @@
     <string name="tip_full_done">Now the text fills the screen.</string>
     <string name="tip_minutes_done">The text follows the minute you choose.</string>
     <string name="tip_pinch_done">Now you see only that part.</string>
-    <string name="tip_models_done">Here you can read what it does well, its limits and how long it takes.</string>
-    <string name="tip_other_model_done">Choose the model and transcribe again.</string>
-    <string name="tip_language_done">Here you choose the language, for example Italian.</string>
-    <string name="tip_folders_done">Your folders are here. You can also make new ones.</string>
-    <string name="tip_tags_done">The tag you choose stays here, above the text.</string>
-    <string name="tip_import_done">From here you choose the audio file.</string>
     <string name="tip_select_done">The recording is selected. Tap the others to add them.</string>
-    <string name="tip_report_done">An email opens, almost ready.</string>
-    <string name="tip_report_choice_done">You can change or remove every line.</string>
-    <!-- Invented recordings, for the example that the tips play over. -->
-    <string name="example_folder">Work</string>
-    <string name="example_tag">work</string>
-    <string name="example_mail">New email</string>
-    <string name="example_mail_body">Write here what happened.</string>
-    <string name="example_mail_errors">Recent errors</string>
-    <string name="example_mail_error">Version 0.27. An error during a transcription.</string>
-    <string name="example_mail_removed">You removed them. They will not be sent.</string>
+    <!-- Invented recordings for the guide examples. -->
     <string-array name="example_titles">
         <item>Budget meeting</item>
         <item>Interview with Maria R.</item>

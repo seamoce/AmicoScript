@@ -28,7 +28,7 @@ internal fun lineActions(bookmarked: Boolean, hasNote: Boolean, voices: Int, act
 /** The actions are kept between recompositions: playback refreshes the reader five times a second. */
 @Composable
 internal fun TranscriptLineSwipe(group: SwipeRevealGroup, ground: Color, here: List<Moment>, voices: Int, enabled: Boolean,
-                                 act: (LineAction) -> Unit, onClick: () -> Unit, modifier: Modifier = Modifier, reveal: Boolean = false, content: @Composable (Modifier, () -> Unit) -> Unit) {
+                                 act: (LineAction) -> Unit, onClick: () -> Unit, modifier: Modifier = Modifier, reveal: (() -> Float?)? = null, content: @Composable (Modifier, () -> Unit) -> Unit) {
     val latest by rememberUpdatedState(act)
     val bookmarked = here.any(Moment::bookmarked)
     val hasNote = here.any(Moment::hasNote)

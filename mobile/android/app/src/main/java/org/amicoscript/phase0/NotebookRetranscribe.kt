@@ -81,9 +81,9 @@ internal fun RetranscribeSheet(clip: Clip, models: List<Model>, candidate: Model
 
 /** What the sheet holds. The guide shows the same over an example. */
 @Composable
-internal fun RetranscribeChoices(clip: Clip, models: List<Model>, candidate: Model?, ready: Set<String>, pace: TranscriptionPace?, enabled: Boolean,
+private fun RetranscribeChoices(clip: Clip, models: List<Model>, candidate: Model?, ready: Set<String>, pace: TranscriptionPace?, enabled: Boolean,
                                  language: String?, chooseLanguage: (String?) -> Unit, close: () -> Unit, select: (Model) -> Unit,
-                                 transcribe: (Model) -> Unit, download: (Model) -> Unit, install: (Model) -> Unit, languageRow: Modifier = Modifier) {
+                                 transcribe: (Model) -> Unit, download: (Model) -> Unit, install: (Model) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val installed = candidate?.id in ready
@@ -115,7 +115,7 @@ internal fun RetranscribeChoices(clip: Clip, models: List<Model>, candidate: Mod
                 }
             }
         }
-        SpokenLanguageChoice(candidate, language, enabled, chooseLanguage, languageRow)
+        SpokenLanguageChoice(candidate, language, enabled, chooseLanguage)
         if (installed) TranscriptionEstimate(pace, clip.duration)
         Button(enabled = enabled && candidate != null, onClick = {
             candidate?.let { if (installed) transcribe(it) else download(it) }

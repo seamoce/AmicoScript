@@ -596,7 +596,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         onDispose { view.keepScreenOn = false }
     }
     SideEffect { if (state.loaded || state.loadFailed) ready = true }
-    StatusBarIcons(dark, blueBelow = { splashShown || lit != null || trying != null || modelScene || motion.blueAtBottom || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .1f) }) { splashOnTop || lit != null || trying != null || modelScene || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .85f) || motion.blueAtTop || (motion.cover > .1f && !sheetBehindIcons) || motion.listening > .5f || (screen.place == Place.Saved && savedBlue) }
+    StatusBarIcons(dark, blueBelow = { trying == null && (splashShown || lit != null || modelScene || motion.blueAtBottom || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .1f)) }) { trying == null && (splashOnTop || lit != null || modelScene || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .85f) || motion.blueAtTop || (motion.cover > .1f && !sheetBehindIcons) || motion.listening > .5f || (screen.place == Place.Saved && savedBlue)) }
 
     MaterialTheme(theme, typography = notebookType) {
         val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
@@ -900,7 +900,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         var tried by remember { mutableStateOf(trying) }
         if (trying != null) tried = trying
         AnimatedVisibility(trying != null, enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
-            tried?.let { GuideDemo(app, reading, state.models, it) { trying = null } }
+            tried?.let { GuideDemo(app, reading, it, active = trying != null) { trying = null } }
         }
         // It stays while it fades out, without taking touches.
         var lighting by remember { mutableStateOf<Tip?>(null) }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.animateTo
+import androidx.compose.foundation.gestures.snapTo
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.indication
@@ -156,8 +157,8 @@ internal fun SwipeActionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    /** Opens the row by itself, for the example in the guide. */
-    reveal: Boolean = false,
+    /** Fraction of the guide's swipe, or null when the user has control. */
+    reveal: (() -> Float?)? = null,
     content: @Composable (Modifier, () -> Unit) -> Unit,
 ) {
     if (!enabled || (start.isEmpty() && end.isEmpty())) {
@@ -183,8 +184,14 @@ internal fun SwipeActionRow(
             if (reveal == Reveal.Closed) group.closed(close) else group.opened(close)
         }
     }
-    LaunchedEffect(state, reveal) {
-        if (reveal && state.settledValue == Reveal.Closed) state.animateTo(if (end.isNotEmpty()) Reveal.End else Reveal.Start)
+    val progress by rememberUpdatedState(reveal)
+    if (reveal != null) LaunchedEffect(state) {
+        val target = if (end.isNotEmpty()) Reveal.End else Reveal.Start
+        snapshotFlow { progress?.invoke() }.collect { fraction ->
+            if (fraction == null) return@collect
+            if (fraction >= 1f) state.snapTo(target)
+            else state.dispatchRawDelta(state.anchors.positionOf(target) * fraction - state.requireOffset())
+        }
     }
     DisposableEffect(group, close) { onDispose { group.closed(close); group.moved(state, false) } }
 

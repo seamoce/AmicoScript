@@ -114,7 +114,7 @@ internal fun rememberLibraryEntries(app: PhaseApp, clips: List<Clip>, revision: 
 
 @Composable
 internal fun NotebookLibrary(
-    app: PhaseApp, all: List<Clip>, clips: List<Clip>, loaded: List<LibraryEntry>?, list: LazyListState, folderList: LazyListState, allDrafts: List<PendingDraft>, added: String?, revealed: () -> Unit, busy: Boolean, notificationControls: Boolean,
+    app: PhaseApp?, all: List<Clip>, clips: List<Clip>, loaded: List<LibraryEntry>?, list: LazyListState, folderList: LazyListState, allDrafts: List<PendingDraft>, added: String?, revealed: () -> Unit, busy: Boolean, notificationControls: Boolean,
     search: Boolean, query: String, onSearch: (Boolean) -> Unit, onQuery: (String) -> Unit,
     onOpen: (Selection) -> Unit, onImport: () -> Unit, onModels: () -> Unit, onSettings: () -> Unit, onNotifications: () -> Unit,
     resumeDraft: (String) -> Unit, saveDraft: (String) -> Unit, discardDraft: (String) -> Unit,
@@ -149,7 +149,7 @@ internal fun NotebookLibrary(
     }
     val selecting = picked != null
     val back = libraryBack(search, selecting, busy)
-    if (back == LibraryBack.CloseSearch) {
+    if (back == LibraryBack.CloseSearch && app != null) {
         FullSearch(app, entries, filterName(filter, organization), query, onQuery, onBack = { onSearch(false) }, onOpen = onOpen, enabled = !busy)
         return
     }
@@ -184,8 +184,8 @@ internal fun NotebookLibrary(
                 }
                 Box(Modifier.tipTarget(tips, Tip.Import, stringResource(R.string.import_audio), act = onImport)) { NotebookIconButton(Glyph.Import, R.string.import_audio, !busy, onImport) }
                 Box {
-                    val arriving = modelArriving(app)
-                    NotebookIconButton(Glyph.More, if (arriving != null) R.string.more_downloading else R.string.more, !busy) { menu = true }
+                    val arriving = if (app != null) modelArriving(app) else null
+                    NotebookIconButton(Glyph.More, if (arriving != null) R.string.more_downloading else R.string.more, !busy) { if (app != null) menu = true }
                     DownloadDot(arriving != null, Modifier.align(Alignment.TopEnd))
                     NotebookMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         // The folders themselves cannot be selected.
@@ -202,7 +202,8 @@ internal fun NotebookLibrary(
         if (selecting || barShown) Box(Modifier.matchParentSize().graphicsLayer { alpha = bar.value }.focusProperties { canFocus = selecting }
             .then(if (selecting) Modifier.pointerInput(Unit) { } else Modifier.clearAndSetSemantics { }), contentAlignment = Alignment.Center) {
             SelectionBar(lastPicked[0], clips.size, !busy, clear = { onPick(null) }, all = { onPick(clips.map(Clip::id)) },
-                rename = { onRename(lastPicked[0].single()) }, organize = { onOrganize(Organize(it, ArrayList(lastPicked[0]))) }, delete = { onDelete(lastPicked[0]) })
+                rename = { onRename(lastPicked[0].single()) }, organize = { onOrganize(Organize(it, ArrayList(lastPicked[0]))) }, delete = { onDelete(lastPicked[0]) },
+                menuEnabled = app != null)
             if (!selecting) Box(Modifier.matchParentSize().pointerInput(Unit) { }) // No taps on a bar that is leaving.
         }
     }
@@ -481,7 +482,7 @@ private fun FolderRow(place: LibraryPlace, name: String, held: List<Clip>, today
 /** Replaces the search bar while recordings are selected. */
 @Composable
 private fun SelectionBar(picked: List<String>, total: Int, enabled: Boolean, clear: () -> Unit, all: () -> Unit, rename: () -> Unit,
-                         organize: (OrganizeKind) -> Unit, delete: () -> Unit) {
+                         organize: (OrganizeKind) -> Unit, delete: () -> Unit, menuEnabled: Boolean) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).padding(horizontal = 4.dp).heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -494,7 +495,7 @@ private fun SelectionBar(picked: List<String>, total: Int, enabled: Boolean, cle
             NotebookIconButton(Glyph.Trash, R.string.delete, enabled && picked.isNotEmpty(), delete)
         }
         if (picked.size == 1 || picked.size < total) Box {
-            NotebookIconButton(Glyph.More, R.string.more, enabled) { menu = true }
+            NotebookIconButton(Glyph.More, R.string.more, enabled && menuEnabled) { menu = true }
             NotebookMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 if (picked.size == 1) NotebookMenuItem(stringResource(R.string.rename)) { menu = false; rename() }
                 if (picked.size < total) NotebookMenuItem(stringResource(R.string.select_all)) { menu = false; all() }

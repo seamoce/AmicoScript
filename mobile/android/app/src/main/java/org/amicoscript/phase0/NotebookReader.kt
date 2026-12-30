@@ -654,7 +654,7 @@ internal fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, clos
     val bars by produceState(waveform, clip.id) {
         if (value.isEmpty()) value = withContext(Dispatchers.IO) { runCatching { app.clips.measureWaveform(clip) }.getOrDefault(emptyList()) }
     }
-    val detail = remember(clip.id, bars) { WaveDetail(clip.pcm, clip.frames, bars) }
+    val detail = remember(clip.id, bars, example) { if (example == null) WaveDetail(clip.pcm, clip.frames, bars) else null }
     val pinchEnded by rememberUpdatedState(onPinched)
     val seekEnded by rememberUpdatedState(onSeek)
     val place = remember { WavePlace() }
@@ -713,7 +713,7 @@ internal fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, clos
                     var choosing by remember { mutableStateOf(false) }
                     val speed = playback.speed
                     Box {
-                        PlayerTextButton(speedLabel(speed), stringResource(R.string.playback_speed, speedLabel(speed)), canPlay) { choosing = true }
+                        PlayerTextButton(speedLabel(speed), stringResource(R.string.playback_speed, speedLabel(speed)), canPlay) { if (example == null) choosing = true }
                         NotebookMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
                             playbackSpeeds.forEach { choice ->
                                 NotebookMenuItem(speedLabel(choice), bold = choice == speed,

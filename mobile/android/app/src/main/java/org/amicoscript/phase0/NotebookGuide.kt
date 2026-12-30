@@ -64,7 +64,7 @@ internal fun GuideEntries(tips: List<Tip>, tryOut: (Tip) -> Unit) {
         if (index > 0) SettingsRule()
         val playable = tip.playable(wide)
         Row(Modifier.fillMaxWidth()
-            .then(if (playable) Modifier.clickable(onClickLabel = stringResource(R.string.guide_show), role = Role.Button) { tryOut(tip) } else Modifier.semantics(mergeDescendants = true) { })
+            .then(if (playable) Modifier.clickable(onClickLabel = stringResource(R.string.guide_open_example), role = Role.Button) { tryOut(tip) } else Modifier.semantics(mergeDescendants = true) { })
             .heightIn(min = 54.dp).padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             CompositionLocalProvider(LocalContentColor provides colors.primary) { NotebookIcon(tip.glyph, Modifier.size(24.dp)) }
             Column(Modifier.weight(1f)) {

@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -84,9 +83,9 @@ import kotlin.math.roundToInt
 /** The control a tip lights, in the window. The words also stay clear of [around], the controls it belongs to. */
 internal data class TipSpot(val control: Rect, val around: Rect)
 
-/** Follows the controls that tips can light. A control is here only while all of it can be seen. */
+/** Follows the controls that tips can light. Only a guide example also accepts a partly visible control. */
 @Stable
-internal class TipTargets {
+internal class TipTargets(val allowClipped: Boolean = false) {
     private val controls = mutableStateMapOf<Tip, Rect>()
     private val groups = mutableStateMapOf<Tip, Rect>()
     private val marks = mutableMapOf<Tip, TipMark>()
@@ -137,11 +136,13 @@ internal class TipMark(private val targets: TipTargets, val tip: Tip, val group:
                        var act: () -> Unit) : Modifier.Node(), GlobalPositionAwareModifierNode {
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
         val seen = coordinates.boundsInRoot()
-        val whole = seen.width > coordinates.size.width - 1f && seen.height > coordinates.size.height - 1f && !seen.isEmpty
-        targets.placed(this, seen.takeIf { whole || group })
+        targets.placed(this, seen.takeIf { group || visibleTipControl(it, coordinates.size, targets.allowClipped) })
     }
     override fun onDetach() = targets.gone(this)
 }
+
+internal fun visibleTipControl(seen: Rect, measured: IntSize, allowClipped: Boolean = false) =
+    !seen.isEmpty && (allowClipped || seen.width > measured.width - 1f && seen.height > measured.height - 1f)
 
 /**
  * The parts of [screen] beside [lit], in the order they are tried: under it, over it, then to its sides.
@@ -171,11 +172,11 @@ private fun DrawScope.around(control: Rect, wave: Boolean) =
  * Darkens the screen except the control of [tip], which stays the real one and keeps working. The words are beside it.
  * Goes at the root, right above the screen it darkens: the lit control gets its touches from there, and nothing else does.
  * Only its buttons, and Back, put the light out: a touch in the dark does nothing. In the light only the gesture of [tip]
- * gets through, and [onLit] is a tap there. Not [dark], it lets the screen be seen while the finger is still down. [steps] says how many tips are left. [gone] follows the fade when it is no longer [shown].
+ * gets through, and [onLit] is a tap there. [steps] says how many tips are left. [gone] follows the fade when it is no longer [shown].
  */
 @Composable
 internal fun Spotlight(tip: Tip, targets: TipTargets, @StringRes action: Int, onAction: () -> Unit, close: () -> Unit,
-                       shown: Boolean = true, dark: Boolean = true, closeLabel: Int? = null, steps: String? = null, onLit: () -> Unit = close, gone: () -> Unit = {}) {
+                       shown: Boolean = true, closeLabel: Int? = null, steps: String? = null, onLit: () -> Unit = close, gone: () -> Unit = {}) {
     val gesture = tip.gesture ?: TipGesture.Tap
     val wave = gesture == TipGesture.Pinch
     val measured = targets[tip]
@@ -239,10 +240,8 @@ internal fun Spotlight(tip: Tip, targets: TipTargets, @StringRes action: Int, on
     BackHandler(shown) { leave() }
     val scrim = MaterialTheme.colorScheme.scrim
     val darkTheme = MaterialTheme.colorScheme.surface.luminance() < .5f
-    // The layers that take the touches must stay: without them the gesture would stop halfway.
-    val veil = animateFloatAsState(if (dark) 1f else 0f, tween(160), label = "veil")
     val path = remember { Path() }
-    Spacer(Modifier.fillMaxSize().graphicsLayer { alpha = veil.value }.drawBehind {
+    Spacer(Modifier.fillMaxSize().drawBehind {
         val hole = spot?.let { around(it.control, wave) }
         if (hole == null) {
             drawRect(scrim, alpha = .93f * shade.value)
@@ -272,9 +271,7 @@ internal fun Spotlight(tip: Tip, targets: TipTargets, @StringRes action: Int, on
         val radius = minOf(21.dp.toPx(), hole.height / 3)
         fun finger(x: Dp, y: Dp) {
             val center = hole.center + Offset(x.toPx(), y.toPx())
-            val alpha = marks.value * shade.value
-            drawCircle(Color.White, radius, center, .3f * alpha)
-            drawCircle(Color.White, radius, center, alpha, Stroke(2.dp.toPx()))
+            drawFingerMark(center, radius, marks.value * shade.value)
         }
         when (gesture) {
             TipGesture.Tap -> Unit
@@ -310,7 +307,21 @@ internal fun Spotlight(tip: Tip, targets: TipTargets, @StringRes action: Int, on
                 .layoutSize(open).then(LitTouchElement(spot.control.translate(-open.topLeft), gesture) { lit() }))
         }
     }
-    if (spot != null) SpotlightWords(tip, targets, spot, wave, shown, { shade.value * narrow.value * veil.value }, action, onAction, closeLabel, close, steps, onLit)
+    if (spot != null) SpotlightWords(tip, targets, spot, wave, shown, { shade.value * narrow.value }, action, onAction, closeLabel, close, steps, onLit)
+}
+
+/** The same press in the spotlight and in the guide. On a clear screen it needs an edge on light colours too. */
+internal fun DrawScope.drawFingerMark(center: Offset, radius: Float, alpha: Float, edge: Color? = null, hold: Float = 0f) {
+    if (edge != null) drawCircle(edge, radius, center, alpha * .7f, Stroke(4.dp.toPx()))
+    drawCircle(Color.White, radius, center, .3f * alpha)
+    drawCircle(Color.White, radius, center, alpha, Stroke(2.dp.toPx()))
+    if (hold > 0f) {
+        val ring = radius + 5.dp.toPx()
+        val top = center - Offset(ring, ring)
+        val size = Size(ring * 2, ring * 2)
+        if (edge != null) drawArc(edge, -90f, 360f, false, top, size, alpha * .7f, style = Stroke(4.dp.toPx()))
+        drawArc(Color.White, -90f, 360f * hold, false, top, size, alpha, style = Stroke(2.dp.toPx()))
+    }
 }
 
 @Composable

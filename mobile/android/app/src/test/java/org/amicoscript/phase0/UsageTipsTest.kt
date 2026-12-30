@@ -67,12 +67,22 @@ class UsageTipsTest {
             listOf(Tip.Folders, Tip.Import, Tip.Pinch, Tip.Listen, Tip.Swipe, Tip.Full).map(Tip::preference))
     }
 
-    @Test fun everyExampleHasAnEndAndAPlaceInTheGuide() {
+    @Test fun onlySixEntriesHaveGuideExamplesAndFullNeedsPortrait() {
+        val examples = listOf(Tip.Listen, Tip.Swipe, Tip.Full, Tip.Minutes, Tip.Pinch, Tip.Select)
+        assertEquals(examples, Tip.entries.filter { it.playable(wide = false) })
+        assertEquals(examples - Tip.Full, Tip.entries.filter { it.playable(wide = true) })
         for (tip in Tip.entries) {
-            assertEquals(tip.name, tip.gesture != null, tip.done != null)
             assertTrue(tip.name, tip.topic != null || tip.release != null)
-            if (tip.gesture != null) assertTrue(tip.name, tip.topic != null)
+            if (tip in examples) assertTrue(tip.name, tip.gesture != null && tip.topic != null && tip.done != null)
         }
+    }
+
+    @Test fun librarySpotlightsStillHaveTheirTapEvenWithoutAGuideExample() {
+        for (tip in listOf(Tip.Folders, Tip.Import)) {
+            assertEquals(TipGesture.Tap, tip.gesture)
+            assertFalse(tip.playable(wide = false))
+        }
+        assertEquals(TipGesture.Pinch, Tip.Pinch.gesture)
     }
 
     @Test fun severalTipsGoOnOnlyWithNext() {

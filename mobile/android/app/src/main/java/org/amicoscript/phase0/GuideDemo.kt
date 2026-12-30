@@ -1,134 +1,194 @@
 package org.amicoscript.phase0
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/**
- * One entry of the guide on an example: the light, then what happened. It reads and changes nothing of the user's,
- * not even which tips were shown. The example takes only the gesture in the light, so nothing in it leads anywhere.
- */
+/** An isolated copy of the controls. Restarting creates fresh screen state, not just a new finger mark. */
 @Composable
-internal fun GuideDemo(app: PhaseApp, palette: ReadingPalette, models: List<Model>, tip: Tip, leave: () -> Unit) {
-    var done by rememberSaveable(tip) { mutableStateOf(false) }
-    val targets = remember(tip) { TipTargets() }
-    /** The finger is moving the text, so the screen must be seen. */
-    var moving by remember(tip) { mutableStateOf(false) }
-    val finish = { done = true }
-    BackHandler(done, leave)
-    Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).clearAndSetSemantics { }) {
-            // No Scaffold here to set it, and the default is black in the dark theme too.
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-                key(tip) { Example(app, palette, models, tip, targets, done, { moving = it }, finish) }
+internal fun GuideDemo(app: PhaseApp, palette: ReadingPalette, tip: Tip, active: Boolean, leave: () -> Unit) {
+    val wide = phoneLandscape()
+    val sentence = tip.done ?: return
+    LaunchedEffect(wide) { if (!tip.playable(wide)) leave() }
+    if (!tip.playable(wide)) return
+    var turn by remember(tip) { mutableIntStateOf(0) }
+    val title = stringResource(tip.title)
+    val result = stringResource(sentence)
+    key(tip, turn) {
+        val run = remember { GuideRun() }
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        DisposableEffect(run, lifecycle) {
+            val watcher = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) run.interrupt() }
+            lifecycle.addObserver(watcher)
+            onDispose { lifecycle.removeObserver(watcher) }
+        }
+        LaunchedEffect(active) { if (!active) run.interrupt() }
+        val clips = exampleClips()
+        val colors = MaterialTheme.colorScheme
+        Column(Modifier.fillMaxSize().background(colors.surface).onFirstTouch(run::interrupt)
+            .safeDrawingPadding().semantics { paneTitle = title; isTraversalGroup = true }) {
+            Text(title, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                .semantics { heading(); traversalIndex = -2f }, style = MaterialTheme.typography.titleMedium,
+                color = colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+                val small = (wide && maxHeight < 320.dp) || LocalDensity.current.fontScale > 1.4f
+                var origin by remember { mutableStateOf(Offset.Zero) }
+                Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }
+                    .then(if (run.playing) Modifier.clearAndSetSemantics { } else Modifier)) {
+                    CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
+                        if (tip == Tip.Select) ExampleLibrary(clips, run)
+                        else ExampleReader(app, clips[1], palette, tip, run, wide, small, leave)
+                    }
+                }
+                val edge = colors.scrim
+                Spacer(Modifier.matchParentSize().drawBehind {
+                    val mark = run.mark ?: return@drawBehind
+                    val shift = if (tip == Tip.Swipe) run.swipeShift else 0f
+                    val radius = if (tip == Tip.Full) 10.dp else 16.dp
+                    drawFingerMark(mark.first + Offset(shift, 0f) - origin, radius.toPx() * if (mark.down) .86f else 1f,
+                        mark.alpha, edge, mark.hold)
+                    mark.second?.let { drawFingerMark(it - origin, radius.toPx() * .86f, mark.alpha, edge) }
+                })
+                if (!run.playing) {
+                    val spot = remember(run, origin) { run.targets[tip]?.control?.translate(-origin) }
+                    DemoResult(spot, result.takeIf { run.succeeded }, if (run.replay) ({ turn++ }) else null, leave)
+                }
+                // The real rows and library also handle Back. This handler goes last, in the same box, so Back closes the example.
+                BackHandler(active, leave)
             }
         }
-        if (done) Spacer(Modifier.fillMaxSize().pointerInput(Unit) { })
-        else Spotlight(tip, targets, R.string.guide_show, finish, leave, dark = !moving, closeLabel = R.string.close, onLit = finish)
-        // At the top when it would cover what was in the light. Settled with its first size, before it can be seen.
-        var top by remember(tip) { mutableStateOf(false) }
-        val screen = LocalWindowInfo.current.containerSize.height
-        AnimatedVisibility(done, Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter).onSizeChanged { size ->
-            top = targets[tip]?.let { it.control.bottom > screen - size.height } == true
-        }, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
-            DemoResult(tip, leave)
-        }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DemoResult(tip: Tip, leave: () -> Unit) {
+private fun DemoResult(spot: Rect?, sentence: String?, again: (() -> Unit)?, leave: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Surface(Modifier.safeDrawingPadding().padding(16.dp).widthIn(max = 480.dp).fillMaxWidth(), shape = cardShape, color = colors.inverseSurface, contentColor = colors.inverseOnSurface, shadowElevation = 6.dp) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(tip.done ?: tip.detail), Modifier.focusRequester(focus).focusable(), style = MaterialTheme.typography.titleMedium)
-            Button(leave, Modifier.align(Alignment.End).heightIn(min = 48.dp), colors = cobaltButton()) { Text(stringResource(R.string.guide_close_example)) }
-        }
-    }
-}
-
-/** The screen for [tip], built from the real ones. [done] is how it looks after the gesture, also for who only watches. */
-@Composable
-private fun Example(app: PhaseApp, palette: ReadingPalette, models: List<Model>, tip: Tip, targets: TipTargets, done: Boolean, move: (Boolean) -> Unit, finish: () -> Unit) {
-    val clips = exampleClips()
-    val transcribers = remember(models) { models.filterNot(Model::speakers) }
-    // Two are enough, so what comes after them is in view. The last one lets the user choose the language.
-    val choices = remember(transcribers) { listOfNotNull(transcribers.firstOrNull(), transcribers.drop(1).firstOrNull { supportedSpokenLanguages(it.id).isNotEmpty() }) }
-    when (tip) {
-        Tip.Folders, Tip.Import, Tip.Select -> ExampleLibrary(app, clips, targets, tip, done, finish)
-        Tip.Models -> Page {
-            transcribers.take(4).forEachIndexed { i, model ->
-                Box(if (i == 0) Modifier.tipTarget(targets, tip, model.displayName, act = finish) else Modifier) {
-                    MissingModel(model, null, null, enabled = true, { }, { }, startOpen = done && i == 0) { }
+    Layout({
+        Surface(modifier = if (sentence == null) Modifier else Modifier.semantics { paneTitle = sentence },
+            shape = cardShape, color = colors.inverseSurface, contentColor = colors.inverseOnSurface, shadowElevation = 6.dp) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (sentence != null) Text(sentence, style = MaterialTheme.typography.titleMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), modifier = Modifier.fillMaxWidth()) {
+                    if (again != null) TextButton(again, Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.textButtonColors(contentColor = colors.inverseOnSurface)) {
+                        Text(stringResource(R.string.guide_replay))
+                    }
+                    Button(leave, Modifier.heightIn(min = 48.dp), colors = cobaltButton()) { Text(stringResource(R.string.guide_close_example)) }
                 }
             }
         }
-        Tip.Language -> ExampleRetranscribe(clips[1], choices, choices.lastOrNull(),
-            language = if (done) "it" else null, done, Modifier.tipTarget(targets, tip, stringResource(R.string.spoken_language), act = finish))
-        Tip.OtherModel -> if (done) ExampleRetranscribe(clips[1], choices, choices.firstOrNull(), null, done) else ExampleReader(app, clips[1], palette, targets, tip, false, move, finish)
-        Tip.Report -> if (done) ExampleMail(null, true) else Page(padded = false) {
-            NotebookAbout(models, { }, { }, { }, Modifier.tipTarget(targets, tip, stringResource(R.string.report_issue), act = finish))
+    }, Modifier.fillMaxSize().semantics { isTraversalGroup = true; traversalIndex = -1f }) { items, size ->
+        val item = items.single()
+        val side = minOf(12.dp.toPx(), size.maxWidth / 4f, size.maxHeight / 4f)
+        val safe = Rect(side, side, size.maxWidth - side, size.maxHeight - side)
+        val width = 400.dp.toPx()
+        val room = if (spot == null) safe else roomForWords(roomsBeside(safe, spot, 8.dp.toPx(), 176.dp.toPx())) {
+            item.maxIntrinsicHeight(minOf(it, width).toInt()).toFloat()
+        } ?: safe
+        val result = item.measure(size.copy(minWidth = 0, minHeight = 0, maxWidth = minOf(room.width, width).toInt(), maxHeight = room.height.toInt()))
+        layout(size.maxWidth, size.maxHeight) {
+            result.place((room.center.x - result.width / 2f).roundToInt(), (room.bottom - result.height).roundToInt())
         }
-        Tip.ReportChoice -> ExampleMail(Modifier.tipTarget(targets, tip, stringResource(R.string.example_mail_errors), act = finish), errors = !done)
-        else -> ExampleReader(app, clips[1], palette, targets, tip, done, move, finish)
     }
 }
 
-@Composable
-private fun Page(padded: Boolean = true, content: @Composable ColumnScope.() -> Unit) =
-    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 680.dp).fillMaxSize().padding(if (padded) 16.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+private data class Fingers(val first: Offset, val alpha: Float, val down: Boolean, val second: Offset? = null, val hold: Float = 0f)
+
+@Stable
+private class GuideRun {
+    val targets = TipTargets(allowClipped = true)
+    var playing by mutableStateOf(true)
+        private set
+    var succeeded by mutableStateOf(false)
+        private set
+    var replay by mutableStateOf(false)
+        private set
+    var mark by mutableStateOf<Fingers?>(null)
+    var swipe by mutableStateOf<Float?>(null)
+    var swipeShift by mutableFloatStateOf(0f)
+    /** Release a held control before the user's down event reaches it. */
+    var lift: (() -> Unit)? = null
+
+    fun interrupt() {
+        if (!playing) return
+        playing = false
+        swipe = null
+        mark = null
+        release()
     }
 
-/** What the sheet to transcribe again holds, with every model ready and none that starts. */
-@Composable
-private fun ExampleRetranscribe(clip: Clip, models: List<Model>, model: Model?, language: String?, done: Boolean, row: Modifier = Modifier) = Page(padded = false) {
-    // Off until then, so that no tap opens the menu of the languages: it is a window of its own, above everything.
-    RetranscribeChoices(clip, models, model, models.mapTo(mutableSetOf(), Model::id), null, enabled = done, language, { }, { }, { }, { }, { }, { }, row)
-}
+    fun release() { val up = lift; lift = null; up?.invoke() }
+    fun tried() { if (!playing) succeeded = true }
 
-@Composable
-private fun ExampleMail(target: Modifier?, errors: Boolean) = Page {
-    val colors = MaterialTheme.colorScheme
-    Text(stringResource(R.string.example_mail), style = MaterialTheme.typography.headlineSmall)
-    HorizontalDivider(color = colors.outlineVariant)
-    Text(stringResource(R.string.example_mail_body), color = colors.onSurfaceVariant)
-    Column((target ?: Modifier).fillMaxWidth().clip(cardShape).background(colors.surfaceContainerLow).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.example_mail_errors), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(if (errors) R.string.example_mail_error else R.string.example_mail_removed), color = colors.onSurfaceVariant)
+    suspend fun play(tip: Tip, timing: GuideTiming, prepare: suspend () -> Unit = {}, drive: suspend (GuideStep, Rect?) -> Unit) {
+        replay = !motionOff()
+        if (!playing) return
+        val start = withTimeoutOrNull(260) { snapshotFlow { targets[tip]?.control }.first { it != null } }
+        if (start == null && playing) prepare()
+        val spot = start ?: withTimeoutOrNull(400) { snapshotFlow { targets[tip]?.control }.first { it != null } }
+        if (!replay) {
+            delay(650)
+            if (playing) {
+                drive(timing.at(timing.end), spot)
+                // Let the real row read the final offset before returning control to the user.
+                if (swipe != null) withFrameNanos { }
+            }
+        } else {
+            val zero = withFrameNanos { it }
+            while (playing) {
+                val step = timing.at(withFrameNanos { (it - zero) / 1_000_000 })
+                if (!playing) break
+                drive(step, spot)
+                if (step.finished) break
+            }
+        }
+        if (playing) {
+            playing = false
+            succeeded = true
+            mark = null
+            swipe = null
+            release()
+        }
     }
 }
 
@@ -145,123 +205,164 @@ private fun exampleClips(): List<Clip> {
     }
 }
 
-/** The real library with invented recordings. */
 @Composable
-private fun ExampleLibrary(app: PhaseApp, clips: List<Clip>, targets: TipTargets, tip: Tip, done: Boolean, finish: () -> Unit) {
-    val folder = Folder("example", stringResource(R.string.example_folder))
+private fun ExampleLibrary(clips: List<Clip>, run: GuideRun) {
     val texts = stringArrayResource(R.array.example_texts)
-    val entries = remember(clips) { clips.mapIndexed { i, clip ->
+    val entries = remember(clips, texts.toList()) { clips.mapIndexed { i, clip ->
         LibraryEntry(clip, Run(clip.id, clip.id, "", "", CHECKPOINT_VERSION, clip.duration, Int.MAX_VALUE, 1, 0.0), Line(0.0, 5.0, texts[i]))
     } }
-    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
-            NotebookLibrary(app, clips, clips, entries, rememberLazyListState(), rememberLazyListState(), emptyList(), null, { }, busy = false, notificationControls = true,
-                search = false, query = "", onSearch = { }, onQuery = { }, onOpen = { }, onImport = { }, onModels = { }, onSettings = { }, onNotifications = { },
-                resumeDraft = { }, saveDraft = { }, discardDraft = { }, organization = LibraryOrganization(listOf(folder), mapOf(clips[0].id to folder.id, clips[3].id to folder.id)), filter = LibraryFilter(), onFilter = { }, onTag = { },
-                folders = done && tip == Tip.Folders, onFolders = { }, onPlace = { }, onOrganize = { }, picked = if (done && tip == Tip.Select) listOf(clips[0].id) else null, onPick = { finish() }, onRename = { }, onDelete = { }, inView = false,
-                tips = targets, update = null, postponeUpdate = { }, downloadUpdate = { }, restartUpdate = { })
+    var picked by remember { mutableStateOf<List<String>?>(null) }
+    val list = rememberLazyListState()
+    LaunchedEffect(run) {
+        run.play(Tip.Select, GuideTiming.Select, prepare = { list.requestScrollToItem(1) }) { step, spot ->
+            run.mark = spot?.center?.let { Fingers(it, step.alpha, step.down, hold = step.travel) }
+            if (step.released && picked == null) picked = listOf(clips[0].id)
         }
-        Box(Modifier.widthIn(max = 680.dp).fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomEnd) {
-            ExtendedFloatingActionButton({ }, shape = CircleShape, containerColor = cobalt, contentColor = Color.White) {
-                NotebookIcon(Glyph.Mic)
-                Spacer(Modifier.width(12.dp))
-                Text(stringResource(R.string.record))
-            }
+    }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
+            NotebookLibrary(null, clips, clips, entries, list, rememberLazyListState(), emptyList(), null, { }, busy = false, notificationControls = true,
+                search = false, query = "", onSearch = { }, onQuery = { }, onOpen = { }, onImport = { }, onModels = { }, onSettings = { }, onNotifications = { },
+                resumeDraft = { }, saveDraft = { }, discardDraft = { }, organization = LibraryOrganization(), filter = LibraryFilter(), onFilter = { }, onTag = { },
+                folders = false, onFolders = { }, onPlace = { }, onOrganize = { }, picked = picked, onPick = { picked = it; if (!it.isNullOrEmpty()) run.tried() }, onRename = { }, onDelete = { }, inView = false,
+                tips = run.targets, update = null, postponeUpdate = { }, downloadUpdate = { }, restartUpdate = { })
         }
     }
 }
 
-/** The real player over a recording that is not there, so it makes no sound. */
 @Composable
-private fun ExampleReader(app: PhaseApp, clip: Clip, palette: ReadingPalette, targets: TipTargets, tip: Tip, done: Boolean, move: (Boolean) -> Unit, finish: () -> Unit) {
+private fun ExampleReader(app: PhaseApp, recording: Clip, palette: ReadingPalette, tip: Tip, run: GuideRun, wide: Boolean, small: Boolean, leave: () -> Unit) {
+    val clip = remember(recording, tip) { if (tip == Tip.Listen) recording.copy(frames = 28L * SAMPLE_RATE) else recording }
     val words = stringArrayResource(R.array.example_words)
-    // For these two the text covers the whole recording, with enough lines for the handle of the minutes.
-    val long = tip == Tip.Minutes || tip == Tip.Pinch
     val lines = remember(words.toList(), tip) {
+        val long = tip == Tip.Minutes || tip == Tip.Pinch
         val count = if (long) TIMELINE_MIN_LINES * 2 else words.size
         val each = if (long) clip.duration / count else 5.0
         List(count) { i -> Line(i * each, i * each + each * .8, words[i % words.size], id = i) }
     }
-    val waveform = remember { List(256) { (.25f + .75f * abs(sin(it * .9f) * sin(it * .23f + 1))) } }
-    val wide = phoneLandscape()
+    val wave = remember { List(256) { .25f + .75f * abs(sin(it * .9f) * sin(it * .23f + 1)) } }
     val sheet = remember { ReaderSheet(mutableStateOf(ReaderPosition.Open), mutableStateOf(ReaderPosition.Open)) }
-    val playback = remember { ReaderPlayback(Silence(), clip.pcm, (clip.duration * 1000).toLong(), 0, 1f, { }, { }, { }, { }) }
+    val playback = remember(clip) { ReaderPlayback(Silence(), clip.pcm, (clip.duration * 1000).toLong(), 0, 1f, { }, { }, { }, { }) }
     val shown = remember { mutableFloatStateOf(1f) }
-    val zoom = rememberWaveZoom(clip)
+    val scope = rememberCoroutineScope()
+    val zoom = remember(clip, scope) { WaveZoom(clip.duration, mutableStateOf(null), scope) }
     val part = zoom.part
     val inPart = remember(lines, part) { LineTimes(lines).inside(part).map(lines::get) }
     val list = rememberLazyListState()
     val reveals = rememberSwipeRevealGroup(list, enabled = tip == Tip.Swipe)
     val timeline = if (tip == Tip.Minutes) rememberTranscriptTimeline(list, lines, clip.duration, 0) else null
-    val over by rememberUpdatedState(finish)
-    LaunchedEffect(Unit) {
-        // The gestures that no button answers: here the real controls say that it was done.
-        launch { snapshotFlow { reveals.isOpen }.first { it }; over() }
-        launch { snapshotFlow { sheet.position }.first { it == ReaderPosition.Full }; over() }
-        if (timeline != null) {
-            launch { snapshotFlow { timeline.held }.collect(move) }
-            launch { snapshotFlow { timeline.shown }.collect { if (!it) timeline.show() } }
-            snapshotFlow { !timeline.held && timeline.heldTime > 0.0 }.first { it }
-            over()
+    LaunchedEffect(zoom) { launch { zoom.settleAtRest() }; zoom.updateText({ false }) { list.requestScrollToItem(0) } }
+    LaunchedEffect(timeline) { if (timeline != null) snapshotFlow { timeline.shown }.collect { if (!it) timeline.show() } }
+    LaunchedEffect(timeline) {
+        if (timeline != null) snapshotFlow { timeline.held to timeline.heldTime }.collect { (held, time) -> if (!held && time > 0) run.tried() }
+    }
+    LaunchedEffect(reveals) { snapshotFlow { reveals.isOpen }.collect { if (it) run.tried() } }
+    LaunchedEffect(sheet) { snapshotFlow { sheet.position }.collect { if (it == ReaderPosition.Full) run.tried() } }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val density = LocalDensity.current
+    LaunchedEffect(run) {
+        val timing = when (tip) {
+            Tip.Listen -> GuideTiming.Listen
+            Tip.Swipe -> GuideTiming.Swipe
+            Tip.Full -> GuideTiming.Full
+            Tip.Minutes -> GuideTiming.Minutes
+            Tip.Pinch -> GuideTiming.Pinch
+            else -> return@LaunchedEffect
+        }
+        var acted = false
+        var dragged = 0f
+        var firstTrack = 0f
+        val whole = zoom.live
+        run.play(tip, timing, prepare = { if (tip == Tip.Listen || tip == Tip.Swipe) list.requestScrollToItem(lit) }) { step, spot ->
+            val point = spot?.center
+            when (tip) {
+                Tip.Listen -> {
+                    run.mark = point?.let { Fingers(it, step.alpha, step.down) }
+                    if (step.released) playback.seek(lineStart(lines[lit]) + if (run.replay) (step.after * 1700).toLong() else 0L)
+                }
+                Tip.Swipe -> {
+                    run.mark = point?.let { Fingers(it + Offset(spot.width * if (rtl) -.2f else .2f, 0f), step.alpha, step.down) }
+                    if (step.travel > 0f) run.swipe = step.travel
+                }
+                Tip.Full -> {
+                    val handle = run.targets[tip]?.control?.center ?: point
+                    run.mark = handle?.let { Fingers(it, step.alpha, step.down) }
+                    if (step.released && !acted) { acted = true; sheet.settle(scope, ReaderPosition.Full) }
+                }
+                Tip.Minutes -> if (timeline != null) {
+                    if (!acted && (step.down || step.released) && timeline.track > 0) {
+                        firstTrack = timeline.track
+                        val half = spot?.height?.div(2) ?: 0f
+                        timeline.grab(timeline.pill(timeline.time, firstTrack, half))
+                        run.lift = timeline::release
+                        acted = true
+                    }
+                    val way = firstTrack * .65f * step.travel
+                    if (run.lift != null) timeline.drag(way - dragged, firstTrack)
+                    dragged = way
+                    run.mark = point?.let { Fingers(it + Offset(0f, way), step.alpha, step.down) }
+                    if (step.released) run.release()
+                }
+                Tip.Pinch -> {
+                    val span = minOf((spot?.width ?: 0f) * .35f, with(density) { 64.dp.toPx() })
+                    val reach = (.35f + .65f * step.travel) * span
+                    val along = Offset(reach, -reach * .4f)
+                    run.mark = point?.let { Fingers(it - along, step.alpha, step.down, it + along) }
+                    if (!acted && (step.down || step.released)) { acted = true; zoom.hold(); run.lift = { zoom.release() } }
+                    if (run.lift != null) zoom.pinch(pinched(whole, .5f, .5f, 1f + step.travel * 1.85f, clip.duration))
+                    if (step.released) run.release()
+                }
+            }
         }
     }
-    LaunchedEffect(zoom) { zoom.updateText({ false }) { list.requestScrollToItem(0) } }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(done) {
-        if (!done) return@LaunchedEffect
-        when (tip) {
-            Tip.Listen -> playback.seek((lines[lit].start * 1000).toLong())
-            Tip.Full -> if (sheet.position != ReaderPosition.Full) sheet.settle(scope, ReaderPosition.Full)
-            Tip.Pinch -> if (zoom.part == null) zoom.closer(clip.duration / 2)
-            Tip.Minutes -> if (timeline != null && timeline.seconds < 60) timeline.moveTo(clip.duration / 2)
-            else -> Unit
-        }
+    var audition by remember { mutableStateOf<Job?>(null) }
+    fun listen(line: Line) {
+        audition?.cancel()
+        val start = lineStart(line)
+        playback.seek(start)
+        run.tried()
+        audition = scope.launch { if (!motionOff()) animate(0f, 1700f, animationSpec = tween(1700)) { at, _ -> playback.seek(start + at.toLong()) } }
     }
-    Column(Modifier.fillMaxSize()) {
-        Spacer(Modifier.fillMaxWidth().background(palette.field).windowInsetsTopHeight(WindowInsets.statusBars))
-        Box(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
-            ReaderPlayer(app, clip, waveform, closing = false, continued = true, arrived = true, request = null, initialPosition = 0, enabled = true, compact = false, wide = wide,
-                palette, speed = 1f, onSpeed = { }, onPosition = { }, zoom = zoom, onSeek = { }, onPinched = finish, reportError = { }, onSampleEnd = { },
-                onBack = { }, onExport = { }, menu = { NotebookIconButton(Glyph.More, R.string.more) { } }, tips = targets, shownPart = if (wide) PlayerPart.Whole else PlayerPart.Large,
-                example = playback) { _, player ->
-                ReaderSheetLayout(wide, sheet, palette, { 1f }, 32.dp, shown, player, play = { ReaderPlayButton(false, true, it, sheet, shown) { } }) {
-                    SheetTop(wide, sheet, palette, targets) {
-                        TimelineTabs(timeline, palette) { ReaderTabs(ReaderTab.Transcript, hasSummary = true) { } }
-                    }
-                    if (part != null) ZoomStrip(zoom, part, waveOnly = false, palette) { 0.0 }
-                    Box(Modifier.weight(1f).fillMaxWidth().then(if (timeline != null) Modifier.timelineTouch(timeline, true) { } else Modifier)) {
-                        LazyColumn(Modifier.fillMaxSize().graphicsLayer { alpha = zoom.veil.value }, list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
-                            if (tip == Tip.Tags) item {
-                                ReaderTags(if (done) listOf(stringResource(R.string.example_tag)) else emptyList(), palette, enabled = true,
-                                    Modifier.tipTarget(targets, tip, stringResource(R.string.add_tag), act = finish), edit = finish)
-                            }
-                            // For this one the end of the transcript is what counts, so it comes after two lines.
-                            itemsIndexed(if (tip == Tip.OtherModel) lines.take(2) else inPart) { i, line ->
-                                TranscriptLineSwipe(reveals, palette.canvas, emptyList(), voices = 2, enabled = tip == Tip.Swipe, act = { }, onClick = { },
-                                    modifier = if (i == lit) Modifier.lineTips(targets, line, finish, finish) else Modifier, reveal = done && tip == Tip.Swipe && i == lit) { actions, _ ->
-                                    TranscriptRow(line, palette, highlight = line.id == if (done && tip == Tip.Listen) lit else 0, emptyList(), null, voices = false, speaker = null, me = false,
-                                        bookmark = null, hasNote = false, play = null, longPress = null, modifier = actions)
-                                }
-                            }
-                            if (tip == Tip.OtherModel) item {
-                                ModelInviteCard(ModelInvite({ }, { }), true, Modifier.padding(top = 12.dp).tipTarget(targets, tip, stringResource(R.string.transcribe_again), act = finish))
-                            }
-                        }
-                        if (timeline != null) {
-                            TimelineHandle(timeline, emptyList(), { 0L }, true, { }, Modifier.align(Alignment.CenterEnd).padding(top = 8.dp, bottom = 16.dp))
-                            // The finger goes down along here, so the words stay below.
-                            Spacer(Modifier.align(Alignment.TopEnd).size(28.dp, 150.dp).tipGroup(targets, tip))
-                            TimelinePillSpot(timeline, Modifier.align(Alignment.TopEnd), Modifier.tipTarget(targets, tip, stringResource(R.string.timeline_position), act = finish))
+    ReaderPlayer(app, clip, wave, closing = false, continued = true, arrived = true, request = null, initialPosition = 0, enabled = true, compact = small, wide = wide,
+        palette, speed = 1f, onSpeed = { }, onPosition = { }, zoom = zoom, onSeek = { audition?.cancel() }, onPinched = run::tried, reportError = { }, onSampleEnd = { },
+        onBack = leave, onExport = null, menu = { NotebookIconButton(Glyph.More, R.string.more) { } }, tips = run.targets, shownPart = if (wide) PlayerPart.Whole else PlayerPart.Large,
+        example = playback) { _, player ->
+        ReaderSheetLayout(wide, sheet, palette, { 1f }, 32.dp, shown, player, play = { ReaderPlayButton(false, true, it, sheet, shown) { } }) {
+            SheetTop(wide, sheet, palette, run.targets) {
+                if (!small || tip == Tip.Minutes) TimelineTabs(timeline, palette) { ReaderTabs(ReaderTab.Transcript, hasSummary = true) { } }
+            }
+            if (part != null) ZoomStrip(zoom, part, waveOnly = false, palette) { 0.0 }
+            Box(Modifier.weight(1f).fillMaxWidth().then(if (timeline != null) Modifier.timelineTouch(timeline, true) { } else Modifier)) {
+                LazyColumn(Modifier.fillMaxSize().graphicsLayer { alpha = zoom.veil.value }, list,
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
+                    itemsIndexed(inPart, key = { _, line -> line.id }) { i, line ->
+                        val swipe = tip == Tip.Swipe && i == lit
+                        val target = if (i == lit) Modifier.lineTips(run.targets, line, { listen(line) }, { }) else Modifier
+                        TranscriptLineSwipe(reveals, palette.canvas, emptyList(), voices = 2, enabled = tip == Tip.Swipe, act = { },
+                            onClick = { if (tip == Tip.Listen) listen(line) }, modifier = target,
+                            reveal = if (swipe) ({ run.swipe }) else null) { actions, open ->
+                            val foreground = if (swipe) actions.onGloballyPositioned { at ->
+                                run.targets[tip]?.let { run.swipeShift = at.positionInRoot().x - it.control.left }
+                            } else actions
+                            TranscriptRow(line, palette, highlight = tip == Tip.Listen && playback.position / 1000.0 in line.start..line.end,
+                                emptyList(), null, voices = false, speaker = null, me = false, bookmark = null, hasNote = false,
+                                play = if (tip == Tip.Listen || tip == Tip.Swipe) open else null, longPress = null, modifier = foreground)
                         }
                     }
+                }
+                if (timeline != null) {
+                    TimelineHandle(timeline, emptyList(), { 0L }, true, run::tried,
+                        Modifier.align(AbsoluteAlignment.CenterRight).padding(top = 8.dp, bottom = 16.dp))
+                    TimelinePillSpot(timeline, Modifier.align(AbsoluteAlignment.TopRight),
+                        Modifier.tipTarget(run.targets, tip, stringResource(R.string.timeline_position)) { })
                 }
             }
         }
     }
 }
 
-/** The line that the example lights. */
 private const val lit = 1
+private fun lineStart(line: Line) = (line.start * 1000).toLong()
 
 private class Silence : ReaderAudio {
     override var position = 0L
