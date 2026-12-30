@@ -4,16 +4,22 @@ import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalDragOrCancellation
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -37,7 +43,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -54,6 +64,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -66,6 +77,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.cos
@@ -94,7 +108,7 @@ private class Stage(val left: Float, val middle: Float, val scale: Float, val dp
 internal fun Introduction.blue(width: Float, height: Float, button: Rect?): Rect =
     if (button == null || timeline[Part.Close] == 0f) Rect(0f, 0f, width, height) else splashShape(width, height, button, timeline[Part.Close])
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalAnimationApi::class)
 @Composable
 internal fun Onboarding(
     intro: Introduction, palette: ReadingPalette, revisit: Boolean, model: Model?, preparation: Preparation?, downloadable: Boolean,
@@ -105,6 +119,9 @@ internal fun Onboarding(
 ) {
     val time = intro.timeline
     val step = intro.step
+    val destination = intro.navigationStep
+    val swiping = intro.swiping
+    val controls = active && !swiping
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -126,23 +143,22 @@ internal fun Onboarding(
         else -> null
     }
     val last = if (revisit) Step.Reread else Step.Model
-    fun next() { if (step in Step.Welcome until last) intro.go(step + 1) else if (revisit && step == last) leave() }
+    fun next() { if (destination in Step.Welcome until last) intro.go(destination + 1) else if (revisit && destination == last) leave() }
     fun previous() {
         when {
-            step == Step.Download -> when {
+            destination == Step.Download -> when {
                 failed != null -> dismiss()
                 working == null -> intro.go(Step.Model)
                 working.online -> leave()
                 !working.canceling -> cancel()
             }
-            step == Step.Ready -> leave()
-            step in Step.Record..Step.Model -> intro.go(step - 1)
+            destination == Step.Ready -> leave()
+            destination in Step.Record..Step.Model -> intro.go(destination - 1)
             revisit -> leave()
         }
     }
-    BackHandler(active && !preparationOnly && (step >= Step.Record || revisit)) { previous() }
-    val goNext by rememberUpdatedState(::next)
-    val goBack by rememberUpdatedState(::previous)
+    BackHandler(active && !preparationOnly && (destination >= Step.Record || revisit)) { previous() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { intro.cancelPassage() }
 
     val scene = remember { SceneLayout() }
     var modelCard by remember { mutableStateOf(Rect.Zero) }
@@ -151,6 +167,7 @@ internal fun Onboarding(
     var downloadHeight by remember { mutableIntStateOf(0) }
     var footHeight by remember { mutableIntStateOf(0) }
     var actionsHeight by remember { mutableIntStateOf(0) }
+    var modelActionsHeight by remember { mutableIntStateOf(0) }
 
     BoxWithConstraints(Modifier.fillMaxSize()
         .graphicsLayer { alpha = 1 - time[Part.Gone] }
@@ -159,13 +176,7 @@ internal fun Onboarding(
             val shape = intro.blue(size.width, size.height, record())
             drawRoundRect(lerp(palette.field, cobalt, close), shape.topLeft, shape.size, CornerRadius(if (close == 0f) 0f else shape.minDimension / 2))
         }
-        .then(if (preparationOnly) Modifier else Modifier.pointerInput(Unit) {
-            var drag = 0f
-            detectHorizontalDragGestures(onDragStart = { drag = 0f }, onDragEnd = {
-                if (drag < -60.dp.toPx() && intro.step < Step.Model) goNext()
-                else if (drag > 60.dp.toPx() && intro.step in Step.Record..Step.Model) goBack()
-            }) { change, amount -> change.consume(); drag += amount }
-        })) {
+        .then(if (preparationOnly || !active) Modifier else Modifier.onboardingSwipe(intro, last))) {
         val safe = WindowInsets.safeDrawing.asPaddingValues()
         val direction = LocalLayoutDirection.current
         val top = safe.calculateTopPadding()
@@ -229,17 +240,19 @@ internal fun Onboarding(
             filling = working.bytes < model.bytes
         }
         val phrase by animateFloatAsState(if (tested) 1f else 0f, tween(200), label = "test phrase")
-        if (drawn) Spacer(Modifier.fillMaxSize().drawBehind {
-            drawWave(time, stage, step, swell, touch)
+        val resistance = Modifier.graphicsLayer { translationX = -intro.edgePull * 40 * dp }
+        if (drawn) Spacer(Modifier.fillMaxSize().then(resistance).drawBehind {
+            val reading = if (intro.swiping) time[Part.WaveY].coerceIn(0f, 1f) else if (destination in Step.Write..Step.Download) 1f else 0f
+            drawWave(time, stage, reading, swell, touch)
             if (!preparationOnly) drawCard(time, stage, scene, modelCard, colors.surfaceContainerLow, colors.primaryContainer)
-        }) else if (!preparationOnly) Spacer(Modifier.fillMaxSize().drawBehind {
+        }) else if (!preparationOnly) Spacer(Modifier.fillMaxSize().then(resistance).drawBehind {
             if (time[Part.Model] > .5f) drawCard(time, stage, scene, modelCard, colors.surfaceContainerLow, colors.primaryContainer)
         })
         if (!preparationOnly) Icon(painterResource(R.drawable.ic_amico_mark), null, Modifier.size(160.dp).graphicsLayer {
             val up = time[Part.MarkUp]
             val gather = time[Part.MarkGather]
             val from = Offset(lerp(this@BoxWithConstraints.constraints.maxWidth / 2f, stage.mark.x, up), lerp(this@BoxWithConstraints.constraints.maxHeight / 2f, stage.mark.y, up))
-            translationX = lerp(from.x, stage.left + stage.width * NIB, gather) - size.width / 2
+            translationX = lerp(from.x, stage.left + stage.width * NIB, gather) - size.width / 2 - intro.edgePull * 40 * dp
             translationY = lerp(from.y, stage.waveY(0f), gather * gather) - size.height / 2
             lerp(lerp(1f, stage.markScale, up), .06f, gather).let { scaleX = it; scaleY = it }
             alpha = ((1 - gather) * 5).coerceIn(0f, 1f)
@@ -247,7 +260,7 @@ internal fun Onboarding(
 
         // The picture tells nothing the words do not, so it keeps its proportions and stays out of TalkBack.
         if (drawn) CompositionLocalProvider(LocalDensity provides Density(dp, 1f)) {
-            Box(Modifier.offset { IntOffset(stage.left.toInt(), stage.middle.toInt()) }.size(SCENE_WIDTH.dp, 0.dp).wrapContentHeight(Alignment.Top, unbounded = true)
+            Box(Modifier.then(resistance).offset { IntOffset(stage.left.toInt(), stage.middle.toInt()) }.size(SCENE_WIDTH.dp, 0.dp).wrapContentHeight(Alignment.Top, unbounded = true)
                 .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0f, 0f) }.clearAndSetSemantics { }) {
                 val digits = TextStyle(fontFamily = plexMono, fontWeight = FontWeight.Medium, fontSize = 68.sp, lineHeight = 76.sp, color = Color.White, textAlign = TextAlign.Center)
                 if (!preparationOnly) {
@@ -279,7 +292,7 @@ internal fun Onboarding(
                     }
                 }
             }
-            if (!preparationOnly) Spacer(Modifier.fillMaxSize().drawBehind {
+            if (!preparationOnly) Spacer(Modifier.fillMaxSize().then(resistance).drawBehind {
                 val shown = time[Part.Ring]
                 if (shown == 0f) return@drawBehind
                 val radius = 21.dp.toPx() * scale * lerp(1.5f, 1f, shown) * (1 - .18f * time[Part.Press])
@@ -292,28 +305,31 @@ internal fun Onboarding(
         val pane = Modifier.offset(x = paneLeft).width(paneWidth)
         // Welcome, then the three scenes, which share one height so their titles line up.
         if (!preparationOnly) Box(Modifier.align(Alignment.BottomStart).then(pane).padding(bottom = foot).heightIn(max = tallest).onSizeChanged { welcomeHeight = it.height }) {
-            Message(time, step, 1, R.string.intro_welcome, stringResource(R.string.intro_welcome_detail), palette, MaterialTheme.typography.displayLarge)
+            Message(intro, 1, R.string.intro_welcome, stringResource(R.string.intro_welcome_detail), palette, MaterialTheme.typography.displayLarge)
         }
         if (!preparationOnly) Box(Modifier.align(Alignment.BottomStart).then(pane).padding(bottom = foot).heightIn(min = messageMin, max = maxOf(tallest, 176.dp))
             .onSizeChanged { messageHeight = it.height }) {
-            Message(time, step, 2, R.string.intro_record, stringResource(R.string.intro_record_detail), palette)
-            Message(time, step, 3, R.string.intro_write, stringResource(R.string.intro_write_detail), palette)
-            Message(time, step, 4, R.string.intro_reread, stringResource(R.string.intro_reread_detail), palette)
+            Message(intro, 2, R.string.intro_record, stringResource(R.string.intro_record_detail), palette)
+            Message(intro, 3, R.string.intro_write, stringResource(R.string.intro_write_detail), palette)
+            Message(intro, 4, R.string.intro_reread, stringResource(R.string.intro_reread_detail), palette)
         }
         if (!revisit && !preparationOnly && model != null) {
             val card: @Composable (Modifier) -> Unit = { modifier ->
                 ModelCard(model, modifier.onGloballyPositioned { modelCard = it.boundsInRoot() }
-                    .graphicsLayer { alpha = ramp((time[Part.Model] - .2f) * 2) * (1 - time[Part.Thin] * 4).coerceIn(0f, 1f) * time[Part.Card] }
-                    .then(if (step == Step.Model) Modifier else Modifier.clearAndSetSemantics { }))
+                    .graphicsLayer {
+                        alpha = ramp((time[Part.Model] - .2f) * 2) * (1 - time[Part.Thin] * 4).coerceIn(0f, 1f) * time[Part.Card]
+                        translationX = -intro.edgePull * 40 * dp
+                    }
+                    .then(if (step == Step.Model) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() }))
             }
-            val above = foot - gap + 16.dp + with(density) { actionsHeight.toDp() }
+            val above = foot - gap + 16.dp + with(density) { modelActionsHeight.toDp() }
             Column(Modifier.then(pane).padding(top = top + if (beside) 16.dp else 64.dp).heightIn(max = (maxHeight - top - above - if (beside) 16.dp else 64.dp).coerceAtLeast(48.dp))
-                .verticalScroll(rememberScrollState(), enabled = step == Step.Model)) {
-                Message(time, step, 5, R.string.intro_model, stringResource(R.string.intro_model_detail), palette, scrolls = false)
+                .verticalScroll(rememberScrollState(), enabled = step == Step.Model && !swiping)) {
+                Message(intro, 5, R.string.intro_model, stringResource(R.string.intro_model_detail), palette, scrolls = false)
                 if (!beside) { Spacer(Modifier.height(32.dp)); card(Modifier.fillMaxWidth()) }
             }
             if (beside) Box(Modifier.offset(x = start + 24.dp).width(paneWidth).fillMaxHeight().padding(top = top, bottom = bottom), contentAlignment = Alignment.Center) {
-                val scroll = if (model.guide == ModelGuide.Parakeet) Modifier.verticalScroll(rememberScrollState(), enabled = step == Step.Model) else Modifier
+                val scroll = if (model.guide == ModelGuide.Parakeet) Modifier.verticalScroll(rememberScrollState(), enabled = step == Step.Model && !swiping) else Modifier
                 card(Modifier.fillMaxWidth().then(scroll))
             }
         }
@@ -337,13 +353,13 @@ internal fun Onboarding(
                         else -> R.string.intro_downloading_detail
                     })
                     val caption = status ?: bytes
-                    Message(time, step, Step.Download, title, if (!drawn && working != null) "$caption\n\n$detail" else detail, palette, name = name.takeIf { failed == null },
+                    Message(intro, Step.Download, title, if (!drawn && working != null) "$caption\n\n$detail" else detail, palette, name = name.takeIf { failed == null },
                         modifier = if (working == null || step != Step.Download) Modifier else Modifier.semantics {
                             progressBarRangeInfo = if (status != null) ProgressBarRangeInfo.Indeterminate else ProgressBarRangeInfo(working.fractionOf(model), 0f..1f)
                             if (drawn) stateDescription = caption
                         })
                 }
-                if (step >= Step.Ready) Message(time, step, Step.Ready, if (preparationOnly) R.string.model_ready else R.string.intro_ready,
+                if (step >= Step.Ready) Message(intro, Step.Ready, if (preparationOnly) R.string.model_ready else R.string.intro_ready,
                     if (preparationOnly) name else stringResource(R.string.intro_ready_detail, readyModelName ?: name), palette)
             }
         }
@@ -355,8 +371,11 @@ internal fun Onboarding(
             .pointerInput(touch, pulses) { touchWave(touch, BARS, pulses) { feel.tick(levels[it]) } })
 
         // Three short bars, and a way past them.
-        val passing = step in Step.Record..Step.Reread && !(revisit && step == last)
-        if (!preparationOnly) Row(Modifier.then(pane).padding(top = top).heightIn(min = bar).graphicsLayer { alpha = time[Part.Segments] }, verticalAlignment = Alignment.CenterVertically) {
+        val passSteps = Step.Record..(if (revisit) Step.Write else Step.Reread)
+        val passing = destination in passSteps
+        if (!preparationOnly) Row(Modifier.then(pane).padding(top = top).heightIn(min = bar).graphicsLayer {
+            alpha = time[Part.Segments]; translationX = -intro.edgePull * 40 * dp
+        }, verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.size(112.dp, 4.dp).drawBehind {
                 for (i in 0..2) {
                     val at = Offset(i * 40.dp.toPx(), 0f)
@@ -367,28 +386,45 @@ internal fun Onboarding(
                 }
             })
             Spacer(Modifier.weight(1f))
-            if (passing) TextButton(onClick = { if (revisit) leave() else intro.go(Step.Model) }, Modifier.offset(x = 12.dp).heightIn(min = 48.dp), enabled = active,
-                colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text(stringResource(if (revisit) R.string.done else R.string.intro_skip)) }
+            if (passing || swiping) TextButton(onClick = { if (revisit) leave() else intro.go(Step.Model) },
+                Modifier.offset(x = 12.dp).heightIn(min = 48.dp).graphicsLayer { alpha = intro.swipeVisibility(passSteps) }
+                    .then(if (step in passSteps && !swiping) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() }),
+                enabled = controls && time[Part.Segments] == 1f,
+                colors = ButtonDefaults.textButtonColors(contentColor = Color.White, disabledContentColor = Color.White)) {
+                Text(stringResource(if (revisit) R.string.done else R.string.intro_skip))
+            }
         }
 
         Column(Modifier.align(Alignment.BottomStart).then(pane).padding(bottom = under)) {
-            val choosing = step == Step.Model
-            if (choosing || failed != null || waiting || meanwhile) FlowRow(Modifier.fillMaxWidth().onSizeChanged { actionsHeight = it.height }.padding(bottom = 8.dp)
-                .graphicsLayer { if (choosing) { alpha = time[Part.Actions]; translationY = (1 - alpha) * 16 * dp } },
-                horizontalArrangement = Arrangement.Center, verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = if (beside) 2 else 1) {
-                val action = Modifier.heightIn(min = 48.dp).then(if (beside) Modifier else Modifier.fillMaxWidth())
-                val white = ButtonDefaults.textButtonColors(contentColor = Color.White)
-                if (choosing) TextButton(onClick = others, action, enabled = active, colors = white) {
+            val action = Modifier.heightIn(min = 48.dp).then(if (beside) Modifier else Modifier.fillMaxWidth())
+            val maxActions = if (beside) 2 else 1
+            // Measure these before Model is reached, so the card already knows where it opens to.
+            if (!revisit && !preparationOnly && step in Step.Welcome..Step.Model) FlowRow(
+                Modifier.fillMaxWidth().onSizeChanged { modelActionsHeight = it.height }.padding(bottom = 8.dp)
+                    .graphicsLayer { alpha = time[Part.Actions]; translationY = (1 - alpha) * 16 * dp; translationX = -intro.edgePull * 40 * dp }
+                    .then(if (step == Step.Model && !swiping) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() }),
+                horizontalArrangement = Arrangement.Center, verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = maxActions,
+            ) {
+                val enabled = controls && step == Step.Model && destination == Step.Model && time[Part.Actions] == 1f
+                val white = ButtonDefaults.textButtonColors(contentColor = Color.White, disabledContentColor = Color.White)
+                TextButton(onClick = others, action, enabled = enabled, colors = white) {
                     val label = if (model?.guide == ModelGuide.Parakeet && smallestModelBytes != null)
                         stringResource(R.string.intro_compare_models, Formatter.formatShortFileSize(context, smallestModelBytes))
                     else stringResource(R.string.intro_other_models)
                     Text(label, style = MaterialTheme.typography.labelLarge)
                 }
+                TextButton(onClick = leave, action, enabled = enabled, colors = white) {
+                    Text(stringResource(R.string.later), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            if (failed != null || waiting || meanwhile) FlowRow(Modifier.fillMaxWidth().onSizeChanged { actionsHeight = it.height }.padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.Center, verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = maxActions) {
                 if (meanwhile) Button(onClick = leave, Modifier.fillMaxWidth().heightIn(min = if (beside) 48.dp else 56.dp), enabled = active, shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = cobalt)) {
                     Text(stringResource(R.string.voices_read_meanwhile), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
                 }
-                if (!meanwhile || waiting) TextButton(onClick = if (waiting) mobileData else leave, action, enabled = active, colors = white) {
+                if (!meanwhile || waiting) TextButton(onClick = if (waiting) mobileData else leave, action, enabled = active,
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
                     Text(stringResource(if (waiting) R.string.download_mobile_data else R.string.later), style = MaterialTheme.typography.labelLarge)
                 }
             }
@@ -397,47 +433,103 @@ internal fun Onboarding(
             val fill by animateColorAsState(if (hollow) Color.White.copy(alpha = 0f) else Color.White, tween(320), label = "intro button")
             val ink by animateColorAsState(if (hollow) Color.White else cobalt, tween(320), label = "intro label")
             val label = when {
-                step <= Step.Welcome -> stringResource(R.string.start)
-                revisit && step == last -> stringResource(R.string.done)
-                step < Step.Model -> stringResource(R.string.intro_next)
-                step == Step.Model -> stringResource(R.string.download_model_named, model?.displayName.orEmpty())
+                destination <= Step.Welcome -> stringResource(R.string.start)
+                revisit && destination == last -> stringResource(R.string.done)
+                destination < Step.Model -> stringResource(R.string.intro_next)
+                destination == Step.Model -> stringResource(R.string.download_model_named, model?.displayName.orEmpty())
                 failed != null -> stringResource(R.string.retry)
                 step >= Step.Ready -> stringResource(R.string.intro_library)
                 else -> stringResource(R.string.cancel)
             }
+            val labelChange = updateTransition(label, label = "intro label")
+            val available = when (destination) {
+                Step.Launch, Step.Leave -> false
+                Step.Model -> step == destination && downloadable
+                Step.Download -> failed != null || (working != null && !working.canceling)
+                else -> true
+            }
             Button(onClick = {
                 when {
-                    step < Step.Model -> next()
+                    destination < Step.Model -> next()
                     step == Step.Model || failed != null -> download()
                     step == Step.Download -> cancel()
                     step == Step.Ready -> leave()
                 }
-            }, enabled = active && when (step) { Step.Launch, Step.Leave -> false; Step.Model -> downloadable; Step.Download -> failed != null || (working != null && !working.canceling); else -> true },
-                modifier = Modifier.fillMaxWidth().onSizeChanged { footHeight = it.height }.heightIn(min = if (meanwhile) 48.dp else 56.dp)
-                    .graphicsLayer { alpha = time[Part.Main]; translationY = (1 - alpha) * 20 * dp },
+            }, enabled = controls && available && time[Part.Main] == 1f && labelChange.currentState == label && !labelChange.isRunning,
+                modifier = Modifier.fillMaxWidth().onSizeChanged { footHeight = it.height }
+                    .then(if (step in Step.Welcome..Step.Model) Modifier.animateContentSize(tween(200)) else Modifier)
+                    .heightIn(min = if (meanwhile) 48.dp else 56.dp)
+                    .graphicsLayer { alpha = time[Part.Main]; translationY = (1 - alpha) * 20 * dp; translationX = -intro.edgePull * 40 * dp }
+                    .then(if (step == destination) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() }),
                 shape = CircleShape, border = BorderStroke(1.dp, Color.White).takeUnless { meanwhile },
-                colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink, disabledContainerColor = fill, disabledContentColor = ink.copy(alpha = .6f))) {
-                Crossfade(label, animationSpec = tween(200), label = "intro label") { Text(it, Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge) }
+                colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink, disabledContainerColor = fill,
+                    disabledContentColor = if (active && (available || step != destination)) ink else ink.copy(alpha = .6f))) {
+                labelChange.Crossfade(animationSpec = tween(200)) { shown ->
+                    Text(shown, Modifier.fillMaxWidth().then(if (shown == label) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() }),
+                        textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
     }
 }
 
+private fun Modifier.onboardingSwipe(intro: Introduction, last: Int) = pointerInput(intro, last) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        if (!intro.canSwipe(last)) return@awaitEachGesture
+        var overSlop = 0f
+        val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+            if (intro.canSwipe(last)) { change.consume(); overSlop = over }
+        } ?: return@awaitEachGesture
+        if (!intro.beginSwipe(last)) return@awaitEachGesture
+
+        val distance = (size.width * .55f).coerceIn(180.dp.toPx(), 360.dp.toPx())
+        val tracker = VelocityTracker()
+        if (start.id == down.id) tracker.addPointerInputChange(down)
+        tracker.addPointerInputChange(start)
+        try {
+            intro.dragBy(-overSlop / distance)
+            var id = start.id
+            while (true) {
+                val change = awaitHorizontalDragOrCancellation(id) ?: break
+                if (change.id != id) tracker.resetTracking()
+                tracker.addPointerInputChange(change)
+                if (change.changedToUpIgnoreConsumed()) {
+                    intro.releaseSwipe(-tracker.calculateVelocity().x / distance, 650.dp.toPx() / distance, 60.dp.toPx() / distance)
+                    return@awaitEachGesture
+                }
+                intro.dragBy(-change.positionChange().x / distance)
+                change.consume()
+                id = change.id
+            }
+        } catch (cancelled: CancellationException) {
+            intro.cancelSwipe()
+            throw cancelled
+        }
+        intro.cancelSwipe()
+    }
+}
+
 @Composable
-private fun Message(time: Timeline, step: Int, own: Int, title: Int, detail: String, palette: ReadingPalette, style: TextStyle = MaterialTheme.typography.headlineMedium,
+private fun Message(intro: Introduction, own: Int, title: Int, detail: String, palette: ReadingPalette, style: TextStyle = MaterialTheme.typography.headlineMedium,
                     scrolls: Boolean = true, name: String? = null, modifier: Modifier = Modifier) {
+    val current = intro.step == own
     val part = Part.message(own)
     val first = remember { title }
     val changed = remember(title) { Animatable(if (title == first) 1f else 0f) }
     LaunchedEffect(changed) { changed.animateTo(1f, tween(200)) }
-    Column(modifier.fillMaxWidth().graphicsLayer {
-        val at = time[part]
+    Column(Modifier.fillMaxWidth().graphicsLayer {
+        val at = intro.timeline[part]
         alpha = (1 - abs(at - 1)).coerceIn(0f, 1f) * changed.value
-        translationY = (1 - at) * (if (at > 1) 16 else 28).dp.toPx()
-    }.then(if (scrolls) Modifier.verticalScroll(rememberScrollState(), enabled = step == own) else Modifier)
-        .then(if (step == own) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier.clearAndSetSemantics { }),
+        translationX = intro.messageShift(own) * 24.dp.toPx()
+        translationY = intro.messageVertical(own) * (if (at > 1) 16 else 28).dp.toPx()
+    }.then(if (scrolls) Modifier.verticalScroll(rememberScrollState(), enabled = current && !intro.swiping) else Modifier)
+        .then(if (current) modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() }),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(if (name != null) stringResource(title, name) else stringResource(title), Modifier.semantics { heading() }, color = Color.White, style = style)
+        Text(if (name != null) stringResource(title, name) else stringResource(title), Modifier.semantics {
+            heading()
+            if (current) liveRegion = LiveRegionMode.Polite
+        }, color = Color.White, style = style)
         Text(detail, color = palette.onFieldMuted, fontSize = 18.sp, lineHeight = 27.sp)
     }
 }
@@ -511,7 +603,11 @@ private fun Transcript(time: Timeline, scene: SceneLayout, palette: ReadingPalet
             }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 BasicText("0:0${index * 4}", Modifier.width(36.dp).graphicsLayer { alpha = (landed(first) * 2).coerceAtMost(1f) },
                     style = TextStyle(fontFamily = plexMono, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 22.sp),
-                    color = ColorProducer { if (index == 1 && time[Part.Row] > .5f) palette.accent else lerp(palette.onFieldMuted, colors.onSurfaceVariant, time[Part.Ink]) })
+                    color = ColorProducer {
+                        val ink = lerp(palette.onFieldMuted, colors.onSurfaceVariant, time[Part.Ink])
+                        val row = time[Part.Row]
+                        when { index != 1 || row == 0f -> ink; row == 1f -> palette.accent; else -> lerp(ink, palette.accent, row) }
+                    })
                 FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     words.forEachIndexed { i, word ->
                         val number = first + i
@@ -537,7 +633,7 @@ private fun Transcript(time: Timeline, scene: SceneLayout, palette: ReadingPalet
 }
 
 /** While recording the bars leave the dot; then the whole recording comes into view, as in RecordedWave. */
-private fun DrawScope.drawWave(time: Timeline, stage: Stage, step: Int, testing: Float, touch: WaveTouch) {
+private fun DrawScope.drawWave(time: Timeline, stage: Stage, reading: Float, testing: Float, touch: WaveTouch) {
     val visible = time[Part.Wave]
     if (visible == 0f) return
     val zoom = time[Part.Zoom]
@@ -549,7 +645,7 @@ private fun DrawScope.drawWave(time: Timeline, stage: Stage, step: Int, testing:
     val line = time[Part.Line]
     if (line > 0f) drawLine(Color.White.copy(alpha = .38f * visible * (line * 3).coerceAtMost(1f)), Offset(nib, y), Offset(lerp(nib, stage.left + stage.width, line), y), 2.dp.toPx(), StrokeCap.Round)
     val reach = lerp(32f, 60f, time[Part.Reach]) * stage.unit * .95f
-    val reading = step in Step.Write..Step.Download && heard > 0f && heard < 1f
+    val swellAmount = if (heard > 0f && heard < 1f) reading else 0f
     for (i in 0 until BARS) {
         if (i > shown) break
         val x = nib - (shown - i - .5f * zoom) * gap
@@ -557,7 +653,7 @@ private fun DrawScope.drawWave(time: Timeline, stage: Stage, step: Int, testing:
         val at = (i + .5f) / BARS
         val near = (at - heard) * BARS / 2.2f
         val passing = (at - testing) * BARS / 4
-        val swell = if (reading) exp(-near * near) else if (testing > -.2f) -exp(-passing * passing) else 0f
+        val swell = if (swellAmount > 0f) exp(-near * near) * swellAmount else if (testing > -.2f) -exp(-passing * passing) else 0f
         val grown = lerp(ramp((shown - i) / 2.2f) * ramp((x - stage.left) / (64 * stage.unit)), 1f, zoom) * ramp(time[Part.Open] * 1.6f - .6f * abs(i - 19) / 19f)
         val solid = lerp(.38f, 1f, ramp((heard * 1.02f - at) * BARS + .5f))
         bar(x, y, touch.height(i, levels[i]) * reach * grown * (1 + .28f * swell * (1 - touch.grip)), Color.White.copy(alpha = visible * solid * (grown * 8 + zoom).coerceAtMost(1f)))
