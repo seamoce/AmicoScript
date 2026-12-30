@@ -4,11 +4,16 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
+import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.animateTo
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -29,7 +34,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -44,6 +53,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal class SwipeRevealGroup {
@@ -97,6 +107,35 @@ private val blockCorner = 14.dp
 private val blockGap = 4.dp
 private val blockInset = 2.dp
 
+/** How much further than usual a finger goes sideways before the row follows it. A slanted scroll stays with the list. */
+private const val swipeSlop = 2f
+/** A flick opens or closes a row only if it is this fast, per second, and moved the row this far. */
+private val flickSpeed = 400.dp
+private val flickTravel = 24.dp
+
+/** The speed a released row settles with. Zero sends it to the nearest resting place, so a small brush closes again. */
+internal fun settleVelocity(velocity: Float, travel: Float, minVelocity: Float, minTravel: Float) =
+    if (abs(velocity) >= minVelocity && abs(travel) >= minTravel) velocity else 0f
+
+/** A finger that slid sideways, but too little to move the row, is not a tap. */
+private fun Modifier.ignoreSlidTaps(slop: Float) = pointerInput(slop) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var slid = false
+        while (true) {
+            val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+            if (abs(change.position.x - down.position.x) >= slop) slid = true
+            if (!change.pressed) {
+                if (slid) change.consume()
+                break
+            }
+            // Once the row or the list follows the finger, the release belongs to them.
+            awaitPointerEvent(PointerEventPass.Final)
+            if (change.isConsumed) break
+        }
+    }
+}
+
 /**
  * A swipe only opens an action rail. Even a full swipe never runs an action.
  * With [block] the buttons are a rounded block, a little apart from a row that has a colour of its own.
@@ -139,6 +178,21 @@ internal fun SwipeActionRow(
     }
     DisposableEffect(group, close) { onDispose { group.closed(close); group.moved(state, false) } }
 
+    val touch = LocalViewConfiguration.current
+    val swipeTouch = remember(touch) {
+        object : ViewConfiguration by touch { override val touchSlop get() = touch.touchSlop * swipeSlop }
+    }
+    val settle = AnchoredDraggableDefaults.flingBehavior(state)
+    val fling = remember(state, settle, density) {
+        object : FlingBehavior {
+            override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+                val travel = state.requireOffset() - state.anchors.positionOf(state.settledValue)
+                val velocity = with(density) { settleVelocity(initialVelocity, travel, flickSpeed.toPx(), flickTravel.toPx()) }
+                return with(settle) { performFling(velocity) }
+            }
+        }
+    }
+
     fun run(action: SwipeRowAction) {
         group.dismiss()
         action.run()
@@ -146,27 +200,31 @@ internal fun SwipeActionRow(
     val accessibilityActions = (start + end).map { action ->
         CustomAccessibilityAction(stringResource(action.label)) { run(action); true }
     }
-    Box(modifier.fillMaxWidth().clipToBounds().anchoredDraggable(state, Orientation.Horizontal)) {
-        // Relative alignment and offsets mirror together for right-to-left layouts.
-        val side by remember(state) { derivedStateOf {
-            when {
-                state.offset > 0f -> Reveal.Start
-                state.offset < 0f -> Reveal.End
-                else -> Reveal.Closed
+    // Only the swipe is less sensitive: what is inside the row keeps the usual touch.
+    CompositionLocalProvider(LocalViewConfiguration provides swipeTouch) {
+        Box(modifier.fillMaxWidth().clipToBounds().ignoreSlidTaps(touch.touchSlop)
+            .anchoredDraggable(state, Orientation.Horizontal, flingBehavior = fling)) { CompositionLocalProvider(LocalViewConfiguration provides touch) {
+            // Relative alignment and offsets mirror together for right-to-left layouts.
+            val side by remember(state) { derivedStateOf {
+                when {
+                    state.offset > 0f -> Reveal.Start
+                    state.offset < 0f -> Reveal.End
+                    else -> Reveal.Closed
+                }
+            } }
+            if (side != Reveal.Closed) {
+                val leading = side == Reveal.Start
+                SwipeActionRail(if (leading) start else end, buttonWidth, showLabels, block, state.settledValue == side && !state.isAnimationRunning,
+                    Modifier.matchParentSize(), if (leading) Arrangement.Start else Arrangement.End, ::run)
+            }
+            Box(Modifier.offset { IntOffset(state.requireOffset().roundToInt(), 0) }.fillMaxWidth().background(foreground)) {
+                content(Modifier.semantics { customActions = accessibilityActions }) {
+                    group.closed(close)
+                    group.dismiss()
+                    if (state.offset != 0f) close() else onClick()
+                }
             }
         } }
-        if (side != Reveal.Closed) {
-            val leading = side == Reveal.Start
-            SwipeActionRail(if (leading) start else end, buttonWidth, showLabels, block, state.settledValue == side && !state.isAnimationRunning,
-                Modifier.matchParentSize(), if (leading) Arrangement.Start else Arrangement.End, ::run)
-        }
-        Box(Modifier.offset { IntOffset(state.requireOffset().roundToInt(), 0) }.fillMaxWidth().background(foreground)) {
-            content(Modifier.semantics { customActions = accessibilityActions }) {
-                group.closed(close)
-                group.dismiss()
-                if (state.offset != 0f) close() else onClick()
-            }
-        }
     }
 }
 
