@@ -314,23 +314,24 @@ internal fun Onboarding(
             Message(intro, 4, R.string.intro_reread, stringResource(R.string.intro_reread_detail), palette)
         }
         if (!revisit && !preparationOnly && model != null) {
-            val card: @Composable (Modifier) -> Unit = { modifier ->
+            val card: @Composable (Modifier, Modifier) -> Unit = { modifier, scroll ->
                 ModelCard(model, modifier.onGloballyPositioned { modelCard = it.boundsInRoot() }
                     .graphicsLayer {
                         alpha = ramp((time[Part.Model] - .2f) * 2) * (1 - time[Part.Thin] * 4).coerceIn(0f, 1f) * time[Part.Card]
                         translationX = -intro.edgePull * 40 * dp
-                    }
+                    }.then(scroll)
                     .then(if (step == Step.Model) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() }))
             }
             val above = foot - gap + 16.dp + with(density) { modelActionsHeight.toDp() }
+            // The shared vertical viewport leaves 30 dp of room on each side, more than either horizontal shift.
             Column(Modifier.then(pane).padding(top = top + if (beside) 16.dp else 64.dp).heightIn(max = (maxHeight - top - above - if (beside) 16.dp else 64.dp).coerceAtLeast(48.dp))
                 .verticalScroll(rememberScrollState(), enabled = step == Step.Model && !swiping)) {
                 Message(intro, 5, R.string.intro_model, stringResource(R.string.intro_model_detail), palette, scrolls = false)
-                if (!beside) { Spacer(Modifier.height(32.dp)); card(Modifier.fillMaxWidth()) }
+                if (!beside) { Spacer(Modifier.height(32.dp)); card(Modifier.fillMaxWidth(), Modifier) }
             }
             if (beside) Box(Modifier.offset(x = start + 24.dp).width(paneWidth).fillMaxHeight().padding(top = top, bottom = bottom), contentAlignment = Alignment.Center) {
                 val scroll = if (model.guide == ModelGuide.Parakeet) Modifier.verticalScroll(rememberScrollState(), enabled = step == Step.Model && !swiping) else Modifier
-                card(Modifier.fillMaxWidth().then(scroll))
+                card(Modifier.fillMaxWidth(), scroll)
             }
         }
         if (!revisit) {
@@ -457,9 +458,10 @@ internal fun Onboarding(
                 }
             }, enabled = controls && available && time[Part.Main] == 1f && labelChange.currentState == label && !labelChange.isRunning,
                 modifier = Modifier.fillMaxWidth().onSizeChanged { footHeight = it.height }
+                    .graphicsLayer { alpha = time[Part.Main]; translationY = (1 - alpha) * 20 * dp; translationX = -intro.edgePull * 40 * dp }
+                    // Move the whole button, including the size animation's clip.
                     .then(if (step in Step.Welcome..Step.Model) Modifier.animateContentSize(tween(200)) else Modifier)
                     .heightIn(min = if (meanwhile) 48.dp else 56.dp)
-                    .graphicsLayer { alpha = time[Part.Main]; translationY = (1 - alpha) * 20 * dp; translationX = -intro.edgePull * 40 * dp }
                     .then(if (step == destination) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() }),
                 shape = CircleShape, border = BorderStroke(1.dp, Color.White).takeUnless { meanwhile },
                 colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink, disabledContainerColor = fill,
