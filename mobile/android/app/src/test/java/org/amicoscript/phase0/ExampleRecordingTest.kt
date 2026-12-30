@@ -10,6 +10,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.SQLiteMode
 import java.io.File
 import java.nio.ByteBuffer
+import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [34])
@@ -29,6 +30,15 @@ class ExampleRecordingTest {
             example.checkDuration(duration)
             assertTrue(canZoom(duration))
         }
+    }
+
+    @Test fun bothExamplesHaveDistinctSpeakerIdsThatCanBeBackedUp() {
+        val all = examples()
+        val voices = all.values.flatMap { it.speakers.voices }
+        assertEquals(4, voices.toSet().size)
+        voices.forEach { assertEquals(it, UUID.fromString(it).toString()) }
+        val manifest = File(assets, EXAMPLE_MANIFEST).readText()
+        assertThrows(IllegalArgumentException::class.java) { ExampleAsset.read(manifest.replace(voices.first(), "a")) }
     }
 
     @Test fun onlyFreshInstallsQualifyAndDecliningSurvivesReopening() {

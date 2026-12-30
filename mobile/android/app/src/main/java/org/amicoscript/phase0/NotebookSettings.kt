@@ -218,7 +218,8 @@ internal fun NotebookLicense(item: License) {
                 val manifest = assets.open(EXAMPLE_MANIFEST).bufferedReader().use { it.readText() }
                 ExampleAsset.read(manifest).values.map { asset ->
                     val credit = asset.credit
-                    listOf(asset.title, credit.author, credit.source, credit.license).joinToString("\n")
+                    listOfNotNull(asset.title, credit.author, credit.source, credit.license, credit.licenseLink, credit.notice)
+                        .joinToString("\n")
                 }
             }.getOrElse { emptyList() }
         }

@@ -167,7 +167,7 @@ private data class Snapshot(val selection: Selection = Selection(), val models: 
                             val readerModelReady: Boolean = false, val readerModelInstalled: Boolean = false, val readerModelRemovable: Boolean = false, val readerModelUnsupported: Int? = null,
                             val notes: ReaderNotes = ReaderNotes(), val people: List<String>? = null,
                             val speakers: SpeakerLabels? = null, val moments: List<Moment> = emptyList(), val waveform: List<Float> = emptyList(),
-                            val loaded: Boolean = false, val loadFailed: Boolean = false)
+                            val exampleEligible: Boolean = false, val loaded: Boolean = false, val loadFailed: Boolean = false)
 
 /** Reads the animation on its own, so changing the icons never recomposes the screen halfway through it. */
 @Composable
@@ -225,6 +225,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val op by app.operation.collectAsStateWithLifecycle()
     val pausedDraft by app.pausedCapture.collectAsStateWithLifecycle()
     val notice by app.notices.collectAsStateWithLifecycle()
+    val exampleAnswer by app.exampleAnswer.collectAsStateWithLifecycle()
     var preferredModel by rememberSaveable { mutableStateOf(preferences.getString("model", null).orEmpty()) }
     val preparation by app.preparation.state.collectAsStateWithLifecycle()
     var packID by rememberSaveable { mutableStateOf("") }
@@ -280,7 +281,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     people = clip?.let { app.journal.people(it.id) }, speakers = run?.let { app.journal.speakers(it.id) },
                     moments = clip?.let { app.journal.moments(it.id) }.orEmpty(), waveform = clip?.let(app.clips::waveform).orEmpty(),
                     readerModelReady = app.readerModel.ready, readerModelInstalled = app.readerModel.installed, readerModelRemovable = app.readerModel.removable, readerModelUnsupported = app.readerModel.unsupportedReason,
-                    notes = run?.takeIf(Run::done)?.let { app.journal.readerNotes(it.id) } ?: ReaderNotes(), loaded = true)
+                    notes = run?.takeIf(Run::done)?.let { app.journal.readerNotes(it.id) } ?: ReaderNotes(),
+                    exampleEligible = app.canOfferExample(), loaded = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -596,13 +598,29 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     LaunchedEffect(ownClips, state.organization, transcripts) {
         usedTips(ownClips.any { it.imported }, state.organization.folders.size, transcripts ?: 0).forEach(preferences::markTipUsed)
     }
-    val tipsNow = tipsAllowed(introducing, working = op != null || pausedDraft != null,
-        interrupted = whatsNew || voices.open || unseenNotes(BuildConfig.VERSION_CODE, notesSeen, welcomed) != null || libraryDialogs.asking || captureRequests.asking)
     val snackbar = remember { SnackbarHostState() }
     val noticeParts: NoticeParts = remember { mutableStateMapOf() }
     val focused = LocalWindowInfo.current.isWindowFocused
     val atTop by remember { derivedStateOf { allList.firstVisibleItemIndex == 0 && allList.firstVisibleItemScrollOffset == 0 } }
     val still by remember { derivedStateOf { motion.still } }
+    val calm = tipsCalm(focused, started && !splashShown, still, notice = notice != null || snackbar.currentSnackbarData != null)
+    val asking = libraryDialogs.asking || captureRequests.asking
+    val interrupted = whatsNew || voices.open || unseenNotes(BuildConfig.VERSION_CODE, notesSeen, welcomed) != null || asking
+    val libraryFree = libraryFreeForNews(showRecord, uncovered, introducing, asking)
+    val exampleWindow = ExampleOfferWindow(eligible = state.exampleEligible && exampleAnswer != ExampleAnswer.Answered,
+        welcomed = welcomed, empty = state.clips.isEmpty() && state.drafts.isEmpty(),
+        library = state.loaded && screen.place == Place.Library && wanted.clip == null && !busy && !searching && marked == null && shown == LibraryFilter(),
+        interrupted = interrupted || introducing || trying != null || lit != null || update != null)
+    var exampleOpened by remember { mutableStateOf(false) }
+    val exampleReady = exampleWindow.ready(libraryFree, calm && atTop, preparation)
+    LaunchedEffect(exampleWindow.available, exampleReady) {
+        if (!exampleWindow.available) exampleOpened = false
+        else if (exampleReady) exampleOpened = true
+    }
+    // Once open, its own window takes focus and can show a notice without dismissing the question.
+    val showExample = exampleOpened && exampleWindow.available
+    var exampleFocused by remember { mutableStateOf(false) }
+    val tipsNow = tipsAllowed(introducing, working = op != null || pausedDraft != null, interrupted = interrupted || showExample || exampleReady)
     tips.Watch(preferences, tipPlace,
         due = when {
             !tipsNow || !state.loaded -> emptyList()
@@ -614,9 +632,12 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 readerTips(preferences.doneTips() + usedTips(false, 0, transcripts), clip.duration, run?.done == true && state.lines.isNotEmpty(), wide)
             else -> emptyList()
         },
-        calm = tipsCalm(focused, started && !splashShown, still, notice = notice != null || snackbar.currentSnackbarData != null),
-        allowed = tipsNow)
-    val canShowNotice = canShowWorkbenchNotice(focused, page, introShown) && !voicesShown && lit == null && trying == null
+        calm = calm, allowed = tipsNow)
+    val canShowNotice = canShowWorkbenchNotice(if (showExample) exampleFocused else focused, page, introShown) &&
+        !voicesShown && lit == null && trying == null
+    val noticeHost: @Composable (Modifier) -> Unit = { modifier ->
+        SnackbarHost(snackbar, modifier) { data -> NotebookSnackbar(data, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+    }
     LaunchedEffect(notice, canShowNotice) {
         // Match the notice stream: a newer message replaces the current one. Wait while a dialog has focus.
         val current = notice ?: return@LaunchedEffect
@@ -624,8 +645,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         snackbar.showNotice(current)
         app.notices.compareAndSet(current, null)
     }
-    val libraryFree = libraryFreeForNews(showRecord, uncovered, introducing, libraryDialogs.asking || captureRequests.asking)
-    val canShowNews = canOfferWhatsNew(libraryFree, started, splashShown, focused)
+    val canShowNews = canOfferWhatsNew(libraryFree && !showExample, started, splashShown, focused)
     LaunchedEffect(canShowNews) {
         if (!canShowNews) return@LaunchedEffect
         if (unseenNotes(BuildConfig.VERSION_CODE, notesSeen, welcomed) != null) whatsNew = true
@@ -646,9 +666,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             snackbarHost = {
                 val controls = if (fullReader) maxOf(playbackBottom + readerPlaybackSize,
                     with(LocalDensity.current) { (readerSheet?.controlsHeight ?: 0).toDp() }) + 6.dp else 0.dp
-                SnackbarHost(snackbar, Modifier.noticePlace(noticeParts, insets).widthIn(max = 680.dp).fillMaxWidth().padding(bottom = controls)) { data ->
-                    NotebookSnackbar(data, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                }
+                if (!showExample) noticeHost(Modifier.noticePlace(noticeParts, insets).widthIn(max = 680.dp).fillMaxWidth().padding(bottom = controls))
             },
             floatingActionButtonPosition = FabPosition.Center,
             floatingActionButton = {
@@ -997,7 +1015,13 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 preferences.edit { remove("model") }
             }
         }
-        if (showWhatsNew(whatsNew, libraryFree, trying != null)) notesFor(BuildConfig.VERSION_CODE)?.let { notes ->
+        if (showExample) ExampleOfferSheet(italianAudio = app.exampleLanguage == "it", answer = exampleAnswer,
+            decline = { app.answerExample(accept = false) }, accept = { app.answerExample(accept = true) }, notice = { modifier ->
+                val sheetFocused = LocalWindowInfo.current.isWindowFocused
+                SideEffect { exampleFocused = sheetFocused }
+                noticeHost(modifier)
+            })
+        if (showWhatsNew(whatsNew, libraryFree && !showExample, trying != null)) notesFor(BuildConfig.VERSION_CODE)?.let { notes ->
             val seen = { whatsNew = false; markNotesSeen() }
             WhatsNewSheet(notes, tryOut = { trying = it }, earlier = { seen(); guideTab = GuideTab.News; page = SettingsPage.Guide }, close = seen)
         }

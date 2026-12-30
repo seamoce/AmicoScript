@@ -10,6 +10,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Resources
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -18,10 +19,12 @@ import android.os.PersistableBundle
 import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -155,11 +158,36 @@ internal class PhaseApp : Application() {
     /** The caller decides when to show the offer; checking never adds a recording. */
     suspend fun canOfferExample(): Boolean = withContext(Dispatchers.IO) { example.canOffer() }
     suspend fun declineExample(): Boolean = withContext(Dispatchers.IO) { example.decline() }
+    val exampleLanguage get() = Resources.getSystem().configuration.locales[0].language
 
     /** Returns what the caller can open via [selection]; null if unavailable or already deleted. */
     suspend fun acceptExample(): Selection? = withContext(Dispatchers.IO) {
-        val language = android.content.res.Resources.getSystem().configuration.locales[0].language
-        example.accept(clips, language).also { if (it != null) changed() }
+        example.accept(clips, exampleLanguage).also { if (it != null) changed() }
+    }
+
+    private val exampleReply = MutableStateFlow(ExampleAnswer.Awaiting)
+    val exampleAnswer = exampleReply.asStateFlow()
+
+    /** Keep the button busy and open the result even if the activity is recreated while saving. */
+    fun answerExample(accept: Boolean) {
+        val before = exampleReply.value
+        if (before != ExampleAnswer.Awaiting && before != ExampleAnswer.Failed) return
+        if (!exampleReply.compareAndSet(before, ExampleAnswer.Saving)) return
+        notices.value = null
+        main.launch {
+            try {
+                if (accept) acceptExample()?.let { selection.value = it } else declineExample()
+                exampleReply.value = ExampleAnswer.Answered
+                changed()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                notice(NoticeKind.Error, if (accept) R.string.example_add_failed else R.string.example_no_failed)
+                exampleReply.value = ExampleAnswer.Failed
+            } finally {
+                exampleReply.compareAndSet(ExampleAnswer.Saving, ExampleAnswer.Awaiting)
+            }
+        }
     }
 
     fun select(clip: Clip, review: Review) { selection.value = Selection(clip.id, review = review); changed() }
