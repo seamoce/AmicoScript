@@ -19,13 +19,11 @@ import androidx.compose.ui.unit.dp
 internal enum class GuideTab(@get:StringRes val title: Int) { Do(R.string.guide_do), News(R.string.whats_new) }
 
 /** Everything in [Tip]: by topic, or by the version that brought it. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NotebookGuide(version: Int, tab: GuideTab, choose: (GuideTab) -> Unit, tryOut: (Tip) -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        PrimaryTabRow(tab.ordinal) {
-            GuideTab.entries.forEach { Tab(it == tab, { choose(it) }, text = { Text(stringResource(it.title)) }, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
+        val tabs = GuideTab.entries
+        PillTabs(tabs.map { stringResource(it.title) }, tab.ordinal) { choose(tabs[it]) }
         key(tab) {
             SettingsColumn {
                 if (tab == GuideTab.Do) GuideTopic.entries.forEach { topic ->

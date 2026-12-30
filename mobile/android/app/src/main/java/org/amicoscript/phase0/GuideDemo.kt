@@ -226,7 +226,7 @@ private fun ExampleReader(app: PhaseApp, clip: Clip, palette: ReadingPalette, ta
                 example = playback) { _, player ->
                 ReaderSheetLayout(wide, sheet, palette, { 1f }, 32.dp, shown, player, play = { ReaderPlayButton(false, true, it, sheet, shown) { } }) {
                     SheetTop(wide, sheet, palette, targets) {
-                        TimelineTabs(timeline, palette) { ReaderTabs(ReaderTab.Transcript, wide, hasSummary = true) { } }
+                        TimelineTabs(timeline, palette) { ReaderTabs(ReaderTab.Transcript, hasSummary = true) { } }
                     }
                     if (part != null) ZoomStrip(zoom, part, waveOnly = false, palette) { 0.0 }
                     Box(Modifier.weight(1f).fillMaxWidth().then(if (timeline != null) Modifier.timelineTouch(timeline, true) { } else Modifier)) {

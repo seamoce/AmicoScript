@@ -6,10 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -17,9 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -28,8 +22,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,62 +31,10 @@ internal enum class ReaderTab(val label: Int) {
     Transcript(R.string.transcript), Moments(R.string.moments_title), Summary(R.string.summary_heading)
 }
 
-/** A pill with the top-left corner left square: the sheet rounds that corner itself, at 28 dp. */
-private val TabSheetCorner = RoundedCornerShape(CornerSize(0), CornerSize(50), CornerSize(50), CornerSize(50))
-
 @Composable
-internal fun ReaderTabs(tab: ReaderTab, wide: Boolean, hasSummary: Boolean, choose: (ReaderTab) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val style = MaterialTheme.typography.labelMedium
+internal fun ReaderTabs(tab: ReaderTab, hasSummary: Boolean, choose: (ReaderTab) -> Unit) {
     val tabs = if (hasSummary) ReaderTab.entries else listOf(ReaderTab.Transcript, ReaderTab.Moments)
-    val labels = tabs.map { stringResource(it.label) }
-    val density = LocalDensity.current
-    val measurer = rememberTextMeasurer()
-    // Keep individual words intact at large font scales, using a second row when needed.
-    val minimums = labels.map { label ->
-        with(density) {
-            val wordWidth = label.split(' ').maxOf { measurer.measure(it, style, maxLines = 1).size.width }
-            maxOf(48.dp, wordWidth.toDp() + 10.dp)
-        }
-    }
-    BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
-        val width = maxWidth.value
-        val minimumTotal = minimums.sumOf { it.value.toDouble() }.toFloat()
-        val rows = if (minimumTotal <= width) listOf(tabs.indices) else listOf(0..1, 2..tabs.lastIndex)
-        Column {
-            for ((rowIndex, row) in rows.filterNot { it.isEmpty() }.withIndex()) {
-                val extra = (width - row.sumOf { minimums[it].value.toDouble() }.toFloat()).coerceAtLeast(0f) / row.count()
-                val equal = width / row.count()
-                val useEqual = row.all { minimums[it].value <= equal }
-                val weights = row.map { if (useEqual) equal else minimums[it].value + extra }
-                Box {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        row.forEachIndexed { column, i ->
-                            val option = tabs[i]
-                            val selected = option == tab
-                            // In landscape the first tab sits inside the sheet's rounded corner. Squaring its own
-                            // clip lets the press follow the drawer's 28 dp curve instead of drawing a second one beside it.
-                            val press = if (wide && rowIndex == 0 && column == 0) TabSheetCorner else CircleShape
-                            Box(Modifier.weight(weights[column]).heightIn(min = 48.dp)
-                                .clip(press)
-                                .selectable(selected, role = Role.Tab, onClick = { choose(option) }), contentAlignment = Alignment.Center) {
-                                Text(labels[i], Modifier.padding(horizontal = 4.dp, vertical = 10.dp), style = style,
-                                    textAlign = TextAlign.Center, color = if (selected) colors.primary else colors.onSurfaceVariant)
-                            }
-                        }
-                    }
-                    Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                        row.forEachIndexed { column, i ->
-                            Box(Modifier.weight(weights[column]).height(3.dp), contentAlignment = Alignment.Center) {
-                                if (tabs[i] == tab) Spacer(Modifier.fillMaxWidth(.7f).fillMaxHeight()
-                                    .background(colors.primary, RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    PillTabs(tabs.map { stringResource(it.label) }, tabs.indexOf(tab)) { choose(tabs[it]) }
 }
 
 @Composable
