@@ -171,14 +171,15 @@ private data class Snapshot(val selection: Selection = Selection(), val models: 
 
 /** Reads the animation on its own, so changing the icons never recomposes the screen halfway through it. */
 @Composable
-private fun MainActivity.StatusBarIcons(dark: Boolean, blueBelow: () -> Boolean, onBlue: () -> Boolean) {
+private fun MainActivity.StatusBarIcons(dark: Boolean, wipe: ThemeWipe? = null, blueBelow: () -> Boolean, onBlue: () -> Boolean) {
     val view = androidx.compose.ui.platform.LocalView.current
     val blue by rememberUpdatedState(onBlue)
     val darkTop by remember { derivedStateOf { blue() } }
     val below by rememberUpdatedState(blueBelow)
     val darkBottom by remember { derivedStateOf { below() } }
     // Read both while composing, even in dark: the launch screen leaves the light theme's icons behind, and only its end runs the effect again.
-    val lightBottom = !darkBottom && !dark
+    val bottomDark = if (wipe?.coveringBottom == true) !dark else dark // While the picture still covers the bottom, its icons wait.
+    val lightBottom = !darkBottom && !bottomDark
     val lightTop = !darkTop && !dark
     splashShown // The introduction is blue too, so there only the launch screen's end tells.
     SideEffect {
@@ -199,6 +200,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var appearance by rememberSaveable { mutableStateOf(Appearance.read(preferences.getString("appearance", null))) }
     val systemDark = isSystemInDarkTheme()
     val dark = when (appearance) { Appearance.System -> systemDark; Appearance.Light -> false; Appearance.Dark -> true }
+    val themeWipe = rememberThemeWipe() // The theme change slides over the screen on a slant.
     val theme = if (dark) notebookDark else notebookLight
     val reading = remember(dark) { ReadingPalette(dark) }
     var welcomed by remember { mutableStateOf(preferences.getBoolean("welcomed", false)) }
@@ -636,12 +638,12 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         onDispose { view.keepScreenOn = false }
     }
     SideEffect { if (state.loaded || state.loadFailed) ready = true }
-    StatusBarIcons(dark, blueBelow = { trying == null && (splashShown || voicesShown || lit != null || modelScene || motion.blueAtBottom || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .1f)) }) { trying == null && (splashOnTop || voicesShown || lit != null || modelScene || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .85f) || motion.blueAtTop || (motion.cover > .1f && !sheetBehindIcons) || motion.listening > .5f || (screen.place == Place.Saved && savedBlue)) }
+    StatusBarIcons(dark, themeWipe, blueBelow = { trying == null && (splashShown || voicesShown || lit != null || modelScene || motion.blueAtBottom || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .1f)) }) { trying == null && (splashOnTop || voicesShown || lit != null || modelScene || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .85f) || motion.blueAtTop || (motion.cover > .1f && !sheetBehindIcons) || motion.listening > .5f || (screen.place == Place.Saved && savedBlue)) }
 
     MaterialTheme(theme, typography = notebookType) {
         val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         val playbackBottom = maxOf(8.dp, 32.dp - insets.asPaddingValues().calculateBottomPadding())
-        Scaffold(modifier = Modifier.imePadding().onFirstTouch(tips::touched).then(if (introShown || voicesShown || page == SettingsPage.Welcome || trying != null || lit != null) Modifier.clearAndSetSemantics { } else Modifier), contentWindowInsets = insets, containerColor = if (modelScene) reading.field else theme.surface, contentColor = theme.onSurface,
+        Scaffold(modifier = Modifier.themeWipe(themeWipe).imePadding().onFirstTouch(tips::touched).then(if (introShown || voicesShown || page == SettingsPage.Welcome || trying != null || lit != null) Modifier.clearAndSetSemantics { } else Modifier), contentWindowInsets = insets, containerColor = if (modelScene) reading.field else theme.surface, contentColor = theme.onSurface,
             snackbarHost = {
                 val controls = if (fullReader) maxOf(playbackBottom + readerPlaybackSize,
                     with(LocalDensity.current) { (readerSheet?.controlsHeight ?: 0).toDp() }) + 6.dp else 0.dp
@@ -765,8 +767,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                         Place.Settings -> key(page, license) {
                             when (page) {
                                 SettingsPage.Home -> NotebookSettings(appearance, choose = {
-                                    appearance = it
-                                    preferences.edit { putString("appearance", it.name) }
+                                    themeWipe.wipe(it, dark, systemDark) {
+                                        appearance = it
+                                        preferences.edit { putString("appearance", it.name) }
+                                    }
                                 }, go = { diagnosticRun = null; page = it }, models = { setup = true }, notifications = recording.notifications)
                                 SettingsPage.About -> NotebookAbout(state.models, { page = SettingsPage.Licenses },
                                     report = {
