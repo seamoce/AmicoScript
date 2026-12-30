@@ -52,13 +52,13 @@ jobs:
             const smallRtf  = getField(data.results, 'small',  'rtf');
             const mediumRtf = getField(data.results, 'medium', 'rtf');
 
-            const row = `| ${date} | ${cpu} | ${gpu} | ${os} | ${tinyRtf} | ${smallRtf} | ${mediumRtf} |`;
+            const row = `| ${date} | ${cpu} | ${gpu} | ${os} | ${tinyRtf} | ${smallRtf} | ${mediumRtf} |`.replace(/[\r\n]+/g, ' ');
             core.setOutput('row', row);
             core.setOutput('issue_number', String(context.payload.issue.number));
 
       - name: Write row to BENCHMARKS.md
         run: |
-          ROW="${{ steps.parse.outputs.row }}"
+          # The row comes from an issue anyone can write, so it is only read from the environment, never put in the script.
           # Replace the placeholder "no results" lines and insert the new row before the footer
           python3 - <<'PYEOF'
           import re, os
