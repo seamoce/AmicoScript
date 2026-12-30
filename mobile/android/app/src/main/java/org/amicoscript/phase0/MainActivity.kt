@@ -23,6 +23,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
@@ -261,10 +263,16 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         modelPicker.launch(arrayOf("application/zip", "application/octet-stream"))
     }
     val exports = rememberExportDialogs(app)
+    val backupSavePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_MIME)) { uri ->
+        uri?.let(app::saveBackup)
+    }
+    val backupRestorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(app::restoreBackup)
+    }
     val state by produceState(Snapshot(), rev, wanted, setup) {
         value = withContext(Dispatchers.IO) {
             try {
-                val clips = app.clips.list().sortedWith(compareByDescending<Clip> { it.createdAt != null }.thenByDescending { it.createdAt })
+                val clips = app.libraryClips().sortedWith(compareByDescending<Clip> { it.createdAt != null }.thenByDescending { it.createdAt })
                 val clip = clips.firstOrNull { it.id == wanted.clip }
                 val runs = clip?.let { app.journal.runsFor(it.id) }.orEmpty()
                 val run = if (wanted.run != null) runs.firstOrNull { it.id == wanted.run } else runs.firstOrNull()
@@ -549,7 +557,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         }
     }
     fun screenBack() = ScreenBackState(busy, readerWork, preparation.takeIf { screen.place == Place.Models },
-        setup, onboardingModels, page, diagnosticRun != null)
+        setup, onboardingModels, page, diagnosticRun != null, op.isBackup())
     fun performBack(outcome: BackOutcome?) {
         when (outcome) {
             null, BackOutcome.Stay -> Unit
@@ -674,7 +682,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     page == SettingsPage.License -> license.label()
                     else -> page?.let { stringResource(it.title) }
                 }
-                if (title != null) TopAppBar(title = { Text(title) }, colors = if (modelScene)
+                if (title != null) TopAppBar(title = { Text(title, Modifier.semantics { heading() }) }, colors = if (modelScene)
                     TopAppBarDefaults.topAppBarColors(containerColor = reading.field, titleContentColor = Color.White, navigationIconContentColor = Color.White)
                     else TopAppBarDefaults.topAppBarColors(), navigationIcon = {
                     NotebookIconButton(Glyph.Back, R.string.back, screenBack().enabled, back)
@@ -690,7 +698,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = if (wide) Dp.Unspecified else 680.dp).fillMaxSize()) {
-                    if (op != null && !activeASR && !activeMic && op?.kind != "model" && op?.kind != "app-update") {
+                    if (op != null && !activeASR && !activeMic && op?.kind != "model" && op?.kind != "app-update" &&
+                        !(page == SettingsPage.Backup && op.isBackup())) {
                         Surface(color = theme.surface, contentColor = theme.onSurface) {
                             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                                 Text(op?.message.orEmpty())
@@ -723,7 +732,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             onRename = { libraryDialogs.rename(it) }, onDelete = { libraryDialogs.deleteIDs = it }, inView = started && !splashShown && !introShown,
                             tips = tips.targets, update = update, postponeUpdate = app.updates::postpone,
                             downloadUpdate = { app.updates.download(updateDialog) { canOpenUpdate && hasWindowFocus() } },
-                            restartUpdate = { if (canOpenUpdate && hasWindowFocus()) app.updates.restart() })
+                            restartUpdate = { if (canOpenUpdate && hasWindowFocus()) app.updates.restart() },
+                            allowSettingsWhileBusy = op.isBackup())
                     }
                     if (screen.place != Place.Library && screen.place != Place.Reader) Column(motion.entrance(Modifier
                         .graphicsLayer { alpha = if (motion.spreadingOverLibrary) 0f else 1f }
@@ -767,7 +777,22 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 SettingsPage.Home -> NotebookSettings(appearance, choose = {
                                     appearance = it
                                     preferences.edit { putString("appearance", it.name) }
-                                }, go = { diagnosticRun = null; page = it }, models = { setup = true }, notifications = recording.notifications)
+                                }, go = {
+                                    if (it == SettingsPage.Backup) app.openBackupPage()
+                                    diagnosticRun = null; page = it
+                                }, models = { setup = true }, notifications = recording.notifications)
+                                SettingsPage.Backup -> BackupPage(app, state.clips.size, rev, op,
+                                    save = { backupSavePicker.launch(getString(R.string.backup_filename, java.time.LocalDate.now().toString())) },
+                                    restore = { backupRestorePicker.launch(arrayOf(BACKUP_MIME, "application/x-zip-compressed", "application/octet-stream")) },
+                                    library = {
+                                        libraryDialogs.filter = LibraryFilter()
+                                        libraryDialogs.picked = null
+                                        foldersView = false
+                                        searching = false
+                                        query = ""
+                                        app.selection.value = Selection()
+                                        page = null
+                                    })
                                 SettingsPage.About -> NotebookAbout(state.models, { page = SettingsPage.Licenses },
                                     report = {
                                         app.main.launch {

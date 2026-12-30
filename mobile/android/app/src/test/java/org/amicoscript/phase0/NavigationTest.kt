@@ -170,6 +170,7 @@ class NavigationTest {
             Triple(SettingsPage.License, 4, SettingsPage.Licenses),
             Triple(SettingsPage.Diagnostics, 2, SettingsPage.Home),
             Triple(SettingsPage.VoiceProfiles, 2, SettingsPage.Home),
+            Triple(SettingsPage.Backup, 2, SettingsPage.Home),
         )
         for ((page, depth, destination) in pages) {
             val state = library.copy(page = page)
@@ -186,6 +187,21 @@ class NavigationTest {
         assertEquals(BackOutcome.CloseRecordingDiagnostics,
             ScreenBackState(page = SettingsPage.Diagnostics, recordingDiagnostics = true).systemOutcome())
         assertEquals(Screen(Place.Reader, depth = 1), diagnostics.copy(page = null).screen)
+    }
+
+    @Test fun backLeavesBackupAndSettingsWithoutTakingTheBackupOutOfTheOperationSlot() {
+        for (kind in listOf(BACKUP_SAVE, BACKUP_RESTORE)) {
+            val work = operation(kind)
+            assertTrue(work.isBackup())
+            val open = library.copy(operation = work, page = SettingsPage.Backup)
+            assertTrue(open.handlesPredictiveBack)
+            assertFalse(open.showRecord)
+            val back = ScreenBackState(busy = open.busy, page = open.page, backupWork = work.isBackup())
+            assertEquals(BackOutcome.Settings(SettingsPage.Home), back.systemOutcome())
+            assertEquals(BackOutcome.Settings(null), back.copy(page = SettingsPage.Home).systemOutcome())
+            assertFalse(open.copy(page = null).showRecord)
+        }
+        assertFalse(operation("import").isBackup())
     }
 
     @Test fun busyBackIsConsumedWithoutLeavingExceptToCancelReaderOrModelWork() {

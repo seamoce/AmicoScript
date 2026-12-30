@@ -121,6 +121,7 @@ internal fun NotebookLibrary(
     organization: LibraryOrganization, filter: LibraryFilter, onFilter: () -> Unit, onTag: (String) -> Unit, folders: Boolean, onFolders: (Boolean) -> Unit, onPlace: (LibraryPlace?) -> Unit, onOrganize: (Organize) -> Unit,
     picked: List<String>?, onPick: (List<String>?) -> Unit, onRename: (String) -> Unit, onDelete: (List<String>) -> Unit, inView: Boolean,
     tips: TipTargets?, update: UpdateCard?, postponeUpdate: () -> Unit, downloadUpdate: () -> Unit, restartUpdate: () -> Unit,
+    allowSettingsWhileBusy: Boolean = false,
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -167,7 +168,7 @@ internal fun NotebookLibrary(
             .then(if (selecting) Modifier.clearAndSetSemantics { } else Modifier)) {
             if (place != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).padding(horizontal = 4.dp).heightIn(min = 56.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                NotebookIconButton(Glyph.Back, R.string.back, !busy) { onPlace(null) }
+                NotebookIconButton(Glyph.Back, R.string.back, !busy || allowSettingsWhileBusy) { onPlace(null) }
                 Text(placeName(place, organization), Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() },
                     style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 NotebookIconButton(Glyph.Search, R.string.search_recordings, !busy) { onSearch(true) }
@@ -185,15 +186,18 @@ internal fun NotebookLibrary(
                 Box(Modifier.tipTarget(tips, Tip.Import, stringResource(R.string.import_audio), act = onImport)) { NotebookIconButton(Glyph.Import, R.string.import_audio, !busy, onImport) }
                 Box {
                     val arriving = if (app != null) modelArriving(app) else null
-                    NotebookIconButton(Glyph.More, if (arriving != null) R.string.more_downloading else R.string.more, !busy) { if (app != null) menu = true }
+                    NotebookIconButton(Glyph.More, if (arriving != null) R.string.more_downloading else R.string.more,
+                        !busy || allowSettingsWhileBusy) { if (app != null) menu = true }
                     DownloadDot(arriving != null, Modifier.align(Alignment.TopEnd))
-                    NotebookMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        // The folders themselves cannot be selected.
-                        if (!overview && clips.isNotEmpty()) NotebookMenuItem(stringResource(R.string.select)) { menu = false; onPick(emptyList()) }
-                        NotebookMenuItem(stringResource(R.string.manage)) { menu = false; onOrganize(Organize(OrganizeKind.Manage)) }
-                        NotebookMenuItem(if (arriving == null) stringResource(R.string.models) else stringResource(R.string.models_arriving, arriving)) { menu = false; onModels() }
+                    NotebookMenu(expanded = menu && (!busy || allowSettingsWhileBusy), onDismissRequest = { menu = false }) {
+                        if (!busy) {
+                            // The folders themselves cannot be selected.
+                            if (!overview && clips.isNotEmpty()) NotebookMenuItem(stringResource(R.string.select)) { menu = false; onPick(emptyList()) }
+                            NotebookMenuItem(stringResource(R.string.manage)) { menu = false; onOrganize(Organize(OrganizeKind.Manage)) }
+                            NotebookMenuItem(if (arriving == null) stringResource(R.string.models) else stringResource(R.string.models_arriving, arriving)) { menu = false; onModels() }
+                        }
                         NotebookMenuItem(stringResource(R.string.settings)) { menu = false; onSettings() }
-                        if (!notificationControls) NotebookMenuItem(stringResource(R.string.notification_controls),
+                        if (!busy && !notificationControls) NotebookMenuItem(stringResource(R.string.notification_controls),
                             onClick = { menu = false; onNotifications() })
                     }
                 }

@@ -17,17 +17,25 @@ import kotlinx.coroutines.launch
 import java.io.FilterOutputStream
 
 /** Owns provider access and cancellation; the engine knows nothing about Android document URIs. */
+internal const val BACKUP_MIME = "application/zip"
+internal const val BACKUP_SAVE = "backup-save"
+internal const val BACKUP_RESTORE = "backup-restore"
+internal fun Operation?.isBackup() = this?.kind == BACKUP_SAVE || this?.kind == BACKUP_RESTORE
+
 internal class BackupOperations(private val app: PhaseApp, private val engine: () -> LibraryBackup) {
     private var current: Pair<String, BackupWork>? = null
     private val lastRestore = MutableStateFlow<BackupResult?>(null)
+    private val currentProgress = MutableStateFlow<BackupProgress?>(null)
     val result = lastRestore.asStateFlow()
+    val progress = currentProgress.asStateFlow()
+    fun clearResult() { lastRestore.value = null }
 
     /** Pass only a fresh document from CreateDocument, never an existing user file. */
-    fun save(uri: Uri): Boolean = start("backup-save", R.string.backup_saving, R.string.backup_save_failed) { work ->
+    fun save(uri: Uri): Boolean = start(BACKUP_SAVE, R.string.backup_saving, R.string.backup_save_failed) { work ->
         val resolver = app.contentResolver
         require(DocumentsContract.isDocumentUri(app, uri))
         var saved = false
-        try {
+        val result = try {
             val fd = requireNotNull(resolver.openFileDescriptor(uri, "wt"))
             ParcelFileDescriptor.AutoCloseOutputStream(fd).use { output ->
                 // A local document exposes free space; a pipe or remote provider need not expose its quota.
@@ -41,15 +49,17 @@ internal class BackupOperations(private val app: PhaseApp, private val engine: (
                 engine().save(object : FilterOutputStream(output) {
                     override fun write(b: ByteArray, off: Int, len: Int) { reserve(len); out.write(b, off, len) }
                 }, work)
-            }
-            saved = true
+            }.also { saved = true }
         } finally {
             if (!saved) removePartial(resolver, uri)
         }
-        app.notice(NoticeKind.Success, R.string.backup_saved)
+        if (result.excluded == 0) app.notice(NoticeKind.Success, R.string.backup_saved)
+        else app.notice(NoticeKind.Info, app.resources.getQuantityString(R.plurals.backup_save_partial, result.excluded, result.excluded))
+    }.also { started ->
+        if (!started && DocumentsContract.isDocumentUri(app, uri)) app.io.launch { removePartial(app.contentResolver, uri) }
     }
 
-    fun restore(uri: Uri): Boolean = start("backup-restore", R.string.backup_reading, R.string.backup_restore_failed) { work ->
+    fun restore(uri: Uri): Boolean = start(BACKUP_RESTORE, R.string.backup_reading, R.string.backup_restore_failed) { work ->
         require(uri.scheme == ContentResolver.SCHEME_CONTENT)
         val resolver = app.contentResolver
         val size = runCatching { resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
@@ -68,9 +78,14 @@ internal class BackupOperations(private val app: PhaseApp, private val engine: (
     }
 
     @Synchronized private fun start(kind: String, @StringRes label: Int, @StringRes error: Int, action: (BackupWork) -> Unit): Boolean {
-        val id = app.claim(kind, app.getString(label)) ?: return false
-        if (kind == "backup-restore") lastRestore.value = null
+        val id = app.claim(kind, app.getString(label)) ?: run {
+            app.notice(NoticeKind.Info, R.string.backup_busy)
+            return false
+        }
+        if (kind == BACKUP_RESTORE) lastRestore.value = null
+        currentProgress.value = null
         val work = BackupWork { progress ->
+            currentProgress.value = progress
             val message = when (progress.step) {
                 BackupStep.Saving -> R.string.backup_saving
                 BackupStep.Reading -> R.string.backup_reading
@@ -87,12 +102,12 @@ internal class BackupOperations(private val app: PhaseApp, private val engine: (
             catch (e: Exception) {
                 val message = when {
                     generateSequence<Throwable>(e) { it.cause }.any { it is BackupNoSpace || it is SQLiteFullException || it is ErrnoException && it.errno == OsConstants.ENOSPC } -> R.string.backup_no_space
-                    kind == "backup-restore" && (e is InvalidBackup || e is SQLiteConstraintException) -> R.string.backup_invalid
+                    kind == BACKUP_RESTORE && (e is InvalidBackup || e is SQLiteConstraintException) -> R.string.backup_invalid
                     else -> error
                 }
                 // Do not log paths, URIs or exceptions containing library data or document names.
                 app.notice(NoticeKind.Error, message)
-            } finally { synchronized(this@BackupOperations) { current = null; app.release(id) } }
+            } finally { synchronized(this@BackupOperations) { current = null; app.release(id); currentProgress.value = null } }
         }
         return true
     }

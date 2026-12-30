@@ -73,8 +73,9 @@ internal data class ScreenBackState(
     val onboardingModels: Boolean = false,
     val page: SettingsPage? = null,
     val recordingDiagnostics: Boolean = false,
+    val backupWork: Boolean = false,
 ) {
-    val enabled = !busy || readerWork || preparation is Preparation.Working
+    val enabled = !busy || readerWork || backupWork && page != null || preparation is Preparation.Working
 
     fun outcome(): BackOutcome = when {
         preparation is Preparation.Working && preparation.online -> BackOutcome.LeaveModels

@@ -82,8 +82,14 @@ internal class PhaseApp : Application() {
     var onHidden: (() -> Unit)? = null // main thread only; bound to current service instance
     val clips by lazy { Clips(File(noBackupFilesDir, "clips")).also {
         it.cleanStaging()
-        if (runCatching { recoverLibraryBackup(it, { journal }) }.isFailure) notice(NoticeKind.Error, R.string.backup_cleanup_failed)
+        val restored = runCatching { recoverLibraryBackup(it, { journal }) }.isSuccess
+        val cleared = runCatching { cleanBackupSave(it) }.isSuccess
+        if (!restored || !cleared) notice(NoticeKind.Error, R.string.backup_cleanup_failed)
     } }
+    private val reportedUnreadableClip = java.util.concurrent.atomic.AtomicBoolean()
+    fun libraryClips(): List<Clip> = clips.list {
+        if (reportedUnreadableClip.compareAndSet(false, true)) notice(NoticeKind.Error, R.string.backup_library_unreadable)
+    }
     val models by lazy {
         Models(this, File(noBackupFilesDir, "models")).also { store ->
             if (!store.cleanStaging()) notice(NoticeKind.Error, R.string.model_cleanup_failed)
@@ -101,6 +107,8 @@ internal class PhaseApp : Application() {
     private val libraryBackup by lazy { LibraryBackup(clips, journal, { drafts.getPending(it) != null }) }
     private val backupOperations = BackupOperations(this) { libraryBackup }
     val backupRestoreResult get() = backupOperations.result
+    val backupProgress get() = backupOperations.progress
+    fun openBackupPage() = backupOperations.clearResult()
 
     /** Use a fresh CreateDocument URI to save, and an OpenDocument URI to restore. */
     fun saveBackup(uri: Uri): Boolean = backupOperations.save(uri)

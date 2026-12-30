@@ -129,7 +129,16 @@ internal class Clips(internal val root: File) {
         }
         return waveLevels(bytes)
     }
-    fun list(): List<Clip> = root.listFiles().orEmpty().sortedByDescending(File::lastModified).mapNotNull { get(it.name) }
+    @Synchronized fun backupCandidates(): List<File> = root.listFiles().orEmpty()
+        .filter { it.isDirectory && valid(it.name) && it.name !in backupHidden }.sortedByDescending(File::lastModified)
+
+    fun list(onUnreadable: ((Exception) -> Unit)? = null): List<Clip> = backupCandidates().mapNotNull {
+        try { get(it.name) } catch (e: Exception) {
+            if (onUnreadable == null) throw e
+            onUnreadable(e)
+            null
+        }
+    }
 
     fun importUri(resolver: ContentResolver, uri: Uri, fallbackName: String): Clip {
         require(uri.scheme == ContentResolver.SCHEME_CONTENT)

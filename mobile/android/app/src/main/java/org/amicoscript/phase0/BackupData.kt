@@ -15,6 +15,7 @@ private val shaText = Regex("[0-9a-f]{64}")
 internal data class BackupClipData(val receipt: JSONObject, val modified: Long, val folder: String?, val tags: List<String>, val records: JSONObject) {
     val bytes get() = receipt.getLong("bytes")
     val frames get() = receipt.getLong("frames")
+    val duration get() = frames.toDouble() / SAMPLE_RATE
     val sha get() = receipt.getString("sha256")
 
     fun json() = JSONObject().put("receipt", receipt).put("modified", modified).put("folder", folder ?: JSONObject.NULL)
@@ -40,7 +41,7 @@ internal data class BackupClipData(val receipt: JSONObject, val modified: Long, 
             // cleanTag can create a leading # from whitespace after the first #; keep exactly what is stored.
             backupCheck(tags.all { it.isNotEmpty() && it.length <= 4096 && cleanTag("!$it").drop(1) == it } && tags.distinct().size == tags.size)
             val records = json.getJSONObject("journal")
-            validateBackupRows(records, frames.toDouble() / SAMPLE_RATE, active)
+            validateBackupRows(records, frames.toDouble() / SAMPLE_RATE, null, active)
             return BackupClipData(safe, json.backupLong("modified"), folder, tags, records)
         }
 
@@ -54,6 +55,9 @@ internal data class BackupClipData(val receipt: JSONObject, val modified: Long, 
         }
     }
 }
+
+internal fun readBackupRun(input: InputStream, id: String, duration: Double, active: () -> Unit): JSONObject =
+    readBackupJson(input, active).also { validateBackupRows(it, duration, id, active) }
 
 private enum class Field { Id, Int, Real, Text, NullableText, Object, NullableObject, Array }
 private data class Column(val name: String, val type: Field)
@@ -71,14 +75,23 @@ private enum class BackupTable(val table: String, val owner: String?, vararg val
         Column("note", Field.NullableText), Column("created", Field.Int), Column("updated", Field.Int));
 
     fun where() = if (owner == null) "run IN (SELECT id FROM runs WHERE clip=?)" else "$owner=?"
+
+    companion object {
+        fun forBackup(run: String?) = entries.filter { (it == People || it == Moments) == (run == null) }
+    }
 }
 
-internal fun readBackupRows(db: SQLiteDatabase, clip: String, active: () -> Unit): JSONObject = JSONObject().apply {
+internal fun readBackupRows(db: SQLiteDatabase, clip: String, run: String?, active: () -> Unit): JSONObject = JSONObject().apply {
     var bytes = 0L
-    for (spec in BackupTable.entries) {
+    for (spec in BackupTable.forBackup(run)) {
         val columns = spec.columns.joinToString(",") { it.name }
         val rows = JSONArray()
-        val cursor = db.rawQuery("SELECT $columns FROM ${spec.table} WHERE ${spec.where()} ORDER BY rowid", arrayOf(clip))
+        val key = when {
+            run == null -> "clip"
+            spec == BackupTable.Runs -> "id"
+            else -> "run"
+        }
+        val cursor = db.rawQuery("SELECT $columns FROM ${spec.table} WHERE $key=? ORDER BY rowid", arrayOf(run ?: clip))
         try {
             while (cursor.moveToNext()) {
                 active()
@@ -104,12 +117,15 @@ private fun Cursor.backupValue(index: Int, field: Field): Any = if (isNull(index
     else -> getString(index)
 }
 
-internal fun insertBackupRows(db: SQLiteDatabase, clip: String, records: JSONObject, active: () -> Unit) {
-    for (spec in BackupTable.entries) {
-        // Never attach incoming data to rows already on the destination, even if they are orphaned.
+internal fun insertBackupRows(db: SQLiteDatabase, clip: String, records: JSONObject, run: String?, active: () -> Unit) {
+    if (run == null) for (spec in BackupTable.entries) {
+        // Before inserting any part of a clip, reject even orphaned destination rows owned by this ID.
         db.rawQuery("SELECT 1 FROM ${spec.table} WHERE ${spec.where()} LIMIT 1", arrayOf(clip)).use { backupCheck(!it.moveToFirst()) }
     }
-    for (spec in BackupTable.entries) for (row in records.getJSONArray(spec.table).backupObjects(ROWS)) {
+    if (run != null) for (spec in BackupTable.forBackup(run).filter { it.owner == null }) {
+        db.rawQuery("SELECT 1 FROM ${spec.table} WHERE run=? LIMIT 1", arrayOf(run)).use { backupCheck(!it.moveToFirst()) }
+    }
+    for (spec in BackupTable.forBackup(run)) for (row in records.getJSONArray(spec.table).backupObjects(ROWS)) {
         active()
         db.insertOrThrow(spec.table, null, ContentValues().apply {
             spec.owner?.let { put(it, clip) }
@@ -133,15 +149,16 @@ private class BackupRun(val cursor: Int, val nextID: Int) {
     fun hasLine(id: Long) = id in 0 until nextID.toLong()
 }
 
-private fun validateBackupRows(records: JSONObject, duration: Double, active: () -> Unit) {
+private fun validateBackupRows(records: JSONObject, duration: Double, expectedRun: String?, active: () -> Unit) {
     val runs = mutableMapOf<String, BackupRun>()
     val moments = mutableSetOf<String>()
     val uniqueRuns = mutableSetOf<String>()
     val edits = mutableSetOf<Pair<String, Long>>()
-    for (spec in BackupTable.entries) {
+    for (spec in BackupTable.forBackup(expectedRun)) {
         uniqueRuns.clear()
         val rows = records.getJSONArray(spec.table).backupObjects(ROWS)
         if (spec == BackupTable.People) backupCheck(rows.size <= 1)
+        if (spec == BackupTable.Runs) backupCheck(rows.size == 1)
         for (row in rows) {
             active()
             for ((name, type) in spec.columns) when (type) {
@@ -159,6 +176,7 @@ private fun validateBackupRows(records: JSONObject, duration: Double, active: ()
             when (spec) {
                 BackupTable.Runs -> {
                     val id = row.backupText("id")
+                    backupCheck(id == expectedRun)
                     val cursor = row.backupLong("cursor", max = ROWS.toLong()).toInt()
                     val nextId = row.backupLong("nextID", max = ROWS.toLong()).toInt()
                     val runDuration = row.backupNumber("duration", CLIP_SECONDS)

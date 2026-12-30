@@ -315,10 +315,19 @@ internal class Journal(private val file: File) : AutoCloseable {
 
     fun backupBytes() = file.length() + File(file.path + "-wal").length()
 
-    fun backupRows(clip: String, active: () -> Unit): JSONObject {
+    /** One SQLite snapshot per recording. Hand records to the writer one run at a time. */
+    fun backupRows(clip: String, active: () -> Unit, write: (String?, JSONObject) -> Unit): List<String> {
         db.beginTransactionNonExclusive()
         try {
-            return readBackupRows(db, clip, active).also { db.setTransactionSuccessful() }
+            val runs = runsFor(clip).asReversed().map { backupId(it.id) }
+            backupCheck(runs.size <= BACKUP_RUNS)
+            write(null, readBackupRows(db, clip, null, active))
+            for (run in runs) {
+                active()
+                write(run, readBackupRows(db, clip, run, active))
+            }
+            db.setTransactionSuccessful()
+            return runs
         } finally { db.endTransaction() }
     }
 
@@ -327,14 +336,15 @@ internal class Journal(private val file: File) : AutoCloseable {
         try { return cursor.moveToFirst() } finally { cursor.close() }
     }
 
-    fun restoreBackup(token: String?, folders: List<Folder>, active: () -> Unit = {}, install: ((String, BackupClipData) -> Unit) -> Unit) {
+    fun restoreBackup(token: String?, folders: List<Folder>, active: () -> Unit = {},
+                      install: ((String, BackupClipData) -> Unit, (String, String, JSONObject) -> Unit) -> Unit) {
         db.beginTransactionNonExclusive()
         try {
             val placed = organization.restoreFolders(folders, active)
-            install { clip, data ->
-                insertBackupRows(db, clip, data.records, active)
+            install({ clip, data ->
+                insertBackupRows(db, clip, data.records, null, active)
                 organization.restoreLinks(clip, data.folder?.let(placed::getValue), data.tags, active)
-            }
+            }, { clip, run, rows -> insertBackupRows(db, clip, rows, run, active) })
             // Exactly one token. It is committed with the rows, not with the filesystem renames.
             if (token != null) {
                 db.delete("library_restore_commit", null, null)

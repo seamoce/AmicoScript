@@ -12,12 +12,14 @@ import org.robolectric.annotation.SQLiteMode
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import java.util.zip.ZipInputStream
 
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [34])
@@ -105,6 +107,53 @@ class LibraryBackupTest {
         assertNoStaging(target)
     }
 
+    @Test fun fourHoursAndFortyThousandWordsInEachOfFourRunsRoundTrip() = withLibraries { source, target ->
+        val clip = source.longClip()
+        val runIds = List(4) { version -> source.longRun(clip, version).id }
+        val archive = folder.newFile("long-backup.zip")
+        archive.outputStream().use { assertEquals(BackupSaveResult(1, 0), source.backup.save(it)) }
+        assertEquals(BackupResult(1, 0), target.backup.restore({ archive.inputStream() }, archive.length()))
+        assertEquals(MAX_FRAMES, target.clips.get(clip.id)?.frames)
+        assertEquals(runIds.reversed(), target.journal.runsFor(clip.id).map(Run::id))
+        for (run in runIds) {
+            assertTrue(target.journal.run(run)!!.done)
+            assertEquals(40_000, target.journal.lines(run).sumOf { it.words.size })
+        }
+        assertNoStaging(source)
+        assertNoStaging(target)
+    }
+
+    @Test fun anUnreadableRecordingIsOmittedAndTheOthersAreSealedAndRestorable() = withLibraries { source, target ->
+        val first = source.clip(title = "First")
+        val damagedAudio = source.clip(title = "Invalid source digest")
+        val damagedReceipt = source.clip(title = "Invalid receipt")
+        val last = source.clip(title = "Last")
+        RandomAccessFile(damagedAudio.source, "rw").use { it.seek(48); it.write(255) }
+        File(damagedReceipt.source.parentFile, "receipt.json").writeText("{")
+        val output = ByteArrayOutputStream()
+        val seen = mutableSetOf<BackupPosition>()
+        val save = source.backup.save(output, BackupWork { it.position?.let(seen::add) })
+        assertEquals(BackupSaveResult(2, 2), save)
+        assertEquals((1..4).map { BackupPosition(it, 4) }.toSet(), seen)
+        val archive = output.toByteArray()
+        ZipInputStream(archive.inputStream()).use { zip ->
+            generateSequence { zip.nextEntry }.forEach { entry ->
+                assertFalse(entry.name.contains(damagedAudio.id) || entry.name.contains(damagedReceipt.id))
+            }
+        }
+        assertEquals(BackupResult(2, 0), target.restore(archive))
+        assertEquals(setOf(first.id, last.id), target.clips.list().map(Clip::id).toSet())
+        assertNoStaging(source)
+    }
+
+    @Test fun whenNoneCanBeReadTheSaveFailsInsteadOfLeavingAnEmptyBackup() = withLibraries { source, target ->
+        source.clip().source.delete()
+        val output = ByteArrayOutputStream()
+        assertThrows(InvalidBackup::class.java) { source.backup.save(output) }
+        assertThrows(InvalidBackup::class.java) { target.restore(output.toByteArray()) }
+        assertNoStaging(source)
+    }
+
     @Test fun missingZipDirectoryAndAnyAlteredBytesAreRejectedWithoutTouchingLibrary() = withLibraries { source, target ->
         source.clip()
         val archive = source.save()
@@ -186,7 +235,7 @@ class LibraryBackupTest {
         val staging = File(target.clips.root, ".library-restore").apply { mkdir() }
         val marker = File(staging, "publish.txt")
         marker.writeText("$token\n${recovered.id}")
-        target.journal.restoreBackup(token, emptyList()) { }
+        target.journal.restoreBackup(token, emptyList()) { _, _ -> }
         recoverLibraryBackup(target.clips, { target.journal }, disk)
         assertNotNull(target.clips.get(recovered.id))
         assertNoStaging(target)
@@ -200,7 +249,10 @@ class LibraryBackupTest {
         assertNoStaging(target)
     }
 
-    private fun assertNoStaging(library: Library) = assertFalse(File(library.clips.root, ".library-restore").exists())
+    private fun assertNoStaging(library: Library) {
+        assertFalse(File(library.clips.root, ".library-restore").exists())
+        assertFalse(File(library.clips.root, ".library-save").exists())
+    }
 
     private fun zip(manifest: String, extra: String? = null, sealed: Boolean = true): ByteArray = ByteArrayOutputStream().also { out ->
         val seal = BackupZipSeal(out).takeIf { sealed }
@@ -237,6 +289,46 @@ class LibraryBackupTest {
                 .put("bytes", original.size).put("sha256", sha).put("createdAt", date).put("importSeconds", .75)
                 .put("pipeline", "pts-pcm16-box-v1").toString())
             return requireNotNull(clips.get(id))
+        }
+
+        fun longClip(): Clip {
+            val id = uuid()
+            val dir = File(clips.root, id).also { assertTrue(it.mkdir()) }
+            RandomAccessFile(File(dir, "mono16.pcm"), "rw").use { it.setLength(MAX_FRAMES * 2) }
+            val wav = File(dir, "original")
+            RandomAccessFile(wav, "rw").use { out ->
+                out.write(wavHeader(MAX_FRAMES)); out.setLength(44 + MAX_FRAMES * 2)
+            }
+            val hash = MessageDigest.getInstance("SHA-256")
+            wav.inputStream().use { input ->
+                val buffer = ByteArray(BACKUP_BUFFER)
+                while (true) {
+                    val size = input.read(buffer)
+                    if (size < 0) break
+                    hash.update(buffer, 0, size)
+                }
+            }
+            File(dir, "receipt.json").writeText(JSONObject().put("name", "Four invented hours.wav").put("frames", MAX_FRAMES)
+                .put("bytes", wav.length()).put("sha256", hash.digest().hex()).put("importSeconds", .75).toString())
+            return requireNotNull(clips.get(id))
+        }
+
+        fun longRun(clip: Clip, version: Int): Run {
+            var run = journal.create(clip.id, clip.duration, ModelGuide.Base.id, "invented-$version")
+            val windows = kotlin.math.ceil(clip.duration / OWNED).toInt()
+            repeat(windows) { ordinal ->
+                val window = Window.at(ordinal, clip.duration)
+                val first = ordinal * 40_000 / windows
+                val after = (ordinal + 1) * 40_000 / windows
+                val step = (window.end - window.start) / (after - first)
+                val words = (first until after).map { i ->
+                    val start = window.start + (i - first) * step
+                    Word("invented-$version-$i", start, start + step / 2)
+                }
+                val lines = listOf(Line(words.first().start, words.last().end, words.joinToString(" ") { it.word }, words, run.nextID))
+                run = journal.commit(run, Stitched(lines, emptyList()), Decoded(lines), window, 1.0)
+            }
+            return run
         }
 
         fun oneLine(clip: Clip, text: String): Run {

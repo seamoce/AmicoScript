@@ -25,6 +25,8 @@ private const val MANIFEST = "manifest.json"
 private const val COMPLETE = "complete"
 private const val ZIP_COMMENT = 64 // Lowercase SHA-256 of every preceding byte, including the ZIP directories.
 internal const val BACKUP_RECORDINGS = 10_000
+internal const val BACKUP_RUNS = 1024
+internal const val BACKUP_ENTRIES = 80_000
 internal const val BACKUP_METADATA = 24 * 1024 * 1024L
 internal const val BACKUP_ORIGINAL = 2L * 1024 * 1024 * 1024
 internal const val BACKUP_TOTAL = 512L * 1024 * 1024 * 1024
@@ -40,9 +42,14 @@ internal fun backupId(id: String): String {
     return id
 }
 
-internal data class BackupManifest(val ids: List<String>, val folders: List<Folder>) {
+internal data class BackupRecording(val id: String, val runs: List<String>) {
+    fun json() = JSONObject().put("id", id).put("runs", JSONArray(runs))
+}
+
+internal data class BackupManifest(val recordings: List<BackupRecording>, val folders: List<Folder>) {
     fun json() = JSONObject().put("format", FORMAT).put("version", VERSION)
-        .put("recordings", JSONArray(ids)).put("folders", JSONArray(folders.map { JSONObject().put("id", it.id).put("name", it.name) }))
+        .put("recordings", JSONArray(recordings.map(BackupRecording::json)))
+        .put("folders", JSONArray(folders.map { JSONObject().put("id", it.id).put("name", it.name) }))
 
     companion object {
         fun read(json: JSONObject): BackupManifest {
@@ -50,14 +57,19 @@ internal data class BackupManifest(val ids: List<String>, val folders: List<Fold
             val version = json.backupLong("version")
             if (version > VERSION) throw NewerBackup()
             backupCheck(version == VERSION)
-            val ids = json.getJSONArray("recordings").backupTexts(BACKUP_RECORDINGS).map(::backupId)
+            val recordings = json.getJSONArray("recordings").backupObjects(BACKUP_RECORDINGS).map {
+                BackupRecording(backupId(it.backupText("id")), it.getJSONArray("runs").backupTexts(BACKUP_RUNS).map(::backupId))
+            }
+            val runs = recordings.flatMap(BackupRecording::runs)
+            backupCheck(recordings.sumOf { BackupPart.entries.size + it.runs.size } + 2 <= BACKUP_ENTRIES)
+            backupCheck(runs.toSet().size == runs.size)
             val folders = json.getJSONArray("folders").backupObjects(BACKUP_RECORDINGS).map {
                 val name = it.backupText("name", 4096)
                 backupCheck(name.isNotEmpty() && name == cleanFolderName(name))
                 Folder(backupId(it.backupText("id")), name)
             }
-            backupCheck(ids.distinct().size == ids.size && folders.map(Folder::id).distinct().size == folders.size)
-            return BackupManifest(ids, folders)
+            backupCheck(recordings.distinctBy(BackupRecording::id).size == recordings.size && folders.map(Folder::id).distinct().size == folders.size)
+            return BackupManifest(recordings, folders)
         }
     }
 }
@@ -68,18 +80,26 @@ internal enum class BackupPart(private val file: String, val limit: Long) {
     fun entry(id: String) = "clips/$id/$file"
 }
 
+private fun runEntry(clip: String, run: String) = "clips/$clip/runs/$run.json"
+
 internal class BackupZipWriter(output: OutputStream, private val active: () -> Unit, private val advance: (Int) -> Unit) : AutoCloseable {
     private val seal = BackupZipSeal(output)
     private val zip = ZipOutputStream(seal.buffered(BACKUP_BUFFER)).apply { setComment("0".repeat(ZIP_COMMENT)) }
     private var bytes = 0L
 
     fun manifest(manifest: BackupManifest) = json(MANIFEST, manifest.json().toString().encodeToByteArray())
-    fun data(id: String, raw: ByteArray) = json(BackupPart.Data.entry(id), raw)
-    fun audio(id: String, part: BackupPart, file: File, length: Long, sha: String? = null) {
+    fun data(id: String, file: File) = file(BackupPart.Data.entry(id), file, file.length(), BACKUP_METADATA)
+    fun run(clip: String, run: String, file: File) = file(runEntry(clip, run), file, file.length(), BACKUP_METADATA)
+    fun audio(id: String, part: BackupPart, file: File, length: Long, sha: String? = null) = file(part.entry(id), file, length, part.limit, sha, audio = true)
+
+    private fun file(entry: String, file: File, length: Long, limit: Long, sha: String? = null, audio: Boolean = false) {
         active()
-        backupCheck(part != BackupPart.Data && length in 1..part.limit)
-        zip.putNextEntry(ZipEntry(part.entry(id)))
-        file.inputStream().use { input -> transfer(input, zip, length, length, sha = sha, active = active, advance = ::advanced) }
+        backupCheck(length in 1..limit)
+        zip.putNextEntry(ZipEntry(entry))
+        file.inputStream().use { input -> transfer(input, zip, length, length, sha = sha, active = active) {
+            advanced(it)
+            if (audio) advance(it)
+        } }
         zip.closeEntry()
     }
     private fun json(name: String, raw: ByteArray) {
@@ -91,7 +111,6 @@ internal class BackupZipWriter(output: OutputStream, private val active: () -> U
     private fun advanced(count: Int) {
         bytes += count
         backupCheck(bytes <= BACKUP_TOTAL)
-        advance(count)
     }
     fun complete() {
         zip.putNextEntry(ZipEntry(COMPLETE)); zip.closeEntry()
@@ -154,7 +173,10 @@ internal class BackupZipReader(file: File, seal: BackupZipSeal, active: () -> Un
             val expected = buildMap {
                 put(MANIFEST, BACKUP_METADATA)
                 put(COMPLETE, 0L)
-                for (id in manifest.ids) for (part in BackupPart.entries) put(part.entry(id), part.limit)
+                for ((id, runs) in manifest.recordings) {
+                    for (part in BackupPart.entries) put(part.entry(id), part.limit)
+                    for (run in runs) put(runEntry(id, run), BACKUP_METADATA)
+                }
             }
             backupCheck(zip.size() == expected.size)
             var total = 0L
@@ -179,9 +201,13 @@ internal class BackupZipReader(file: File, seal: BackupZipSeal, active: () -> Un
     }
 
     fun size(id: String, part: BackupPart): Long = entries.getValue(part.entry(id)).size
+    fun runSize(id: String, run: String): Long = entries.getValue(runEntry(id, run)).size
 
-    fun <T> metadata(id: String, active: () -> Unit, read: (InputStream) -> T): T =
-        parse(entries.getValue(BackupPart.Data.entry(id)), active, read)
+    fun <T> metadata(id: String, run: String?, active: () -> Unit, read: (InputStream) -> T): T =
+        parse(entries.getValue(if (run == null) BackupPart.Data.entry(id) else runEntry(id, run)), active, read)
+
+    fun readRun(id: String, run: String, output: OutputStream, active: () -> Unit, advance: (Int) -> Unit) =
+        read(entries.getValue(runEntry(id, run)), output, active, advance = advance)
 
     private fun <T> parse(entry: ZipEntry, active: () -> Unit, read: (InputStream) -> T): T {
         val crc = CRC32()
@@ -246,8 +272,8 @@ private fun openZip(file: File): ZipFile {
             offset = raw.zipLong()
             backupCheck(countOnDisk == count)
         }
-        backupCheck(count in 1..(2L + BACKUP_RECORDINGS * BackupPart.entries.size) &&
-            size in 1..(8L * 1024 * 1024) && offset in 0..directoryEnd && directoryEnd - offset == size)
+        backupCheck(count in 1..BACKUP_ENTRIES.toLong() &&
+            size in 1..(16L * 1024 * 1024) && offset in 0..directoryEnd && directoryEnd - offset == size)
     }
     return ZipFile(file)
 }
