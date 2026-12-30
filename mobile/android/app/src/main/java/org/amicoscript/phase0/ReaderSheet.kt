@@ -220,7 +220,7 @@ internal fun DrawScope.drawSheet(color: Color, top: Float, toScreenTop: Float) {
 }
 
 @Composable
-internal fun DrawerHandle(sheet: ReaderSheet, palette: ReadingPalette) {
+internal fun DrawerHandle(sheet: ReaderSheet, palette: ReadingPalette, tips: TipTargets? = null) {
     val scope = rememberCoroutineScope()
     val position = sheet.position
     val label = stringResource(if (position == ReaderPosition.Full) R.string.leave_full_transcript else R.string.full_transcript)
@@ -244,6 +244,7 @@ internal fun DrawerHandle(sheet: ReaderSheet, palette: ReadingPalette) {
                 position.down?.let { CustomAccessibilityAction(lower) { sheet.settle(scope, it); true } },
             )
         }, contentAlignment = Alignment.TopCenter) {
+        Spacer(Modifier.size(96.dp, 32.dp).tipTarget(tips, Tip.Full, label) { sheet.settle(scope, sheet.tapTarget) })
         Box(Modifier.padding(top = 12.dp).size(48.dp, 4.dp).drawBehind {
             val line = Size(lerp(32.dp, 48.dp, held).toPx(), size.height)
             drawRoundRect(lerp(palette.muted, palette.accent, held), Offset((size.width - line.width) / 2, 0f), line, CornerRadius(size.height / 2))

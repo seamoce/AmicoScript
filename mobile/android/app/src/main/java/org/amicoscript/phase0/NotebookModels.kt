@@ -118,9 +118,9 @@ private fun RecommendedModel(model: Model, pack: PackStorage?, pace: Transcripti
 }
 
 @Composable
-private fun MissingModel(model: Model, pack: PackStorage?, pace: TranscriptionPace?, enabled: Boolean, download: () -> Unit, install: () -> Unit, remove: () -> Unit) {
+internal fun MissingModel(model: Model, pack: PackStorage?, pace: TranscriptionPace?, enabled: Boolean, download: () -> Unit, install: () -> Unit, startOpen: Boolean = false, remove: () -> Unit) {
     val stored = pack?.hasFiles == true
-    ModelRow(model.rowTitle(), model.bytes, packStatus(pack) ?: stringResource(model.guide?.brief ?: R.string.speaker_brief), startOpen = stored) {
+    ModelRow(model.rowTitle(), model.bytes, packStatus(pack) ?: stringResource(model.guide?.brief ?: R.string.speaker_brief), startOpen = stored || startOpen) {
         ModelDetails(enabled, download, menu = { ModelMenu(enabled, install = install, remove = remove.takeIf { stored }) }) { GuideText(model, pace) }
     }
 }

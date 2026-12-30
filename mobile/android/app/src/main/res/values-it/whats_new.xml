@@ -1,5 +1,5 @@
 <resources>
-    <string name="whats_new">Novità di questa versione</string>
+    <string name="whats_new">Novità</string>
     <string name="whats_new_title">Novità della %1$s</string>
     <string name="whats_new_subtitle">Cosa cambia da oggi.</string>
     <string name="whats_new_close">Ho capito</string>
@@ -21,8 +21,6 @@
     <string name="whats_new_25_record_detail">Quando il modello è pronto e apri l’app, la trascrizione parte da sola.</string>
     <string name="whats_new_25_wifi">Prima il Wi-Fi</string>
     <string name="whats_new_25_wifi_detail">I modelli aspettano il Wi-Fi. Se hai fretta, puoi usare i dati mobili.</string>
-    <string name="whats_new_26_zoom">Allarga l’onda con due dita</string>
-    <string name="whats_new_26_zoom_detail">Vedi solo le righe di quella parte.</string>
     <string name="whats_new_26_swipe">Scorri una riga di lato</string>
     <string name="whats_new_26_swipe_detail">Trovi subito nota, correzione, voce e segno.</string>
     <string name="whats_new_26_minutes">Trascina i minuti</string>
@@ -33,4 +31,8 @@
     <string name="whats_new_27_report_detail">Nelle Impostazioni apri Informazioni e tocca Segnala un problema. Si apre un’email quasi pronta.</string>
     <string name="whats_new_27_choice">Decidi tu cosa inviare</string>
     <string name="whats_new_27_choice_detail">L’email elenca gli errori recenti, senza audio, testo o nomi di file. Leggila, cambiala e inviala solo se vuoi.</string>
+    <string name="whats_new_28_guide">Una guida da provare</string>
+    <string name="whats_new_28_guide_detail">Nelle Impostazioni apri Guida: tocca una voce e provala su un esempio.</string>
+    <string name="whats_new_28_swipe">Scorrimento più calmo</string>
+    <string name="whats_new_28_swipe_detail">I comandi di una riga non si aprono più per sbaglio mentre scorri.</string>
 </resources>

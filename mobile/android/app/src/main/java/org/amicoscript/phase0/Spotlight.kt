@@ -9,7 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -23,6 +22,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -62,13 +62,16 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.delay
@@ -88,9 +91,15 @@ internal class TipTargets {
     private val marks = mutableMapOf<Tip, TipMark>()
     private val focus = Tip.entries.associateWith { FocusRequester() }
 
+    /** A tip is on screen: the list must not carry its control away. */
+    var lighting by mutableStateOf(false)
+
     operator fun get(tip: Tip): TipSpot? = controls[tip]?.let { TipSpot(it, groups[tip] ?: it) }
     fun mark(tip: Tip) = marks[tip]
     fun focus(tip: Tip) = focus.getValue(tip)
+
+    /** Scrolls the control of [tip] into view, if it is only out of sight. */
+    suspend fun bring(tip: Tip) { marks[tip]?.takeIf { it.isAttached }?.bringIntoView() }
 
     fun placed(mark: TipMark, bounds: Rect?) {
         val places = if (mark.group) groups else controls
@@ -151,18 +160,23 @@ internal fun roomForWords(rooms: List<Rect>, height: (width: Float) -> Float): R
 // From the widest step to the edge of the control, as in the design.
 private val shades = floatArrayOf(.6f, .5f, .65f)
 
+/** Beyond this the ends of the light would cut the words of a tall control. */
+private val roundest = 32.dp
+
 private fun DrawScope.around(control: Rect, wave: Boolean) =
     if (wave) Rect(control.left - 12.dp.toPx(), control.top, control.right + 12.dp.toPx(), control.bottom) else control.inflate(4.dp.toPx())
 
 /**
  * Darkens the screen except the control of [tip], which stays the real one and keeps working. The words are beside it.
  * Goes at the root, right above the screen it darkens: the lit control gets its touches from there, and nothing else does.
- * [onLit] is a tap on the control, [close] every other way out. [gone] follows the fade when it is no longer [shown].
+ * Only its buttons, and Back, put the light out: a touch in the dark does nothing. In the light only the gesture of [tip]
+ * gets through, and [onLit] is a tap there. [steps] says how many tips are left. [gone] follows the fade when it is no longer [shown].
  */
 @Composable
 internal fun Spotlight(tip: Tip, targets: TipTargets, @StringRes action: Int, onAction: () -> Unit, close: () -> Unit,
-                       shown: Boolean = true, closeLabel: Int? = null, onLit: () -> Unit = close, gone: () -> Unit = {}) {
-    val wave = tip == Tip.Pinch
+                       shown: Boolean = true, closeLabel: Int? = null, steps: String? = null, onLit: () -> Unit = close, gone: () -> Unit = {}) {
+    val gesture = tip.gesture ?: TipGesture.Tap
+    val wave = gesture == TipGesture.Pinch
     val measured = targets[tip]
     val last = remember(tip) { arrayOfNulls<TipSpot>(1) }
     // The control may leave with the tap that closes the tip. The light goes out where it was.
@@ -172,6 +186,10 @@ internal fun Spotlight(tip: Tip, targets: TipTargets, @StringRes action: Int, on
     val lit by rememberUpdatedState(onLit)
     val finished by rememberUpdatedState(gone)
 
+    DisposableEffect(targets, shown) {
+        targets.lighting = shown
+        onDispose { targets.lighting = false }
+    }
     // Once: a screen that is built again finds the light already there.
     var entered by rememberSaveable { mutableStateOf(false) }
     val shade = remember { Animatable(if (entered) 1f else 0f) }
@@ -196,14 +214,16 @@ internal fun Spotlight(tip: Tip, targets: TipTargets, @StringRes action: Int, on
                 narrow.animateTo(1f, tween(300, easing = FastOutSlowInEasing))
             }
         } else {
-            // Turned or resized, and the control is no longer in view.
-            delay(1500)
+            // Turned or resized, and the control is no longer in view. A scroll may be enough to find it.
+            delay(100)
+            targets.bring(tip)
+            delay(1400)
             leave()
         }
     }
     val apart = remember(tip) { Animatable(1f) }
     val marks = remember(tip) { Animatable(0f) }
-    if (wave) LaunchedEffect(tip, spot != null) {
+    if (gesture != TipGesture.Tap) LaunchedEffect(tip, spot != null) {
         if (spot == null) return@LaunchedEffect
         if (motionOff()) { marks.snapTo(1f); return@LaunchedEffect }
         apart.snapTo(0f)
@@ -227,7 +247,7 @@ internal fun Spotlight(tip: Tip, targets: TipTargets, @StringRes action: Int, on
         }
         val step = (if (wave) 6 else 8).dp.toPx()
         val wide = (1 - narrow.value) * 120.dp.toPx()
-        fun ring(steps: Int) = hole.inflate(steps * step + wide).let { RoundRect(it, CornerRadius(minOf(it.width, it.height) / 2)) }
+        fun ring(steps: Int) = hole.inflate(steps * step + wide).let { RoundRect(it, CornerRadius(minOf(it.width / 2, it.height / 2, roundest.toPx() + steps * step + wide))) }
         fun fill(outer: RoundRect?, inner: RoundRect, color: Color, alpha: Float) {
             path.rewind()
             path.fillType = PathFillType.EvenOdd
@@ -235,33 +255,43 @@ internal fun Spotlight(tip: Tip, targets: TipTargets, @StringRes action: Int, on
             path.addRoundRect(inner)
             drawPath(path, color, alpha)
         }
+        val edge = ring(0)
         for (steps in 2 downTo 0) fill(null, ring(steps), scrim, shades[steps] * shade.value)
         if (dark) {
             // Black on a dark screen has no steps to see, so here the light itself shows.
             val glow = shade.value * narrow.value
             fill(ring(2), ring(1), Color.White, .07f * glow)
             fill(ring(1), ring(0), Color.White, .16f * glow)
-            if (!wave) drawRoundRect(Color.White, hole.topLeft, hole.size, CornerRadius(hole.height / 2), alpha = .1f * glow)
+            if (!wave) drawRoundRect(Color.White, hole.topLeft, hole.size, edge.topLeftCornerRadius, alpha = .1f * glow)
         }
-        val edge = ring(0)
         drawRoundRect(Color.White, Offset(edge.left, edge.top), Size(edge.width, edge.height), edge.topLeftCornerRadius, Stroke(2.dp.toPx()), alpha = shade.value * narrow.value)
-        if (wave && marks.value > 0f) for (side in intArrayOf(-1, 1)) {
-            // Thumb low, the other finger high: the way a hand falls on it.
-            val way = side * lerp(.4f, 1f, apart.value)
-            val center = hole.center + Offset(48.dp.toPx() * way, -30.dp.toPx() * way)
-            val radius = minOf(21.dp.toPx(), hole.height / 3)
+        if (marks.value == 0f) return@drawBehind
+        val radius = minOf(21.dp.toPx(), hole.height / 3)
+        fun finger(x: Dp, y: Dp) {
+            val center = hole.center + Offset(x.toPx(), y.toPx())
             val alpha = marks.value * shade.value
             drawCircle(Color.White, radius, center, .3f * alpha)
             drawCircle(Color.White, radius, center, alpha, Stroke(2.dp.toPx()))
+        }
+        when (gesture) {
+            TipGesture.Tap -> Unit
+            TipGesture.Hold -> finger(0.dp, 0.dp)
+            TipGesture.Swipe -> finger(lerp(60.dp, (-80).dp, apart.value), 0.dp)
+            TipGesture.Drag -> finger(0.dp, 90.dp * apart.value)
+            // Thumb low, the other finger high: the way a hand falls on it.
+            TipGesture.Pinch -> for (side in intArrayOf(-1, 1)) {
+                val way = side * lerp(.4f, 1f, apart.value)
+                finger(48.dp * way, (-30).dp * way)
+            }
         }
     })
     if (shown) {
         if (wave && spot != null) {
             // Fingers rest at a slant: one is on the wave, the other may be anywhere, so all touches are read here.
-            Spacer(Modifier.fillMaxSize().then(LitTouchElement(spot.control, wave, { lit() }, { leave() })))
+            Spacer(Modifier.fillMaxSize().then(LitTouchElement(spot.control, gesture) { lit() }))
         } else {
             val open = spot?.control ?: Rect.Zero
-            Layout({ repeat(4) { Spacer(Modifier.pointerInput(Unit) { detectTapGestures { leave() } }) } }, Modifier.fillMaxSize()) { sides, box ->
+            Layout({ repeat(4) { Spacer(Modifier.pointerInput(Unit) { }) } }, Modifier.fillMaxSize()) { sides, box ->
                 val left = open.left.roundToInt().coerceIn(0, box.maxWidth)
                 val right = open.right.roundToInt().coerceIn(left, box.maxWidth)
                 val top = open.top.roundToInt().coerceIn(0, box.maxHeight)
@@ -274,31 +304,37 @@ internal fun Spotlight(tip: Tip, targets: TipTargets, @StringRes action: Int, on
                 }
             }
             if (spot != null) Spacer(Modifier.absoluteOffset { IntOffset(open.left.roundToInt(), open.top.roundToInt()) }
-                .layoutSize(open).then(LitTouchElement(spot.control.translate(-open.topLeft), wave, { lit() }, { leave() })))
+                .layoutSize(open).then(LitTouchElement(spot.control.translate(-open.topLeft), gesture) { lit() }))
         }
     }
-    if (spot != null) SpotlightWords(tip, targets, spot, wave, shown, { shade.value * narrow.value }, action, onAction, closeLabel, close, onLit)
+    if (spot != null) SpotlightWords(tip, targets, spot, wave, shown, { shade.value * narrow.value }, action, onAction, closeLabel, close, steps, onLit)
 }
 
 @Composable
 private fun Modifier.layoutSize(area: Rect) = with(LocalDensity.current) { size(area.width.toDp(), area.height.toDp()) }
 
-private data class LitTouchElement(val control: Rect, val wave: Boolean, val lit: () -> Unit, val dark: () -> Unit) : ModifierNodeElement<LitTouch>() {
-    override fun create() = LitTouch(control, wave, lit, dark)
-    override fun update(node: LitTouch) { node.control = control; node.wave = wave; node.lit = lit; node.dark = dark }
+private data class LitTouchElement(val control: Rect, val gesture: TipGesture, val lit: () -> Unit) : ModifierNodeElement<LitTouch>() {
+    override fun create() = LitTouch(control, gesture, lit)
+    override fun update(node: LitTouch) { node.control = control; node.gesture = gesture; node.lit = lit }
     override fun InspectorInfo.inspectableProperties() { name = "litTouch" }
 }
 
 /**
  * Lets the touches on [control] through to the real one underneath, and takes all the others before it does.
- * A drag would scroll the control away, so only a sideways one on the wave goes through. A pinch does not ask: it reads
- * the fingers wherever they are, and closes the tip itself.
+ * A drag would scroll the control away, so it goes through only if it is the [gesture]. A pinch does not ask: it reads
+ * the fingers wherever they are.
  */
-private class LitTouch(var control: Rect, var wave: Boolean, var lit: () -> Unit, var dark: () -> Unit) :
+private class LitTouch(var control: Rect, var gesture: TipGesture, var lit: () -> Unit) :
     Modifier.Node(), PointerInputModifierNode, CompositionLocalConsumerModifierNode {
     private class Finger(val from: Offset, val inside: Boolean) { var through = inside; var moved = false }
     private val fingers = mutableMapOf<PointerId, Finger>()
     private var several = false
+
+    private fun wanted(way: Offset) = when (gesture) {
+        TipGesture.Tap, TipGesture.Hold -> false
+        TipGesture.Swipe, TipGesture.Pinch -> abs(way.x) > abs(way.y)
+        TipGesture.Drag -> abs(way.y) > abs(way.x)
+    }
 
     override fun sharePointerInputWithSiblings() = true
     override fun onCancelPointerInput() { fingers.clear(); several = false }
@@ -313,13 +349,14 @@ private class LitTouch(var control: Rect, var wave: Boolean, var lit: () -> Unit
             val way = change.position - finger.from
             if (!finger.moved && way.getDistance() > currentValueOf(LocalViewConfiguration).touchSlop) {
                 finger.moved = true
-                finger.through = finger.inside && wave && abs(way.x) > abs(way.y)
+                finger.through = finger.inside && wanted(way)
             }
             if (!finger.through) change.consume()
             if (change.changedToUpIgnoreConsumed()) {
                 fingers.remove(change.id)
-                if (!several) {
-                    if (finger.through) lit() else if (!finger.inside && !finger.moved) dark()
+                if (!several && finger.through) {
+                    // Where something else is asked, a tap would do the wrong thing.
+                    if (gesture == TipGesture.Tap) lit() else if (!finger.moved) change.consume()
                 }
                 if (fingers.isEmpty()) several = false
             }
@@ -330,7 +367,7 @@ private class LitTouch(var control: Rect, var wave: Boolean, var lit: () -> Unit
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SpotlightWords(tip: Tip, targets: TipTargets, spot: TipSpot, wave: Boolean, shown: Boolean, alpha: () -> Float,
-                           @StringRes action: Int, onAction: () -> Unit, @StringRes closeLabel: Int?, close: () -> Unit, onLit: () -> Unit) {
+                           @StringRes action: Int, onAction: () -> Unit, @StringRes closeLabel: Int?, close: () -> Unit, steps: String?, onLit: () -> Unit) {
     val title = stringResource(tip.title)
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
@@ -343,7 +380,7 @@ private fun SpotlightWords(tip: Tip, targets: TipTargets, spot: TipSpot, wave: B
     val align = if (toRight) TextAlign.Right else TextAlign.Left
     val mark = targets.mark(tip)
     Layout({
-        // A tap beside the words closes the tip, a tap on them does nothing.
+        // Taps on the words must not reach the screen below.
         Column(Modifier.graphicsLayer { this.alpha = alpha() }.pointerInput(Unit) { }) {
             Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).semantics { traversalIndex = 0f },
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -364,6 +401,7 @@ private fun SpotlightWords(tip: Tip, targets: TipTargets, spot: TipSpot, wave: B
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = cobalt, disabledContainerColor = Color.White, disabledContentColor = cobalt)) {
                     Text(stringResource(action), style = MaterialTheme.typography.titleMedium)
                 }
+                if (steps != null) Text(steps, Modifier.align(Alignment.CenterVertically), color = Color.White, style = MaterialTheme.typography.labelMedium)
             }
         }
         // The screen below is hidden from TalkBack, so the lit control answers from here.

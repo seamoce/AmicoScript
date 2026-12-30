@@ -1,5 +1,4 @@
 <resources>
-    <string name="tips">Suggerimenti</string>
     <string name="tip_got_it">Ho capito</string>
     <string name="tip_folders_title">Metti in ordine</string>
     <string name="tip_folders_detail">Tocca qui per raccogliere le registrazioni in cartelle.</string>
@@ -7,7 +6,41 @@
     <string name="tip_import_detail">Importalo da qui. Oppure, in un’altra app, tocca Condividi e scegli AmicoScript.</string>
     <string name="tip_pinch_title">Allarga l’onda con due dita</string>
     <string name="tip_pinch_detail">Vedi solo quella parte.</string>
+    <string name="guide">Guida</string>
+    <string name="guide_do">Cosa puoi fare</string>
+    <string name="guide_earlier">Versioni precedenti</string>
+    <string name="guide_see_earlier">Vedi le versioni precedenti</string>
+    <string name="guide_open">Aperta</string>
+    <string name="guide_closed">Chiusa</string>
+    <string name="guide_read">Leggere e riascoltare</string>
+    <string name="guide_write">Trascrivere meglio</string>
+    <string name="guide_tidy">Mettere in ordine</string>
+    <string name="guide_help">Chiedere aiuto</string>
+    <string name="guide_show">Fammi vedere</string>
+    <string name="guide_back">Torna indietro</string>
+    <string name="guide_step">%1$d di %2$d</string>
+    <string name="tip_listen_title">Riascolta una frase</string>
+    <string name="tip_listen_detail">Tocca una riga: l’audio riparte da lì.</string>
+    <string name="tip_listen_done">L’audio riparte da quella riga.</string>
+    <string name="tip_swipe_done">I comandi della riga sono qui. Dall’altro lato trovi gli altri.</string>
+    <string name="tip_full_done">Ora il testo occupa tutto lo schermo.</string>
+    <string name="tip_minutes_done">Il testo segue il minuto che scegli.</string>
+    <string name="tip_pinch_done">Ora vedi solo quella parte.</string>
+    <string name="tip_models_done">Qui leggi cosa fa bene, i limiti e i tempi.</string>
+    <string name="tip_other_model_done">Scegli il modello e trascrivi di nuovo.</string>
+    <string name="tip_language_done">Qui scegli la lingua, per esempio l’italiano.</string>
+    <string name="tip_folders_done">Qui trovi le tue cartelle. Puoi anche crearne altre.</string>
+    <string name="tip_import_done">Da qui scegli il file audio.</string>
+    <string name="tip_select_done">La registrazione è scelta. Tocca le altre per aggiungerle.</string>
+    <string name="tip_report_done">Si apre un’email, quasi pronta.</string>
+    <string name="tip_report_choice_done">Puoi cambiare o togliere ogni riga.</string>
     <!-- Invented recordings, for the example that the tips play over. -->
+    <string name="example_folder">Lavoro</string>
+    <string name="example_mail">Nuova email</string>
+    <string name="example_mail_body">Scrivi qui che cosa è successo.</string>
+    <string name="example_mail_errors">Errori recenti</string>
+    <string name="example_mail_error">Versione 0.27. Un errore durante una trascrizione.</string>
+    <string name="example_mail_removed">Li hai tolti. Non verranno inviati.</string>
     <string-array name="example_titles">
         <item>Riunione sul budget</item>
         <item>Intervista a Maria R.</item>

@@ -201,6 +201,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var welcomed by remember { mutableStateOf(preferences.getBoolean("welcomed", false)) }
     var notesSeen by remember { mutableStateOf(preferences.getInt("notesSeen", 0).takeIf { it > 0 }) }
     var whatsNew by rememberSaveable { mutableStateOf(false) }
+    var guideTab by rememberSaveable { mutableStateOf(GuideTab.Do) }
+    /** The entry of the guide on the example, over everything else. */
+    var trying by rememberSaveable { mutableStateOf<Tip?>(null) }
     var inviteAnswered by remember { mutableStateOf(preferences.getBoolean("modelInviteAnswered", false)) }
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     var license by rememberSaveable { mutableStateOf(License.Project) }
@@ -548,8 +551,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var raisedClip by rememberSaveable { mutableStateOf<String?>(null) }
     var recorderWave by remember { mutableStateOf<Rect?>(null) }
     // What the user has already done needs no tip.
-    LaunchedEffect(state.clips, state.organization) {
-        usedTips(state.clips.any { it.imported }, state.organization.folders.size).forEach(preferences::markTipUsed)
+    val transcripts = entries?.count { it.run?.done == true }
+    LaunchedEffect(state.clips, state.organization, transcripts) {
+        usedTips(state.clips.any { it.imported }, state.organization.folders.size, transcripts ?: 0).forEach(preferences::markTipUsed)
     }
     val tipsNow = tipsAllowed(introducing, working = op != null || pausedDraft != null,
         interrupted = whatsNew || unseenNotes(BuildConfig.VERSION_CODE, notesSeen, welcomed) != null || libraryDialogs.asking || captureRequests.asking)
@@ -560,18 +564,18 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val still by remember { derivedStateOf { motion.still } }
     tips.Watch(preferences, tipPlace,
         due = when {
-            !tipsNow || !state.loaded -> null
+            !tipsNow || !state.loaded -> emptyList()
             // Only where its control is: the top of the whole list.
-            screen.place == Place.Library -> if (entries == null || update != null || review != null || searching || foldersView || filter != LibraryFilter() || marked != null || !atTop) null
-                else libraryTip(preferences.doneTips() + usedTips(state.clips.any { it.imported }, state.organization.folders.size),
-                    state.clips.size, state.clips.count { !it.imported }, state.organization.folders.size)
-            screen.place == Place.Reader && clip != null && selected.line == null && summaryClip != clip.id ->
-                readerTip(preferences.doneTips(), clip.duration, run?.done == true && state.lines.isNotEmpty())
-            else -> null
+            screen.place == Place.Library -> if (entries == null || update != null || review != null || searching || foldersView || filter != LibraryFilter() || marked != null || !atTop) emptyList()
+                else listOfNotNull(libraryTip(preferences.doneTips() + usedTips(state.clips.any { it.imported }, state.organization.folders.size),
+                    state.clips.size, state.clips.count { !it.imported }, state.organization.folders.size))
+            screen.place == Place.Reader && clip != null && selected.line == null && summaryClip != clip.id && transcripts != null ->
+                readerTips(preferences.doneTips() + usedTips(false, 0, transcripts), clip.duration, run?.done == true && state.lines.isNotEmpty(), wide)
+            else -> emptyList()
         },
         calm = tipsCalm(focused, started && !splashShown, still, notice = notice != null || snackbar.currentSnackbarData != null),
         allowed = tipsNow)
-    val canShowNotice = canShowWorkbenchNotice(focused, page, introShown) && lit == null
+    val canShowNotice = canShowWorkbenchNotice(focused, page, introShown) && lit == null && trying == null
     LaunchedEffect(notice, canShowNotice) {
         // Match the notice stream: a newer message replaces the current one. Wait while a dialog has focus.
         val current = notice ?: return@LaunchedEffect
@@ -592,12 +596,12 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         onDispose { view.keepScreenOn = false }
     }
     SideEffect { if (state.loaded || state.loadFailed) ready = true }
-    StatusBarIcons(dark, blueBelow = { splashShown || lit != null || page == SettingsPage.Tips || modelScene || motion.blueAtBottom || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .1f) }) { splashOnTop || lit != null || page == SettingsPage.Tips || modelScene || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .85f) || motion.blueAtTop || (motion.cover > .1f && !sheetBehindIcons) || motion.listening > .5f || (screen.place == Place.Saved && savedBlue) }
+    StatusBarIcons(dark, blueBelow = { splashShown || lit != null || trying != null || modelScene || motion.blueAtBottom || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .1f) }) { splashOnTop || lit != null || trying != null || modelScene || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .85f) || motion.blueAtTop || (motion.cover > .1f && !sheetBehindIcons) || motion.listening > .5f || (screen.place == Place.Saved && savedBlue) }
 
     MaterialTheme(theme, typography = notebookType) {
         val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         val playbackBottom = maxOf(8.dp, 32.dp - insets.asPaddingValues().calculateBottomPadding())
-        Scaffold(modifier = Modifier.imePadding().onFirstTouch(tips::touched).then(if (introShown || page == SettingsPage.Welcome || page == SettingsPage.Tips || lit != null) Modifier.clearAndSetSemantics { } else Modifier), contentWindowInsets = insets, containerColor = if (modelScene) reading.field else theme.surface, contentColor = theme.onSurface,
+        Scaffold(modifier = Modifier.imePadding().onFirstTouch(tips::touched).then(if (introShown || page == SettingsPage.Welcome || trying != null || lit != null) Modifier.clearAndSetSemantics { } else Modifier), contentWindowInsets = insets, containerColor = if (modelScene) reading.field else theme.surface, contentColor = theme.onSurface,
             snackbarHost = {
                 val controls = if (fullReader) maxOf(playbackBottom + readerPlaybackSize,
                     with(LocalDensity.current) { (readerSheet?.controlsHeight ?: 0).toDp() }) + 6.dp else 0.dp
@@ -724,7 +728,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     appearance = it
                                     preferences.edit { putString("appearance", it.name) }
                                 }, go = { diagnosticRun = null; page = it }, models = { setup = true }, notifications = recording.notifications)
-                                SettingsPage.About -> NotebookAbout(state.models, if (notesFor(BuildConfig.VERSION_CODE) != null) ({ whatsNew = true }) else null, { page = SettingsPage.Licenses },
+                                SettingsPage.About -> NotebookAbout(state.models, { page = SettingsPage.Licenses },
                                     report = {
                                         app.main.launch {
                                             val email = app.problemEmail()
@@ -733,6 +737,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         }
                                     },
                                     linkFailed = { app.notice(NoticeKind.Error, R.string.external_link_failed) })
+                                SettingsPage.Guide -> NotebookGuide(BuildConfig.VERSION_CODE, guideTab, { guideTab = it }) { trying = it }
                                 SettingsPage.Licenses -> NotebookLicenses { license = it; page = SettingsPage.License }
                                 SettingsPage.License -> NotebookLicense(license)
                                 SettingsPage.VoiceProfiles -> NotebookVoiceProfiles(app.voiceIdentity)
@@ -892,13 +897,22 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             Onboarding(again, reading, revisit = true, model = null, preparation = null, downloadable = false, record = { null },
                 download = { }, cancel = { }, dismiss = { }, others = { }, leave = { if (page == SettingsPage.Welcome) page = SettingsPage.Home })
         }
-        AnimatedVisibility(page == SettingsPage.Tips, enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
-            TipsReplay(app, reading) { if (page == SettingsPage.Tips) page = SettingsPage.Home }
+        var tried by remember { mutableStateOf(trying) }
+        if (trying != null) tried = trying
+        AnimatedVisibility(trying != null, enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
+            tried?.let { GuideDemo(app, reading, state.models, it) { trying = null } }
         }
         // It stays while it fades out, without taking touches.
         var lighting by remember { mutableStateOf<Tip?>(null) }
         if (lit != null) lighting = lit
-        lighting?.let { Spotlight(it, tips.targets, R.string.tip_got_it, tips::close, tips::close, shown = lit != null) { lighting = null } }
+        lighting?.let { tip ->
+            val visit = tips.visit
+            val several = visit.tips.size > 1
+            Spotlight(tip, tips.targets, if (visit.last) R.string.tip_got_it else R.string.intro_next, tips::next, tips::close, shown = lit != null,
+                closeLabel = if (visit.last) null else R.string.intro_skip,
+                steps = if (several) stringResource(R.string.guide_step, visit.step + 1, visit.tips.size) else null,
+                onLit = { if (!several) tips.close() }) { lighting = null }
+        }
         if (clip != null && review != null && showSaveReview(review, busy, modelsOpen, page, raisedClip == clip.id)) {
             val close = { app.selection.value = Selection(); searching = false; query = "" }
             val continuing = run?.takeIf { resumable && it.model == preferredReady?.id }
@@ -920,8 +934,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 preferences.edit { remove("model") }
             }
         }
-        if (showWhatsNew(whatsNew, libraryFree, page)) notesFor(BuildConfig.VERSION_CODE)?.let { notes ->
-            WhatsNewSheet(notes) { whatsNew = false; markNotesSeen() }
+        if (showWhatsNew(whatsNew, libraryFree, trying != null)) notesFor(BuildConfig.VERSION_CODE)?.let { notes ->
+            val seen = { whatsNew = false; markNotesSeen() }
+            WhatsNewSheet(notes, tryOut = { trying = it }, earlier = { seen(); guideTab = GuideTab.News; page = SettingsPage.Guide }, close = seen)
         }
         libraryDialogs.OrganizeLibrary(app, state.clips, state.organization, shown)
         recording.Permissions()

@@ -23,7 +23,7 @@ internal fun spokenLanguageLabel(code: String?): String = if (code == null) stri
     else spokenLanguageName(code, LocalConfiguration.current.locales[0])
 
 @Composable
-internal fun SpokenLanguageChoice(model: Model?, language: String?, enabled: Boolean, choose: (String?) -> Unit) {
+internal fun SpokenLanguageChoice(model: Model?, language: String?, enabled: Boolean, choose: (String?) -> Unit, row: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val locale = LocalConfiguration.current.locales[0]
     val modelId = model?.id
@@ -33,7 +33,7 @@ internal fun SpokenLanguageChoice(model: Model?, language: String?, enabled: Boo
     val value = spokenLanguageFor(modelId, language)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Box {
-            Row(Modifier.fillMaxWidth().clip(cardShape).background(colors.surfaceContainerLow)
+            Row(row.fillMaxWidth().clip(cardShape).background(colors.surfaceContainerLow)
                 .then(if (canChoose) Modifier.clickable(enabled = enabled, role = Role.Button) { open = true } else Modifier)
                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
                 .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),

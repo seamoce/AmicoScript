@@ -38,6 +38,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
@@ -364,6 +365,15 @@ internal fun TimelineHandle(timeline: TranscriptTimeline, moments: List<Moment>,
             drawText(text, colors.onPrimary, Offset(left + (pillWidth.toPx() - text.size.width) / 2, middle - text.size.height / 2f), alpha = alpha)
         }
     })
+}
+
+/** Lies over the pill, for the light of a tip. The pill itself is only drawn. */
+@Composable
+internal fun TimelinePillSpot(timeline: TranscriptTimeline, modifier: Modifier, target: Modifier) {
+    Spacer(modifier.offset {
+        val half = pillHeight.toPx() / 2
+        IntOffset(0, (timeline.inset + timeline.pill(timeline.time, timeline.track, half) - half).roundToInt())
+    }.size(pillWidth + 4.dp, pillHeight).then(target))
 }
 
 /** While the handle is held the exact time takes the place of the tabs, whose height stays. */

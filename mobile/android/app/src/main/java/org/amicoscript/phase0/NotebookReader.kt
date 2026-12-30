@@ -302,10 +302,10 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
             }
         }
     }
-    LaunchedEffect(activeIndex, following, skip, tab, jumpTo, span, zoom.touching) {
+    LaunchedEffect(activeIndex, following, skip, tab, jumpTo, span, zoom.touching, tips?.lighting) {
         // Scrolling closes an open row: wait for it, then catch up.
         snapshotFlow { lineReveals.busy }.first { !it }
-        if (tab == ReaderTab.Transcript && jumpTo == null && activeIndex in span && following && !zoom.touching &&
+        if (tab == ReaderTab.Transcript && jumpTo == null && activeIndex in span && following && !zoom.touching && tips?.lighting != true &&
             list.layoutInfo.visibleItemsInfo.none { it.index == activeIndex - span.first + skip }) {
             val next = activeIndex - span.first + skip
             // Glide to a nearby line; jump when the listener skipped far away.
@@ -357,7 +357,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                 ReaderSheetLayout(wide, sheet, palette, latestArrival, playbackBottom, playbackShown, player, play = {
                     ReaderPlayButton(playback.playing, playback.canPlay(enabled), it, sheet, playbackShown, playback::toggle)
                 }) {
-                    if (wide) Spacer(Modifier.height(12.dp)) else DrawerHandle(sheet, palette)
+                    if (wide) Spacer(Modifier.height(12.dp)) else DrawerHandle(sheet, palette, tips)
                     if (showTabs) TimelineTabs(timeline, palette) { ReaderTabs(tab, wide, noteActions != null, ::selectTab) }
                     if (finding && tab == ReaderTab.Transcript) FindBar(term, { term = it; current = -1 }, if (match == null) 0 else matches.indexOf(match) + 1, matches.size, palette,
                         move = { step -> if (matches.isNotEmpty()) current = (matches.indexOf(match) + step).mod(matches.size) }, close = ::closeFind)
@@ -412,6 +412,10 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                                     val index = place + span.first
                                     val voice = labels?.assignments?.get(line.id)
                                     val here = marks[line.id].orEmpty()
+                                    val play = {
+                                        following = true
+                                        request = SeekRequest((line.start * 1000).toLong(), true, ++serial)
+                                    }
                                     TranscriptLineSwipe(lineReveals, palette.canvas, here, labels?.voices?.size ?: 0, enabled && showTabs, act = { action ->
                                         when (action) {
                                             LineAction.Note -> editNote(line, here)
@@ -419,10 +423,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                                             LineAction.Voice -> choosing = line.id
                                             LineAction.Bookmark -> addBookmark(line, here)
                                         }
-                                    }, onClick = {
-                                        following = true
-                                        request = SeekRequest((line.start * 1000).toLong(), true, ++serial)
-                                    }) { actions, open ->
+                                    }, onClick = play, modifier = if (place == 0) Modifier.lineTips(tips, line, play) { acting = line.id } else Modifier) { actions, open ->
                                         TranscriptRow(line, palette, index == activeIndex, inLine[index].orEmpty(), match,
                                             speaker = voice?.let { labels.displayName(context, it) }, me = labels?.names?.get(voice) == "",
                                             bookmark = here.firstOrNull(Moment::bookmarked), hasNote = here.any(Moment::hasNote), play = if (enabled) open else null,
@@ -523,6 +524,10 @@ internal fun stopFollowing(stop: () -> Unit) = object : NestedScrollConnection {
         return Offset.Zero
     }
 }
+
+/** On the line that the first tips light. TalkBack cannot swipe a row, so there it opens all the actions of the line. */
+internal fun Modifier.lineTips(targets: TipTargets?, line: Line, play: () -> Unit, actions: () -> Unit) =
+    tipTarget(targets, Tip.Listen, line.text, act = play).tipTarget(targets, Tip.Swipe, line.text, act = actions)
 
 @Composable
 internal fun TranscriptRow(line: Line, palette: ReadingPalette, highlight: Boolean, matches: List<TextMatch>, match: TextMatch?,

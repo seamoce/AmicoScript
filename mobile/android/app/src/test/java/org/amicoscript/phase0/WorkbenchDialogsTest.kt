@@ -8,7 +8,6 @@ class WorkbenchDialogsTest {
         assertTrue(canShowWorkbenchNotice(focused = true, page = null, introduction = false))
         assertFalse(canShowWorkbenchNotice(focused = false, page = null, introduction = false))
         assertFalse(canShowWorkbenchNotice(focused = true, page = SettingsPage.Welcome, introduction = false))
-        assertFalse(canShowWorkbenchNotice(focused = true, page = SettingsPage.Tips, introduction = false))
         assertFalse(canShowWorkbenchNotice(focused = true, page = null, introduction = true))
     }
 
@@ -25,11 +24,11 @@ class WorkbenchDialogsTest {
         assertFalse(canOfferWhatsNew(libraryFree = true, started = true, splashShown = false, focused = false))
     }
 
-    @Test fun aboutCanShowExplicitNewsEvenWhenTheLibraryIsNotFree() {
-        assertTrue(showWhatsNew(open = true, libraryFree = false, page = SettingsPage.About))
-        assertTrue(showWhatsNew(open = true, libraryFree = true, page = null))
-        assertFalse(showWhatsNew(open = true, libraryFree = false, page = SettingsPage.Home))
-        assertFalse(showWhatsNew(open = false, libraryFree = false, page = SettingsPage.About))
+    @Test fun newsStepAsideWhileOneIsTriedAndComeBack() {
+        assertTrue(showWhatsNew(open = true, libraryFree = true, trying = false))
+        assertFalse(showWhatsNew(open = true, libraryFree = true, trying = true))
+        assertFalse(showWhatsNew(open = true, libraryFree = false, trying = false))
+        assertFalse(showWhatsNew(open = false, libraryFree = true, trying = false))
     }
 
     @Test fun aRecordedReviewWaitsForItsWaveButImportedAndSharedDoNot() {

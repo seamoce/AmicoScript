@@ -28,6 +28,15 @@ Rules for UI work on the Android app. Sources are in `app/src/main/java/org/amic
 - State changes fade in about 200 ms.
 - Donation links, what's-new and update notices are discreet, appear once and never block the user. Donations unlock nothing.
 
+## Guide
+
+- Every user-visible change gets an entry in `Tip` (`UsageTips.kt`), with the version in `release`. The guide, what's new and the tips all read it from there: never write the same text twice.
+- Where a gesture or a control can be shown, give the entry a `gesture`, a `done` text and its case in `Example` (`GuideDemo.kt`), built from the real composables with invented data. Otherwise it is text only.
+- When a change makes an entry wrong, update the entry and its example in the same commit.
+- A tip that shows by itself goes in `libraryTip` or `readerTips`. `firstTranscriptTips` is the short tour of the first transcript: keep it to three.
+- Never rename a `Tip`: its name is saved on the phone.
+- Only the buttons of `Spotlight`, Back, or the lit gesture itself put the light out. A touch in the dark does nothing.
+
 ## Models
 
 - Every model download shows the wave scene of the introduction (`Onboarding` in `NotebookOnboarding.kt`), not a plain progress bar.

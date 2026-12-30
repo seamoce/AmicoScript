@@ -1,5 +1,5 @@
 <resources>
-    <string name="whats_new">What’s new in this version</string>
+    <string name="whats_new">What’s new</string>
     <string name="whats_new_title">What’s new in %1$s</string>
     <string name="whats_new_subtitle">What changes from today.</string>
     <string name="whats_new_close">Got it</string>
@@ -21,8 +21,6 @@
     <string name="whats_new_25_record_detail">When the model is ready and you open the app, the transcription starts by itself.</string>
     <string name="whats_new_25_wifi">Wi-Fi first</string>
     <string name="whats_new_25_wifi_detail">Models wait for Wi-Fi. If you’re in a hurry, you can use mobile data.</string>
-    <string name="whats_new_26_zoom">Spread two fingers on the wave</string>
-    <string name="whats_new_26_zoom_detail">See only the lines of that part.</string>
     <string name="whats_new_26_swipe">Swipe a line sideways</string>
     <string name="whats_new_26_swipe_detail">Note, correction, voice and bookmark are right there.</string>
     <string name="whats_new_26_minutes">Drag the minutes</string>
@@ -33,4 +31,8 @@
     <string name="whats_new_27_report_detail">In Settings, open About and tap Report an issue. An email opens, almost ready.</string>
     <string name="whats_new_27_choice">You decide what to send</string>
     <string name="whats_new_27_choice_detail">The email lists recent errors, without audio, text or file names. Read it, change it, then send it if you want.</string>
+    <string name="whats_new_28_guide">A guide to try out</string>
+    <string name="whats_new_28_guide_detail">In Settings, open Guide: tap an entry and try it on an example.</string>
+    <string name="whats_new_28_swipe">Calmer swipes</string>
+    <string name="whats_new_28_swipe_detail">The buttons of a line no longer open by accident while you scroll.</string>
 </resources>

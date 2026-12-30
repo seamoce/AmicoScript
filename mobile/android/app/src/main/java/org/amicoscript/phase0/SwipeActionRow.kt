@@ -150,6 +150,8 @@ internal fun SwipeActionRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     block: Boolean = false,
+    /** Opens the row by itself, for the example in the guide. */
+    reveal: Boolean = false,
     content: @Composable (Modifier, () -> Unit) -> Unit,
 ) {
     if (!enabled || (start.isEmpty() && end.isEmpty())) {
@@ -175,6 +177,9 @@ internal fun SwipeActionRow(
         snapshotFlow { state.settledValue }.collect { reveal ->
             if (reveal == Reveal.Closed) group.closed(close) else group.opened(close)
         }
+    }
+    LaunchedEffect(state, reveal) {
+        if (reveal && state.settledValue == Reveal.Closed) state.animateTo(if (end.isNotEmpty()) Reveal.End else Reveal.Start)
     }
     DisposableEffect(group, close) { onDispose { group.closed(close); group.moved(state, false) } }
 

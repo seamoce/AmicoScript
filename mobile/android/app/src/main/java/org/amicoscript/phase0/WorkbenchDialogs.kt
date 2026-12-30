@@ -12,7 +12,7 @@ import kotlinx.coroutines.withContext
 
 /** Focus, rather than a list of known dialogs, also covers menus and Android permission windows. */
 internal fun canShowWorkbenchNotice(focused: Boolean, page: SettingsPage?, introduction: Boolean) =
-    focused && page != SettingsPage.Welcome && page != SettingsPage.Tips && !introduction
+    focused && page != SettingsPage.Welcome && !introduction
 
 internal fun libraryFreeForNews(recordVisible: Boolean, uncovered: Boolean, introducing: Boolean, asking: Boolean) =
     recordVisible && uncovered && !introducing && !asking
@@ -20,8 +20,8 @@ internal fun libraryFreeForNews(recordVisible: Boolean, uncovered: Boolean, intr
 internal fun canOfferWhatsNew(libraryFree: Boolean, started: Boolean, splashShown: Boolean, focused: Boolean) =
     libraryFree && started && !splashShown && focused
 
-internal fun showWhatsNew(open: Boolean, libraryFree: Boolean, page: SettingsPage?) =
-    open && (libraryFree || page == SettingsPage.About)
+/** It steps aside while one of its entries is tried, and comes back after. */
+internal fun showWhatsNew(open: Boolean, libraryFree: Boolean, trying: Boolean) = open && libraryFree && !trying
 
 internal class ModelDialogs(
     packState: MutableState<String?> = mutableStateOf(null),

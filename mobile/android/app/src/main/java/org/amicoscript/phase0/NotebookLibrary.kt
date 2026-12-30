@@ -299,6 +299,8 @@ internal fun NotebookLibrary(
                                 SwipeRowAction(Glyph.Trash, R.string.delete_recording, R.string.delete, destructive = true) { onDelete(listOf(id)) },
                             ),
                             onClick = { onOpen(Selection(id, entry.run?.id)) }, enabled = swipeEnabled,
+                            modifier = if (group == 0 && index == 0) Modifier.tipTarget(tips, Tip.Select, entry.clip.displayTitle(context, locale),
+                                stringResource(R.string.select)) { onPick(togglePick(picked, id)) } else Modifier,
                         ) { actions, open ->
                             LibraryRow(entry, entry.clip.displayTitle(context, locale), folder, organization.tags(id), today, locale, busy,
                                 picked = picked?.contains(id), mark = { mark.value },

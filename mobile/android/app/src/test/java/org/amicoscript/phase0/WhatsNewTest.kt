@@ -22,7 +22,8 @@ class WhatsNewTest {
         assertEquals(25, unseenNotes(25, seen = 24, welcomed = true)?.versionCode)
         assertEquals(26, unseenNotes(26, seen = 25, welcomed = true)?.versionCode)
         assertEquals(27, unseenNotes(27, seen = 26, welcomed = true)?.versionCode)
-        assertEquals(27, unseenNotes(28, seen = 26, welcomed = true)?.versionCode) // 28 has no notes of its own.
+        assertEquals(28, unseenNotes(28, seen = 27, welcomed = true)?.versionCode)
+        assertEquals(28, unseenNotes(29, seen = 27, welcomed = true)?.versionCode) // 29 has no notes of its own.
         assertEquals(26, notesFor(26)?.versionCode) // Never the next version's.
     }
 
@@ -33,10 +34,15 @@ class WhatsNewTest {
     @Test fun aVersionWithoutNotesShowsNothing() {
         assertNull(notesFor(22))
         assertNull(unseenNotes(22, seen = null, welcomed = true))
-        assertNull(unseenNotes(28, seen = 27, welcomed = true))
+        assertNull(unseenNotes(29, seen = 28, welcomed = true))
     }
 
     @Test fun notesHaveTwoToFourPoints() {
-        assertTrue(notesFor(Int.MAX_VALUE)!!.points.size in 2..4)
+        for (notes in notesUpTo(Int.MAX_VALUE)) assertTrue(notes.versionName, notes.points.size in 2..4)
+    }
+
+    @Test fun earlierVersionsStayInTheGuide() {
+        assertEquals(listOf(26, 25, 24, 23), notesUpTo(26).map { it.versionCode })
+        assertEquals(notesUpTo(Int.MAX_VALUE).map { it.versionCode }.toSet(), Tip.entries.mapNotNull { it.release }.toSet())
     }
 }

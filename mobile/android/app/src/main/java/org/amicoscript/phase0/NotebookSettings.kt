@@ -42,7 +42,7 @@ internal enum class Appearance(@get:StringRes val title: Int) {
 }
 
 internal enum class SettingsPage(@get:StringRes val title: Int) {
-    Home(R.string.settings), Welcome(R.string.welcome), Tips(R.string.tips), About(R.string.about), Licenses(R.string.licenses),
+    Home(R.string.settings), Welcome(R.string.welcome), Guide(R.string.guide), About(R.string.about), Licenses(R.string.licenses),
     License(R.string.licenses), Diagnostics(R.string.diagnostics), VoiceProfiles(R.string.identity_profiles)
 }
 
@@ -83,7 +83,7 @@ internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Un
             }
             SettingsLink(stringResource(R.string.welcome), { go(SettingsPage.Welcome) })
             SettingsRule()
-            SettingsLink(stringResource(R.string.tips), { go(SettingsPage.Tips) })
+            SettingsLink(stringResource(R.string.guide), { go(SettingsPage.Guide) })
             SettingsRule()
             SettingsLink(stringResource(R.string.about), { go(SettingsPage.About) })
         }
@@ -101,7 +101,7 @@ private const val PROJECT = "https://github.com/seamoce/AmicoScript"
 private const val WEBSITE = "https://seamoce.github.io/AmicoScript/"
 
 @Composable
-internal fun NotebookAbout(models: List<Model>, whatsNew: (() -> Unit)?, licenses: () -> Unit, report: () -> Unit, linkFailed: () -> Unit) {
+internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, report: () -> Unit, linkFailed: () -> Unit, reportRow: Modifier = Modifier) {
     val context = LocalContext.current
     val info = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0) }
     val colors = MaterialTheme.colorScheme
@@ -116,10 +116,6 @@ internal fun NotebookAbout(models: List<Model>, whatsNew: (() -> Unit)?, license
             }
         }
         SettingsGroup(stringResource(R.string.project)) {
-            if (whatsNew != null) {
-                SettingsLink(stringResource(R.string.whats_new), whatsNew)
-                SettingsRule()
-            }
             ExternalLink(stringResource(R.string.website), WEBSITE, linkFailed)
             SettingsRule()
             ExternalLink(stringResource(R.string.privacy_policy), "${WEBSITE}privacy-android.html", linkFailed)
@@ -130,7 +126,7 @@ internal fun NotebookAbout(models: List<Model>, whatsNew: (() -> Unit)?, license
             SettingsRule()
             ExternalLink(stringResource(R.string.benchmarks), "$PROJECT/blob/main/BENCHMARKS.md", linkFailed)
             SettingsRule()
-            SettingsLink(stringResource(R.string.report_issue), report, external = true)
+            SettingsLink(stringResource(R.string.report_issue), report, external = true, modifier = reportRow)
             SettingsRule()
             ExternalLink(stringResource(R.string.community), "https://t.me/amicoscript", linkFailed)
         }
@@ -250,8 +246,8 @@ internal fun SettingsGroup(title: String, detail: String? = null, content: @Comp
 internal fun SettingsRule() = HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
-private fun SettingsLink(title: String, open: () -> Unit, external: Boolean = false, detail: String? = null) {
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+private fun SettingsLink(title: String, open: () -> Unit, external: Boolean = false, detail: String? = null, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
