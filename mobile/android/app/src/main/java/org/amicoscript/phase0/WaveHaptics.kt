@@ -8,27 +8,33 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private const val TICK_GAP = 40L // Closer ticks cut each other off and blur into a buzz.
+private const val PULSE_GAP = 12L // Every frame at 60 a second, every second one at 90 or 120. Closer pulses blur into a buzz.
 
-/** Which bars a sliding finger is felt on: each new one, or the tallest of those it skipped. */
-internal class BarTicks(private val levels: List<Float>, private val tick: (Float) -> Unit) {
-    private var bar = 0
+/** The small pulses under a sliding finger: one for every [step] it moves, none while it rests. [pulse] gets where it was and where it is. */
+internal class DragPulses(private val step: Float, private val pulse: (Float, Float) -> Unit) {
+    private var from = 0f
     private var last = 0L
 
-    fun press(at: Int, millis: Long) { bar = at; last = millis - TICK_GAP }
+    fun press(at: Float, millis: Long) { from = at; last = millis - PULSE_GAP }
 
-    fun move(to: Int, millis: Long) {
-        if (to == bar || millis - last < TICK_GAP) return
-        val crossed = if (to > bar) bar + 1..to else to until bar
-        bar = to
+    fun move(to: Float, millis: Long) {
+        if (abs(to - from) < step || millis - last < PULSE_GAP) return
+        val left = from
+        from = to
         last = millis
-        tick(crossed.maxOf { levels[it] })
+        pulse(left, to)
     }
-
-    fun tap(at: Int) = tick(levels[at])
 }
+
+/** The tallest bar between two places of the finger, so a fast one does not miss it. */
+internal fun List<Float>.tallest(from: Float, to: Float) =
+    (minOf(from, to).roundToInt()..maxOf(from, to).roundToInt()).maxOf { this[it] }
+
+/** Milliseconds of a pulse. A motor with one strength feels stronger when it runs a little longer. */
+internal fun pulseLength(level: Float) = 2L + (2 * level.coerceIn(0f, 1f)).roundToInt()
 
 /** For motors that cannot vary their strength: the three presses Android tunes for each phone. */
 internal fun presetTick(level: Float) = when {
@@ -37,12 +43,14 @@ internal fun presetTick(level: Float) = when {
     else -> VibrationEffect.EFFECT_HEAVY_CLICK
 }
 
-/** A press as strong as a bar is tall. Compose's own haptics have no strength. */
+/** A press or a pulse as strong as a bar is tall. Compose's own haptics have no strength. */
 internal class WaveHaptics(private val context: Context) {
     private val vibrator = if (Build.VERSION.SDK_INT >= 31) context.getSystemService(VibratorManager::class.java).defaultVibrator
         else @Suppress("DEPRECATION") context.getSystemService(Vibrator::class.java)
     private val scalable = Build.VERSION.SDK_INT >= 30 && vibrator.hasAmplitudeControl() &&
         vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)
+    private val fine = Build.VERSION.SDK_INT >= 30 && vibrator.hasAmplitudeControl() &&
+        vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK)
 
     fun tick(level: Float) {
         val strength = (.15f + .85f * level).coerceIn(.15f, 1f)
@@ -52,6 +60,16 @@ internal class WaveHaptics(private val context: Context) {
             vibrator.hasAmplitudeControl() -> VibrationEffect.createOneShot(12, (strength * 255).roundToInt())
             else -> VibrationEffect.createPredefined(presetTick(level))
         }
+        play(effect)
+    }
+
+    /** Much lighter than [tick], because many follow one another. The presets are too long for this: they blur into a buzz. */
+    fun pulse(level: Float = 0f) = play(
+        if (Build.VERSION.SDK_INT >= 30 && fine)
+            VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, .25f + .35f * level.coerceIn(0f, 1f)).compose()
+        else VibrationEffect.createOneShot(pulseLength(level), VibrationEffect.DEFAULT_AMPLITUDE))
+
+    private fun play(effect: VibrationEffect) {
         // Touch vibrations follow the phone's own setting; before Android 13 the app has to look.
         runCatching {
             if (Build.VERSION.SDK_INT >= 33) vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))

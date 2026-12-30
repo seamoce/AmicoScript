@@ -37,4 +37,6 @@
     <string name="whats_new_28_swipe_detail">I comandi di una riga non si aprono più per sbaglio mentre scorri.</string>
     <string name="whats_new_28_minutes">Vedi il tempo mentre trascini</string>
     <string name="whats_new_28_minutes_detail">Nelle trascrizioni lunghe, il tempo compare accanto al dito.</string>
+    <string name="whats_new_28_wave">Senti l’onda</string>
+    <string name="whats_new_28_wave_detail">Trascina il dito sull’onda: piccole vibrazioni lo seguono.</string>
 </resources>

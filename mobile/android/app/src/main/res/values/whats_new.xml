@@ -37,4 +37,6 @@
     <string name="whats_new_28_swipe_detail">The buttons of a line no longer open by accident while you scroll.</string>
     <string name="whats_new_28_minutes">See the time as you drag</string>
     <string name="whats_new_28_minutes_detail">In long transcripts, the time shows beside your finger.</string>
+    <string name="whats_new_28_wave">Feel the wave</string>
+    <string name="whats_new_28_wave_detail">Drag your finger on the wave: light vibrations follow it.</string>
 </resources>

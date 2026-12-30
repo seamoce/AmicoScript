@@ -639,6 +639,8 @@ internal fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, clos
     val pinchEnded by rememberUpdatedState(onPinched)
     val seekEnded by rememberUpdatedState(onSeek)
     val place = remember { WavePlace() }
+    val context = LocalContext.current
+    val feel = remember(context) { WaveHaptics(context) }
     SideEffect { place.shown = shownPart }
     Box(Modifier.fillMaxSize().pinchToZoom(zoom, place) { pinchEnded() }) { content(playback) { part ->
         val canPlay = playback.canPlay(enabled)
@@ -674,7 +676,7 @@ internal fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, clos
             val target = if (part == shownPart) Modifier.tipTarget(tips, Tip.Pinch, seekLabel, stringResource(R.string.zoom_in)) { zoom.closer(playback.position / 1000.0) } else Modifier
             val wave: @Composable (Modifier) -> Unit = { modifier -> PlaybackWave(bars, Color.White, { playback.head.toFloat() / duration }, modifier
                 .height(if (small) 48.dp else 64.dp).then(place.wave(part)).then(target).then(waveAccessibility)
-                .waveSeek(zoom, playback, canPlay) { seekEnded() }, voice = { playback.voice }, ready = arrived, risen = continued, held = playback.held, heldLabel = { notebookTime(playback.head / 1000.0) }, zoom = zoom, detail = detail) }
+                .waveSeek(zoom, playback, canPlay, feel) { seekEnded() }, voice = { playback.voice }, ready = arrived, risen = continued, held = playback.held, heldLabel = { notebookTime(playback.head / 1000.0) }, zoom = zoom, detail = detail) }
             val playButton: @Composable () -> Unit = {
                 val size = if (small) 48.dp else 64.dp
                 if (part == PlayerPart.Whole) PlayButton(playback.playing, canPlay, size, playback::toggle) else PlayGap(size)

@@ -290,8 +290,10 @@ private suspend fun AwaitPointerEventScope.pinch(zoom: WaveZoom, wave: Rect, fir
     }
 }
 
-/** One finger on the wave: a tap or a sideways drag moves the playback inside the part on screen. A pinch puts it back. */
-internal fun Modifier.waveSeek(zoom: WaveZoom, playback: ReaderPlayback, enabled: Boolean, onSeek: () -> Unit) = pointerInput(zoom, playback, enabled) {
+/** One finger on the wave: a tap or a sideways drag moves the playback inside the part on screen. A drag is felt as it moves. A pinch puts it back. */
+internal fun Modifier.waveSeek(zoom: WaveZoom, playback: ReaderPlayback, enabled: Boolean, feel: WaveHaptics, onSeek: () -> Unit) = pointerInput(zoom, playback, enabled, feel) {
+    val pulses = DragPulses(2.dp.toPx()) { _, _ -> feel.pulse() }
+    fun inside(x: Float) = x.coerceIn(0f, size.width.toFloat()) // Past the ends the playhead stops, and so do the pulses.
     fun target(x: Float) = (zoom.at(x / size.width) * 1000).toLong()
     if (enabled) awaitEachGesture {
         val down = awaitFirstDown()
@@ -307,8 +309,14 @@ internal fun Modifier.waveSeek(zoom: WaveZoom, playback: ReaderPlayback, enabled
                     else if (x in 0f..size.width.toFloat() && finger.position.y in 0f..size.height.toFloat()) { playback.seek(target(x)); onSeek() }
                     break
                 }
-                if (!dragging && abs(x - down.position.x) > viewConfiguration.touchSlop) { dragging = true; playback.startScrub(target(x)) }
-                else if (dragging) playback.scrubTo(target(x))
+                if (!dragging && abs(x - down.position.x) > viewConfiguration.touchSlop) {
+                    dragging = true
+                    playback.startScrub(target(x))
+                    pulses.press(inside(x), finger.uptimeMillis)
+                } else if (dragging) {
+                    playback.scrubTo(target(x))
+                    pulses.move(inside(x), finger.uptimeMillis)
+                }
                 if (dragging) finger.consume()
             }
         } finally {

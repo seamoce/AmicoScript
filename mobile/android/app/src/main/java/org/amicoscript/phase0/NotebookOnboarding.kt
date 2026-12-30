@@ -218,7 +218,8 @@ internal fun Onboarding(
         LaunchedEffect(touch) { playable = !motionOff(); if (playable) touch.run() }
         val haptics = LocalHapticFeedback.current
         val context = LocalContext.current
-        val ticks = remember(context) { BarTicks(levels, WaveHaptics(context)::tick) }
+        val feel = remember(context) { WaveHaptics(context) }
+        val pulses = remember(feel) { DragPulses(.25f) { from, to -> feel.pulse(levels.tallest(from, to)) } }
         var filling by remember { mutableStateOf(false) }
         LaunchedEffect(working?.bytes) {
             if (working == null || model == null) return@LaunchedEffect
@@ -348,7 +349,7 @@ internal fun Onboarding(
         if (drawn && playable && step == Step.Download && working != null) Spacer(Modifier
             .offset { IntOffset(stage.left.toInt(), (stage.waveY(2f) - 60 * stage.unit).toInt()) }
             .size((SCENE_WIDTH * scale).dp, (120 * scale).dp)
-            .pointerInput(touch, ticks) { touchWave(touch, BARS, ticks) })
+            .pointerInput(touch, pulses) { touchWave(touch, BARS, pulses) { feel.tick(levels[it]) } })
 
         // Three short bars, and a way past them.
         val passing = step in Step.Record..Step.Reread && !(revisit && step == last)

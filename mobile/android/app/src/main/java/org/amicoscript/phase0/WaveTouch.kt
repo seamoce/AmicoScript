@@ -71,12 +71,12 @@ internal class WaveTouch {
     }
 }
 
-internal suspend fun PointerInputScope.touchWave(touch: WaveTouch, bars: Int, ticks: BarTicks) = awaitEachGesture {
+internal suspend fun PointerInputScope.touchWave(touch: WaveTouch, bars: Int, pulses: DragPulses, tapped: (Int) -> Unit) = awaitEachGesture {
     fun bar(x: Float) = (x / size.width * bars - .5f).coerceIn(0f, bars - 1f)
     val first = awaitFirstDown()
     first.consume()
     touch.press(bar(first.position.x))
-    ticks.press(bar(first.position.x).roundToInt(), first.uptimeMillis)
+    pulses.press(bar(first.position.x), first.uptimeMillis)
     var tap = true
     try {
         while (true) {
@@ -87,14 +87,14 @@ internal suspend fun PointerInputScope.touchWave(touch: WaveTouch, bars: Int, ti
                 change.consume()
                 if (tap) {
                     touch.tap(bar(change.position.x))
-                    ticks.tap(bar(change.position.x).roundToInt())
+                    tapped(bar(change.position.x).roundToInt())
                 }
                 break
             }
             if (!change.pressed) break
             change.consume()
             touch.move(bar(change.position.x))
-            if (!tap) ticks.move(bar(change.position.x).roundToInt(), change.uptimeMillis)
+            if (!tap) pulses.move(bar(change.position.x), change.uptimeMillis)
         }
     } finally { touch.release() } // Also when the scene ends under the finger.
 }
