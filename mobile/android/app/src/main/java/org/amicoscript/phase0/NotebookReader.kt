@@ -425,7 +425,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                                             LineAction.Bookmark -> addBookmark(line, here)
                                         }
                                     }, onClick = play, modifier = if (place == 0) Modifier.lineTips(tips, line, play) { acting = line.id } else Modifier) { actions, open ->
-                                        TranscriptRow(line, palette, index == activeIndex, inLine[index].orEmpty(), match, voices = labels != null,
+                                        TranscriptRow(line, palette, index == activeIndex, inLine[index].orEmpty(), match, voices = labels?.namesLines == true,
                                             speaker = voice?.let { labels.displayName(context, it) }, me = labels?.names?.get(voice) == "",
                                             bookmark = here.firstOrNull(Moment::bookmarked), hasNote = here.any(Moment::hasNote), play = if (enabled) open else null,
                                             longPress = if (enabled && run != null) ({ if (timeline?.held != true) { lineReveals.dismiss(); acting = line.id } }) else null, modifier = actions.fadeOutside(zoom, line))

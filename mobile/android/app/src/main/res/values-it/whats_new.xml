@@ -33,8 +33,8 @@
     <string name="whats_new_27_choice_detail">L’email elenca gli errori recenti, senza audio, testo o nomi di file. Leggila, cambiala e inviala solo se vuoi.</string>
     <string name="whats_new_28_guide">Una guida da provare</string>
     <string name="whats_new_28_guide_detail">Nelle Impostazioni apri Guida: tocca una voce e provala su un esempio.</string>
-    <string name="whats_new_28_swipe">Scorrimento più calmo</string>
-    <string name="whats_new_28_swipe_detail">I comandi di una riga non si aprono più per sbaglio mentre scorri.</string>
+    <string name="whats_new_28_text">Più spazio al testo</string>
+    <string name="whats_new_28_text_detail">Nome e minuto stanno sopra la frase. I tag occupano una riga sola.</string>
     <string name="whats_new_28_minutes">Vedi il tempo mentre trascini</string>
     <string name="whats_new_28_minutes_detail">Nelle trascrizioni lunghe, il tempo compare accanto al dito.</string>
     <string name="whats_new_28_wave">Senti l’onda</string>

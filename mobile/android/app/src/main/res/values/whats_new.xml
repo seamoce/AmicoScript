@@ -33,8 +33,8 @@
     <string name="whats_new_27_choice_detail">The email lists recent errors, without audio, text or file names. Read it, change it, then send it if you want.</string>
     <string name="whats_new_28_guide">A guide to try out</string>
     <string name="whats_new_28_guide_detail">In Settings, open Guide: tap an entry and try it on an example.</string>
-    <string name="whats_new_28_swipe">Calmer swipes</string>
-    <string name="whats_new_28_swipe_detail">The buttons of a line no longer open by accident while you scroll.</string>
+    <string name="whats_new_28_text">More room for the text</string>
+    <string name="whats_new_28_text_detail">The name and time sit above the words. Tags take a single line.</string>
     <string name="whats_new_28_minutes">See the time as you drag</string>
     <string name="whats_new_28_minutes_detail">In long transcripts, the time shows beside your finger.</string>
     <string name="whats_new_28_wave">Feel the wave</string>

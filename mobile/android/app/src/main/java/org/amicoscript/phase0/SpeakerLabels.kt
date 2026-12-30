@@ -19,6 +19,9 @@ internal data class SpeakerLabels(
     val overrides: List<VoiceOverride> = emptyList(),
     val merged: Set<String> = emptySet(),
 ) {
+    /** False when no voice was recognised: then no line shows a name. */
+    val namesLines get() = assignments.isNotEmpty()
+
     fun name(voice: String, name: String): SpeakerLabels {
         if (voice !in voices) return this
         val update = names.toMutableMap()

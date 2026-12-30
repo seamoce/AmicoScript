@@ -42,4 +42,9 @@ class SpeakerLabelsTest {
         assertEquals(b, changed.assignments[101])
         assertTrue(changed.confirmed)
     }
+
+    @Test fun linesHaveNamesOnlyWhenVoicesWereRecognised() {
+        assertEquals(false, SpeakerLabels().namesLines)
+        assertEquals(true, SpeakerLabels(voices = listOf("a", "b"), assignments = mapOf(0 to "a")).namesLines)
+    }
 }
