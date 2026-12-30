@@ -12,6 +12,8 @@
     <string name="note_write">Write a note</string>
     <string name="note_edit">Edit note</string>
     <string name="note_delete">Delete note</string>
+    <string name="swipe_edit_note">Edit</string>
+    <string name="swipe_remove_bookmark">Remove</string>
     <string name="line_bookmarked">Bookmarked</string>
     <string name="line_bookmarked_note">Bookmarked, has note</string>
     <string name="line_has_note">Has note</string>

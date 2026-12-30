@@ -11,6 +11,8 @@
     <string name="note_write">Scrivi una nota</string>
     <string name="note_edit">Modifica la nota</string>
     <string name="note_delete">Elimina la nota</string>
+    <string name="swipe_edit_note">Modifica</string>
+    <string name="swipe_remove_bookmark">Togli</string>
     <string name="line_bookmarked">Segno</string>
     <string name="line_bookmarked_note">Segno, con nota</string>
     <string name="line_has_note">Con nota</string>

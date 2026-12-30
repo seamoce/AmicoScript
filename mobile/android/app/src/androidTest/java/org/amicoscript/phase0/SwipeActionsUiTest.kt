@@ -13,6 +13,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.UUID
+import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
 class SwipeActionsUiTest {
@@ -27,21 +28,27 @@ class SwipeActionsUiTest {
         app.changed()
         try {
             await("both library recordings") { node(title) != null && node(secondTitle) != null }
+            val firstRow = rowBounds(title)
+            val secondRow = rowBounds(secondTitle)
             swipe(title, towardsEnd = false)
             await("Move and Delete are revealed") { action(R.string.move_to_folder) != null && action(R.string.delete_recording) != null }
+            assertColumn(firstRow, R.string.move_to_folder, leading = false, fromOuter = 1)
+            assertColumn(firstRow, R.string.delete_recording, leading = false)
             assertNotNull(app.clips.get(clip.id))
             assertNull(node(app.getString(R.string.delete_title, title)))
 
             // Opening a different row closes the first rail.
             swipe(secondTitle, towardsEnd = true)
             await("only the second rail is open") { action(R.string.rename) != null && action(R.string.delete_recording) == null }
+            assertColumn(secondRow, R.string.rename, leading = true)
             tap(action(R.string.rename)!!)
             await("existing rename editor") { findNode { it.isEditable }?.text?.toString() == secondTitle }
             tap(R.string.close)
 
             swipe(title, towardsEnd = false)
             await("Delete is revealed again") { action(R.string.delete_recording) != null }
-            tap(action(R.string.move_to_folder)!!)
+            // Still tappable outside the circle, close to the corner of the column.
+            tap(action(R.string.move_to_folder)!!, corner = true)
             await("existing Move to folder sheet") { node(R.string.no_folder) != null }
             back()
             await("library after canceling Move") { node(title) != null && node(R.string.no_folder) == null }
@@ -163,11 +170,24 @@ class SwipeActionsUiTest {
         return Rect().also { requireNotNull(clickable(node(label))).getBoundsInScreen(it) }
     }
 
+    private val rtl get() = app.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+
+    private fun dp(value: Int) = (value * app.resources.displayMetrics.density).roundToInt()
+
+    private fun assertColumn(row: Rect, label: Int, leading: Boolean, fromOuter: Int = 0) {
+        val bounds = Rect().also(requireNotNull(action(label))::getBoundsInScreen)
+        assertEquals(dp(72), bounds.width())
+        assertEquals(row.top, bounds.top)
+        assertEquals(row.bottom, bounds.bottom)
+        assertTrue(bounds.height() >= dp(48))
+        val edgeGap = if (leading != rtl) bounds.left - row.left else row.right - bounds.right
+        assertEquals(dp(8) + fromOuter * dp(72), edgeGap)
+    }
+
     private fun swipe(label: String, towardsEnd: Boolean) {
         val bounds = rowBounds(label)
         val left = bounds.left + bounds.width() / 12
         val right = bounds.right - bounds.width() / 12
-        val rtl = app.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
         val toRight = towardsEnd != rtl
         val (from, to) = if (toRight) left to right else right to left
         shell("input swipe $from ${bounds.centerY()} $to ${bounds.centerY()} 320")
@@ -177,9 +197,11 @@ class SwipeActionsUiTest {
         clickable(node(label))?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
     }
 
-    private fun tap(node: AccessibilityNodeInfo) {
+    private fun tap(node: AccessibilityNodeInfo, corner: Boolean = false) {
         val bounds = Rect().also(node::getBoundsInScreen)
-        shell("input tap ${bounds.centerX()} ${bounds.centerY()}")
+        val x = if (corner) bounds.left + dp(5) else bounds.centerX()
+        val y = if (corner) bounds.top + dp(10) else bounds.centerY()
+        shell("input tap $x $y")
     }
 
     private fun back() = shell("input keyevent KEYCODE_BACK")

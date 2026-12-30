@@ -374,11 +374,11 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                                     val line = momentLine(moment.at, lines)
                                     SwipeActionRow(momentReveals, MaterialTheme.colorScheme.surfaceContainerLow,
                                         start = buildList {
-                                            if (moment.bookmarked) add(SwipeRowAction(Glyph.Tag, R.string.bookmark_rename) { naming = moment })
-                                            if (moment.hasNote) add(SwipeRowAction(Glyph.Edit, R.string.note_edit) { editingNote = moment })
+                                            if (moment.bookmarked) add(SwipeRowAction(Glyph.Tag, R.string.bookmark_rename, R.string.rename) { naming = moment })
+                                            if (moment.hasNote) add(SwipeRowAction(Glyph.Edit, R.string.note_edit, R.string.swipe_edit_note) { editingNote = moment })
                                         },
                                         end = if (moment.bookmarked) listOf(
-                                            SwipeRowAction(Glyph.BookmarkOutline, R.string.bookmark_remove, destructive = true) { removeBookmark(moment) },
+                                            SwipeRowAction(Glyph.BookmarkOutline, R.string.bookmark_remove, R.string.swipe_remove_bookmark, destructive = true) { removeBookmark(moment) },
                                         ) else emptyList(),
                                         onClick = { playSource(line?.start ?: moment.at, line?.let(lines::indexOf)?.takeIf { it >= 0 }) },
                                         modifier = Modifier.clip(cardShape), enabled = enabled,

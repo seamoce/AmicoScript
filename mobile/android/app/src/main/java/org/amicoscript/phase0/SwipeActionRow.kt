@@ -18,8 +18,10 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -36,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
@@ -48,6 +51,9 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -102,6 +108,22 @@ internal data class SwipeRowAction(
 )
 
 private enum class Reveal { Closed, Start, End }
+
+private val actionWidth = 72.dp
+private val railInset = 8.dp
+private val circleSize = 44.dp
+private val labelGap = 4.dp
+private val circleMargin = 4.dp
+
+internal data class SwipeActionFit(val diameter: Int, val showLabel: Boolean)
+
+/** Measure against the real row and text heights, without asking the row to grow. */
+internal fun Density.swipeActionFit(rowHeight: Int, labelHeight: Int?): SwipeActionFit {
+    val circle = circleSize.roundToPx()
+    val labelFits = labelHeight != null && circle + labelGap.roundToPx() + labelHeight <= rowHeight
+    val diameter = if (labelFits) circle else minOf(circle, (rowHeight - 2 * circleMargin.roundToPx()).coerceAtLeast(0))
+    return SwipeActionFit(diameter, labelFits)
+}
 
 private val blockCorner = 14.dp
 private val blockGap = 4.dp
@@ -160,10 +182,10 @@ internal fun SwipeActionRow(
     }
     val density = LocalDensity.current
     val showLabels = density.fontScale <= 1.4f
-    val buttonWidth = if (showLabels) 80.dp else 64.dp
+    val buttonWidth = if (block) { if (showLabels) 80.dp else 64.dp } else actionWidth
     val widthPx = with(density) { buttonWidth.roundToPx() }
-    val gapPx = if (block) with(density) { blockGap.roundToPx() } else 0
-    val state = remember(widthPx, start.size, end.size) {
+    val gapPx = with(density) { (if (block) blockGap else railInset).roundToPx() }
+    val state = remember(widthPx, gapPx, start.size, end.size) {
         AnchoredDraggableState(Reveal.Closed, DraggableAnchors {
             Reveal.Closed at 0f
             if (start.isNotEmpty()) Reveal.Start at (start.size * widthPx + gapPx).toFloat()
@@ -219,8 +241,12 @@ internal fun SwipeActionRow(
             } }
             if (side != Reveal.Closed) {
                 val leading = side == Reveal.Start
-                SwipeActionRail(if (leading) start else end, buttonWidth, showLabels, block, state.settledValue == side && !state.isAnimationRunning,
+                val actions = if (leading) start else end
+                val ready = state.settledValue == side && !state.isAnimationRunning
+                if (block) SwipeActionBlock(actions, buttonWidth, showLabels, ready,
                     Modifier.matchParentSize(), if (leading) Arrangement.Start else Arrangement.End, ::run)
+                else SwipeActionRail(actions, showLabels, ready, leading,
+                    Modifier.matchParentSize().background(foreground), ::run)
             }
             Box(Modifier.offset { IntOffset(state.requireOffset().roundToInt(), 0) }.fillMaxWidth().background(foreground)) {
                 content(Modifier.semantics { customActions = accessibilityActions }) {
@@ -235,27 +261,71 @@ internal fun SwipeActionRow(
 
 @Composable
 private fun SwipeActionRail(
-    actions: List<SwipeRowAction>, width: Dp, showLabels: Boolean, block: Boolean, enabled: Boolean,
+    actions: List<SwipeRowAction>, showLabels: Boolean, enabled: Boolean, leading: Boolean,
+    modifier: Modifier, run: (SwipeRowAction) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(modifier.padding(start = if (leading) railInset else 0.dp, end = if (leading) 0.dp else railInset),
+        horizontalArrangement = if (leading) Arrangement.Start else Arrangement.End) {
+        actions.forEach { action ->
+            val touch = remember { MutableInteractionSource() }
+            val label = stringResource(action.label)
+            val surface = if (action.destructive) colors.errorContainer else colors.primaryContainer
+            val ink = if (action.destructive) colors.onErrorContainer else colors.onPrimaryContainer
+            val button = if (enabled) Modifier.clickable(touch, indication = null, role = Role.Button) { run(action) }
+                .semantics(mergeDescendants = true) { contentDescription = label }
+            else Modifier.clearAndSetSemantics { hideFromAccessibility() }
+            Layout(modifier = Modifier.width(actionWidth).fillMaxHeight().then(button), content = {
+                // The whole column responds to a tap; the ripple starts at the centre of the circle.
+                Box(Modifier.clip(CircleShape).background(surface).indication(touch, ripple(bounded = false, color = ink)),
+                    contentAlignment = Alignment.Center) {
+                    CompositionLocalProvider(LocalContentColor provides ink) {
+                        NotebookIcon(action.glyph, Modifier.size(20.dp).iconTouch(action.glyph, touch))
+                    }
+                }
+                if (showLabels) Text(stringResource(action.shortLabel), Modifier.clearAndSetSemantics { }, color = ink,
+                    style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }) { children, constraints ->
+                val width = constraints.maxWidth
+                val height = constraints.maxHeight
+                val text = children.getOrNull(1)?.measure(Constraints(maxWidth = width))
+                val fit = swipeActionFit(height, text?.height)
+                val circle = children[0].measure(Constraints.fixed(fit.diameter, fit.diameter))
+                val gap = labelGap.roundToPx()
+                layout(width, height) {
+                    val visibleText = text?.takeIf { fit.showLabel }
+                    val stackHeight = circle.height + (visibleText?.let { gap + it.height } ?: 0)
+                    val top = (height - stackHeight) / 2
+                    circle.placeRelative((width - circle.width) / 2, top)
+                    visibleText?.placeRelative((width - visibleText.width) / 2, top + circle.height + gap)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwipeActionBlock(
+    actions: List<SwipeRowAction>, width: Dp, showLabels: Boolean, enabled: Boolean,
     modifier: Modifier, arrangement: Arrangement.Horizontal, run: (SwipeRowAction) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Row(modifier.then(if (block) Modifier.drawBehind {
+    Row(modifier.drawBehind {
         val inset = blockInset.toPx()
         val fill = Size(actions.size * width.toPx(), size.height - inset * 2)
         val left = if ((arrangement == Arrangement.Start) == (layoutDirection == LayoutDirection.Ltr)) 0f else size.width - fill.width
         drawRoundRect(colors.primaryContainer, Offset(left, inset), fill, CornerRadius(blockCorner.toPx()))
-    } else Modifier), horizontalArrangement = arrangement) {
+    }, horizontalArrangement = arrangement) {
         actions.forEach { action ->
             val touch = remember { MutableInteractionSource() }
             // The whole height answers the finger, only the block shows it.
-            val look = if (block) Modifier.padding(vertical = blockInset).clip(RoundedCornerShape(blockCorner)).indication(touch, ripple()) else Modifier
+            val look = Modifier.padding(vertical = blockInset).clip(RoundedCornerShape(blockCorner)).indication(touch, ripple())
             val label = stringResource(action.label)
-            val surface = if (action.destructive) colors.errorContainer else colors.primaryContainer
             val ink = if (action.destructive) colors.onErrorContainer else colors.onPrimaryContainer
-            val button = if (enabled) Modifier.clickable(touch, if (block) null else ripple(), role = Role.Button) { run(action) }
+            val button = if (enabled) Modifier.clickable(touch, indication = null, role = Role.Button) { run(action) }
                 .semantics(mergeDescendants = true) { contentDescription = label }
             else Modifier.clearAndSetSemantics { hideFromAccessibility() }
-            Column(Modifier.width(width).fillMaxHeight().then(if (block) Modifier else Modifier.background(surface)).then(button).then(look).padding(horizontal = 4.dp),
+            Column(Modifier.width(width).fillMaxHeight().then(button).then(look).padding(horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
                 Icon(rememberVectorPainter(action.glyph.vector), null, Modifier.size(20.dp), tint = ink)
