@@ -20,15 +20,24 @@ internal fun Model.diarize(dir: File, clip: Clip?, count: Int? = null): List<Voi
     val segmentation = File(dir, files[0].name).path
     val embedding = File(dir, files[1].name).path
     // No PCM argument is the local model-preparation probe: run inference on ten seconds of zeroes.
-    val flat = SpeakerNative.process(segmentation, embedding, clip?.pcm?.path, clip?.frames ?: 160_000L, count ?: -1)
+    return voiceTurns(SpeakerNative.process(segmentation, embedding, clip?.pcm?.path, clip?.frames ?: 160_000L, count ?: -1))
+}
+
+private fun voiceTurns(flat: FloatArray): List<VoiceTurn> {
     return List(flat.size / 3) { i -> VoiceTurn(flat[i * 3].toDouble(), flat[i * 3 + 1].toDouble(), flat[i * 3 + 2].toInt().toString()) }
 }
 
-internal fun runSpeakerPass(models: Models, journal: Journal, clip: Clip, run: Run, checkActive: () -> Unit): SpeakerLabels {
+/** The same work as [diarize], in the process that [SpeakerPass.cancel] can end. */
+internal suspend fun SpeakerPass.diarize(models: Models, clip: Clip, count: Int?): List<VoiceTurn> {
+    val (segmentation, embedding) = models.speakerFiles()
+    return voiceTurns(run(segmentation.path, embedding.path, clip.pcm.path, clip.frames, count ?: -1))
+}
+
+internal suspend fun runSpeakerPass(pass: SpeakerPass, models: Models, journal: Journal, clip: Clip, run: Run, checkActive: () -> Unit): SpeakerLabels {
     check(run.done && run.clip == clip.id)
     checkActive()
     val people = journal.people(clip.id)
-    val turns = models.diarize(clip, people?.let { it.size + 1 })
+    val turns = pass.diarize(models, clip, people?.let { it.size + 1 })
     checkActive()
     return journal.applySpeakerTurns(run, turns, people)
 }

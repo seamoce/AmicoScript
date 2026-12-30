@@ -21,26 +21,35 @@
     <string name="speaker_choose_voice">Scegli un’altra voce</string>
     <string name="speaker_caveat">Le voci sono una stima e sbagliano più spesso quando due persone parlano insieme. Una riga sbagliata? Tienila premuta e scegli un’altra voce.</string>
     <string name="speaker_use_names">Usa questi nomi</string>
-    <string name="speaker_review">Controlla</string>
-    <string name="speaker_on_phone">Separate su questo telefono</string>
     <string name="speaker_model">Etichette delle voci</string>
     <string name="speaker_brief">Distingue chi parla.</string>
     <string name="speaker_optional">In un’intervista o in una riunione distingue le voci, così puoi dare un nome a chi parla. Da solo non trascrive.</string>
-    <string name="speaker_download">Scarica il modello · %1$s</string>
     <string name="speaker_separate">Separa le voci</string>
     <string name="speaker_separating">Separo le voci su questo dispositivo</string>
     <string name="speaker_failed">Non sono riuscito a separare le voci. La trascrizione è salvata.</string>
+    <string name="speaker_none_found">Non ho trovato voci diverse. La trascrizione è salvata.</string>
     <string name="speaker_save_failed">Non sono riuscito a salvare le modifiche.</string>
     <string name="speaker_audio_safe">L’audio è già al sicuro</string>
     <string name="speaker_kept">Le etichette già assegnate restano.</string>
     <string name="speaker_remove_model">Rimuovere il modello delle voci?</string>
-    <plurals name="speaker_confirm_count">
-        <item quantity="one">%d voce, nome da confermare</item>
-        <item quantity="other">%d voci, nomi da confermare</item>
-    </plurals>
     <plurals name="speaker_explain">
         <item quantity="one">Il telefono ha separato %d voce. Ascolta un esempio e scegli il nome.</item>
         <item quantity="other">Il telefono ha separato %d voci. Ascolta un esempio di ciascuna e scegli il nome.</item>
     </plurals>
-    <string name="speaker_banner_hint">Distingue chi parla. Facoltativo.</string>
+    <string name="voices_detail">In un’intervista o in una riunione distingue chi parla. Poi dai tu un nome a ogni voce.</string>
+    <string name="voices_time">Quanto ci mette</string>
+    <string name="voices_time_detail">Può volerci quasi quanto dura l’audio. Dipende dal telefono. Puoi fermarlo quando vuoi.</string>
+    <string name="voices_limit">Dove sbaglia</string>
+    <string name="voices_limit_detail">Quando due persone parlano insieme. Puoi correggere ogni riga.</string>
+    <string name="voices_model">Serve un modello, solo la prima volta</string>
+    <string name="voices_model_detail">Pesa %1$s. L’audio resta sul telefono.</string>
+    <string name="voices_other_download">Sto già scaricando un altro modello. Aspetta che finisca.</string>
+    <string name="voices_download">Scarica e separa</string>
+    <string name="voices_downloading">Scarico il modello delle voci</string>
+    <string name="voices_downloading_detail">Poi separo le voci di «%1$s» e torni al suo testo.</string>
+    <string name="voices_read_meanwhile">Intanto torna al testo</string>
+    <string name="voices_ready">Il modello è pronto</string>
+    <string name="voices_invite_title">Vuoi vedere chi parla?</string>
+    <string name="voices_invite_detail">Hai indicato %1$s tra le persone presenti. Posso separare le voci, poi scegli tu i nomi.</string>
+    <string name="voices_invite_dismiss">No, grazie</string>
 </resources>

@@ -40,7 +40,8 @@ internal const val DISCARD = "org.amicoscript.phase0.DISCARD"
 internal const val ASR_NOTIFICATION = 30
 internal const val MIC_NOTIFICATION = 31
 
-internal data class Operation(val id: String, val kind: String, val message: String, val fraction: Float? = null, val pausing: Boolean = false)
+internal data class Operation(val id: String, val kind: String, val message: String, val fraction: Float? = null, val pausing: Boolean = false,
+                              val separating: Boolean = false)
 internal enum class NoticeKind { Success, Error, Info }
 internal data class Notice(val message: String, val kind: NoticeKind)
 internal enum class Review { Imported, Shared, Recorded }
@@ -96,8 +97,11 @@ internal class PhaseApp : Application() {
     private val removals by lazy { ClipRemoval(clips, drafts, journal) }
     val notifications get() = getSystemService(NotificationManager::class.java)
 
+    private val mainProcess get() = Application.getProcessName() == packageName
+
     override fun onCreate() {
         super.onCreate()
+        if (!mainProcess) return // SpeakerService needs none of this, and must not touch the app's files.
         watchCrashes()
         updateNotificationChannels()
         watchQueuedRecordings()
@@ -114,6 +118,7 @@ internal class PhaseApp : Application() {
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (!mainProcess) return
         updateNotificationChannels()
     }
 
@@ -148,6 +153,10 @@ internal class PhaseApp : Application() {
     }
     fun update(id: String, label: String, fraction: Float? = null, pausing: Boolean = false) {
         operation.update { if (it?.id == id && (!it.pausing || pausing)) it.copy(message = label, fraction = fraction, pausing = pausing) else it }
+    }
+    /** The transcript is complete and the voices are being told apart: this work can only be canceled. */
+    fun separating(id: String, label: String) {
+        operation.update { if (it?.id == id && !it.pausing) it.copy(message = label, fraction = null, separating = true) else it }
     }
     fun release(id: String) { operation.update { if (it?.id == id) null else it }; changed() }
 

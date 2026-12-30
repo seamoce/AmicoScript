@@ -3,6 +3,7 @@ package org.amicoscript.phase0
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -39,7 +40,7 @@ class VoiceIdentityNativeTest {
             assertNull(models.identityEvidence(clip, labels, "overlap"))
             // Existing global separation path still opens and runs the same verified pack.
             val short = syntheticClip(root, "diarization", 10L * SAMPLE_RATE, listOf(Tone(0.5, 3.0, 0), Tone(5.5, 8.0, 1)))
-            assertTrue(models.diarize(short, 2).all { it.start >= 0 && it.end > it.start && it.end <= short.duration + 0.1 })
+            assertTrue(runBlocking { SpeakerPass(app).diarize(models, short, 2) }.all { it.start >= 0 && it.end > it.start && it.end <= short.duration + 0.1 })
         } finally { root.deleteRecursively() } // only generated fixtures
     }
 }

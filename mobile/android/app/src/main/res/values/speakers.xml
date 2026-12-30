@@ -21,26 +21,35 @@
     <string name="speaker_choose_voice">Choose another voice</string>
     <string name="speaker_caveat">Voices are an estimate and are less reliable when people talk over each other. Wrong line? Press and hold it and choose another voice.</string>
     <string name="speaker_use_names">Use these names</string>
-    <string name="speaker_review">Review</string>
-    <string name="speaker_on_phone">Separated on this phone</string>
     <string name="speaker_model">Speaker labels</string>
     <string name="speaker_brief">Tells who is speaking.</string>
     <string name="speaker_optional">Separates voices in an interview or meeting so you can name each speaker. It cannot transcribe on its own.</string>
-    <string name="speaker_download">Download the model · %1$s</string>
     <string name="speaker_separate">Separate voices</string>
     <string name="speaker_separating">Separating voices on this device</string>
     <string name="speaker_failed">Couldn’t separate the voices. The transcript is saved.</string>
+    <string name="speaker_none_found">I found no different voices. The transcript is saved.</string>
     <string name="speaker_save_failed">Couldn’t save changes.</string>
     <string name="speaker_audio_safe">Your audio is already safe</string>
     <string name="speaker_kept">Existing speaker labels are kept.</string>
     <string name="speaker_remove_model">Remove speaker model?</string>
-    <plurals name="speaker_confirm_count">
-        <item quantity="one">%d voice, name to confirm</item>
-        <item quantity="other">%d voices, names to confirm</item>
-    </plurals>
     <plurals name="speaker_explain">
         <item quantity="one">This phone separated %d voice. Listen to a sample and pick a name.</item>
         <item quantity="other">This phone separated %d voices. Listen to a sample of each and pick a name.</item>
     </plurals>
-    <string name="speaker_banner_hint">Tells speakers apart. Optional.</string>
+    <string name="voices_detail">In an interview or a meeting, it tells who is speaking. Then you give each voice a name.</string>
+    <string name="voices_time">How long it takes</string>
+    <string name="voices_time_detail">It can take almost as long as the audio. It depends on the phone. You can stop it at any time.</string>
+    <string name="voices_limit">Where it goes wrong</string>
+    <string name="voices_limit_detail">When two people talk at once. You can correct every line.</string>
+    <string name="voices_model">It needs a model, only the first time</string>
+    <string name="voices_model_detail">It takes %1$s. The audio stays on your phone.</string>
+    <string name="voices_other_download">Another model is already downloading. Wait for it to finish.</string>
+    <string name="voices_download">Download and separate</string>
+    <string name="voices_downloading">Downloading the voices model</string>
+    <string name="voices_downloading_detail">Then I’ll separate the voices in “%1$s” and you’ll be back at its text.</string>
+    <string name="voices_read_meanwhile">Back to the text meanwhile</string>
+    <string name="voices_ready">The model is ready</string>
+    <string name="voices_invite_title">Want to see who is speaking?</string>
+    <string name="voices_invite_detail">You listed %1$s among the people there. I can separate the voices, then you choose the names.</string>
+    <string name="voices_invite_dismiss">No, thanks</string>
 </resources>

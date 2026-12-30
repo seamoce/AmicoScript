@@ -62,9 +62,10 @@ internal object ModelDownload {
     }.getOrDefault(false)
 
     private fun userStopped(app: PhaseApp, ticket: DownloadTicket) = Build.VERSION.SDK_INT >= 30 &&
-        app.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(app.packageName, 0, 1).any {
+        app.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(app.packageName, 0, 0)
+            .firstOrNull { it.processName == app.packageName }?.let {
             it.timestamp >= ticket.submittedAt && it.reason == ApplicationExitInfo.REASON_USER_REQUESTED
-        }
+        } == true
 
     private fun startService(app: PhaseApp, ticket: DownloadTicket) = app.startForegroundService(
         Intent(app, ModelDownloadService::class.java).putExtra(TICKET, ticket.encode())) != null

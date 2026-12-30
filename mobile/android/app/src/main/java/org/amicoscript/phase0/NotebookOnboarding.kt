@@ -101,6 +101,7 @@ internal fun Onboarding(
     record: () -> Rect?, download: () -> Unit, cancel: () -> Unit, dismiss: () -> Unit, others: () -> Unit, leave: () -> Unit,
     preparationOnly: Boolean = false, active: Boolean = true, readyModelName: String? = null, smallestModelBytes: Long? = null,
     mobileData: () -> Unit = {},
+    /** The recording whose voices wait for this model. Its text stays one tap away. */ voicesOf: String? = null,
 ) {
     val time = intro.timeline
     val step = intro.step
@@ -111,6 +112,7 @@ internal fun Onboarding(
     val failed = (preparation as? Preparation.Failed)?.takeIf { step == Step.Download }
     val working = preparation as? Preparation.Working
     val waiting = working?.waitingForWifi == true && !working.canceling && step == Step.Download
+    val meanwhile = voicesOf != null && working != null && step == Step.Download
     val name = model?.title().orEmpty()
     val bytes = model?.let {
         stringResource(R.string.intro_bytes, Formatter.formatShortFileSize(context, working?.bytes ?: it.bytes), Formatter.formatShortFileSize(context, it.bytes))
@@ -180,7 +182,7 @@ internal fun Onboarding(
         val foot = under + with(density) { footHeight.toDp() } + gap
         val bar = if (preparationOnly) 0.dp else 48.dp
         // After a failure, Later sits between the message and Retry. While waiting for Wi-Fi, mobile data takes its place.
-        val later = if (failed != null || waiting) with(density) { actionsHeight.toDp() } else 0.dp
+        val later = if (failed != null || waiting || meanwhile) with(density) { actionsHeight.toDp() } else 0.dp
         val tallest = (maxHeight - top - bar - foot).coerceAtLeast(48.dp)
         val messageMin = if (beside) 0.dp else 176.dp
         val words = if (step >= Step.Download) maxOf(messageMin.value * dp, downloadHeight + later.value * dp) else messageHeight.toFloat()
@@ -324,9 +326,10 @@ internal fun Onboarding(
                         working?.loading == true -> R.string.model_testing_named
                         working?.online == false -> R.string.model_verifying_named
                         waiting -> R.string.download_wifi
+                        voicesOf != null -> R.string.voices_downloading
                         else -> R.string.intro_downloading
                     }
-                    val detail = stringResource(when {
+                    val detail = if (meanwhile && working.loading != true && !waiting) stringResource(R.string.voices_downloading_detail, voicesOf.orEmpty()) else stringResource(when {
                         failed != null -> failed.reason
                         working?.loading == true -> if (working.online) R.string.model_testing_detail else R.string.model_testing_detail_file
                         working?.online == false -> R.string.pack_privacy
@@ -370,9 +373,9 @@ internal fun Onboarding(
 
         Column(Modifier.align(Alignment.BottomStart).then(pane).padding(bottom = under)) {
             val choosing = step == Step.Model
-            if (choosing || failed != null || waiting) FlowRow(Modifier.fillMaxWidth().onSizeChanged { actionsHeight = it.height }.padding(bottom = 8.dp)
+            if (choosing || failed != null || waiting || meanwhile) FlowRow(Modifier.fillMaxWidth().onSizeChanged { actionsHeight = it.height }.padding(bottom = 8.dp)
                 .graphicsLayer { if (choosing) { alpha = time[Part.Actions]; translationY = (1 - alpha) * 16 * dp } },
-                horizontalArrangement = Arrangement.Center, maxItemsInEachRow = if (beside) 2 else 1) {
+                horizontalArrangement = Arrangement.Center, verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = if (beside) 2 else 1) {
                 val action = Modifier.heightIn(min = 48.dp).then(if (beside) Modifier else Modifier.fillMaxWidth())
                 val white = ButtonDefaults.textButtonColors(contentColor = Color.White)
                 if (choosing) TextButton(onClick = others, action, enabled = active, colors = white) {
@@ -381,7 +384,11 @@ internal fun Onboarding(
                     else stringResource(R.string.intro_other_models)
                     Text(label, style = MaterialTheme.typography.labelLarge)
                 }
-                TextButton(onClick = if (waiting) mobileData else leave, action, enabled = active, colors = white) {
+                if (meanwhile) Button(onClick = leave, Modifier.fillMaxWidth().heightIn(min = if (beside) 48.dp else 56.dp), enabled = active, shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = cobalt)) {
+                    Text(stringResource(R.string.voices_read_meanwhile), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
+                }
+                if (!meanwhile || waiting) TextButton(onClick = if (waiting) mobileData else leave, action, enabled = active, colors = white) {
                     Text(stringResource(if (waiting) R.string.download_mobile_data else R.string.later), style = MaterialTheme.typography.labelLarge)
                 }
             }
@@ -406,9 +413,9 @@ internal fun Onboarding(
                     step == Step.Ready -> leave()
                 }
             }, enabled = active && when (step) { Step.Launch, Step.Leave -> false; Step.Model -> downloadable; Step.Download -> failed != null || (working != null && !working.canceling); else -> true },
-                modifier = Modifier.fillMaxWidth().onSizeChanged { footHeight = it.height }.heightIn(min = 56.dp)
+                modifier = Modifier.fillMaxWidth().onSizeChanged { footHeight = it.height }.heightIn(min = if (meanwhile) 48.dp else 56.dp)
                     .graphicsLayer { alpha = time[Part.Main]; translationY = (1 - alpha) * 20 * dp },
-                shape = CircleShape, border = BorderStroke(1.dp, Color.White),
+                shape = CircleShape, border = BorderStroke(1.dp, Color.White).takeUnless { meanwhile },
                 colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink, disabledContainerColor = fill, disabledContentColor = ink.copy(alpha = .6f))) {
                 Crossfade(label, animationSpec = tween(200), label = "intro label") { Text(it, Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge) }
             }

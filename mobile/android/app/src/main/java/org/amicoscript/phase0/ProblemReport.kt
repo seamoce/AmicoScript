@@ -185,6 +185,8 @@ internal fun exitReason(reason: Int): String? = when (reason) {
 /** Android's description and trace are left out: they are free text. */
 internal fun PhaseApp.recentExits(): List<AppExit> = if (Build.VERSION.SDK_INT < 30) emptyList() else runCatching {
     getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(packageName, 0, 0)
+        // The voices process ends itself after every pass.
+        .filterNot { it.processName != packageName && it.reason == ApplicationExitInfo.REASON_SIGNALED }
         .mapNotNull { info -> exitReason(info.reason)?.let { AppExit(info.timestamp, it) } }
         .filter { System.currentTimeMillis() - it.at < KEPT_MS }.sortedBy { it.at }.takeLast(5)
 }.getOrDefault(emptyList())

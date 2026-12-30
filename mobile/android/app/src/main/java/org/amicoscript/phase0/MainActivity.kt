@@ -3,6 +3,7 @@ package org.amicoscript.phase0
 import android.app.ActivityManager
 import android.app.Service
 import android.content.Intent
+import android.icu.text.ListFormatter
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -23,6 +24,8 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -205,6 +208,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     /** The entry of the guide on the example, over everything else. */
     var trying by rememberSaveable { mutableStateOf<Tip?>(null) }
     var inviteAnswered by remember { mutableStateOf(preferences.getBoolean("modelInviteAnswered", false)) }
+    var voicesInviteAnswered by remember { mutableStateOf(preferences.getBoolean("voicesInviteAnswered", false)) }
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     var license by rememberSaveable { mutableStateOf(License.Project) }
     var diagnosticRun by rememberSaveable { mutableStateOf<String?>(null) }
@@ -230,6 +234,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val modelDialogs = rememberModelDialogs()
     val repeat = rememberRetranscribeRequest()
     var repeatPreparation by rememberSaveable { mutableStateOf(false) }
+    val voices = rememberVoicesRequest()
     // The recording that is waiting for the choice of a model. It is written as soon as that model is ready.
     var transcribeNext by rememberSaveable { mutableStateOf<String?>(null) }
     // The recording whose Summary tab opened the download: Back returns to that tab.
@@ -321,6 +326,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     // The introduction stays until it is left. Audio shared meanwhile goes first.
     val introducing = (leavingIntroduction || !welcomed && (welcome || introduced)) && wanted.clip == null && (op == null || op?.kind == "model")
     val introShown = introducing && !modelsOpen
+    val voicesShown = voices.downloading != null && voices.downloading == clip?.id && screen.place == Place.Reader
     // Android may open the app without a launch screen.
     val started by produceState(launched) { withTimeoutOrNull(900) { snapshotFlow { launched }.first { it } }; value = true }
     SideEffect { introduced = introducing && !welcomed; this@Workbench.introducing = introShown }
@@ -438,6 +444,38 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         repeat.open(clip.id, recommendedModel?.id?.takeIf { it != run.model && recommendedModel.guide == ModelGuide.Parakeet })
     }
     LaunchedEffect(wanted.clip) { if (wanted.clip != summaryClip) summaryClip = null }
+    fun answerVoicesInvite() {
+        voicesInviteAnswered = true
+        preferences.edit { putBoolean("voicesInviteAnswered", true) }
+    }
+    fun separateVoices(clip: Clip, run: Run) = app.serviceStart(TranscribeService::class.java, "asr", getString(R.string.speaker_separating)) {
+        putExtra("clip", clip.id); putExtra("model", run.model); putExtra("run", run.id)
+        putExtra("speakersOnly", true)
+    }
+    fun downloadVoices(clip: Clip) {
+        prepareModel(SPEAKER_MODEL) // Before the scene opens, so it never finds nothing to wait for.
+        voices.download(clip.id)
+    }
+    fun askForVoices(clip: Clip, run: Run) {
+        answerVoicesInvite() // Whoever finds the menu entry needs no invitation.
+        when {
+            SPEAKER_MODEL in state.ready -> separateVoices(clip, run)
+            working?.key == SPEAKER_MODEL -> voices.download(clip.id) // Already on its way: back to the scene.
+            else -> voices.ask(clip.id)
+        }
+    }
+    LaunchedEffect(wanted.clip, setup) {
+        if (setup || (voices.asking ?: voices.downloading) != wanted.clip) voices.close()
+    }
+    // Whoever stayed gets the voices right away. Whoever went back to the text is not interrupted.
+    LaunchedEffect(voices.downloading, preparation, state.loaded, state.run?.id, busy) {
+        val waiting = voices.downloading ?: return@LaunchedEffect
+        if (app.preparation.state.value != null || !state.loaded || busy) return@LaunchedEffect
+        val ready = withContext(Dispatchers.IO) { runCatching { app.pack(SPEAKER_MODEL)?.let(app.store(SPEAKER_MODEL)::ready) }.getOrNull() == true }
+        val finished = run?.takeIf { it.done }
+        voices.close()
+        if (ready && clip?.id == waiting && finished != null) separateVoices(clip, finished)
+    }
     LaunchedEffect(selected.clip, review) {
         if (repeat.clip != null && !repeatOpen) {
             if (repeatPreparation) app.preparation.clear()
@@ -457,7 +495,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             app.preparation.clear()
             // The drawer already marks its downloaded model ready when it reopens.
             if (!repeatOpen && !introModel) app.pack(it.key)?.let { model ->
-                app.notice(NoticeKind.Success, R.string.model_now_ready, if (model.speakers) getString(R.string.speaker_model) else model.displayName)
+                if (!model.speakers) app.notice(NoticeKind.Success, R.string.model_now_ready, model.displayName)
+                else if (voices.downloading == null) app.notice(NoticeKind.Success, R.string.voices_ready)
             }
         }
     }
@@ -505,7 +544,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     // Whoever left the download screen learns here that it stopped, even with notifications off.
     LaunchedEffect(preparation) {
         val failed = preparation as? Preparation.Failed ?: return@LaunchedEffect
-        if (!introShown && !modelsOpen && !modelsRequested) app.pack(failed.key)?.let { model ->
+        if (!introShown && !modelsOpen && !modelsRequested && voices.downloading == null) app.pack(failed.key)?.let { model ->
             app.notice(NoticeKind.Error, R.string.model_not_ready, if (model.speakers) getString(R.string.speaker_model) else model.displayName)
         }
     }
@@ -546,6 +585,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             throw canceled
         }
     }
+    BackHandler(navigation.cancelsSeparation) { op?.let { app.command(TranscribeService::class.java, it.id, PAUSE) } }
     BackHandler(navigation.folderBack != null) { performBack(navigation.folderBack) }
     var savedBlue by remember { mutableStateOf(false) }
     var raisedClip by rememberSaveable { mutableStateOf<String?>(null) }
@@ -556,7 +596,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         usedTips(state.clips.any { it.imported }, state.organization.folders.size, transcripts ?: 0).forEach(preferences::markTipUsed)
     }
     val tipsNow = tipsAllowed(introducing, working = op != null || pausedDraft != null,
-        interrupted = whatsNew || unseenNotes(BuildConfig.VERSION_CODE, notesSeen, welcomed) != null || libraryDialogs.asking || captureRequests.asking)
+        interrupted = whatsNew || voices.open || unseenNotes(BuildConfig.VERSION_CODE, notesSeen, welcomed) != null || libraryDialogs.asking || captureRequests.asking)
     val snackbar = remember { SnackbarHostState() }
     val noticeParts: NoticeParts = remember { mutableStateMapOf() }
     val focused = LocalWindowInfo.current.isWindowFocused
@@ -575,7 +615,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         },
         calm = tipsCalm(focused, started && !splashShown, still, notice = notice != null || snackbar.currentSnackbarData != null),
         allowed = tipsNow)
-    val canShowNotice = canShowWorkbenchNotice(focused, page, introShown) && lit == null && trying == null
+    val canShowNotice = canShowWorkbenchNotice(focused, page, introShown) && !voicesShown && lit == null && trying == null
     LaunchedEffect(notice, canShowNotice) {
         // Match the notice stream: a newer message replaces the current one. Wait while a dialog has focus.
         val current = notice ?: return@LaunchedEffect
@@ -596,12 +636,12 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         onDispose { view.keepScreenOn = false }
     }
     SideEffect { if (state.loaded || state.loadFailed) ready = true }
-    StatusBarIcons(dark, blueBelow = { trying == null && (splashShown || lit != null || modelScene || motion.blueAtBottom || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .1f)) }) { trying == null && (splashOnTop || lit != null || modelScene || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .85f) || motion.blueAtTop || (motion.cover > .1f && !sheetBehindIcons) || motion.listening > .5f || (screen.place == Place.Saved && savedBlue)) }
+    StatusBarIcons(dark, blueBelow = { trying == null && (splashShown || voicesShown || lit != null || modelScene || motion.blueAtBottom || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .1f)) }) { trying == null && (splashOnTop || voicesShown || lit != null || modelScene || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .85f) || motion.blueAtTop || (motion.cover > .1f && !sheetBehindIcons) || motion.listening > .5f || (screen.place == Place.Saved && savedBlue)) }
 
     MaterialTheme(theme, typography = notebookType) {
         val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         val playbackBottom = maxOf(8.dp, 32.dp - insets.asPaddingValues().calculateBottomPadding())
-        Scaffold(modifier = Modifier.imePadding().onFirstTouch(tips::touched).then(if (introShown || page == SettingsPage.Welcome || trying != null || lit != null) Modifier.clearAndSetSemantics { } else Modifier), contentWindowInsets = insets, containerColor = if (modelScene) reading.field else theme.surface, contentColor = theme.onSurface,
+        Scaffold(modifier = Modifier.imePadding().onFirstTouch(tips::touched).then(if (introShown || voicesShown || page == SettingsPage.Welcome || trying != null || lit != null) Modifier.clearAndSetSemantics { } else Modifier), contentWindowInsets = insets, containerColor = if (modelScene) reading.field else theme.surface, contentColor = theme.onSurface,
             snackbarHost = {
                 val controls = if (fullReader) maxOf(playbackBottom + readerPlaybackSize,
                     with(LocalDensity.current) { (readerSheet?.controlsHeight ?: 0).toDp() }) + 6.dp else 0.dp
@@ -809,22 +849,25 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             }
                             val speakerActions = run?.takeIf { it.done && hasSpeech }?.let { completed ->
                                 ReaderSpeakerActions(state.speakers, state.people.orEmpty(), SPEAKER_MODEL in state.ready,
-                                    state.models.firstOrNull(Model::speakers)?.bytes ?: 0L,
-                                    download = { setup = true; prepareModel(SPEAKER_MODEL) },
-                                    separate = {
-                                        app.serviceStart(TranscribeService::class.java, "asr", getString(R.string.speaker_separating)) {
-                                            putExtra("clip", clip.id); putExtra("model", completed.model); putExtra("run", completed.id)
-                                            putExtra("speakersOnly", true)
-                                        }
-                                    })
+                                    separate = { askForVoices(clip, completed) })
                             }
                             NotebookReader(app, clip, state.waveform, motion.closing, motion.continued, { motion.cover }, run?.id, lines, state.moments, state.organization.tags(clip.id),
-                                { libraryDialogs.organizing = Organize(OrganizeKind.Tags, arrayListOf(clip.id)) }, readerView.line, !busy && libraryDialogs.deleteIDs.isEmpty(), reading, back,
+                                { libraryDialogs.organizing = Organize(OrganizeKind.Tags, arrayListOf(clip.id)) }, readerView.line, !busy && !voicesShown && libraryDialogs.deleteIDs.isEmpty(), reading, back,
                                 sheet = readerSheet, playbackBottom = playbackBottom, noteActions = noteActions, speakerActions = speakerActions,
                                 tips = tips.targets,
                                 onZoomed = { preferences.markTipUsed(Tip.Pinch); tips.close() },
-                                invite = if (run != null && showModelInvite(run, state.runs.size, hasSpeech, transcriptionModels.map(Model::id), inviteAnswered))
-                                    ModelInvite({ tryAnotherModel(clip, run) }, ::answerInvite) else null,
+                                // One question at a time.
+                                invite = when {
+                                    run == null -> null
+                                    showVoicesInvite(run, hasSpeech, state.speakers, state.people.orEmpty(), voicesInviteAnswered) ->
+                                        ReaderInvite(stringResource(R.string.voices_invite_title),
+                                            stringResource(R.string.voices_invite_detail, remember(state.people) { ListFormatter.getInstance().format(state.people.orEmpty()) }),
+                                            stringResource(R.string.speaker_separate), stringResource(R.string.voices_invite_dismiss), { askForVoices(clip, run) }, ::answerVoicesInvite)
+                                    showModelInvite(run, state.runs.size, hasSpeech, transcriptionModels.map(Model::id), inviteAnswered) ->
+                                        ReaderInvite(stringResource(R.string.model_invite_title), stringResource(R.string.model_invite_detail),
+                                            stringResource(R.string.transcribe_again), stringResource(R.string.model_invite_dismiss), { tryAnotherModel(clip, run) }, ::answerInvite)
+                                    else -> null
+                                },
                                 firstTab = if (summaryClip == clip.id) ReaderTab.Summary else ReaderTab.Transcript,
                                 onExport = if (run != null && lines.isNotEmpty()) ({ exports.transcript(run.id) }) else null,
                                 reportError = { app.notice(NoticeKind.Error, R.string.playback_failed) }, menuItems = { dismiss ->
@@ -890,6 +933,25 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 cancel = app.preparation::cancel, dismiss = app.preparation::clear, others = { onboardingModels = true; setup = true },
                 leave = ::leaveIntroduction, active = introShown, readyModelName = readyName, smallestModelBytes = smallestModelBytes, mobileData = app.preparation::useMobileData)
         }
+        // Over the transcript, which is still there underneath.
+        AnimatedVisibility(voicesShown, enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
+            val current = (preparation ?: app.preparation.state.value)?.takeIf { it.key == SPEAKER_MODEL && it !is Preparation.Ready }
+            // Keeps its last state while it fades.
+            var last by remember { mutableStateOf(current) }
+            SideEffect { if (current != null) last = current }
+            val attempt = current ?: last
+            val model = state.models.firstOrNull(Model::speakers)
+            val leave = { if (preparation is Preparation.Failed) app.preparation.clear(); voices.close() }
+            BackHandler(voicesShown, leave)
+            Box(Modifier.fillMaxSize().background(reading.field).pointerInput(Unit) { }) {
+                if (attempt != null && model != null) ModelPreparationScreen(model, attempt, reading,
+                    cancel = { if (working == null) voices.close() else app.preparation.cancel() },
+                    retry = { prepareModel(SPEAKER_MODEL) }, later = leave, mobileData = app.preparation::useMobileData,
+                    active = voicesShown, voicesOf = clip?.let { recordingTitle(it) }.orEmpty())
+            }
+        }
+        if (clip != null && voices.asking == clip.id && screen.place == Place.Reader)
+            VoicesSheet(state.models.firstOrNull(Model::speakers)?.bytes ?: 0L, waitingForAnother = working != null, voices::close) { downloadVoices(clip) }
         AnimatedVisibility(page == SettingsPage.Welcome, enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
             val again = rememberSaveable(saver = Introduction.Saver) { Introduction() }
             LaunchedEffect(Unit) { again.run() }

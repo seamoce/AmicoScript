@@ -110,6 +110,15 @@ class NavigationTest {
         assertEquals(BackOutcome.Stay, ScreenBackState(busy = true).systemOutcome())
     }
 
+    @Test fun backStopsTellingVoicesApartOnlyFromItsOwnScreen() {
+        val separating = reader.copy(operation = operation("asr").copy(separating = true))
+        assertTrue(separating.cancelsSeparation)
+        assertFalse(separating.handlesPredictiveBack)
+        assertFalse(separating.copy(page = SettingsPage.About).cancelsSeparation)
+        assertFalse(separating.copy(operation = operation("asr").copy(separating = true, pausing = true)).cancelsSeparation)
+        assertFalse(reader.copy(operation = operation("asr")).cancelsSeparation)
+    }
+
     @Test fun modelsIdleReturnsToTheScreenThatOpenedIt() {
         val home = library.copy(setup = true, page = SettingsPage.Home)
         assertEquals(Screen(Place.Models, depth = 2), home.screen)

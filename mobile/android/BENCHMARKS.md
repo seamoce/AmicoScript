@@ -150,6 +150,17 @@ adb shell am instrument -w \
 
 Pull `files/speaker-validation/evtyi-60min.app.diarization.json` with `run-as` and use the spike scorer with the matching RTTM. Only use public or consented fixtures; the report contains the actual transcript text and stays local unless explicitly copied. Next: physical mid-range and flagship memory (including peak PSS), thermal, screen-off/cancel behavior, and a consented Italian interview.
 
+### Redmi 10: separation time on real speech (2026-12-30)
+
+Debug build of 0.29 with the speaker pass in its own process, USB phone `000fc6cf0505` (4 GB), screen on, charging, one run each. The time is the life of the `:voices` process in the system log. Speaker accuracy was not scored.
+
+| Input | Audio | Speaker pass wall | Wall / audio |
+|---|---:|---:|---:|
+| Italian dialogue, 2 voices hinted | 368.6 s | 233 s | 0.63 |
+| Italian dialogue, no hint | 134.6 s | 127 s | 0.94 |
+
+Synthetic tones with silence (728 s) took about 230 s, so they are not a guide for real speech. This is why the app says the separation can take almost as long as the audio.
+
 ## Physical-phone collection (required before any model choice)
 
 ### Matrice v18 — stato della raccolta

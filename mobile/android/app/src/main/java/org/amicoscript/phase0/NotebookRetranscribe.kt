@@ -44,7 +44,7 @@ internal fun rememberRetranscribeRequest(): RetranscribeRequest {
     return remember { RetranscribeRequest(clip, model, language) }
 }
 
-internal class ModelInvite(val tryAnother: () -> Unit, val dismiss: () -> Unit)
+internal class ReaderInvite(val title: String, val detail: String, val action: String, val refusal: String, val accept: () -> Unit, val dismiss: () -> Unit)
 
 /** Until it is [answered] once, for people who have not made a second version of this transcript. */
 internal fun showModelInvite(run: Run?, versions: Int, hasSpeech: Boolean, models: List<String>, answered: Boolean) =
@@ -52,14 +52,14 @@ internal fun showModelInvite(run: Run?, versions: Int, hasSpeech: Boolean, model
 
 /** After the last line, where it moves nothing and the text has been read. */
 @Composable
-internal fun ModelInviteCard(invite: ModelInvite, enabled: Boolean, modifier: Modifier = Modifier) {
+internal fun ReaderInviteCard(invite: ReaderInvite, enabled: Boolean, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth().clip(cardShape).background(colors.surfaceContainerLow).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)) {
-        Text(stringResource(R.string.model_invite_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-        Text(stringResource(R.string.model_invite_detail), Modifier.padding(top = 4.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-        FilledTonalButton(onClick = invite.tryAnother, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.primaryContainer, contentColor = colors.primary)) { Text(stringResource(R.string.transcribe_again)) }
-        TextButton(onClick = invite.dismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.model_invite_dismiss)) }
+        Text(invite.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+        Text(invite.detail, Modifier.padding(top = 4.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        FilledTonalButton(onClick = invite.accept, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.primaryContainer, contentColor = colors.primary)) { Text(invite.action) }
+        TextButton(onClick = invite.dismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(invite.refusal) }
     }
 }
 

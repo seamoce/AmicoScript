@@ -50,6 +50,8 @@ internal data class NavigationState(
     }
 
     val handlesPredictiveBack = (clipLoaded || modelsOpen || page != null) && !activeASR && !recorder
+    /** Back stops telling voices apart, like the Cancel button. A transcription goes on without the screen. */
+    val cancelsSeparation = screen.place == Place.Transcribing && operation?.separating == true && !operation.pausing
     val folderBack = BackOutcome.LeaveFolder.takeIf {
         folder != null && screen.place == Place.Library && !searching && !selecting && selected.review == null
     }

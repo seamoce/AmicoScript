@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 // Renewed after every saved window. The slowest one measured in the background took 49 seconds.
 private const val WINDOW_LEASE_MS = 10 * 60 * 1000L
-// Telling voices apart is one long native call, with nothing to renew on.
+// Telling voices apart is one long call, with nothing to renew on.
 private const val SPEAKER_LEASE_MS = 60 * 60 * 1000L
 // About three and a half hours of audio at the slowest background pace measured. Only such runs pass Play’s two-hour daily mark.
 private const val WAKE_LIMIT_MS = 3 * 60 * 60 * 1000L
@@ -32,6 +32,7 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
     private val wakeLock = AtomicReference<WakeLease?>(null)
     @Volatile private var leftScreen = false
     @Volatile private var decoder: Decoder? = null
+    @Volatile private var speakerPass: SpeakerPass? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == PAUSE) {
@@ -84,7 +85,7 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                 app.changed()
                 if (intent?.getBooleanExtra("speakersOnly", false) == true) {
                     check(run.done)
-                    separate(clip, run, id)
+                    separate(clip, run, id, requested = true)
                     return@launch
                 }
                 check(!run.done)
@@ -157,7 +158,7 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                         app.journal.attempt(run.id, id, payload)
                     }
                 }
-                if (run.done && stop.get() == null) separate(clip, run, id)
+                if (run.done && stop.get() == null) separate(clip, run, id, requested = false)
             } catch (e: Exception) {
                 app.failed(AppError.Transcription, ErrorCause.of(e), modelID)
                 app.notice(NoticeKind.Error, R.string.asr_stopped)
@@ -172,28 +173,32 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
         return Service.START_NOT_STICKY
     }
 
-    private suspend fun separate(clip: Clip, run: Run, token: String) {
+    private suspend fun separate(clip: Clip, run: Run, token: String, requested: Boolean) {
         if (run.nextID == 0 || !app.models.ready(app.models.get(SPEAKER_MODEL))) return
         val message = getString(R.string.speaker_separating)
-        app.update(token, message)
+        app.separating(token, message)
         wakeLock.get()?.renew(SPEAKER_LEASE_MS)
-        withContext(Dispatchers.Main.immediate) { if (stop.get() == null) show(progressNote(message, null)) }
+        withContext(Dispatchers.Main.immediate) { if (stop.get() == null) show(progressNote(message, null, stop = R.string.cancel)) }
+        val pass = SpeakerPass(this)
+        speakerPass = pass // Before checkActive, so a stop is seen by one or the other.
         try {
-            runSpeakerPass(app.models, app.journal, clip, run, ::checkActive)
+            val labels = runSpeakerPass(pass, app.models, app.journal, clip, run, ::checkActive)
             app.changed()
+            // After a plain transcription, one voice is no news.
+            if (requested && labels.voices.isEmpty()) app.notice(NoticeKind.Info, R.string.speaker_none_found)
         } catch (_: CancellationException) {
-            // Sherpa's native call is blocking. Discard its result on cancel; the transcript is already complete.
+            // The transcript is already complete.
         } catch (e: Exception) {
             app.failed(AppError.Speakers, ErrorCause.of(e), SPEAKER_MODEL)
             app.notice(NoticeKind.Error, R.string.speaker_failed)
         } catch (e: LinkageError) {
             app.failed(AppError.Speakers, ErrorCause.of(e), SPEAKER_MODEL)
             app.notice(NoticeKind.Error, R.string.speaker_failed)
-        }
+        } finally { speakerPass = null }
     }
 
-    private fun progressNote(body: String, fraction: Float?) = note(getString(R.string.asr_notification_title), body, fraction,
-        actions = listOf(getString(R.string.pause) to PAUSE))
+    private fun progressNote(body: String, fraction: Float?, stop: Int = R.string.pause) = note(getString(R.string.asr_notification_title), body, fraction,
+        actions = listOf(getString(stop) to PAUSE))
 
     private fun releaseWakeLock() {
         wakeLock.getAndSet(null)?.close()
@@ -205,6 +210,7 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
         val firstStop = stop.compareAndSet(null, reason)
         releaseWakeLock()
         if (!firstStop) return
+        speakerPass?.let { return it.cancel() } // Ends at once, so there is no wait to show.
         token?.let { app.update(it, getString(R.string.asr_pausing), pausing = true) }
         decoder?.cancel()
         if (!timedOut) show(note(getString(R.string.asr_pausing), getString(R.string.asr_saved)))

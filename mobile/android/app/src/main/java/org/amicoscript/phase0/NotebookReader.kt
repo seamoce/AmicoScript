@@ -73,12 +73,10 @@ internal data class ReaderNoteActions(val notes: ReaderNotes, val summarize: (()
 internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, continued: Boolean, arrival: () -> Float, run: String?, lines: List<Line>, moments: List<Moment>, tags: List<String>, editTags: () -> Unit, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
                             onBack: () -> Unit, sheet: ReaderSheet, playbackBottom: Dp, onExport: (() -> Unit)?, reportError: () -> Unit,
                             menuItems: @Composable (close: () -> Unit) -> Unit, controls: (@Composable () -> Unit)?,
-                            noteActions: ReaderNoteActions?, speakerActions: ReaderSpeakerActions?, invite: ModelInvite? = null, firstTab: ReaderTab = ReaderTab.Transcript, tips: TipTargets? = null,
+                            noteActions: ReaderNoteActions?, speakerActions: ReaderSpeakerActions?, invite: ReaderInvite? = null, firstTab: ReaderTab = ReaderTab.Transcript, tips: TipTargets? = null,
                             /** The first pinch that leaves a part of the recording on screen. */ onZoomed: () -> Unit = {}) {
     val context = LocalContext.current
     val labels = speakerActions?.labels
-    // The transcript shows either speaker setup or a chip to review names.
-    val showSpeakers = speakerActions != null && labels == null
     val voicesToConfirm = labels?.takeIf { it.voices.size > 1 && !it.confirmed }?.voices?.size
     var selectedTab by rememberSaveable { mutableStateOf(firstTab) }
     val tab = if (selectedTab == ReaderTab.Summary && noteActions == null) ReaderTab.Transcript else selectedTab
@@ -124,7 +122,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
     val span = remember(times, zoom.part) { times.inside(zoom.part) }
     val shown = remember(lines, span) { lines.subList(span.first, span.last + 1) }
     val title = noteActions?.notes?.title
-    val titleIndex = 1 + if (showSpeakers || voicesToConfirm != null) 1 else 0 // The tags come first.
+    val titleIndex = 1 + if (voicesToConfirm != null) 1 else 0 // The tags come first.
     val skip = titleIndex + (if (title != null) 1 else 0) + (if (controls != null) 1 else 0)
     var revealSuggestion by remember { mutableStateOf(false) }
     LaunchedEffect(title) {
@@ -333,6 +331,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                         if (zoom.possible && zoom.part == null) NotebookMenuItem(stringResource(R.string.zoom_wave)) { actions = false; zoom.closer(position / 1000.0) }
                         if (labels?.voices?.isNotEmpty() == true) NotebookMenuItem(stringResource(R.string.speaker_who),
                             onClick = { actions = false; review() })
+                        else if (speakerActions != null) NotebookMenuItem(stringResource(R.string.speaker_separate)) { actions = false; speakerActions.separate() }
                         noteActions?.suggestTitle?.let { suggest ->
                             NotebookMenuItem(stringResource(if (title == null) R.string.title_suggest else R.string.title_suggested)) {
                                 actions = false
@@ -400,7 +399,6 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                             LazyColumn(Modifier.fillMaxSize().graphicsLayer { alpha = zoom.veil.value }.nestedScroll(userScroll), state = list,
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottom)) {
                                 item(key = "tags") { ReaderTags(tags, palette, enabled, edit = editTags) }
-                                if (showSpeakers) item(key = "speakers") { SpeakerBanner(speakerActions, enabled, ::review) }
                                 if (voicesToConfirm != null) item(key = "voices") { ReaderVoicesChip(voicesToConfirm, enabled, ::review) }
                                 if (title != null) item(key = "suggested-title") {
                                     Box(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
@@ -431,7 +429,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                                             longPress = if (enabled && run != null) ({ if (timeline?.held != true) { lineReveals.dismiss(); acting = line.id } }) else null, modifier = actions.fadeOutside(zoom, line))
                                     }
                                 }
-                                if (invite != null && zoom.part == null) item(key = "model-invite") { ModelInviteCard(invite, enabled, Modifier.animateItem().padding(top = 12.dp)) }
+                                if (invite != null && zoom.part == null) item(key = "invite") { ReaderInviteCard(invite, enabled, Modifier.animateItem().padding(top = 12.dp)) }
                             }
                             if (timeline != null) TimelineHandle(timeline, moments, { position }, enabled, { following = false },
                                 Modifier.align(Alignment.CenterEnd).padding(top = 8.dp, bottom = bottom))

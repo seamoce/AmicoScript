@@ -199,10 +199,11 @@ internal class Models(private val context: Context, private val root: File) : Pa
         stage.publish(directory(model))
     }
 
-    fun diarize(clip: Clip, count: Int?): List<VoiceTurn> {
+    /** Segmentation, then embedding. */
+    fun speakerFiles(): List<File> {
         val model = get(SPEAKER_MODEL)
         check(ready(model))
-        return model.diarize(directory(model), clip, count)
+        return model.files.take(2).map { File(directory(model), it.name) }
     }
 
     fun identityEvidence(clip: Clip, labels: SpeakerLabels, voice: String): IdentityEvidence? {

@@ -2,21 +2,27 @@ package org.amicoscript.phase0
 
 import android.text.format.Formatter
 import android.content.Context
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -75,33 +81,75 @@ internal fun SpeakerNameDialog(title: Int, initial: String, close: () -> Unit, e
     }
 }
 
-internal data class ReaderSpeakerActions(val labels: SpeakerLabels?, val people: List<String>, val modelReady: Boolean, val modelBytes: Long,
-                                         val download: () -> Unit, val separate: () -> Unit)
+/** [separate] explains itself first when the model is not here yet. */
+internal data class ReaderSpeakerActions(val labels: SpeakerLabels?, val people: List<String>, val modelReady: Boolean, val separate: () -> Unit)
+
+/** Until it is [answered] once, for people who said that others were there. */
+internal fun showVoicesInvite(run: Run?, hasSpeech: Boolean, labels: SpeakerLabels?, people: List<String>, answered: Boolean) =
+    !answered && run?.done == true && hasSpeech && labels == null && people.isNotEmpty()
+
+/** Asked from a transcript, and answered there: first the [asking] sheet, then the [downloading] scene over the same text. */
+internal class VoicesRequest(askingState: MutableState<String?>, downloadingState: MutableState<String?>) {
+    /** The recording whose sheet is open. */
+    var asking by askingState
+        private set
+    /** The recording to separate as soon as the model is here, while the person waits. */
+    var downloading by downloadingState
+        private set
+    val open get() = asking != null || downloading != null
+
+    fun ask(clip: String) { asking = clip }
+    fun download(clip: String) { asking = null; downloading = clip }
+    fun close() { asking = null; downloading = null }
+}
 
 @Composable
-internal fun SpeakerBanner(actions: ReaderSpeakerActions, enabled: Boolean, review: () -> Unit) {
+internal fun rememberVoicesRequest(): VoicesRequest {
+    val asking = rememberSaveable { mutableStateOf<String?>(null) }
+    val downloading = rememberSaveable { mutableStateOf<String?>(null) }
+    return remember { VoicesRequest(asking, downloading) }
+}
+
+/** What it does, how long it takes and how much it weighs, before anything is downloaded. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun VoicesSheet(modelBytes: Long, waitingForAnother: Boolean, close: () -> Unit, download: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val labels = actions.labels
-    val count = labels?.voices?.size ?: 0
-    val action = if (labels != null) review else if (actions.modelReady) actions.separate else actions.download
-    Card(Modifier.fillMaxWidth().padding(4.dp), shape = cardShape,
-        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) {
-        // One column: beside a long button the label had no room left on a narrow phone or with large text.
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
-            Text(if (labels == null) stringResource(R.string.speaker_model) else pluralStringResource(R.plurals.speaker_confirm_count, count, count),
-                style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(if (labels == null) R.string.speaker_banner_hint else R.string.speaker_on_phone),
-                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            TextButton(onClick = action, enabled = enabled, modifier = Modifier.offset(x = (-12).dp).heightIn(min = 48.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp)) {
-                Text(when {
-                    labels != null -> stringResource(R.string.speaker_review)
-                    actions.modelReady -> stringResource(R.string.speaker_separate)
-                    else -> stringResource(R.string.speaker_download, Formatter.formatShortFileSize(LocalContext.current, actions.modelBytes))
-                })
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colors.surface, scrimColor = colors.scrim.copy(alpha = .32f), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+        SheetBars()
+        // Only the words scroll, so the buttons stay in reach with large text and in landscape.
+        Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
+            Text(stringResource(R.string.speaker_separate), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.voices_detail), Modifier.padding(top = 4.dp, bottom = 20.dp), style = MaterialTheme.typography.bodyLarge)
+            Column(Modifier.fillMaxWidth().clip(cardShape).background(colors.surfaceContainerLow)) {
+                VoicesFact(R.string.voices_time, stringResource(R.string.voices_time_detail))
+                SettingsRule()
+                VoicesFact(R.string.voices_limit, stringResource(R.string.voices_limit_detail))
+                SettingsRule()
+                VoicesFact(R.string.voices_model, stringResource(R.string.voices_model_detail, Formatter.formatShortFileSize(LocalContext.current, modelBytes)))
             }
+            if (waitingForAnother) Text(stringResource(R.string.voices_other_download), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        }
+        val wide = phoneLandscape()
+        Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = if (wide) 12.dp else 20.dp, bottom = if (wide) 8.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val later: @Composable (Modifier) -> Unit = { TextButton(onClick = close, modifier = it.heightIn(min = 48.dp)) { Text(stringResource(R.string.not_now)) } }
+            val start: @Composable (Modifier) -> Unit = {
+                Button(onClick = download, enabled = !waitingForAnother, modifier = it.heightIn(min = if (wide) 48.dp else 56.dp), colors = cobaltButton()) {
+                    Text(stringResource(R.string.voices_download))
+                }
+            }
+            if (wide) SideBySide { later(Modifier); start(Modifier) }
+            else { start(Modifier.fillMaxWidth()); later(Modifier.fillMaxWidth()) }
         }
     }
+}
+
+@Composable
+private fun VoicesFact(@StringRes title: Int, detail: String) = Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) { }) {
+    Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+    Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 private data class IdentityRequest(val voice: String, val rememberVoice: Boolean)

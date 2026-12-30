@@ -31,6 +31,8 @@
             </intent-filter>
         </activity>
         <service android:name=".TranscribeService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <!-- A process of its own: ending it is the only way to stop the native work. -->
+        <service android:name=".SpeakerService" android:exported="false" android:process=":voices" />
         <service android:name=".CaptureService" android:exported="false" android:foregroundServiceType="microphone" />
         <service android:name=".ModelDownloadJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"
             tools:targetApi="34" />

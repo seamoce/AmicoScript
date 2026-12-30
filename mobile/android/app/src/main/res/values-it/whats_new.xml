@@ -43,4 +43,6 @@
     <string name="whats_new_29_guide_detail">Apri un esempio: un dito ti mostra il gesto. Poi prova tu.</string>
     <string name="whats_new_29_actions">Comandi più chiari</string>
     <string name="whats_new_29_actions_detail">Scorri una riga o una registrazione: ogni comando ha il suo cerchio.</string>
+    <string name="whats_new_29_voices">Vedi chi parla</string>
+    <string name="whats_new_29_voices_detail">Apri il menu ⋮ di una trascrizione e tocca Separa le voci. Puoi fermarlo quando vuoi.</string>
 </resources>

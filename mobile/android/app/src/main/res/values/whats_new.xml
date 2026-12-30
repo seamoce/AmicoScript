@@ -43,4 +43,6 @@
     <string name="whats_new_29_guide_detail">Open an example: a finger shows you the gesture. Then try it yourself.</string>
     <string name="whats_new_29_actions">Clearer buttons</string>
     <string name="whats_new_29_actions_detail">Swipe a line or a recording: each button has its own circle.</string>
+    <string name="whats_new_29_voices">See who is speaking</string>
+    <string name="whats_new_29_voices_detail">Open the ⋮ menu of a transcript and tap Separate voices. You can stop it at any time.</string>
 </resources>

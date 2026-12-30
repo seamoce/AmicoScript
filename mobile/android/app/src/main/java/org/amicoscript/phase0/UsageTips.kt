@@ -31,6 +31,7 @@ internal enum class Tip(val glyph: Glyph, @get:StringRes val title: Int, @get:St
     Models(Glyph.Wave, R.string.whats_new_23_models, R.string.whats_new_23_models_detail, 23, GuideTopic.Write),
     OtherModel(Glyph.Wave, R.string.whats_new_24_model, R.string.whats_new_24_model_detail, 24, GuideTopic.Write),
     Language(Glyph.Text, R.string.whats_new_26_language, R.string.whats_new_26_language_detail, 26, GuideTopic.Write),
+    Voices(Glyph.Person, R.string.whats_new_29_voices, R.string.whats_new_29_voices_detail, 29, GuideTopic.Write),
     Folders(Glyph.Folder, R.string.tip_folders_title, R.string.tip_folders_detail, null, GuideTopic.Tidy, TipGesture.Tap),
     Tags(Glyph.Tag, R.string.tip_tags_title, R.string.tip_tags_detail, null, GuideTopic.Tidy),
     Import(Glyph.Import, R.string.tip_import_title, R.string.tip_import_detail, null, GuideTopic.Tidy, TipGesture.Tap),
