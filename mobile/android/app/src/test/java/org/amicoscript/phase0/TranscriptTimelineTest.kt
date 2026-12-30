@@ -1,11 +1,21 @@
 package org.amicoscript.phase0
 
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.snapshots.Snapshot
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class TranscriptTimelineTest {
     private val duration = 600.0
     private val track = 600f
@@ -102,6 +112,104 @@ class TranscriptTimelineTest {
         var gap = 20f
         repeat(10) { gap -= catchUp(-6f, gap) }
         assertEquals(0f, gap, 0f)
+    }
+
+    // An unmeasured list reads as the end. Grab there, then use a track of one pixel per second.
+    private fun grabbed() = TranscriptTimeline(LazyListState(), starts, duration).apply { grab(0f) }
+
+    @Test fun draggingPastEitherEndKeepsTheTimePinnedUntilTheFingerReturns() {
+        for (direction in listOf(-1f, 1f)) {
+            val timeline = grabbed()
+            timeline.drag(-300f, track)
+            val end = if (direction < 0) 0.0 else duration
+            timeline.drag(direction * 340f, track)
+            assertEquals(end, timeline.heldTime, .001)
+            assertEquals(direction * 40f, timeline.gap, .001f)
+            timeline.drag(-direction * 30f, track)
+            assertEquals(end, timeline.heldTime, .001)
+            assertEquals(direction * 10f, timeline.gap, .001f)
+            timeline.drag(-direction * 15f, track)
+            assertEquals(end - direction * 5, timeline.heldTime, .001)
+            assertEquals(0f, timeline.gap, .001f)
+        }
+    }
+
+    private fun TestScope.frame() {
+        Snapshot.sendApplyNotifications()
+        runCurrent()
+    }
+
+    @Test fun fastDragKeepsThePillLiveAndMovesToTheLatestTargetEvenWhenTheFingerStops() = runTest {
+        val timeline = grabbed()
+        val moves = mutableListOf<Double?>()
+        backgroundScope.launch { timeline.followFinger(testScheduler.timeSource, { false }) { moves += it } }
+        frame()
+        repeat(5) { step ->
+            timeline.drag(-75f, track)
+            frame()
+            assertEquals(duration - (step + 1) * 75, timeline.time, .001)
+            advanceTimeBy(20)
+        }
+        assertEquals(listOf(null, 525.0), moves)
+        frame()
+        assertEquals(listOf(null, 525.0, 225.0), moves)
+    }
+
+    @Test fun evenASlowJumpLeavesTheFullIntervalForThePill() = runTest {
+        val timeline = grabbed()
+        val jumpStarts = mutableListOf<Long>()
+        backgroundScope.launch {
+            timeline.followFinger(testScheduler.timeSource, { false }) { time ->
+                if (time != null) {
+                    jumpStarts += testScheduler.currentTime
+                    delay(150)
+                }
+            }
+        }
+        frame()
+        timeline.drag(-150f, track)
+        frame()
+        advanceTimeBy(160) // The first jump finished 10 ms ago.
+        timeline.drag(-150f, track)
+        frame()
+        advanceTimeBy(90)
+        frame()
+        assertEquals(listOf(0L, 250L), jumpStarts)
+    }
+
+    @Test fun visibleRowsAndReleaseBypassTheWaitAndReplacePendingJumps() = runTest {
+        val timeline = grabbed()
+        val moves = mutableListOf<Double?>()
+        backgroundScope.launch { timeline.followFinger(testScheduler.timeSource, { it >= 500 }) { moves += it } }
+        frame()
+        for (by in listOf(-150f, -150f, 225f, 37.5f, -262.5f, -150f)) {
+            timeline.drag(by, track)
+            frame()
+        }
+        assertEquals(listOf(null, 450.0, 525.0, 562.5), moves)
+        timeline.release()
+        frame()
+        assertEquals(listOf(null, 450.0, 525.0, 562.5, 150.0), moves)
+        advanceTimeBy(200)
+        frame()
+        assertEquals(5, moves.size)
+    }
+
+    @Test fun anotherScrollCanInterruptAMoveWithoutLosingTheNextDrag() = runTest {
+        val timeline = grabbed()
+        val moves = mutableListOf<Double>()
+        backgroundScope.launch {
+            timeline.followFinger(testScheduler.timeSource, { true }) { time ->
+                if (time == 450.0) throw CancellationException()
+                if (time != null) moves += time
+            }
+        }
+        frame()
+        timeline.drag(-150f, track)
+        frame()
+        timeline.drag(-150f, track)
+        frame()
+        assertEquals(listOf(300.0), moves)
     }
 
     @Test fun labelsUseTheSmallestStepThatFits() {

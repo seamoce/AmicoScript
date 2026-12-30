@@ -53,6 +53,9 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /** Shorter recordings and shorter texts are quick to scroll, so they get no time handle. To be tuned on real use. */
 internal const val TIMELINE_MIN_SECONDS = 5 * 60.0
@@ -60,6 +63,7 @@ internal const val TIMELINE_MIN_LINES = 40
 
 private const val LINGER_MILLIS = 1500L
 private const val HOLD_MILLIS = 150L
+private val jumpInterval = 100.milliseconds
 private val pillWidth = 24.dp
 /** What the finger can take. The pill itself is as high as it is wide. */
 private val pillHeight = 48.dp
@@ -210,14 +214,20 @@ internal class TranscriptTimeline(private val list: LazyListState, private val s
         held = true
         shown = true
     }
-    fun drag(by: Float) {
+    fun drag(by: Float, track: Float = this.track) {
         if (by == 0f || track <= 0f) return
-        val caught = catchUp(by, gap)
-        gap -= caught
-        heldTime = (heldTime + (by + caught) / track * duration).coerceIn(0.0, duration)
+        val finger = place(heldTime, track) + gap + by
+        // Beyond an end the gap is travel to retrace, not a grab offset to ease away.
+        val beyond = (heldTime == 0.0 && gap < 0f) || (heldTime == duration && gap > 0f)
+        val offset = if (beyond) 0f else gap - catchUp(by, gap)
+        val y = (finger - offset).coerceIn(0f, track)
+        gap = finger - y
+        heldTime = y.toDouble() / track * duration
         target = heldTime
     }
     fun release() { held = false }
+
+    private fun visibleRow(item: Int) = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == item }
 
     /** Puts [time] beside the height it has on the track. */
     suspend fun moveTo(time: Double) {
@@ -225,21 +235,36 @@ internal class TranscriptTimeline(private val list: LazyListState, private val s
         val spot = lineAt(time, starts, duration)
         val item = header + spot.index
         val y = place(time, track)
-        fun row() = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == item }
-        val known = row()
+        val known = visibleRow(item)
         list.scrollToItem(item, ((known?.size ?: 0) * spot.fraction - y).roundToInt())
         // The height of a row that was off screen is known only now, still before the frame is drawn.
-        if (known == null) row()?.let { list.dispatchRawDelta(it.offset - (y - it.size * spot.fraction)) }
+        if (known == null) visibleRow(item)?.let { list.dispatchRawDelta(it.offset - (y - it.size * spot.fraction)) }
     }
 
-    suspend fun followFinger() = snapshotFlow { held to target }.collect { (holding, time) ->
-        try {
-            // A list caught in motion must let go before it can be moved from here.
-            if (holding && time == null) list.stopScroll(MutatePriority.PreventUserInput)
-            else if (time != null) moveTo(time)
-        } catch (canceled: CancellationException) {
-            // Another scroll took the list. Unless the screen is gone, the next movement tries again.
-            currentCoroutineContext().ensureActive()
+    suspend fun followFinger() = followFinger(TimeSource.Monotonic, { time ->
+        visibleRow(header + lineAt(time, starts, duration).index) != null
+    }) { time ->
+        // A list caught in motion must let go before it can be moved from here.
+        if (time == null) list.stopScroll(MutatePriority.PreventUserInput) else moveTo(time)
+    }
+
+    /** A null scroll target stops the list on grab. Only the list waits, never the held time. */
+    suspend fun followFinger(clock: TimeSource, visible: (Double) -> Boolean, scroll: suspend (Double?) -> Unit) {
+        var lastJumpEnd: TimeMark? = null
+        snapshotFlow { held to target }.collectLatest { (holding, time) ->
+            if (!holding && time == null) return@collectLatest
+            if (time == null) lastJumpEnd = null
+            // Only a new screen of text has to wait. New targets replace the wait, not its deadline;
+            // a still finger gets the last move at that deadline, and lifting it skips the wait.
+            val jump = holding && time != null && !visible(time)
+            if (jump) lastJumpEnd?.let { delay(jumpInterval - it.elapsedNow()) }
+            try {
+                scroll(time)
+                if (jump) lastJumpEnd = clock.markNow()
+            } catch (canceled: CancellationException) {
+                // Another scroll took the list. Unless the screen is gone, the next movement tries again.
+                currentCoroutineContext().ensureActive()
+            }
         }
     }
 
