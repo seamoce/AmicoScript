@@ -36,8 +36,15 @@ internal class BackupWork(private val report: (BackupProgress) -> Unit = {}) {
     fun active() { if (state == State.Canceled) throw BackupCanceled() }
 
     fun progress(step: BackupStep, bytes: Long = 0, total: Long? = null, position: BackupPosition? = null) {
-        val fraction = total?.takeIf { it > 0 }?.let { ((100.0 * bytes / it).toInt().coerceIn(0, 100)) / 100f }
-        val progress = BackupProgress(step, fraction, position)
+        // Reading copies the ZIP; restoring validates and unpacks it. Share one progress bar across both.
+        val part = total?.takeIf { it > 0 }?.let { (bytes.toDouble() / it).coerceIn(0.0, 1.0) }
+        val percent = when (step) {
+            BackupStep.Saving -> part?.let { it * 100 }
+            BackupStep.Reading -> part?.let { it * 30 }
+            BackupStep.Restoring -> part?.let { 30 + it * 70 }
+            BackupStep.Finishing -> 100.0
+        }
+        val progress = BackupProgress(step, percent?.toInt()?.div(100f), position)
         if (progress != last) { last = progress; report(progress) }
     }
 

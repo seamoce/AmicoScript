@@ -10,8 +10,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -73,7 +75,7 @@ internal fun BackupCards(recordings: Int, bytes: Long?, operation: Operation?, p
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 if (result != null && !restoring) {
                     BackupCardTitle(stringResource(R.string.backup_restored_title))
-                    Text(restoreDetails(result), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    Text(result.details(LocalResources.current), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         style = MaterialTheme.typography.bodyLarge, color = muted)
                     Spacer(Modifier.height(16.dp))
                     BackupButton(R.string.backup_go_library, idle, filled = false, action = library)
@@ -138,8 +140,9 @@ private fun BackupMeter(modifier: Modifier, operation: Operation?, progress: Bac
         }
         val bar = Modifier.fillMaxWidth().height(4.dp).clearAndSetSemantics { hideFromAccessibility() }
         if (operation == null) Spacer(bar)
-        else if (fraction == null && !still) LinearProgressIndicator(bar)
-        else LinearProgressIndicator(progress = { fraction ?: 0f }, modifier = bar)
+        else if (fraction == null && !still) LinearProgressIndicator(modifier = bar, strokeCap = StrokeCap.Round, gapSize = 0.dp)
+        else LinearProgressIndicator(progress = { fraction ?: 0f }, modifier = bar, strokeCap = StrokeCap.Round,
+            gapSize = 0.dp, drawStopIndicator = {})
     }
 }
 
@@ -147,16 +150,7 @@ private fun BackupMeter(modifier: Modifier, operation: Operation?, progress: Bac
 private fun BackupMeterRow(label: String, detail: String?, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        if (detail != null) Text(detail, Modifier.weight(.6f, fill = false), color = MaterialTheme.colorScheme.onSurfaceVariant,
+        if (detail != null) Text(detail, Modifier.weight(.6f), color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontFamily = plexMono, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End)
     }
-}
-
-@Composable
-private fun restoreDetails(result: BackupResult): String {
-    if (result.added == 0 && result.skipped == 0) return stringResource(R.string.backup_restored_empty)
-    val added = if (result.added == 0) stringResource(R.string.backup_added_none)
-        else pluralStringResource(R.plurals.backup_added, result.added, result.added)
-    if (result.skipped == 0) return added
-    return stringResource(R.string.backup_counts, added, pluralStringResource(R.plurals.backup_skipped, result.skipped, result.skipped))
 }

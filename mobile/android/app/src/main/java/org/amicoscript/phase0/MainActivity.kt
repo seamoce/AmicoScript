@@ -654,11 +654,12 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val noticeHost: @Composable (Modifier) -> Unit = { modifier ->
         SnackbarHost(snackbar, modifier) { data -> NotebookSnackbar(data, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
     }
-    LaunchedEffect(notice, canShowNotice) {
+    val duplicateNotice = notice?.duplicates(page.takeIf { screen.place == Place.Settings }) == true
+    LaunchedEffect(notice, canShowNotice, duplicateNotice) {
         // Match the notice stream: a newer message replaces the current one. Wait while a dialog has focus.
         val current = notice ?: return@LaunchedEffect
-        if (!canShowNotice) return@LaunchedEffect
-        snackbar.showNotice(current)
+        if (!canShowNotice && !duplicateNotice) return@LaunchedEffect
+        if (!duplicateNotice) snackbar.showNotice(current)
         app.notices.compareAndSet(current, null)
     }
     val canShowNews = canOfferWhatsNew(libraryFree && !showExample, started, splashShown, focused)

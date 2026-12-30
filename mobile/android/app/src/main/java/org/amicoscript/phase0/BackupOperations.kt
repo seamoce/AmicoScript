@@ -1,6 +1,7 @@
 package org.amicoscript.phase0
 
 import android.content.ContentResolver
+import android.content.res.Resources
 import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteFullException
 import android.net.Uri
@@ -21,6 +22,15 @@ internal const val BACKUP_MIME = "application/zip"
 internal const val BACKUP_SAVE = "backup-save"
 internal const val BACKUP_RESTORE = "backup-restore"
 internal fun Operation?.isBackup() = this?.kind == BACKUP_SAVE || this?.kind == BACKUP_RESTORE
+
+internal fun BackupResult.details(resources: Resources): String {
+    if (added == 0 && skipped == 0) return resources.getString(R.string.backup_restored_empty)
+    val addedText = if (added == 0) resources.getString(R.string.backup_added_none)
+        else resources.getQuantityString(R.plurals.backup_added, added, added)
+    if (skipped == 0) return addedText
+    val skippedText = resources.getQuantityString(R.plurals.backup_skipped, skipped, skipped)
+    return resources.getString(R.string.backup_counts, addedText, skippedText)
+}
 
 internal class BackupOperations(private val app: PhaseApp, private val engine: () -> LibraryBackup) {
     private var current: Pair<String, BackupWork>? = null
@@ -67,7 +77,7 @@ internal class BackupOperations(private val app: PhaseApp, private val engine: (
         } }.getOrNull()
         val restored = engine().restore({ requireNotNull(resolver.openInputStream(uri)) }, size, work)
         lastRestore.value = restored
-        app.notice(NoticeKind.Success, R.string.backup_restored, restored.added, restored.skipped)
+        app.notice(NoticeKind.Success, restored.details(app.resources), summarizedOn = SettingsPage.Backup)
     }
 
     @Synchronized fun cancel(): Boolean {

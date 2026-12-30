@@ -46,7 +46,9 @@ internal const val MIC_NOTIFICATION = 31
 internal data class Operation(val id: String, val kind: String, val message: String, val fraction: Float? = null, val pausing: Boolean = false,
                               val separating: Boolean = false)
 internal enum class NoticeKind { Success, Error, Info }
-internal data class Notice(val message: String, val kind: NoticeKind)
+internal data class Notice(val message: String, val kind: NoticeKind, val summarizedOn: SettingsPage? = null) {
+    fun duplicates(page: SettingsPage?) = page != null && page == summarizedOn
+}
 internal enum class Review { Imported, Shared, Recorded }
 internal data class Selection(val clip: String? = null, val run: String? = null, val review: Review? = null, val line: Int? = null)
 
@@ -173,7 +175,9 @@ internal class PhaseApp : Application() {
     fun notice(kind: NoticeKind, @StringRes message: Int, vararg args: Any) =
         notice(kind, if (args.isEmpty()) getString(message) else getString(message, *args))
 
-    fun notice(kind: NoticeKind, message: String) { notices.value = Notice(message, kind) }
+    fun notice(kind: NoticeKind, message: String, summarizedOn: SettingsPage? = null) {
+        notices.value = Notice(message, kind, summarizedOn)
+    }
 
     fun changed() { revision.update { it + 1 } }
 

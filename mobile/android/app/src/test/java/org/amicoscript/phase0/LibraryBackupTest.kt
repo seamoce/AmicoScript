@@ -178,12 +178,31 @@ class LibraryBackupTest {
         assertNoStaging(target)
     }
 
+    @Test fun restoreProgressContinuesAcrossReadingUnpackingAndFinishing() = withLibraries { source, target ->
+        source.clip()
+        val backup = source.save()
+        val progress = mutableListOf<BackupProgress>()
+        target.restore(backup, BackupWork { progress.add(it) })
+        val fractions = progress.mapNotNull(BackupProgress::fraction)
+        assertTrue("Restore progress went backwards: $fractions", fractions.zipWithNext().all { (before, after) -> after >= before })
+        assertEquals(0f, fractions.first())
+        assertEquals(.3f, progress.last { it.step == BackupStep.Reading }.fraction)
+        assertEquals(.3f, progress.first { it.step == BackupStep.Restoring }.fraction)
+        assertEquals(BackupProgress(BackupStep.Finishing, 1f), progress.last())
+
+        progress.clear()
+        target.backup.restore({ backup.inputStream() }, work = BackupWork { progress.add(it) })
+        assertTrue(progress.filter { it.step == BackupStep.Reading }.all { it.fraction == null })
+        assertEquals(.3f, progress.first { it.step == BackupStep.Restoring }.fraction)
+        assertEquals(1f, progress.last().fraction)
+    }
+
     @Test fun cancellationDuringRestoreOrSaveDoesNotPublishAndCannotProduceAValidArchive() = withLibraries { source, target ->
         source.clip()
         source.org.createFolder("Empty during cancel")
         val backup = source.save()
         lateinit var restoreWork: BackupWork
-        restoreWork = BackupWork { if (it.step == BackupStep.Restoring && (it.fraction ?: 0f) > 0) assertTrue(restoreWork.cancel()) }
+        restoreWork = BackupWork { if (it.step == BackupStep.Restoring && (it.fraction ?: 0f) > .3f) assertTrue(restoreWork.cancel()) }
         assertThrows(BackupCanceled::class.java) { target.restore(backup, restoreWork) }
         assertTrue(target.clips.list().isEmpty())
         assertTrue(target.org.snapshot().folders.isEmpty())
