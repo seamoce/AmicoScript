@@ -436,8 +436,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         preferences.edit { putBoolean("modelInviteAnswered", true) }
     }
     fun openRetranscribe(clip: Clip, run: Run) {
-        answerInvite() // Whoever finds the menu entry needs no invitation.
-        repeat.open(clip.id, preferredReady?.id ?: run.model)
+        if (!run.isExample) answerInvite() // The example doesn't use up the invitation for a real transcription.
+        repeat.open(clip.id, if (run.isExample) null else preferredReady?.id ?: run.model)
     }
     fun tryAnotherModel(clip: Clip, run: Run) {
         answerInvite()
@@ -590,10 +590,11 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var savedBlue by remember { mutableStateOf(false) }
     var raisedClip by rememberSaveable { mutableStateOf<String?>(null) }
     var recorderWave by remember { mutableStateOf<Rect?>(null) }
-    // What the user has already done needs no tip.
-    val transcripts = entries?.count { it.run?.done == true }
-    LaunchedEffect(state.clips, state.organization, transcripts) {
-        usedTips(state.clips.any { it.imported }, state.organization.folders.size, transcripts ?: 0).forEach(preferences::markTipUsed)
+    // The example can show the tour, but adding it isn't an import or a transcription the user made.
+    val ownClips = remember(state.clips) { state.clips.filter { it.id != EXAMPLE_CLIP } }
+    val transcripts = entries?.count { it.clip.id != EXAMPLE_CLIP && it.run?.done == true }
+    LaunchedEffect(ownClips, state.organization, transcripts) {
+        usedTips(ownClips.any { it.imported }, state.organization.folders.size, transcripts ?: 0).forEach(preferences::markTipUsed)
     }
     val tipsNow = tipsAllowed(introducing, working = op != null || pausedDraft != null,
         interrupted = whatsNew || voices.open || unseenNotes(BuildConfig.VERSION_CODE, notesSeen, welcomed) != null || libraryDialogs.asking || captureRequests.asking)
@@ -607,8 +608,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             !tipsNow || !state.loaded -> emptyList()
             // Only where its control is: the top of the whole list.
             screen.place == Place.Library -> if (entries == null || update != null || review != null || searching || foldersView || filter != LibraryFilter() || marked != null || !atTop) emptyList()
-                else listOfNotNull(libraryTip(preferences.doneTips() + usedTips(state.clips.any { it.imported }, state.organization.folders.size),
-                    state.clips.size, state.clips.count { !it.imported }, state.organization.folders.size))
+                else listOfNotNull(libraryTip(preferences.doneTips() + usedTips(ownClips.any { it.imported }, state.organization.folders.size),
+                    ownClips.size, ownClips.count { !it.imported }, state.organization.folders.size))
             screen.place == Place.Reader && clip != null && selected.line == null && summaryClip != clip.id && transcripts != null ->
                 readerTips(preferences.doneTips() + usedTips(false, 0, transcripts), clip.duration, run?.done == true && state.lines.isNotEmpty(), wide)
             else -> emptyList()
@@ -876,7 +877,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         NotebookMenuItem(stringResource(R.string.transcribe_again)) {
                                             dismiss(); openRetranscribe(clip, run)
                                         }
-                                        NotebookMenuItem(stringResource(R.string.transcription_details)) {
+                                        if (!run.isExample) NotebookMenuItem(stringResource(R.string.transcription_details)) {
                                             dismiss(); diagnosticRun = run.id; page = SettingsPage.Diagnostics
                                         }
                                     }
@@ -1027,7 +1028,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         TextButton(onClick = { open = true }) { Text(stringResource(R.string.dropdown_label, stringResource(R.string.versions))) }
         NotebookMenu(expanded = open, onDismissRequest = { open = false }) {
             runs.forEachIndexed { index, run ->
-                val name = models.firstOrNull { it.id == run.model }?.displayName ?: run.model
+                val name = if (run.isExample) stringResource(R.string.example_run)
+                    else models.firstOrNull { it.id == run.model }?.displayName ?: run.model
                 val status = if (run.done) stringResource(R.string.version_complete) else stringResource(R.string.saved_through, notebookTime(run.completedSeconds))
                 NotebookMenuItem(stringResource(R.string.version_item, runs.size - index, name, status),
                     onClick = { open = false; select(run) },

@@ -80,7 +80,14 @@ internal class PhaseApp : Application() {
         get() = visibility.value
         set(value) { visibility.value = value }
     var onHidden: (() -> Unit)? = null // main thread only; bound to current service instance
-    val clips by lazy { Clips(File(noBackupFilesDir, "clips")).also { it.cleanStaging() } }
+    private val example by lazy {
+        val eligible = runCatching { packageManager.getPackageInfo(packageName, 0) }.getOrNull()?.let { info ->
+            isNewExampleInstall(info.firstInstallTime, info.lastUpdateTime, preferences.getBoolean("welcomed", false))
+        } ?: false
+        journal.initializeExampleOffer(eligible)
+        ExampleRecording(journal) { assets.open(it) }
+    }
+    val clips by lazy { Clips(File(noBackupFilesDir, "clips")).also { it.cleanStaging(); example.recover(it) } }
     val models by lazy {
         Models(this, File(noBackupFilesDir, "models")).also { store ->
             if (!store.cleanStaging()) notice(NoticeKind.Error, R.string.model_cleanup_failed)
@@ -144,6 +151,17 @@ internal class PhaseApp : Application() {
     fun notice(kind: NoticeKind, message: String) { notices.value = Notice(message, kind) }
 
     fun changed() { revision.update { it + 1 } }
+
+    /** The caller decides when to show the offer; checking never adds a recording. */
+    suspend fun canOfferExample(): Boolean = withContext(Dispatchers.IO) { example.canOffer() }
+    suspend fun declineExample(): Boolean = withContext(Dispatchers.IO) { example.decline() }
+
+    /** Returns what the caller can open via [selection]; null if unavailable or already deleted. */
+    suspend fun acceptExample(): Selection? = withContext(Dispatchers.IO) {
+        val language = android.content.res.Resources.getSystem().configuration.locales[0].language
+        example.accept(clips, language).also { if (it != null) changed() }
+    }
+
     fun select(clip: Clip, review: Review) { selection.value = Selection(clip.id, review = review); changed() }
     fun claim(kind: String, label: String): String? {
         val id = UUID.randomUUID().toString()
@@ -317,6 +335,7 @@ internal class PhaseApp : Application() {
     fun export(runId: String, uri: Uri, includeText: Boolean) {
         local("export", getString(R.string.measurements_saving), getString(R.string.measurements_failed)) {
             val run = requireNotNull(journal.run(runId))
+            check(!run.isExample)
             val clip = requireNotNull(clips.get(run.clip))
             val model = models.get(run.model)
             val attempts = journal.attempts(run.id)

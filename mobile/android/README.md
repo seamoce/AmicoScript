@@ -61,6 +61,15 @@ On an eligible phone, open **Models → Summaries and titles · Experimental** a
 - If you haven’t set a title, use **More → Suggest a title**. **Use this title** saves it and **Change** opens the normal title editor with the suggestion filled in.
 - Gemma runs locally on the CPU through LiteRT-LM while the app is in the foreground. Listen to the cited audio when a detail matters. See the [Gemini Nano decision](FEASIBILITY.md#gemini-nano-for-transcript-summaries--2026-12-27).
 
+## Replace the example audio
+
+The new-install offer is opt-in. The assets under `app/src/main/assets/example/` currently contain quiet test tones, not voices. Do not ship the offer with the tones.
+
+1. Pick a freely licensed conversation between two people in each language, one Italian (`it`) and one English (`en`). Keep an excerpt of 30–45 seconds and verify that the licence permits redistribution and edits. Keep the required credit, including any notice of trimming or other changes.
+2. Encode each final excerpt as mono AAC-LC in `.m4a`: `ffmpeg -ss START -i SOURCE -t LENGTH -ac 1 -ar 24000 -c:a aac -b:a 32k -movflags +faststart OUTPUT.m4a`. Put both files in the asset folder and remove the two `placeholder-tone-*.m4a` files.
+3. In `transcripts.json`, set `audio` to the new filename under each language. Set the title, final audio duration in seconds, credit (`author`, HTTPS `source`, `license`) and the two speaker names. The credit also appears under **About → Licences → AmicoScript**. If the licence requires the complete text, append it to the credit’s `license` field. Use the speaker keys on each line. Keep 6–9 chronologically ordered lines with IDs starting at 0, and measure all line and word times against the final excerpt from 0 seconds. A line’s `text` is its `word` values joined with spaces (include punctuation in the words).
+4. From `mobile/android`, run `./gradlew :app:testDebugUnitTest :app:lintRelease`. On a test device with a new install, accept the offer in each language and check that tapping a line lands on the right voice and words. At 32 kb/s, the two recordings and the transcript add about 0.25–0.38 MB before APK packaging overhead.
+
 ## Test
 
 ```sh
