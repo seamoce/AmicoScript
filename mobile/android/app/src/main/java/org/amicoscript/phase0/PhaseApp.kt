@@ -25,7 +25,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -73,7 +72,6 @@ internal class PhaseApp : Application() {
     val crashes by lazy { CrashLog(File(noBackupFilesDir, "crash.log")) }
     val operation = MutableStateFlow<Operation?>(null)
     val transcription = MutableStateFlow<Transcription?>(null)
-    val transcriptionStatus by lazy { transcription.combine(queuedRecordings.state, ::transcriptionStatus) }
     private val claims = Any()
     /** The service is between two recordings, while a new model is tested. */
     @Volatile private var betweenRecordings = false

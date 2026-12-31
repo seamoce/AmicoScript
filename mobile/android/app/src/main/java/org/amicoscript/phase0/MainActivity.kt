@@ -46,6 +46,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
@@ -157,7 +158,8 @@ private fun importAudio(app: PhaseApp, uri: Uri, review: Review) {
 private fun PhaseApp.command(type: Class<out Service>, id: String, action: String) {
     startService(Intent(this, type).setAction(action).putExtra(EXTRA_TOKEN, id))
 }
-private fun PhaseApp.startRun(clip: Clip, model: String, run: Run?, language: String? = null) =
+/** True if it went in line. */
+private fun PhaseApp.startRun(clip: Clip, model: String, run: Run?, language: String? = null): Boolean =
     transcribe(Waiting(clip.id, model, if (run == null) Waiting.Kind.New else Waiting.Kind.Resume, run?.id, language))
 
 private data class Snapshot(val selection: Selection = Selection(), val models: List<Model> = emptyList(), val ready: Set<String> = emptySet(),
@@ -236,6 +238,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val preparation by app.preparation.state.collectAsStateWithLifecycle()
     var packID by rememberSaveable { mutableStateOf("") }
     var setup by rememberSaveable { mutableStateOf(false) }
+    var queueOpen by rememberSaveable { mutableStateOf(false) }
     val libraryDialogs = rememberLibraryDialogs()
     var foldersView by rememberSaveable { mutableStateOf(preferences.getBoolean("libraryFolders", false)) }
     val modelDialogs = rememberModelDialogs()
@@ -304,8 +307,18 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             }
         }
     }
+    // Saved a window at a time, so the bar never shows more than what is written.
+    val writing = if (transcription != null) transcription?.run else queue.unfinished?.run
+    val written by produceState<Run?>(null, writing, rev) {
+        value = writing?.let { id -> withContext(Dispatchers.IO) { runCatching { app.journal.run(id) }.getOrNull() } }
+    }
+    val known = remember(state.clips) { state.clips.mapTo(mutableSetOf(), Clip::id) }
+    val status = remember(transcription, queue, state.ready, known, written) { transcriptionStatus(transcription, queue, state.ready, known, written) }
+    /** A transcription asked for [clip] now goes in line. */
+    fun waits(clip: String) = !queue.startsNow(clip, running = transcription != null)
     val selected = if (state.loaded) settled(wanted, state.selection, state.clip?.id, state.run?.id) else wanted
     val view = LocalView.current
+    val locale = LocalConfiguration.current.locales[0]
     val working = preparation as? Preparation.Working
     val settingUpModel = op?.kind == "reader-install" || working?.online == false
     val clip = state.clip?.takeIf { it.id == selected.clip }
@@ -470,7 +483,15 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         voicesInviteAnswered = true
         preferences.edit { putBoolean("voicesInviteAnswered", true) }
     }
-    fun separateVoices(clip: Clip, run: Run) = app.transcribe(Waiting(clip.id, SPEAKER_MODEL, Waiting.Kind.Voices, run.id))
+    /** Says what happened when the screen stays as it was. */
+    fun noticeQueued(clip: Clip) {
+        val line = transcriptionStatus(app.transcription.value, app.queuedRecordings.state.value, state.ready, known)
+        val place = line.place(clip.id) ?: return
+        app.notice(NoticeKind.Info, if (line.paused) getString(R.string.queue_starts_on_resume) else resources.placeInLine(place))
+    }
+    fun separateVoices(clip: Clip, run: Run) {
+        if (app.transcribe(Waiting(clip.id, SPEAKER_MODEL, Waiting.Kind.Voices, run.id))) noticeQueued(clip)
+    }
     fun downloadVoices(clip: Clip) {
         prepareModel(SPEAKER_MODEL) // Before the scene opens, so it never finds nothing to wait for.
         voices.download(clip.id)
@@ -644,7 +665,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val examplePresentation = exampleWindow.presentation(exampleOpened, exampleAnswer, exampleLoad)
     val showExample = examplePresentation != ExampleOfferPresentation.Hidden
     var exampleFocused by remember { mutableStateOf(false) }
-    val tipsNow = tipsAllowed(introducing, working = op != null || pausedDraft != null, interrupted = interrupted || showExample || exampleReady)
+    val tipsNow = tipsAllowed(introducing, working = op != null || transcription != null || pausedDraft != null, interrupted = interrupted || showExample || exampleReady)
     tips.Watch(preferences, tipPlace,
         due = when {
             !tipsNow || !state.loaded -> emptyList()
@@ -757,7 +778,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                         .then(if (screen.place != Place.Library) Modifier.clearAndSetSemantics { } else Modifier)) {
                         NotebookLibrary(app, state.clips, visible, entries, libraryList, foldersList, state.drafts, added, { added = null }, busy || review != null, recording.asrControls && recording.micControls,
                             searching && review == null, query, onSearch = { searching = it; if (!it) query = "" }, onQuery = { query = it },
-                            onOpen = { app.selection.value = it.onTranscription(app.transcription.value) },
+                            onOpen = { app.selection.value = status.opening(it.onTranscription(app.transcription.value)) },
                             onImport = { importPicker.launch(arrayOf("audio/*", "application/ogg")) }, onModels = { setup = true },
                             onSettings = { page = SettingsPage.Home }, onNotifications = recording.notifications,
                             resumeDraft = { recordFrom = null; recording.capture(it) }, saveDraft = app::saveDraft, discardDraft = { captureRequests.discardDraftID = it },
@@ -771,7 +792,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             tips = tips.targets, update = update, postponeUpdate = app.updates::postpone,
                             downloadUpdate = { app.updates.download(updateDialog) { canOpenUpdate && hasWindowFocus() } },
                             restartUpdate = { if (canOpenUpdate && hasWindowFocus()) app.updates.restart() },
-                            allowSettingsWhileBusy = op.isBackup())
+                            allowSettingsWhileBusy = op.isBackup(), status = status, onQueue = { queueOpen = true })
                     }
                     if (screen.place != Place.Library && screen.place != Place.Reader) Column(motion.entrance(Modifier
                         .graphicsLayer { alpha = if (motion.spreadingOverLibrary) 0f else 1f }
@@ -864,7 +885,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             val current = run?.takeIf { it.id == transcription?.run }
                             TranscribingScreen(clip, state.waveform, { app.clips.measureWaveform(clip) }, current, state.lines.takeIf { current != null }.orEmpty(),
                             preparing = transcription?.fraction == null, pausing = transcription?.pausing == true, palette = reading, notice = noticeParts,
-                            pause = app::pauseTranscription)
+                            backEnabled = screenBack().enabled, back = back, pause = app::pauseTranscription)
                         }
                         Place.Saved -> RecordedWave(app.levels, state.clip?.takeIf { it.id == wanted.clip },
                             state.waveform.takeIf { state.clip?.id == wanted.clip }.orEmpty(), recorderWave, reading, raised = raisedClip == wanted.clip,
@@ -953,10 +974,13 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     if (run != null && !run.done) Text(stringResource(R.string.saved_through, notebookTime(run.completedSeconds)))
                                     if (run?.done == false && !resumable) Text(stringResource(R.string.version_cannot_resume))
                                     if (run?.done == true && lines.isEmpty()) Text(stringResource(R.string.no_speech))
+                                    val offer = status.offer(clip.id, fresh = run == null, modelReady = preferredReady != null)
                                     when {
+                                        offer != null -> LineOfferPanel(offer, title = { id -> state.clips.firstOrNull { it.id == id }?.displayTitle(this@Workbench, locale) }, enabled = !busy,
+                                            join = { preferredReady?.let { app.startRun(clip, it.id, null) } }, leave = { app.queuedRecordings.drop(clip.id) })
                                         run == null && preferredReady != null -> {
                                             TranscriptionEstimate(state.paces[preferredReady.id], clip.duration)
-                                            Button(enabled = !busy && !queue.holds(clip.id), colors = cobaltButton(), onClick = { app.startRun(clip, preferredReady.id, null) }) {
+                                            Button(enabled = !busy, colors = cobaltButton(), onClick = { app.startRun(clip, preferredReady.id, null) }) {
                                                 Text(stringResource(R.string.transcribe))
                                             }
                                         }
@@ -965,8 +989,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         }
                                         resumeModel != null -> {
                                             TranscriptionEstimate(state.paces[resumeModel.id], run.duration - run.completedSeconds)
-                                            Button(enabled = !busy && !queue.holds(clip.id), colors = cobaltButton(), onClick = { app.startRun(clip, resumeModel.id, run) }) {
-                                                Text(stringResource(R.string.resume_from, notebookTime(run.completedSeconds)))
+                                            Button(enabled = !busy, colors = cobaltButton(), onClick = { if (app.startRun(clip, resumeModel.id, run)) noticeQueued(clip) }) {
+                                                Text(if (waits(clip.id)) stringResource(R.string.queue_add) else stringResource(R.string.resume_from, notebookTime(run.completedSeconds)))
                                             }
                                         }
                                         resumable -> {
@@ -1044,7 +1068,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         if (clip != null && review != null && showSaveReview(review, busy, modelsOpen, page, raisedClip == clip.id)) {
             val close = { app.selection.value = Selection(); searching = false; query = "" }
             val continuing = run?.takeIf { resumable && it.model == preferredReady?.id }
-            SaveReviewSheet(app, clip, state.organization, state.people, review, close, ready = preferredReady != null, arriving = arriving != null,
+            SaveReviewSheet(app, clip, state.organization, state.people, review, close, ready = preferredReady != null, waits = waits(clip.id), arriving = arriving != null,
                 pace = state.paces[preferredReady?.id], remaining = clip.duration - (continuing?.completedSeconds ?: 0.0), transcribe = {
                 if (preferredReady == null) chooseModelFor(clip)
                 else {
@@ -1075,6 +1099,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             val seen = { whatsNew = false; markNotesSeen() }
             WhatsNewSheet(notes, tryOut = { trying = it }, earlier = { seen(); guideTab = GuideTab.News; page = SettingsPage.Guide }, close = seen)
         }
+        if (queueOpen && state.loaded) QueueSheet(status, state.clips, close = { queueOpen = false }, pause = app::pauseTranscription, resume = app::resumeTranscriptions,
+            remove = { app.queuedRecordings.drop(it) })
         libraryDialogs.OrganizeLibrary(app, state.clips, state.organization, shown)
         recording.Permissions()
         modelDialogs.RemoveReaderModel(app, setup, busy)
@@ -1090,8 +1116,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     val language = repeat.language
                     repeat.close()
                     rememberModel(model.id)
-                    app.startRun(clip, model.id, null, language)
-                }, download = { prepareModel(it.id) }, install = { pickPack(it.id) })
+                    if (app.startRun(clip, model.id, null, language)) noticeQueued(clip)
+                }, download = { prepareModel(it.id) }, install = { pickPack(it.id) }, waits = waits(clip.id))
         }
     }
 }

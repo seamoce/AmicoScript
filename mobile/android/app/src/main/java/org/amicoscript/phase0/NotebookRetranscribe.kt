@@ -69,13 +69,13 @@ internal fun showRetranscribe(place: Place, repeatOpen: Boolean) = place == Plac
 @Composable
 internal fun RetranscribeSheet(clip: Clip, models: List<Model>, candidate: Model?, ready: Set<String>, pace: TranscriptionPace?, enabled: Boolean,
                                language: String?, chooseLanguage: (String?) -> Unit, close: () -> Unit, select: (Model) -> Unit,
-                               transcribe: (Model) -> Unit, download: (Model) -> Unit, install: (Model) -> Unit) {
+                               transcribe: (Model) -> Unit, download: (Model) -> Unit, install: (Model) -> Unit, /** It goes in line. */ waits: Boolean) {
     val colors = MaterialTheme.colorScheme
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surface, scrimColor = colors.scrim.copy(alpha = .32f),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
         SheetBars()
-        RetranscribeChoices(clip, models, candidate, ready, pace, enabled, language, chooseLanguage, close, select, transcribe, download, install)
+        RetranscribeChoices(clip, models, candidate, ready, pace, enabled, language, chooseLanguage, close, select, transcribe, download, install, waits)
     }
 }
 
@@ -83,7 +83,7 @@ internal fun RetranscribeSheet(clip: Clip, models: List<Model>, candidate: Model
 @Composable
 private fun RetranscribeChoices(clip: Clip, models: List<Model>, candidate: Model?, ready: Set<String>, pace: TranscriptionPace?, enabled: Boolean,
                                  language: String?, chooseLanguage: (String?) -> Unit, close: () -> Unit, select: (Model) -> Unit,
-                                 transcribe: (Model) -> Unit, download: (Model) -> Unit, install: (Model) -> Unit) {
+                                 transcribe: (Model) -> Unit, download: (Model) -> Unit, install: (Model) -> Unit, waits: Boolean) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val installed = candidate?.id in ready
@@ -121,7 +121,7 @@ private fun RetranscribeChoices(clip: Clip, models: List<Model>, candidate: Mode
             candidate?.let { if (installed) transcribe(it) else download(it) }
         }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), colors = cobaltButton()) {
             Text(when {
-                installed -> stringResource(R.string.transcribe)
+                installed -> stringResource(if (waits) R.string.queue_add else R.string.transcribe)
                 candidate != null -> stringResource(R.string.download_model_named, candidate.displayName)
                 else -> stringResource(R.string.choose_model)
             })

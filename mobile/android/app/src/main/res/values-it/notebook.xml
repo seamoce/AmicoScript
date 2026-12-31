@@ -57,7 +57,7 @@
     <string name="choose_model">Scegli un modello</string>
     <string name="transcribing_now">Scrivo…</string>
     <string name="loading_model">Preparo il modello…</string>
-    <string name="transcription_background">Puoi uscire dall’app, ma se la tieni aperta finisce molto prima. Ogni riga scritta è già salvata.</string>
+    <string name="transcription_background">Puoi tornare indietro e fare altro. Se tieni aperta l’app, finisce molto prima.</string>
     <string name="playback_position">%1$s di %2$s</string>
     <string name="playback_seek">Posizione di riproduzione</string>
     <string name="playback_speed">Velocità di riproduzione: %1$s</string>

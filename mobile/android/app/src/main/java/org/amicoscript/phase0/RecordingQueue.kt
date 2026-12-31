@@ -32,21 +32,24 @@ internal data class Waiting(val clip: String, val model: String, val kind: Kind 
     }
 }
 
-/** [waiting] is in order of request. When [paused], the recording the user paused is the first, and nothing starts until they resume. */
-internal data class QueueState(val waiting: List<Waiting> = emptyList(), val paused: Boolean = false) {
+/** [waiting] is in order of request. When [paused], nothing starts until the user resumes. [pausedClip] is the recording that was stopped, the first
+ *  in line. Null once it is taken out. */
+internal data class QueueState(val waiting: List<Waiting> = emptyList(), val paused: Boolean = false, val pausedClip: String? = null) {
+    val unfinished get() = waiting.firstOrNull()?.takeIf { paused && it.clip == pausedClip }
+
     fun encode() = waiting.joinToString("\n") { it.encode() }
 
     /** Asking for the paused recording resumes it. Anything else asked for in the meantime goes in line. */
-    fun startsNow(request: Waiting, running: Boolean) = !running && (!paused || waiting.firstOrNull()?.clip == request.clip)
+    fun startsNow(clip: String, running: Boolean) = !running && (!paused || unfinished?.clip == clip)
 
-    /** Its turn comes by itself, so there is nothing to ask for again. */
-    fun holds(clip: String) = waiting.indexOfFirst { it.clip == clip && it.kind != Waiting.Kind.First }.let { it > 0 || it == 0 && !paused }
+    /** A pause with nothing left to hold is over. */
+    fun settled() = (paused && waiting.isNotEmpty()).let { copy(paused = it, pausedClip = pausedClip.takeIf { clip -> it && waiting.first().clip == clip }) }
 
     companion object {
         /** [old] is the set written up to 0.30, which had no order. */
-        fun decode(saved: String?, old: Set<String>, paused: Boolean): QueueState {
+        fun decode(saved: String?, old: Set<String>, paused: Boolean, pausedClip: String? = null): QueueState {
             val waiting = (saved.orEmpty().split('\n') + old).mapNotNull(Waiting::decode).distinctBy(Waiting::clip)
-            return QueueState(waiting, paused && waiting.isNotEmpty())
+            return QueueState(waiting, paused, pausedClip).settled()
         }
     }
 }
@@ -82,7 +85,7 @@ internal class RecordingQueue(saved: QueueState, private val persist: (QueueStat
     /** Stops the line with [unfinished] in front. It counts even if it cannot be written to disk. */
     @Synchronized fun pause(unfinished: Waiting?) {
         val next = current.value.let {
-            QueueState(listOfNotNull(unfinished) + it.waiting.filterNot { entry -> entry.clip == unfinished?.clip }, paused = true)
+            QueueState(listOfNotNull(unfinished) + it.waiting.filterNot { entry -> entry.clip == unfinished?.clip }, paused = true, pausedClip = unfinished?.clip)
         }
         if (!change { next }) current.value = next
     }
@@ -112,7 +115,7 @@ internal class RecordingQueue(saved: QueueState, private val persist: (QueueStat
     @Synchronized fun forget(entry: Waiting) { change { it.copy(waiting = it.waiting - entry) } }
 
     private fun change(edit: (QueueState) -> QueueState): Boolean {
-        val next = edit(current.value).let { it.copy(paused = it.paused && it.waiting.isNotEmpty()) }
+        val next = edit(current.value).settled()
         if (next == current.value) return true
         if (!persist(next)) return false
         current.value = next
@@ -120,8 +123,14 @@ internal class RecordingQueue(saved: QueueState, private val persist: (QueueStat
     }
 }
 
+/** Null while the recording is still being saved: it is in line before it exists. The draft goes away only after that, so it is read first. */
+internal fun recordingExists(draft: () -> Boolean, clip: () -> Boolean): Boolean? {
+    val saving = draft()
+    return if (clip()) true else if (saving) null else false
+}
+
 /** A resumed run needs the same model setup that began it. */
-internal fun Waiting.useful(clipExists: Boolean, runs: List<Run>, revision: String?): Boolean = clipExists && when (kind) {
+internal fun Waiting.useful(clipExists: Boolean?, runs: List<Run>, revision: String?): Boolean? = if (clipExists != true) clipExists else when (kind) {
     Waiting.Kind.First -> runs.isEmpty()
     Waiting.Kind.New -> true
     Waiting.Kind.Resume -> runs.any { it.id == run && !it.done && it.revision == revision && it.version == CHECKPOINT_VERSION }
@@ -130,8 +139,9 @@ internal fun Waiting.useful(clipExists: Boolean, runs: List<Run>, revision: Stri
 
 internal fun PhaseApp.recordingQueue(): RecordingQueue {
     val prefs = getSharedPreferences("recordings-waiting-for-model", Context.MODE_PRIVATE)
-    val saved = QueueState.decode(prefs.getString("queue", null), prefs.getStringSet("clips", null).orEmpty(), prefs.getBoolean("paused", false))
-    return RecordingQueue(saved) { prefs.edit().putString("queue", it.encode()).putBoolean("paused", it.paused).remove("clips").commit() }
+    val saved = QueueState.decode(prefs.getString("queue", null), prefs.getStringSet("clips", null).orEmpty(), prefs.getBoolean("paused", false),
+        prefs.getString("pausedClip", null))
+    return RecordingQueue(saved) { prefs.edit().putString("queue", it.encode()).putBoolean("paused", it.paused).putString("pausedClip", it.pausedClip).remove("clips").commit() }
 }
 
 /** Write the request before the clip receipt can be published. Never discover recordings by scanning the library. */
@@ -149,19 +159,22 @@ internal fun PhaseApp.saveRecording(draft: String): Clip {
     }
 }
 
-/** Goes on from where the user paused, and then with the rest of the line. */
-internal fun PhaseApp.resumeTranscriptions() { if (canTranscribe) queuedRecordings.resume() }
+/** Goes on from where the user paused, and then with the rest of the line. Nobody is moved. */
+internal fun PhaseApp.resumeTranscriptions() {
+    if (transcription.value != null) return
+    val first = queuedRecordings.state.value.unfinished
+    val id = first?.let(::claimTranscription)
+    if (id == null || startTranscribing(id, first)) queuedRecordings.resume()
+}
 
-/** Starts now, or goes in line behind the transcription that runs. */
-internal fun PhaseApp.transcribe(request: Waiting) {
-    val id = if (queuedRecordings.state.value.startsNow(request, running = !canTranscribe)) claimTranscription(request) else null
-    if (id == null) {
-        if (!queuedRecordings.add(request)) notice(NoticeKind.Error, R.string.service_start_failed)
-        return
-    }
+/** Starts now, or goes in line behind the transcription that runs. True if it went in line. */
+internal fun PhaseApp.transcribe(request: Waiting): Boolean {
+    val id = if (queuedRecordings.state.value.startsNow(request.clip, running = !canTranscribe)) claimTranscription(request) else null
+    if (id == null) return queuedRecordings.add(request).also { if (!it) notice(NoticeKind.Error, R.string.service_start_failed) }
     notices.value = null
     selection.value = Selection(request.clip, request.run)
     if (startTranscribing(id, request)) queuedRecordings.resume()
+    return false
 }
 
 private fun PhaseApp.startTranscribing(id: String, request: Waiting): Boolean =
@@ -172,7 +185,8 @@ private fun PhaseApp.startTranscribing(id: String, request: Waiting): Boolean =
 internal fun PhaseApp.nextWaiting(): Waiting? = runCatching {
     fun model(id: String) = models.items.firstOrNull { it.id == id }
     queuedRecordings.next({ entry ->
-        runCatching { entry.useful(clips.get(entry.clip) != null, journal.runsFor(entry.clip), model(entry.model)?.revision) }.getOrNull()
+        val exists = { recordingExists({ drafts.getPending(entry.clip) != null }, { clips.get(entry.clip) != null }) }
+        runCatching { entry.useful(exists(), journal.runsFor(entry.clip), model(entry.model)?.revision) }.getOrNull()
     }, { key -> model(key)?.let(models::ready) == true })
 }.getOrNull()
 

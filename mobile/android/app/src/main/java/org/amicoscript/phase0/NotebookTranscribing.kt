@@ -50,7 +50,7 @@ private const val BEAT_MS = 50L // Twenty steps a second look smooth here and le
 /** The player before there is anything to play: the wave fills as it is heard, and the text is written underneath. */
 @Composable
 internal fun TranscribingScreen(clip: Clip, waveform: List<Float>, measure: () -> List<Float>, run: Run?, lines: List<Line>, preparing: Boolean,
-                               pausing: Boolean, palette: ReadingPalette, notice: NoticeParts, pause: () -> Unit) {
+                               pausing: Boolean, palette: ReadingPalette, notice: NoticeParts, backEnabled: Boolean, back: () -> Unit, pause: () -> Unit) {
     val wide = phoneLandscape()
     DisposableEffect(notice) { onDispose { notice.clear() } }
     val separating = run?.done == true
@@ -65,7 +65,7 @@ internal fun TranscribingScreen(clip: Clip, waveform: List<Float>, measure: () -
             val reach = if (wide) fieldReach.toPx() else 0f
             drawRect(palette.field, Offset(-reach, 0f), Size(size.width + reach + if (wide) corner else 0f, size.height + maxOf(corner, reach)))
         }, contentAlignment = Alignment.Center) {
-            ListeningPanel(clip, bars, run, preparing, pausing, separating, wide, beat, palette, notice, pause)
+            ListeningPanel(clip, bars, run, preparing, pausing, separating, wide, beat, palette, notice, backEnabled, back, pause)
         }
         Surface(Modifier.noticePart(notice, NoticePart.Transcript), color = palette.canvas, contentColor = palette.ink, shape = RoundedCornerShape(topStart = 28.dp, topEnd = if (wide) 0.dp else 28.dp)) {
             Column(Modifier.fillMaxSize()) {
@@ -95,7 +95,7 @@ private fun rememberBeat(running: Boolean): State<Float?> = produceState<Float?>
 /** Title, time, wave and button sit where the player puts them, so the finished recording opens without a jump. */
 @Composable
 private fun ListeningPanel(clip: Clip, bars: List<Float>, run: Run?, preparing: Boolean, pausing: Boolean, separating: Boolean, wide: Boolean,
-                           beat: State<Float?>, palette: ReadingPalette, notice: NoticeParts, pause: () -> Unit) {
+                           beat: State<Float?>, palette: ReadingPalette, notice: NoticeParts, backEnabled: Boolean, back: () -> Unit, pause: () -> Unit) {
     val committed = run?.completedSeconds ?: 0.0
     val target = (committed / clip.duration).toFloat().coerceIn(0f, 1f)
     val heard by animateFloatAsState(target, tween(900, easing = FastOutSlowInEasing), label = "heard")
@@ -116,11 +116,14 @@ private fun ListeningPanel(clip: Clip, bars: List<Float>, run: Run?, preparing: 
     val position = stringResource(R.string.playback_position, notebookTime(committed), notebookTime(clip.duration))
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         Column(Modifier.fillMaxWidth().then(if (wide) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 8.dp, vertical = 10.dp)) {
-            Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 48.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center) {
-                Text(recordingTitle(clip), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                Text(position, color = palette.onFieldMuted, fontFamily = plexMono, fontSize = 14.sp)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                NotebookIconButton(Glyph.Back, R.string.back, backEnabled, back)
+                Column(Modifier.weight(1f).heightIn(min = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Text(recordingTitle(clip), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                    Text(position, color = palette.onFieldMuted, fontFamily = plexMono, fontSize = 14.sp)
+                }
+                Spacer(Modifier.width(48.dp)) // Where the player has its menu.
             }
             ListeningWave(bars, Color.White, { heard }, part, { beat.value }, !pausing,
                 Modifier.padding(horizontal = 14.dp, vertical = 10.dp).fillMaxWidth().height(64.dp).semantics {

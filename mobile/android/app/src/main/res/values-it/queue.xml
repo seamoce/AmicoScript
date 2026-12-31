@@ -1,0 +1,22 @@
+<resources>
+    <string name="queue">Coda</string>
+    <string name="queue_count">Coda · %1$d</string>
+    <string name="queue_now">Adesso</string>
+    <string name="queue_next">Poi</string>
+    <string name="queue_writing">Trascrivo</string>
+    <string name="queue_paused">In pausa</string>
+    <string name="queue_place_first">In coda, è la prossima</string>
+    <string name="queue_place_second">In coda, è la seconda</string>
+    <string name="queue_place_third">In coda, è la terza</string>
+    <string name="queue_place_number">In coda, è la numero %1$d</string>
+    <string name="queue_add">Metti in coda</string>
+    <string name="queue_remove">Togli dalla coda</string>
+    <string name="queue_other_title">Sto trascrivendo un altro audio</string>
+    <string name="queue_other_detail">È %1$s. Metti in coda questo: comincio appena finisco.</string>
+    <string name="queue_starts_after">Comincio quando finisco %1$s. Intanto puoi ascoltarla.</string>
+    <string name="queue_paused_title">La coda è in pausa</string>
+    <string name="queue_paused_detail">Metti in coda questo: comincio quando riprendi.</string>
+    <string name="queue_starts_on_resume">Comincio quando riprendi la coda.</string>
+    <string name="more_queue">Altre opzioni. C’è una coda di trascrizioni</string>
+    <string name="more_downloading_queue">Altre opzioni. Scaricamento di un modello in corso e c’è una coda di trascrizioni</string>
+</resources>

@@ -8,10 +8,10 @@ internal data class Transcription(val id: String, val clip: String, val model: S
 private val worksAlone = setOf("model", "reader-generate", "reader-install", "app-update", BACKUP_SAVE, BACKUP_RESTORE)
 internal fun sharesWithTranscription(kind: String) = kind !in worksAlone
 
-/** Taking these away would stop the work halfway, or leave the line waiting for nothing. A paused line can wait for its model to come back. */
+/** Taking these away would stop the work halfway, or leave the line waiting for nothing. */
 internal fun modelsInUse(current: Transcription?, queue: QueueState): Set<String> =
     setOfNotNull(current?.model, SPEAKER_MODEL.takeIf { current?.separating == true }) +
-        queue.waiting.filter { !queue.paused && it.kind != Waiting.Kind.First }.map(Waiting::model)
+        queue.waiting.filter { it.kind != Waiting.Kind.First }.map(Waiting::model)
 
 /** The person is looking at this transcription, not at another recording or at another version of the same one. */
 internal fun Transcription.shownBy(selection: Selection) =
@@ -31,20 +31,37 @@ internal fun stopsQueue(reason: String?) = reason != null && reason != RECORDING
 
 /** What a screen needs to show the work, from anywhere in the app. To act on it: [PhaseApp.pauseTranscription],
  *  [resumeTranscriptions] and [RecordingQueue.drop]. */
-internal data class TranscriptionStatus(val current: Current?, /** In order of request. */ val waiting: List<Waiting>,
-                                        /** Nothing starts until the user resumes. The paused recording is the first of [waiting], unless it was taken out. */ val paused: Boolean) {
-    enum class Phase { Preparing, Writing, Separating, Pausing }
-    data class Current(val clip: String, val run: String?, val fraction: Float?, val phase: Phase)
+internal data class TranscriptionStatus(/** At work, or stopped by the pause. */ val current: Current? = null, /** In order of request. */ val waiting: List<Waiting> = emptyList(),
+                                        /** Nothing starts until the user resumes. */ val paused: Boolean = false) {
+    enum class Phase { Preparing, Writing, Separating, Pausing, Paused }
+    data class Current(val clip: String, val run: String?, /** What is saved, once known. */ val fraction: Float?, val phase: Phase) {
+        /** While the model loads or the voices are told apart, a number would say nothing. */
+        val percent get() = fraction.takeIf { phase != Phase.Preparing && phase != Phase.Separating }
+    }
+
+    val size get() = waiting.size + if (current == null) 0 else 1
 
     /** 0 is the next one. Null when it is not in line. */
-    fun place(clip: String): Int? = waiting.indexOfFirst { it.clip == clip }.takeIf { it >= 0 }
+    fun place(clip: String): Int? = if (clip == current?.clip) null else waiting.indexOfFirst { it.clip == clip }.takeIf { it >= 0 }
+
+    /** The version that was stopped opens with its Resume button, even if a newer one exists. */
+    fun opening(selection: Selection) =
+        if (current?.phase == Phase.Paused && current.run != null && selection.clip == current.clip && selection.line == null) selection.copy(run = current.run) else selection
 }
 
-internal fun transcriptionStatus(current: Transcription?, queue: QueueState) = TranscriptionStatus(current?.let {
-    TranscriptionStatus.Current(it.clip, it.run, it.fraction, when {
-        it.pausing -> TranscriptionStatus.Phase.Pausing
-        it.separating -> TranscriptionStatus.Phase.Separating
-        it.fraction == null -> TranscriptionStatus.Phase.Preparing
-        else -> TranscriptionStatus.Phase.Writing
-    })
-}, queue.waiting.filterNot { current?.pausing == true && it.clip == current.clip }, queue.paused)
+/** Whatever still waits for a model to arrive is not in line yet: [ready] has the models that can start. Nor is a recording still being saved, or
+ *  just deleted: [known] has those of the library. [saved] is the version at work, as written so far. */
+internal fun transcriptionStatus(current: Transcription?, queue: QueueState, ready: Set<String>, known: Set<String>, saved: Run? = null): TranscriptionStatus {
+    fun written(run: String?) = saved?.takeIf { it.id == run }?.let { (it.completedSeconds / it.duration).toFloat().coerceIn(0f, 1f) }
+    val now = current?.let {
+        TranscriptionStatus.Current(it.clip, it.run, it.fraction ?: written(it.run), when {
+            it.pausing -> TranscriptionStatus.Phase.Pausing
+            it.separating -> TranscriptionStatus.Phase.Separating
+            it.fraction == null -> TranscriptionStatus.Phase.Preparing
+            else -> TranscriptionStatus.Phase.Writing
+        })
+    } ?: queue.unfinished?.let { TranscriptionStatus.Current(it.clip, it.run, written(it.run), TranscriptionStatus.Phase.Paused) }
+    // What has just begun, or is stopping, is still on disk for a moment.
+    val waiting = queue.waiting.filterNot { it.clip == now?.clip && it.run == now.run || it.clip !in known || it.kind == Waiting.Kind.First && it.model !in ready }
+    return TranscriptionStatus(now, waiting, queue.paused && (current == null || current.pausing))
+}

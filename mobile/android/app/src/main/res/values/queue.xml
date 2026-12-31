@@ -1,0 +1,22 @@
+<resources>
+    <string name="queue">Queue</string>
+    <string name="queue_count">Queue · %1$d</string>
+    <string name="queue_now">Now</string>
+    <string name="queue_next">Next</string>
+    <string name="queue_writing">Transcribing</string>
+    <string name="queue_paused">Paused</string>
+    <string name="queue_place_first">In the queue, it’s next</string>
+    <string name="queue_place_second">In the queue, it’s second</string>
+    <string name="queue_place_third">In the queue, it’s third</string>
+    <string name="queue_place_number">In the queue, it’s number %1$d</string>
+    <string name="queue_add">Add to queue</string>
+    <string name="queue_remove">Remove from queue</string>
+    <string name="queue_other_title">I’m transcribing another audio</string>
+    <string name="queue_other_detail">It’s %1$s. Add this one to the queue: I’ll start as soon as I finish.</string>
+    <string name="queue_starts_after">I’ll start when I finish %1$s. You can listen to it in the meantime.</string>
+    <string name="queue_paused_title">The queue is paused</string>
+    <string name="queue_paused_detail">Add this one to the queue: I’ll start when you resume.</string>
+    <string name="queue_starts_on_resume">I’ll start when you resume the queue.</string>
+    <string name="more_queue">More options. There is a transcription queue</string>
+    <string name="more_downloading_queue">More options. A model is downloading and there is a transcription queue</string>
+</resources>

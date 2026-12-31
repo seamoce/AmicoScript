@@ -25,7 +25,7 @@ internal fun showSaveReview(review: Review, busy: Boolean, modelsOpen: Boolean, 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun SaveReviewSheet(app: PhaseApp, clip: Clip, organization: LibraryOrganization, savedPeople: List<String>?,
-                             review: Review, close: () -> Unit, ready: Boolean, arriving: Boolean, pace: TranscriptionPace?, remaining: Double, transcribe: () -> Unit) {
+                             review: Review, close: () -> Unit, ready: Boolean, /** It goes in line. */ waits: Boolean, arriving: Boolean, pace: TranscriptionPace?, remaining: Double, transcribe: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val current = recordingTitle(clip)
     var title by rememberSaveable(clip.id, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(current, TextRange(current.length))) }
@@ -88,7 +88,7 @@ internal fun SaveReviewSheet(app: PhaseApp, clip: Clip, organization: LibraryOrg
                         Text(stringResource(R.string.not_now))
                     }
                     Button(onClick = { saveThen(transcribe) }, enabled = canSave(), modifier = Modifier.heightIn(min = 52.dp), colors = cobaltButton()) {
-                        Text(stringResource(if (ready) R.string.transcribe else if (arriving) R.string.summary_model_arriving else R.string.choose_model))
+                        Text(stringResource(if (ready && waits) R.string.queue_add else if (ready) R.string.transcribe else if (arriving) R.string.summary_model_arriving else R.string.choose_model))
                     }
                 }
             }

@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -121,7 +122,7 @@ internal fun NotebookLibrary(
     organization: LibraryOrganization, filter: LibraryFilter, onFilter: () -> Unit, onTag: (String) -> Unit, folders: Boolean, onFolders: (Boolean) -> Unit, onPlace: (LibraryPlace?) -> Unit, onOrganize: (Organize) -> Unit,
     picked: List<String>?, onPick: (List<String>?) -> Unit, onRename: (String) -> Unit, onDelete: (List<String>) -> Unit, inView: Boolean,
     tips: TipTargets?, update: UpdateCard?, postponeUpdate: () -> Unit, downloadUpdate: () -> Unit, restartUpdate: () -> Unit,
-    allowSettingsWhileBusy: Boolean = false,
+    allowSettingsWhileBusy: Boolean = false, status: TranscriptionStatus = TranscriptionStatus(), onQueue: () -> Unit = { },
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -186,17 +187,25 @@ internal fun NotebookLibrary(
                 Box(Modifier.tipTarget(tips, Tip.Import, stringResource(R.string.import_audio), act = onImport)) { NotebookIconButton(Glyph.Import, R.string.import_audio, !busy, onImport) }
                 Box {
                     val arriving = if (app != null) modelArriving(app) else null
-                    NotebookIconButton(Glyph.More, if (arriving != null) R.string.more_downloading else R.string.more,
-                        !busy || allowSettingsWhileBusy) { if (app != null) menu = true }
-                    DownloadDot(arriving != null, Modifier.align(Alignment.TopEnd))
-                    NotebookMenu(expanded = menu && (!busy || allowSettingsWhileBusy), onDismissRequest = { menu = false }) {
+                    val queued = status.size > 0
+                    val menuEnabled = !busy || allowSettingsWhileBusy || queued
+                    NotebookIconButton(Glyph.More, when {
+                        arriving != null && queued -> R.string.more_downloading_queue
+                        arriving != null -> R.string.more_downloading
+                        queued -> R.string.more_queue
+                        else -> R.string.more
+                    }, menuEnabled) { if (app != null) menu = true }
+                    DownloadDot(arriving != null || queued, Modifier.align(Alignment.TopEnd))
+                    NotebookMenu(expanded = menu && menuEnabled, onDismissRequest = { menu = false }) {
+                        // It touches no other work, so it opens during that too.
+                        if (queued) NotebookMenuItem(stringResource(R.string.queue_count, status.size)) { menu = false; onQueue() }
                         if (!busy) {
                             // The folders themselves cannot be selected.
                             if (!overview && clips.isNotEmpty()) NotebookMenuItem(stringResource(R.string.select)) { menu = false; onPick(emptyList()) }
                             NotebookMenuItem(stringResource(R.string.manage)) { menu = false; onOrganize(Organize(OrganizeKind.Manage)) }
                             NotebookMenuItem(if (arriving == null) stringResource(R.string.models) else stringResource(R.string.models_arriving, arriving)) { menu = false; onModels() }
                         }
-                        NotebookMenuItem(stringResource(R.string.settings)) { menu = false; onSettings() }
+                        if (!busy || allowSettingsWhileBusy) NotebookMenuItem(stringResource(R.string.settings)) { menu = false; onSettings() }
                         if (!busy && !notificationControls) NotebookMenuItem(stringResource(R.string.notification_controls),
                             onClick = { menu = false; onNotifications() })
                     }
@@ -307,7 +316,7 @@ internal fun NotebookLibrary(
                             modifier = if (group == 0 && index == 0) Modifier.tipTarget(tips, Tip.Select, entry.clip.displayTitle(context, locale),
                                 stringResource(R.string.select)) { onPick(togglePick(picked, id)) } else Modifier,
                         ) { actions, open ->
-                            LibraryRow(entry, entry.clip.displayTitle(context, locale), folder, organization.tags(id), today, locale, busy,
+                            LibraryRow(entry, entry.clip.displayTitle(context, locale), folder, organization.tags(id), today, locale, busy, status,
                                 picked = picked?.contains(id), mark = { mark.value },
                                 pick = { onPick(togglePick(picked, id)) }, open = open, modifier = actions)
                         }
@@ -381,7 +390,7 @@ private fun LibraryUpdateCard(update: UpdateCard?, enabled: Boolean, later: () -
 
 /** One row of a card that spans several list items. */
 @Composable
-private fun LibraryCard(index: Int, last: Int, modifier: Modifier, content: @Composable () -> Unit) {
+internal fun LibraryCard(index: Int, last: Int, modifier: Modifier, content: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val top = if (index == 0) 16.dp else 0.dp
     val bottom = if (index == last) 16.dp else 0.dp
@@ -403,7 +412,7 @@ private fun modelArriving(app: PhaseApp): Int? {
     return percent
 }
 
-/** Sits on the three dots while a model downloads; the menu says how far it is. */
+/** Sits on the three dots while a model downloads or there is a queue; the menu says more. */
 @Composable
 private fun DownloadDot(shown: Boolean, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
@@ -510,7 +519,7 @@ private fun SelectionBar(picked: List<String>, total: Int, enabled: Boolean, cle
 
 /** [picked] is null outside selection, where a tap opens the recording. [mark] goes from 0 to 1 as it gets selected. */
 @Composable
-private fun LibraryRow(entry: LibraryEntry, title: String, folder: String?, tags: List<String>, today: LocalDate, locale: Locale, busy: Boolean,
+private fun LibraryRow(entry: LibraryEntry, title: String, folder: String?, tags: List<String>, today: LocalDate, locale: Locale, busy: Boolean, status: TranscriptionStatus,
                        picked: Boolean?, mark: () -> Float, pick: () -> Unit, open: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val run = entry.run
@@ -544,7 +553,12 @@ private fun LibraryRow(entry: LibraryEntry, title: String, folder: String?, tags
                     }
                 }
             }
-            Text(excerpt, style = MaterialTheme.typography.bodyMedium, color = if (unfinished) colors.tertiary else colors.onSurfaceVariant,
+            val work = status.current?.takeIf { it.clip == entry.clip.id }
+            val place = status.place(entry.clip.id)
+            if (work != null) return@Column WorkProgress(work) // The bar takes the last line, so the row keeps its height.
+            if (place != null) Text(LocalResources.current.placeInLine(place), style = MaterialTheme.typography.bodyMedium, color = colors.primary,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            else Text(excerpt, style = MaterialTheme.typography.bodyMedium, color = if (unfinished) colors.tertiary else colors.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             // An automatic title already says when it was recorded.
             val date = entryDate(entry.clip, today, locale).takeIf { entry.clip.title != null || entry.clip.fileTitle != null }
