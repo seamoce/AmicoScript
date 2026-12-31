@@ -268,6 +268,69 @@ class LibraryBackupTest {
         assertNoStaging(target)
     }
 
+    @Test @Config(shadows = [DiskOs::class, WavExtractor::class])
+    fun aRecordingImportedWhileItsBackupIsUnpackedIsKept() = withLibraries { source, target ->
+        val clip = source.clip()
+        source.oneLine(clip, "From the backup")
+        val archive = source.save()
+        var imported: Clip? = null
+        val result = target.restore(archive, BackupWork {
+            if (it.step == BackupStep.Restoring && imported == null) imported = target.clips.import("Mine.wav", clip.id) { inventedWav().inputStream() }
+        })
+        assertEquals(BackupResult(0, 1), result)
+        assertEquals(listOf(imported), target.clips.list())
+        assertTrue(target.journal.runsFor(clip.id).isEmpty())
+        assertNoStaging(target)
+    }
+
+    @Test @Config(shadows = [DiskOs::class, WavExtractor::class])
+    fun anImportCannotTakeAnIdBetweenTheCheckAndTheRenameOfARestore() = withLibraries { source, target ->
+        val clip = source.clip()
+        val archive = source.save()
+        val input = HeldStream(inventedWav())
+        inBackground { background ->
+            val import = background.submit<Clip> { target.clips.import("Mine.wav", clip.id) { input } }
+            input.awaitRead()
+            // This runs inside the SQLite transaction: the import must be able to finish without it.
+            val disk = BackupDisk(sync = {}, publish = { from, to ->
+                if (to == File(target.clips.root, clip.id)) {
+                    input.release()
+                    assertTrue(failure(import) is IllegalStateException)
+                }
+                move(from, to)
+            })
+            assertEquals(BackupResult(1, 0), LibraryBackup(target.clips, target.journal, disk = disk).restore({ archive.inputStream() }))
+        }
+        assertEquals(clip.sha, target.clips.list().single().sha)
+        assertEquals(listOf(clip.id), target.clips.root.list()!!.toList())
+    }
+
+    @Test @Config(shadows = [DiskOs::class, WavExtractor::class])
+    fun anImportThatEndsAfterTheRestoreReturnsTheRestoredRecording() = withLibraries { source, target ->
+        val clip = source.clip()
+        val archive = source.save()
+        val input = HeldStream(inventedWav())
+        inBackground { background ->
+            val import = background.submit<Clip> { target.clips.import("Mine.wav", clip.id) { input } }
+            input.awaitRead()
+            assertEquals(BackupResult(1, 0), target.restore(archive))
+            input.release()
+            assertEquals(clip.sha, import.soon().sha)
+        }
+        assertEquals(listOf(clip.id), target.clips.root.list()!!.toList())
+    }
+
+    @Test @Config(shadows = [DiskOs::class, WavExtractor::class])
+    fun aRestoreThatStopsBeforeItsIntentGivesTheIdBack() = withLibraries { source, target ->
+        val clip = source.clip()
+        val archive = source.save()
+        val fail = BackupDisk(sync = {}, publish = { _, to -> if (to.name == "publish.txt") throw IOException("Simulated") else error("Too late") })
+        assertThrows(IOException::class.java) { LibraryBackup(target.clips, target.journal, disk = fail).restore({ archive.inputStream() }) }
+        val imported = target.clips.import("Mine.wav", clip.id) { inventedWav().inputStream() }
+        assertEquals(listOf(imported), target.clips.list())
+        assertNoStaging(target)
+    }
+
     private fun assertNoStaging(library: Library) {
         assertFalse(File(library.clips.root, ".library-restore").exists())
         assertFalse(File(library.clips.root, ".library-save").exists())

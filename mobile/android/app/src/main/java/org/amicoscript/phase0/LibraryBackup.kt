@@ -189,6 +189,7 @@ internal class LibraryBackup(private val clips: Clips, private val journal: Jour
         work.active()
         val stage = File(clips.root, STAGING)
         check(stage.mkdir())
+        var reserved = emptySet<String>()
         try {
             disk.sync(clips.root)
             val archive = File(stage, "incoming.zip")
@@ -205,18 +206,20 @@ internal class LibraryBackup(private val clips: Clips, private val journal: Jour
                 }
             } }
             val token = UUID.randomUUID().toString()
-            val (manifest, added) = checkedInput {
+            val (manifest, staged) = checkedInput {
                 BackupZipReader(archive, seal, work::active).use { zip -> zip.manifest to stageRecordings(zip, stage, work) }
             }
             // No restore is visible or durable yet. Reclaim space before starting the SQLite transaction.
             check(archive.delete())
+            // The intent lets recovery delete these IDs. Reserve them first, so none can be a recording imported meanwhile.
+            // They stay hidden until the transaction has committed. Readers of existing clips stay free.
+            reserved = clips.reserveForBackup(staged.map(BackupRecording::id))
+            val added = staged.filter { it.id in reserved }
             if (added.isNotEmpty()) {
                 val intent = File(stage, "publishing")
                 disk.write(intent) { it.write((listOf(token) + added.map(BackupRecording::id)).joinToString("\n").encodeToByteArray()) }
                 disk.publish(intent, File(stage, INTENT))
             }
-            // Hide only the new IDs until the transaction has committed. Readers of existing clips stay free.
-            clips.hideIncompleteBackup(added.map(BackupRecording::id))
             journal.restoreBackup(token.takeIf { added.isNotEmpty() }, manifest.folders, work::active) { accept, acceptRun ->
                 val folderIds = manifest.folders.map(Folder::id).toSet()
                 for ((id, runs) in added) {
@@ -249,6 +252,7 @@ internal class LibraryBackup(private val clips: Clips, private val journal: Jour
             return BackupResult(added.size, manifest.recordings.size - added.size)
         } finally {
             recoverLibraryBackup(clips, { journal }, disk)
+            clips.forgetIncompleteBackup(reserved) // Also when it stopped before the intent.
         }
     }
 

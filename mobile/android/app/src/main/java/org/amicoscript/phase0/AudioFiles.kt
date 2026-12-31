@@ -54,13 +54,20 @@ internal class Clips(internal val root: File) {
     // If filesystem recovery itself fails, never show recordings whose restore did not commit.
     private val backupHidden = mutableSetOf<String>()
     @Synchronized fun hideIncompleteBackup(ids: Collection<String>) { backupHidden.addAll(ids) }
+    /** Take the IDs a restore will publish. Until it gives them back, no import can publish them.
+     *  Leaves out any that appeared meanwhile, or that wait for [resolvePrepared]. */
+    @Synchronized fun reserveForBackup(ids: Collection<String>): Set<String> =
+        ids.filter { !File(root, it).exists() && !isRemovalPending(it) && !preparedPath(it).exists() }.toSet().also(backupHidden::addAll)
     @Synchronized fun forgetIncompleteBackup(ids: Collection<String>) { backupHidden.removeAll(ids.toSet()) }
+    /** One import at a time for each ID. A removal revokes the claim, so an import still running cannot bring the recording back. */
+    private val importing = mutableMapOf<String, Any>()
     init { check(root.mkdirs() || root.isDirectory) }
     private fun valid(id: String) = runCatching { UUID.fromString(id).toString() }.getOrNull() == id
     private fun removalPath(id: String): File {
         require(valid(id))
         return File(root, ".remove-$id")
     }
+    /** Only at launch, before anyone else can reach these clips: it would also delete the staging of a running import. */
     fun cleanStaging() { root.listFiles()?.filter { it.name.startsWith(".import-") }?.forEach { it.deleteRecursively() } }
     fun pendingRemovals(): List<String> = root.listFiles().orEmpty().filter { it.name.startsWith(".remove-") }
         .map { it.name.removePrefix(".remove-") }.filter(::valid)
@@ -68,6 +75,7 @@ internal class Clips(internal val root: File) {
 
     /** The rename is the durable deletion receipt. Until cleanup, the original is no longer visible. */
     @Synchronized fun hideForRemoval(id: String) {
+        importing.remove(id)
         val pending = removalPath(id)
         val source = File(root, id)
         if (source.exists()) {
@@ -123,7 +131,8 @@ internal class Clips(internal val root: File) {
         val bytes = waveBytes(clip.pcm, clip.frames)
         synchronized(this) {
             val dir = File(root, clip.id)
-            if (dir.isDirectory) runCatching {
+            runCatching {
+                if (get(clip.id)?.sha != clip.sha) return@runCatching // Removed, or replaced, while it was being measured.
                 val modified = dir.lastModified()
                 val stage = File(root, ".import-${UUID.randomUUID()}")
                 try { stage.writeBytes(bytes); stage.publish(File(dir, WAVE_FILE)) } finally { stage.delete() }
@@ -147,7 +156,7 @@ internal class Clips(internal val root: File) {
                   cancellation: ImportCancellation = ImportCancellation(),
                   onName: (String) -> Unit = {}, onProgress: (ImportPhase) -> Unit = {}): Clip {
         require(uri.scheme == ContentResolver.SCHEME_CONTENT)
-        val metadata = runCatching { resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+        fun query(vararg columns: String) = runCatching { resolver.query(uri, columns,
             null, null, null, cancellation.signal)?.use { cursor ->
             if (!cursor.moveToFirst()) null else {
                 val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
@@ -156,20 +165,28 @@ internal class Clips(internal val root: File) {
                     (if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex).takeIf { it > 0 } else null)
             }
         } }.getOrNull()
+        val metadata = query(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
         cancellation.check()
-        val name = metadata?.first.orEmpty().filterNot(Char::isISOControl).take(100).ifBlank { fallbackName }
+        // Some providers refuse the whole query because of the size.
+        val displayName = metadata?.first ?: query(OpenableColumns.DISPLAY_NAME)?.first
+        cancellation.check()
+        val name = displayName.orEmpty().filterNot(Char::isISOControl).take(100).ifBlank { fallbackName }
         onName(name)
         return import(name, null, System.currentTimeMillis(), null, cancellation, metadata?.second, onProgress) {
             requireNotNull(resolver.openAssetFileDescriptor(uri, "r", cancellation.signal)).createInputStream()
         }
     }
 
-    @Synchronized fun import(name: String, id: String? = null, createdAt: Long = System.currentTimeMillis(),
-                             cancellation: ImportCancellation = ImportCancellation(), onProgress: (ImportPhase) -> Unit = {},
-                             input: () -> InputStream): Clip =
+    fun import(name: String, id: String? = null, createdAt: Long = System.currentTimeMillis(),
+               cancellation: ImportCancellation = ImportCancellation(), onProgress: (ImportPhase) -> Unit = {},
+               input: () -> InputStream): Clip =
         import(name, id, createdAt, null, cancellation, null, onProgress, input)
 
-    /** Keep audio hidden until the caller has committed its matching transcript. */
+    /**
+     * Keep audio hidden until the caller has committed its matching transcript. The bundled audio is short, so this holds the
+     * monitor throughout: [resolvePrepared] can never meet a half-written folder. [prepare] may lock SQLite under the monitor,
+     * so never enter the monitor from inside a SQLite transaction.
+     */
     @Synchronized fun importPrepared(name: String, id: String, prepare: (Clip) -> Unit, input: () -> InputStream): Clip =
         import(name, id, System.currentTimeMillis(), prepare, ImportCancellation(), null, {}, input)
 
@@ -184,15 +201,34 @@ internal class Clips(internal val root: File) {
         if (committed) stage.publish(File(root, id)) else check(stage.deleteRecursively())
     }
 
-    @Synchronized private fun import(name: String, id: String?, createdAt: Long, prepare: ((Clip) -> Unit)?,
-                                     cancellation: ImportCancellation, size: Long?, progress: (ImportPhase) -> Unit,
-                                     input: () -> InputStream): Clip {
-        id?.let {
-            check(!isRemovalPending(it))
-            get(it)?.let { existing -> return existing }
-        }
-        val start = SystemClock.elapsedRealtime()
+    /** A removal or a restore in progress owns its ID. */
+    private fun existing(id: String): Clip? {
+        check(!isRemovalPending(id) && id !in backupHidden)
+        return get(id)
+    }
+
+    private fun import(name: String, id: String?, createdAt: Long, prepare: ((Clip) -> Unit)?,
+                       cancellation: ImportCancellation, size: Long?, progress: (ImportPhase) -> Unit,
+                       input: () -> InputStream): Clip {
         val clipID = id ?: UUID.randomUUID().toString()
+        val claim = Any()
+        synchronized(this) {
+            while (clipID in importing) {
+                cancellation.check()
+                @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN") (this as Object).wait(100) // Frees the monitor; short, to notice a cancel.
+            }
+            existing(clipID)?.let { return it }
+            importing[clipID] = claim
+        }
+        try { return stageAndPublish(name, id, clipID, claim, createdAt, prepare, cancellation, size, progress, input) }
+        finally { synchronized(this) { importing.remove(clipID, claim) } }
+    }
+
+    /** Prepare the audio in a private folder without the monitor, then check everything again and publish under it. */
+    private fun stageAndPublish(name: String, id: String?, clipID: String, claim: Any, createdAt: Long, prepare: ((Clip) -> Unit)?,
+                                cancellation: ImportCancellation, size: Long?, progress: (ImportPhase) -> Unit,
+                                input: () -> InputStream): Clip {
+        val start = SystemClock.elapsedRealtime()
         val stage = if (prepare == null) File(root, ".import-${UUID.randomUUID()}") else preparedPath(clipID)
         check(stage.mkdir())
         var needsResolution = false
@@ -223,7 +259,8 @@ internal class Clips(internal val root: File) {
             }
             cancellation.check()
             val digest = hash.digest().hex()
-            if (id == null) list().firstOrNull { it.sha == digest }?.let { return it }
+            fun sameAudio() = if (id == null) list().firstOrNull { it.sha == digest } else null
+            sameAudio()?.let { return it }
             val frames = normalize(source, File(stage, "mono16.pcm"), cancellation, progress)
             progress(ImportPhase.Finishing)
             cancellation.check()
@@ -234,14 +271,19 @@ internal class Clips(internal val root: File) {
                 .put("createdAt", createdAt)
             FileOutputStream(File(stage, "receipt.json")).use { it.write(manifest.toString().encodeToByteArray()); it.fd.sync() }
             syncDir(stage)
-            if (prepare != null) {
-                syncDir(root) // The staged name must survive before the journal can commit.
-                needsResolution = true
-                prepare(read(clipID, stage))
+            synchronized(this) {
+                cancellation.check()
+                check(importing[clipID] === claim) // Otherwise removed while it was being prepared.
+                (existing(clipID) ?: sameAudio())?.let { return it }
+                cancellation.check() // The last chance to cancel.
+                if (prepare != null) {
+                    syncDir(root) // The staged name must survive before the journal can commit.
+                    needsResolution = true
+                    prepare(read(clipID, stage))
+                }
+                stage.publish(File(root, clipID))
+                return requireNotNull(get(clipID))
             }
-            cancellation.check()
-            stage.publish(File(root, clipID))
-            return requireNotNull(get(clipID))
         } finally { if (!needsResolution) stage.deleteRecursively() }
     }
 }
