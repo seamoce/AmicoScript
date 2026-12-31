@@ -19,7 +19,9 @@ constexpr size_t kRate = 16000, kFrame = 320; // 20 ms
 inline const std::vector<std::string> kLanguages{"en", "it", "es", "pt"}; // all the recognizer has
 
 struct Word { std::string text; double start, end; };
-struct Result { std::vector<Word> words; std::string language; int rescued = 0; };
+/** Seconds of voice long enough to name a language, and those clearly in one the recognizer does not have. */
+struct Heard { double seconds = 0; std::vector<std::pair<std::string, double>> unknown; };
+struct Result { std::vector<Word> words; std::string language; int rescued = 0; Heard heard; };
 struct Cancelled : std::exception {};
 
 /** The words of one tinyasr_file_next array: {"text","start","end"}, times relative to the audio given. */
@@ -80,7 +82,7 @@ public:
             if (known == seconds.end()) seconds.emplace_back(code, spoken); else known->second += spoken;
             result.words.insert(result.words.end(), std::make_move_iterator(words.begin()), std::make_move_iterator(words.end()));
         };
-        const auto spans = runs();
+        const auto spans = runs(result.heard);
         for (const auto &run : spans) keep(run.language, decode(run.start * kFrame, std::min(size, run.end * kFrame), run.language));
         sort(result.words);
         for (const auto &[from, to] : silentSpeech(result.words)) {
@@ -99,6 +101,9 @@ private:
     static constexpr size_t kPause = 15, kShort = 125, kNear = 50, kPad = 10;
     static constexpr double kGap = 1.0, kGapSpeech = .5;
     static constexpr float kSure = .7f;
+    // Under three seconds of voice the detector often takes Italian or Spanish for something else.
+    static constexpr double kNameable = 3;
+    static constexpr float kCovered = .1f, kNamed = .5f;
 
     const tinyasr_models *models;
     const TinylidModel *lid;
@@ -139,6 +144,30 @@ private:
         return tinylid_detect(lid, pcm + from, to - from, candidates.c_str(), code, sizeof code, &p) == 1 ? Guess{code, p} : Guess{};
     }
 
+    /** detect() always answers with one of ours, whatever is spoken. This asks among all the languages it can name. */
+    void weigh(size_t from, size_t to, Heard &total) const {
+        if (to - from < kNameable * kRate) return;
+        check();
+        std::vector<float> speech(to - from);
+        const auto voiced = tinylid_speech(lid, pcm + from, to - from, speech.data());
+        if (voiced < static_cast<int64_t>(kNameable * kRate)) return;
+        const double seconds = static_cast<double>(voiced) / kRate;
+        total.seconds += seconds;
+        std::vector<float> odds(tinylid_num_languages(lid));
+        if (tinylid_predict_parallel(lid, speech.data(), voiced, kRate, 0, odds.data()) != 0) return;
+        float covered = 0;
+        size_t top = 0;
+        for (size_t i = 0; i < odds.size(); ++i) {
+            const std::string code = tinylid_language(lid, i);
+            if (std::find(kLanguages.begin(), kLanguages.end(), code) != kLanguages.end()) covered += odds[i];
+            if (odds[i] > odds[top]) top = i;
+        }
+        const std::string code = tinylid_language(lid, top);
+        if (covered >= kCovered || odds[top] < kNamed || code == "other" || code == "nospeech") return;
+        auto at = std::find_if(total.unknown.begin(), total.unknown.end(), [&](const auto &u) { return u.first == code; });
+        if (at == total.unknown.end()) total.unknown.emplace_back(code, seconds); else at->second += seconds;
+    }
+
     bool known(const std::string &language) const { return std::find(heard.begin(), heard.end(), language) != heard.end(); }
 
     /**
@@ -157,7 +186,7 @@ private:
     }
 
     /** Neighbouring phrases in the same language, padded into the pauses around them. */
-    std::vector<Phrase> runs() {
+    std::vector<Phrase> runs(Heard &total) {
         std::vector<float> level(frames);
         for (size_t i = 0; i < frames; ++i) {
             double sum = 0;
@@ -185,6 +214,7 @@ private:
             guesses.push_back(detect(from(p), to(p), kLanguages));
             const auto &found = guesses.back();
             if (found.p >= kSure && !known(found.language)) heard.push_back(found.language);
+            if (!found.language.empty()) weigh(from(p), to(p), total);
         }
         std::vector<Phrase> out;
         for (size_t i = 0; i < phrases.size(); ++i) {

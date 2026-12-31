@@ -76,6 +76,11 @@
     <string name="later">Più tardi</string>
     <string name="retry">Riprova</string>
     <string name="transcribe_again">Trascrivi di nuovo</string>
+    <string name="language_notice_some">Qui si parla anche %1$s</string>
+    <string name="language_notice_some_detail">TinyASR non conosce questa lingua. In quei punti il testo può essere sbagliato o mancare.</string>
+    <string name="language_notice_most">Questo audio sembra in %1$s</string>
+    <string name="language_notice_most_detail">TinyASR non conosce questa lingua, quindi il testo non è affidabile.</string>
+    <string name="language_notice_action">Prova un altro modello</string>
     <string name="model_invite_title">Ci sono troppi errori?</string>
     <string name="model_invite_detail">Prova un altro modello o scegli la lingua dell’audio. Il testo che hai ora resta salvato.</string>
     <string name="model_invite_dismiss">Va bene così</string>

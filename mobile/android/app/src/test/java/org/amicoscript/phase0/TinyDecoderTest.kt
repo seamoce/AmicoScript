@@ -6,12 +6,14 @@ import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 
 class TinyDecoderTest {
-    private fun packed(language: String, vararg words: Triple<String, Int, Int>): ByteArray {
+    private fun packed(language: String, vararg words: Triple<String, Int, Int>, voice: Int = 0, unknown: Map<String, Int> = emptyMap()): ByteArray {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).run {
             fun text(value: String) = value.encodeToByteArray().let { writeInt(it.size); write(it) }
             text(language); writeInt(0); writeInt(words.size)
             for ((word, start, end) in words) { writeInt(start); writeInt(end); text(word) }
+            writeInt(voice); writeInt(unknown.size)
+            for ((code, millis) in unknown) { text(code); writeInt(millis) }
         }
         return bytes.toByteArray()
     }
@@ -21,6 +23,12 @@ class TinyDecoderTest {
         assertEquals("it", decoded.language)
         assertEquals(listOf("Perché no?", "Certo."), decoded.lines.map { it.text })
         assertEquals(Word("Certo.", 2.3, 2.7), decoded.lines[1].words.single())
+    }
+
+    @Test fun readsTheVoiceInLanguagesTheModelDoesNotHave() {
+        val decoded = tinyDecoded(packed("it", voice = 20_500, unknown = mapOf("fr" to 9_250)))
+        assertEquals(HeardVoice(20.5, mapOf("fr" to 9.25)), decoded.voice)
+        assertTrue(decoded.lines.isEmpty())
     }
 
     @Test fun silenceHasNoLinesAndNoLanguage() = assertEquals(Decoded(emptyList(), null), tinyDecoded(packed("")))

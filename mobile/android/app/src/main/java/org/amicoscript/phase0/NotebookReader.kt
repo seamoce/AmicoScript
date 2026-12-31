@@ -73,7 +73,7 @@ internal data class ReaderNoteActions(val notes: ReaderNotes, val summarize: (()
 internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, continued: Boolean, arrival: () -> Float, run: String?, lines: List<Line>, moments: List<Moment>, tags: List<String>, editTags: () -> Unit, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
                             onBack: () -> Unit, sheet: ReaderSheet, playbackBottom: Dp, onExport: (() -> Unit)?, reportError: () -> Unit,
                             menuItems: @Composable (close: () -> Unit) -> Unit, controls: (@Composable () -> Unit)?,
-                            noteActions: ReaderNoteActions?, speakerActions: ReaderSpeakerActions?, invite: ReaderInvite? = null, firstTab: ReaderTab = ReaderTab.Transcript, tips: TipTargets? = null,
+                            noteActions: ReaderNoteActions?, speakerActions: ReaderSpeakerActions?, invite: ReaderInvite? = null, /** Before the text, which may be wrong. */ notice: ReaderInvite? = null, firstTab: ReaderTab = ReaderTab.Transcript, tips: TipTargets? = null,
                             /** The first pinch that leaves a part of the recording on screen. */ onZoomed: () -> Unit = {}) {
     val context = LocalContext.current
     val labels = speakerActions?.labels
@@ -122,8 +122,9 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
     val span = remember(times, zoom.part) { times.inside(zoom.part) }
     val shown = remember(lines, span) { lines.subList(span.first, span.last + 1) }
     val title = noteActions?.notes?.title
-    val titleIndex = 1 + if (voicesToConfirm != null) 1 else 0 // The tags come first.
-    val skip = titleIndex + (if (title != null) 1 else 0) + (if (controls != null) 1 else 0)
+    val noticeIndex = 1 + if (voicesToConfirm != null) 1 else 0 // The tags come first.
+    val suggestionIndex = noticeIndex + if (notice != null) 1 else 0
+    val skip = suggestionIndex + (if (title != null) 1 else 0) + (if (controls != null) 1 else 0)
     var revealSuggestion by remember { mutableStateOf(false) }
     LaunchedEffect(title) {
         // The operation slot can clear before the updated journal snapshot arrives.
@@ -131,7 +132,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
             revealSuggestion = false
             if (tab == ReaderTab.Transcript) {
                 following = false
-                list.requestScrollToItem(titleIndex)
+                list.requestScrollToItem(suggestionIndex)
             }
         }
     }
@@ -338,7 +339,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                                 closeFind()
                                 selectTab(ReaderTab.Transcript)
                                 if (title == null) { revealSuggestion = true; suggest() }
-                                else { following = false; list.requestScrollToItem(titleIndex) }
+                                else { following = false; list.requestScrollToItem(suggestionIndex) }
                             }
                         }
                         if (noteActions != null) NotebookMenuItem(
@@ -400,6 +401,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottom)) {
                                 item(key = "tags") { ReaderTags(tags, palette, enabled, edit = editTags) }
                                 if (voicesToConfirm != null) item(key = "voices") { ReaderVoicesChip(voicesToConfirm, enabled, ::review) }
+                                if (notice != null) item(key = "notice") { ReaderInviteCard(notice, enabled, Modifier.animateItem().padding(vertical = 8.dp)) }
                                 if (title != null) item(key = "suggested-title") {
                                     Box(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
                                         SuggestedTitleCard(title, enabled, { noteActions.acceptTitle(title) }, { noteActions.editTitle(title) }, noteActions.dismissTitle)

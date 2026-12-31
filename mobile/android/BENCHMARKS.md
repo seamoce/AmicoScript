@@ -30,6 +30,8 @@ La release 0.26 installata via USB sullo stesso Redmi ha scelto `dotprod` da sol
 - **Verificato:** pausa e ripresa identiche alla corsa intera sui primi tre file (Redmi; il file da 78 s anche su emulatore), testo identico al Mac su tre finestre, annullamento, lingua scelta a mano, download dall’app (emulatore).
 - **Non provati o non risolti:** conversazione bilingue vera, uso a batteria e consumo, un’ora nell’app, un secondo telefono, CPU senza `dotprod`, spagnolo e portoghese. Una lingua fuori dalle quattro viene trascritta male senza avviso. Un errore interno della libreria (`panic=abort`) chiude l’app. Con voci molto basse perde quasi tutto (VoLIP: 563 errori su 613; Base 594).
 
+- **Avviso per le lingue sconosciute:** tinylid nomina la lingua dei tratti con almeno 3 s di voce; l’avviso compare da 8 s nella stessa lingua. Sul Mac, file con 18 frasi FLEURS per lingua: riconosciuti francese, tedesco, catalano, rumeno, russo e cinese, nessun avviso per italiano, inglese, spagnolo e portoghese. Con due sole frasi estranee in un audio italiano: 14,7 s di francese, 16,4 di tedesco, 28 di catalano. Errore massimo sulle voci reali di controllo: 3,4 s. Redmi 10, servizio reale: 135 s di audio in 31,0 s (27,0 prima dell’avviso, una prova ciascuno), 78 s in 8,4 s (8,2), testo identico.
+
 Strumenti e audio in `~/dev/agents/scratch/amicoscript-tinyasr/`. Il test ripetibile è `TinyPipelineTest`, con `-e tinyInput <cartella>`.
 
 ## Cohere Transcribe 2 Nano — motore opzionale, non raccomandato

@@ -50,7 +50,7 @@ internal class ReaderInvite(val title: String, val detail: String, val action: S
 internal fun showModelInvite(run: Run?, versions: Int, hasSpeech: Boolean, models: List<String>, answered: Boolean) =
     !answered && run != null && !run.isExample && run.done && hasSpeech && versions == 1 && models.any { it != run.model }
 
-/** After the last line, where it moves nothing and the text has been read. */
+/** An invite comes after the last line, where it moves nothing and the text has been read. A notice about the text comes before it. */
 @Composable
 internal fun ReaderInviteCard(invite: ReaderInvite, enabled: Boolean, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme

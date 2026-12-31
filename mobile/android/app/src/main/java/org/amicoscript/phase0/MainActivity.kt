@@ -168,7 +168,7 @@ private data class Snapshot(val selection: Selection = Selection(), val models: 
                             val clip: Clip? = null, val runs: List<Run> = emptyList(), val run: Run? = null, val lines: List<Line> = emptyList(),
                             val readerModelReady: Boolean = false, val readerModelInstalled: Boolean = false, val readerModelRemovable: Boolean = false, val readerModelUnsupported: Int? = null,
                             val notes: ReaderNotes = ReaderNotes(), val people: List<String>? = null,
-                            val speakers: SpeakerLabels? = null, val moments: List<Moment> = emptyList(), val waveform: List<Float> = emptyList(),
+                            val speakers: SpeakerLabels? = null, val uncovered: UncoveredLanguage? = null, val moments: List<Moment> = emptyList(), val waveform: List<Float> = emptyList(),
                             val exampleEligible: Boolean = false, val loaded: Boolean = false, val loadFailed: Boolean = false)
 
 /** Reads the animation on its own, so changing the icons never recomposes the screen halfway through it. */
@@ -288,7 +288,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     packs = packs, freeModelSpace = models.freeBytes(), paces = paces,
                     clips = clips, drafts = app.drafts.pending(), organization = app.journal.organization.snapshot(), clip = clip, runs = runs, run = run,
                     lines = run?.let { app.journal.lines(it.id) }.orEmpty(),
-                    people = clip?.let { app.journal.people(it.id) }, speakers = run?.let { app.journal.speakers(it.id) },
+                    people = clip?.let { app.journal.people(it.id) }, speakers = run?.let { app.journal.speakers(it.id) }, uncovered = run?.let(app.journal::uncoveredLanguage),
                     moments = clip?.let { app.journal.moments(it.id) }.orEmpty(), waveform = clip?.let(app.clips::waveform).orEmpty(),
                     readerModelReady = app.readerModel.ready, readerModelInstalled = app.readerModel.installed, readerModelRemovable = app.readerModel.removable, readerModelUnsupported = app.readerModel.unsupportedReason,
                     notes = run?.takeIf(Run::done)?.let { app.journal.readerNotes(it.id) } ?: ReaderNotes(),
@@ -454,6 +454,13 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     fun tryAnotherModel(clip: Clip, run: Run) {
         answerInvite()
         repeat.open(clip.id, recommendedModel?.id?.takeIf { it != run.model && recommendedModel.guide == ModelGuide.Parakeet })
+    }
+    fun tryModelFor(clip: Clip, language: String) = repeat.open(clip.id, modelReading(language, transcriptionModels.map(Model::id), roomy = recommendedModel?.guide == ModelGuide.Parakeet))
+    fun closeLanguageNotice(run: Run) {
+        app.main.launch {
+            withContext(Dispatchers.IO) { runCatching { app.journal.closeLanguageNotice(run.id) } }
+            app.changed()
+        }
     }
     LaunchedEffect(wanted.clip) { if (wanted.clip != summaryClip) summaryClip = null }
     fun answerVoicesInvite() {
@@ -914,9 +921,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 sheet = readerSheet, playbackBottom = playbackBottom, noteActions = noteActions, speakerActions = speakerActions,
                                 tips = tips.targets,
                                 onZoomed = { preferences.markTipUsed(Tip.Pinch); tips.close() },
+                                notice = if (run == null) null else state.uncovered?.let { languageNotice(it, { tryModelFor(clip, it.code) }) { closeLanguageNotice(run) } },
                                 // One question at a time.
                                 invite = when {
-                                    run == null -> null
+                                    run == null || state.uncovered != null -> null
                                     showVoicesInvite(run, hasSpeech, state.speakers, state.people.orEmpty(), voicesInviteAnswered) ->
                                         ReaderInvite(stringResource(R.string.voices_invite_title),
                                             stringResource(R.string.voices_invite_detail, remember(state.people) { ListFormatter.getInstance().format(state.people.orEmpty()) }),
@@ -940,7 +948,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     }
                                     NotebookMenuItem(stringResource(R.string.models)) { dismiss(); setup = true }
                                     NotebookMenuItem(stringResource(R.string.delete_recording)) { dismiss(); libraryDialogs.deleteIDs = listOf(clip.id) }
-                                }, controls = if (run?.done == true && state.runs.size == 1 && lines.isNotEmpty()) null else ({
+                                }, controls = if (run?.done == true && state.runs.size == 1 && (lines.isNotEmpty() || state.uncovered != null)) null else ({
                                     if (run != null && !run.done) Text(stringResource(R.string.saved_through, notebookTime(run.completedSeconds)))
                                     if (run?.done == false && !resumable) Text(stringResource(R.string.version_cannot_resume))
                                     if (run?.done == true && lines.isEmpty()) Text(stringResource(R.string.no_speech))

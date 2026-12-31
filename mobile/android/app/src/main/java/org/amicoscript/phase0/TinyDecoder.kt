@@ -35,5 +35,8 @@ internal fun tinyDecoded(bytes: ByteArray): Decoded = DataInputStream(bytes.inpu
         val end = reader.readInt() / 1000.0
         Word(string().trim(), start, maxOf(start, end))
     }.filter { it.word.isNotEmpty() }
-    Decoded(if (words.isEmpty()) emptyList() else spokenLines(words.joinToString(" ") { it.word }, words), language)
+    val seconds = reader.readInt() / 1000.0
+    val unknown = List(reader.readInt().also { check(it in 0..4096) }) { string() to reader.readInt() / 1000.0 }.toMap()
+    Decoded(if (words.isEmpty()) emptyList() else spokenLines(words.joinToString(" ") { it.word }, words), language,
+        HeardVoice(seconds, unknown).takeIf { seconds > 0 })
 }

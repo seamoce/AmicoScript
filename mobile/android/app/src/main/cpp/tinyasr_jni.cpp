@@ -70,7 +70,7 @@ Java_org_amicoscript_phase0_TinyNative_open(JNIEnv *env, jobject, jstring asr, j
     } catch (const std::exception &error) { fail(env, error.what()); return 0; }
 }
 
-/** Language, how many stretches needed a second reading, then the words: start and end in milliseconds, text. Null after cancel. */
+/** Language, how many stretches needed a second reading, the words (start and end in milliseconds, text), then the voice heard. Null after cancel. */
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_org_amicoscript_phase0_TinyNative_decode(JNIEnv *env, jobject, jlong handle, jfloatArray input) {
     auto &s = *reinterpret_cast<Session *>(handle);
@@ -86,6 +86,12 @@ Java_org_amicoscript_phase0_TinyNative_decode(JNIEnv *env, jobject, jlong handle
             out.number(static_cast<int32_t>(std::lround(word.start * 1000)));
             out.number(static_cast<int32_t>(std::lround(word.end * 1000)));
             out.text(word.text);
+        }
+        out.number(static_cast<int32_t>(std::lround(result.heard.seconds * 1000)));
+        out.number(static_cast<int32_t>(result.heard.unknown.size()));
+        for (const auto &[code, seconds] : result.heard.unknown) {
+            out.text(code);
+            out.number(static_cast<int32_t>(std::lround(seconds * 1000)));
         }
         auto array = env->NewByteArray(static_cast<jsize>(out.data.size()));
         if (array) env->SetByteArrayRegion(array, 0, static_cast<jsize>(out.data.size()), out.data.data());

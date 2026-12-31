@@ -53,6 +53,8 @@ internal class Journal(private val file: File) : AutoCloseable {
         db.execSQL("CREATE TABLE IF NOT EXISTS reader_notes(run TEXT PRIMARY KEY, edit INTEGER NOT NULL DEFAULT 0, summary TEXT, title TEXT, declined INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE IF NOT EXISTS clip_people(clip TEXT PRIMARY KEY NOT NULL, names TEXT NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS run_speakers(run TEXT PRIMARY KEY NOT NULL, labels TEXT NOT NULL, updated INTEGER NOT NULL)")
+        // Transcripts whose language notice was closed. Not in backups: on another phone it may show once more.
+        db.execSQL("CREATE TABLE IF NOT EXISTS language_notice_closed(run TEXT PRIMARY KEY NOT NULL)")
         // Totals of the windows processed with the app visible. Runs from before this table get theirs on first read.
         db.execSQL("CREATE TABLE IF NOT EXISTS run_pace(run TEXT PRIMARY KEY NOT NULL, audio REAL NOT NULL, seconds REAL NOT NULL)")
         // Bookmarks and notes belong to the clip, by audio time, so a new run or a correction keeps them.
@@ -147,6 +149,13 @@ internal class Journal(private val file: File) : AutoCloseable {
         buildList { while (c.moveToNext()) add(JSONObject(c.getString(0))) }
     }
     private fun originalLines(run: String) = checkpoints(run).flatMap { it.getJSONArray("segments").list { row -> row.line() } }
+    /** Null when there is nothing to say, or the user closed the notice. */
+    fun uncoveredLanguage(run: Run): UncoveredLanguage? {
+        if (!run.done || run.model != ModelGuide.Tiny.id) return null
+        if (db.rawQuery("SELECT 1 FROM language_notice_closed WHERE run=?", arrayOf(run.id)).use { it.moveToFirst() }) return null
+        return uncoveredLanguage(checkpoints(run.id).mapNotNull { it.optJSONObject("voice")?.let { voice -> runCatching { HeardVoice.of(voice) }.getOrNull() } }.reduceOrNull(HeardVoice::plus))
+    }
+    fun closeLanguageNotice(run: String) = db.execSQL("INSERT OR IGNORE INTO language_notice_closed VALUES (?)", arrayOf(run))
     private fun edits(run: String): Map<Int, String> = db.rawQuery("SELECT line,text FROM edits WHERE run=?", arrayOf(run)).use { c ->
         buildMap { while (c.moveToNext()) put(c.getInt(0), c.getString(1)) }
     }
@@ -300,6 +309,7 @@ internal class Journal(private val file: File) : AutoCloseable {
             .put("readStart", window.readStart).put("readEnd", window.readEnd).put("processingSeconds", seconds)
             .put("language", decoded.language ?: JSONObject.NULL).put("segments", JSONArray(stitched.lines.map(Line::json)))
             .put("deferred", JSONArray(stitched.deferred.map(Word::json)))
+        decoded.voice?.let { payload.put("voice", it.json()) }
         conditions?.let { payload.put("conditions", it.json()) }
         db.beginTransaction()
         try {
@@ -340,6 +350,7 @@ internal class Journal(private val file: File) : AutoCloseable {
             db.delete("reader_notes", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("run_pace", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("run_speakers", "run IN (SELECT id FROM runs WHERE clip=?)", args)
+            db.delete("language_notice_closed", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("clip_people", "clip=?", args)
             db.delete("clip_moments", "clip=?", args)
             db.delete("windows", "run IN (SELECT id FROM runs WHERE clip=?)", args)
