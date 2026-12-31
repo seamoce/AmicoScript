@@ -151,7 +151,9 @@ private fun importAudio(app: PhaseApp, uri: Uri, review: Review) {
         return
     }
     app.local("import", app.getString(R.string.import_loading), app.getString(R.string.import_failed)) {
-        app.select(app.clips.importUri(app.contentResolver, uri, app.getString(R.string.imported_audio_name)), review)
+        val clip = app.clips.importUri(app.contentResolver, uri, app.getString(R.string.imported_audio_name))
+        app.select(clip, review)
+        app.transcribeNow(clip)
     }
 }
 
@@ -238,6 +240,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val preparation by app.preparation.state.collectAsStateWithLifecycle()
     var packID by rememberSaveable { mutableStateOf("") }
     var setup by rememberSaveable { mutableStateOf(false) }
+    var transcribeNow by rememberSaveable { mutableStateOf(preferences.getBoolean(TRANSCRIBE_NOW, false)) }
     var queueOpen by rememberSaveable { mutableStateOf(false) }
     val libraryDialogs = rememberLibraryDialogs()
     var foldersView by rememberSaveable { mutableStateOf(preferences.getBoolean("libraryFolders", false)) }
@@ -324,16 +327,17 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val clip = state.clip?.takeIf { it.id == selected.clip }
     val review = selected.review
     // A filter or selection must not hide the recording that was just added.
-    var added by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(wanted) { if (wanted.review != null) {
-        libraryDialogs.filter = libraryDialogs.filter.copy(tags = emptyList()); libraryDialogs.picked = null; added = wanted.clip
+    val added by app.added.collectAsStateWithLifecycle()
+    LaunchedEffect(added) { if (added != null) {
+        libraryDialogs.filter = libraryDialogs.filter.copy(tags = emptyList()); libraryDialogs.picked = null
     } }
     // Among folders, wait in the one that holds it, also when the save sheet moves it.
-    LaunchedEffect(state, wanted) {
+    LaunchedEffect(state, wanted, added) {
         if (!state.loaded) return@LaunchedEffect
         libraryDialogs.filter = state.organization.kept(libraryDialogs.filter)
-        if (foldersView && wanted.review != null && state.clips.any { it.id == wanted.clip })
-            libraryDialogs.filter = LibraryFilter(LibraryPlace(state.organization.folderOf[wanted.clip]))
+        val saved = if (wanted.review != null) wanted.clip else added
+        if (foldersView && saved != null && state.clips.any { it.id == saved })
+            libraryDialogs.filter = LibraryFilter(LibraryPlace(state.organization.folderOf[saved]))
     }
     val filter = libraryDialogs.filter
     val shown = remember(state.organization, filter) { if (state.loaded) state.organization.kept(filter) else filter }
@@ -776,12 +780,12 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     if (screen.place == Place.Library || motion.spreadingOverLibrary || (screen.place == Place.Reader && !searching)) Column(motion.entrance(Modifier.widthIn(max = 680.dp).fillMaxSize())
                         .graphicsLayer { alpha = if (motion.cover >= 1f) 0f else 1f }
                         .then(if (screen.place != Place.Library) Modifier.clearAndSetSemantics { } else Modifier)) {
-                        NotebookLibrary(app, state.clips, visible, entries, libraryList, foldersList, state.drafts, added, { added = null }, busy || review != null, recording.asrControls && recording.micControls,
+                        NotebookLibrary(app, state.clips, visible, entries, libraryList, foldersList, state.drafts, added, { app.added.value = null }, busy || review != null, recording.asrControls && recording.micControls,
                             searching && review == null, query, onSearch = { searching = it; if (!it) query = "" }, onQuery = { query = it },
                             onOpen = { app.selection.value = status.opening(it.onTranscription(app.transcription.value)) },
                             onImport = { importPicker.launch(arrayOf("audio/*", "application/ogg")) }, onModels = { setup = true },
                             onSettings = { page = SettingsPage.Home }, onNotifications = recording.notifications,
-                            resumeDraft = { recordFrom = null; recording.capture(it) }, saveDraft = app::saveDraft, discardDraft = { captureRequests.discardDraftID = it },
+                            resumeDraft = { recordFrom = null; recording.capture(it) }, saveDraft = { app.saveDraft(it) }, discardDraft = { captureRequests.discardDraftID = it },
                             organization = state.organization, filter = shown, onFilter = { libraryDialogs.filtering = true }, onTag = {
                                 libraryDialogs.filter = shown.toggle(it)
                                 if (foldersView && libraryDialogs.filter == LibraryFilter()) libraryDialogs.picked = null // Back among the folders, with nothing to select.
@@ -811,7 +815,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 resume = { pausedDraft?.let { recording.capture(it.id) } }, discard = { discardMic(frames()) },
                                 save = {
                                     if (activeMic) op?.let { app.command(CaptureService::class.java, it.id, SAVE) }
-                                    else pausedDraft?.let { app.saveDraft(it.id) }
+                                    else pausedDraft?.let { app.saveDraft(it.id, now = true) }
                                 })
                         }
                         Place.Models -> {
@@ -841,6 +845,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 }, go = {
                                     if (it == SettingsPage.Backup) app.openBackupPage()
                                     diagnosticRun = null; page = it
+                                }, transcribeNow = transcribeNow, changeTranscribeNow = {
+                                    transcribeNow = it
+                                    preferences.edit { putBoolean(TRANSCRIBE_NOW, it) }
                                 }, models = { setup = true }, notifications = recording.notifications)
                                 SettingsPage.Backup -> BackupPage(app, state.clips.size, rev, op, transcribing = transcription != null,
                                     save = { backupSavePicker.launch(getString(R.string.backup_filename, java.time.LocalDate.now().toString())) },

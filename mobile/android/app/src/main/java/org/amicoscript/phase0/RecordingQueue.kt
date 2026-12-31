@@ -1,10 +1,12 @@
 package org.amicoscript.phase0
 
 import android.content.Context
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
@@ -167,14 +169,45 @@ internal fun PhaseApp.resumeTranscriptions() {
     if (id == null || startTranscribing(id, first)) queuedRecordings.resume()
 }
 
-/** Starts now, or goes in line behind the transcription that runs. True if it went in line. */
-internal fun PhaseApp.transcribe(request: Waiting): Boolean {
-    val id = if (queuedRecordings.state.value.startsNow(request.clip, running = !canTranscribe)) claimTranscription(request) else null
+/** Starts now, or goes in line behind the transcription that runs. True if it went in line. [show] brings the person to it. */
+internal fun PhaseApp.transcribe(request: Waiting, show: Boolean = true): Boolean {
+    val id = if (visible && queuedRecordings.state.value.startsNow(request.clip, running = !canTranscribe)) claimTranscription(request) else null
     if (id == null) return queuedRecordings.add(request).also { if (!it) notice(NoticeKind.Error, R.string.service_start_failed) }
     notices.value = null
-    selection.value = Selection(request.clip, request.run)
+    if (show) selection.value = Selection(request.clip, request.run)
     if (startTranscribing(id, request)) queuedRecordings.resume()
     return false
+}
+
+internal const val TRANSCRIBE_NOW = "transcribeNow"
+internal enum class RightAway { /** As without the choice. */ Leave, /** It already has its turn. */ Show, Start }
+
+/** Any version, even unfinished, is left to the person. */
+internal fun rightAway(chosen: Boolean, modelReady: Boolean, hasTurn: Boolean, versions: Int) = when {
+    !chosen -> RightAway.Leave
+    hasTurn -> RightAway.Show
+    !modelReady || versions > 0 -> RightAway.Leave
+    else -> RightAway.Start
+}
+
+/** Call it once, right after a recording just saved or an audio just imported is selected. Any trouble leaves it there, already safe. */
+internal suspend fun PhaseApp.transcribeNow(clip: Clip) {
+    try {
+        if (!preferences.getBoolean(TRANSCRIBE_NOW, false)) return
+        val wanted = preferences.getString("model", null)
+        val model = withContext(Dispatchers.IO) { models.items.firstOrNull { !it.speakers && it.id == wanted }?.takeIf(models::ready) }
+        val versions = withContext(Dispatchers.IO) { journal.runsFor(clip.id).size }
+        withContext(Dispatchers.Main.immediate) {
+            val hasTurn = transcription.value?.clip == clip.id || queuedRecordings.state.value.waiting.any { it.clip == clip.id && it.kind != Waiting.Kind.First }
+            val action = rightAway(chosen = true, model != null, hasTurn, versions)
+            if (action == RightAway.Leave) return@withContext
+            // Whoever went elsewhere in the meantime stays there.
+            selection.update { it.leavingReview(clip.id) }
+            if (action == RightAway.Start && model != null) transcribe(Waiting(clip.id, model.id, Waiting.Kind.New), show = false)
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) { }
 }
 
 private fun PhaseApp.startTranscribing(id: String, request: Waiting): Boolean =

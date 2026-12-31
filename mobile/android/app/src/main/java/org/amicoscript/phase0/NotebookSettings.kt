@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -48,7 +49,7 @@ internal enum class SettingsPage(@get:StringRes val title: Int) {
 
 @Composable
 internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Unit, go: (SettingsPage) -> Unit,
-                              models: () -> Unit, notifications: () -> Unit) {
+                              transcribeNow: Boolean, changeTranscribeNow: (Boolean) -> Unit, models: () -> Unit, notifications: () -> Unit) {
     SettingsColumn {
         SettingsGroup(stringResource(R.string.appearance)) {
             Column(Modifier.selectableGroup()) {
@@ -65,6 +66,8 @@ internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Un
         }
         SettingsGroup(stringResource(R.string.transcription_settings)) {
             SettingsLink(stringResource(R.string.models), models)
+            SettingsRule()
+            SettingsSwitch(stringResource(R.string.transcribe_now), stringResource(R.string.transcribe_now_detail), transcribeNow, changeTranscribeNow)
             SettingsRule()
             SettingsLink(stringResource(R.string.diagnostics), { go(SettingsPage.Diagnostics) })
             SettingsRule()
@@ -266,6 +269,18 @@ private fun SettingsLink(title: String, open: () -> Unit, external: Boolean = fa
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         NotebookIcon(if (external) Glyph.External else Glyph.Chevron, Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun SettingsSwitch(title: String, detail: String, on: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = change).heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(on, onCheckedChange = null)
     }
 }
 

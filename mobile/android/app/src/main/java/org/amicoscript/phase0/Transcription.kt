@@ -21,6 +21,9 @@ internal fun Transcription.shownBy(selection: Selection) =
 internal fun Selection.following(clip: String, run: String) =
     if (review == null && this.clip == clip && this.run == null) copy(run = run) else this
 
+/** From the sheet that saves a recording to what comes after it. */
+internal fun Selection.leavingReview(clip: String) = if (review != null && this.clip == clip) Selection(clip) else this
+
 /** From the library, the recording being transcribed opens on the version being written, even if its row is not up to date. */
 internal fun Selection.onTranscription(current: Transcription?) = if (clip != null && clip == current?.clip) copy(run = current.run) else this
 

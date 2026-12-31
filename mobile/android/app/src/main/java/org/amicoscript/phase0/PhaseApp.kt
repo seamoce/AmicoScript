@@ -240,7 +240,9 @@ internal class PhaseApp : Application() {
         }
     }
 
-    fun select(clip: Clip, review: Review) { selection.value = Selection(clip.id, review = review); changed() }
+    /** Until the library has shown it, no filter or selection may hide it. */
+    val added = MutableStateFlow<String?>(null)
+    fun select(clip: Clip, review: Review) { added.value = clip.id; selection.value = Selection(clip.id, review = review); changed() }
     fun claim(kind: String, label: String): String? {
         val id = UUID.randomUUID().toString()
         synchronized(claims) {

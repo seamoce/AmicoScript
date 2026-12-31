@@ -5,6 +5,8 @@
     <string name="appearance_light">Chiaro</string>
     <string name="appearance_dark">Scuro</string>
     <string name="transcription_settings">Trascrizione</string>
+    <string name="transcribe_now">Trascrivi subito</string>
+    <string name="transcribe_now_detail">Quando registri o importi.</string>
     <string name="language">Lingua</string>
     <string name="language_name">Italiano</string>
     <string name="welcome">Benvenuto</string>

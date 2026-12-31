@@ -163,13 +163,15 @@ private fun PhaseApp.clearPaused(draft: String) {
     pausedCapture.value?.takeIf { it.id == draft }?.let { pausedCapture.compareAndSet(it, null) }
 }
 
-internal fun PhaseApp.saveDraft(draft: String) {
+/** [now] for a recording that was only in pause, not for one left from another time. */
+internal fun PhaseApp.saveDraft(draft: String, now: Boolean = false) {
     local("save", getString(R.string.saving_draft), getString(R.string.save_draft_failed)) {
         levels.forget() // Paused bars have already settled; there is nothing to zoom out from.
         val saved = saveRecording(draft)
         clearPaused(draft)
         notifications.cancel(MIC_NOTIFICATION)
         select(saved, Review.Recorded)
+        if (now) transcribeNow(saved)
     }
 }
 

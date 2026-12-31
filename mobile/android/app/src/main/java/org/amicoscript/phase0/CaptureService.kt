@@ -69,7 +69,9 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
                     SAVE -> {
                         app.update(id, getString(R.string.saving_draft), pausing = true)
                         show(note(getString(R.string.saving_draft), getString(R.string.mic_off_saving)))
-                        app.select(app.saveRecording(current), Review.Recorded)
+                        val saved = app.saveRecording(current)
+                        app.select(saved, Review.Recorded)
+                        app.transcribeNow(saved)
                     }
                     DISCARD -> { app.discardDraft(current); app.notice(NoticeKind.Success, R.string.draft_discarded) }
                     PAUSE -> app.notice(NoticeKind.Info, R.string.mic_paused)

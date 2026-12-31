@@ -110,4 +110,20 @@ class NotebookQueueTest {
         assertEquals("Riunione del comitato per la revisione del regolamento…", long)
         assertEquals(61, titleInSentence("a".repeat(200)).length)
     }
+
+    @Test fun rightAwayOnlyWhatIsNewAndOnlyWithAModelReady() {
+        fun action(chosen: Boolean = true, modelReady: Boolean = true, hasTurn: Boolean = false, versions: Int = 0) = rightAway(chosen, modelReady, hasTurn, versions)
+        assertEquals(RightAway.Start, action())
+        assertEquals(RightAway.Leave, action(chosen = false))
+        assertEquals(RightAway.Leave, action(chosen = false, hasTurn = true))
+        assertEquals(RightAway.Leave, action(modelReady = false))
+        assertEquals("imported again, with a transcript", RightAway.Leave, action(versions = 1))
+        assertEquals("imported again, already in line or at work", RightAway.Show, action(hasTurn = true, versions = 1))
+    }
+
+    @Test fun rightAwayMovesOnlyWhoeverIsStillOnTheSavedRecording() {
+        for (review in Review.entries) assertEquals(Selection("a"), Selection("a", review = review).leavingReview("a"))
+        for (elsewhere in listOf(Selection(), Selection("b"), Selection("b", review = Review.Imported), Selection("a", "run")))
+            assertEquals(elsewhere, elsewhere.leavingReview("a"))
+    }
 }
