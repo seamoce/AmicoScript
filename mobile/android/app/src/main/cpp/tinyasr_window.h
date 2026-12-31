@@ -101,6 +101,8 @@ private:
     static constexpr size_t kPause = 15, kShort = 125, kNear = 50, kPad = 10;
     static constexpr double kGap = 1.0, kGapSpeech = .5;
     static constexpr float kSure = .7f;
+    // The usual search, with four hypotheses, can end a phrase with no text. Following one writes what it left out.
+    static constexpr uint32_t kSecondBeam = 1;
     // Under three seconds of voice the detector often takes Italian or Spanish for something else.
     static constexpr double kNameable = 3;
     static constexpr float kCovered = .1f, kNamed = .5f;
@@ -120,10 +122,10 @@ private:
     }
     void check() const { if (stop) throw Cancelled(); }
 
-    std::vector<Word> decode(size_t from, size_t to, const std::string &language) const {
+    std::vector<Word> decode(size_t from, size_t to, const std::string &language, uint32_t beam = 0) const {
         check();
         char error[256] = "";
-        tinyasr_file *file = tinyasr_file_new(models, language.c_str(), 0, error, sizeof error);
+        tinyasr_file *file = tinyasr_file_new(models, language.c_str(), beam, error, sizeof error);
         if (!file) throw std::runtime_error(error);
         struct Close { tinyasr_file *f; ~Close() { tinyasr_file_free(f); } } close{file};
         tinyasr_file_push(file, pcm + from, to - from);
@@ -258,7 +260,7 @@ private:
         auto guess = detect(from, to, kLanguages);
         if (!guess.language.empty()) guess.language = settle(from, to, guess);
         for (auto left = kLanguages; !guess.language.empty(); guess = detect(from, to, left)) {
-            auto words = decode(from, to, guess.language);
+            auto words = decode(from, to, guess.language, kSecondBeam);
             if (!words.empty()) return {guess.language, std::move(words)};
             left.erase(std::remove(left.begin(), left.end(), guess.language), left.end());
             if (left.empty()) break;
