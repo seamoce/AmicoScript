@@ -35,6 +35,16 @@
     ]
   },
   {
+    "id": "tinyasr-en-es-it-pt", "label": "TinyASR · EN ES IT PT · INT4", "runtime": "tinyasr c2e03f26442ab2e4b9e14c3919a85eede2f86d84 CPU",
+    "settings": "threads=4;beam=4;language per phrase in the window, speech without words read again;full-context file pass",
+    "repo": "TelegramMessenger/TinyASR", "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+    "files": [
+      {"name":"models/en-es-it-pt.tzf.gz","bytes":32201841,"sha256":"7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20"},
+      {"name":"models/silero_vad.onnx.gz","bytes":1936861,"sha256":"4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13"},
+      {"name":"models/tinylid.bin.gz","bytes":3877996,"sha256":"40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876"}
+    ]
+  },
+  {
     "id": "speaker-labels", "label": "Speaker labels", "runtime": "sherpa-onnx 2.0.4 CPU (C API)",
     "settings": "threads=4;provider=cpu;threshold=0.9 if the count is unknown",
     "repo": "csukuangfj/sherpa-onnx-pyannote-segmentation-3-0", "revision": "9403a6902bb58e3d5ae8c7e77c3422de279db2e0",

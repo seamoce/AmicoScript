@@ -35,6 +35,7 @@ internal class Model(val pin: JSONObject) {
     val sherpa = id.startsWith("parakeet")
     val cohere = id.startsWith("cohere")
     val whisper = id.startsWith("whisper-")
+    val tiny = id.startsWith("tinyasr-")
 }
 
 internal data class PackStorage(val ready: Boolean, val bytes: Long, val hasFiles: Boolean, val removalPending: Boolean)
@@ -230,6 +231,7 @@ internal interface Decoder : AutoCloseable {
 private fun openDecoder(model: Model, dir: File, requestedLanguage: String? = null, whisperBackend: WhisperBackend? = null): Decoder = when {
     model.sherpa -> SherpaDecoder(dir)
     model.cohere -> CohereDecoder(dir, THREADS, requestedLanguage)
+    model.tiny -> TinyDecoder(model.files.map { File(dir, it.name) }, THREADS, requestedLanguage)
     else -> WhisperDecoder.open(File(dir, model.files.single().name), model.id, requestedLanguage, whisperBackend)
 }
 

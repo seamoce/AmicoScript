@@ -74,3 +74,12 @@ add_library(amico_cohere SHARED cohere_jni.cpp)
 target_include_directories(amico_cohere PRIVATE ../../../vendor/onnxruntime)
 # As above: the AAR's own libonnxruntime.so is loaded at run time.
 target_link_libraries(amico_cohere PRIVATE dl)
+
+# Built from pinned Rust source by Tools/bootstrap-native.sh.
+set(tiny "${CMAKE_CURRENT_SOURCE_DIR}/../../../vendor/tinyasr")
+set(tiny_exports "${CMAKE_CURRENT_SOURCE_DIR}/tinyasr.exports")
+add_library(amico_tiny SHARED tinyasr_jni.cpp)
+target_include_directories(amico_tiny PRIVATE "${tiny}")
+target_link_libraries(amico_tiny PRIVATE "${tiny}/libtinyasr.a" z dl m)
+target_link_options(amico_tiny PRIVATE "LINKER:--version-script=${tiny_exports}" "LINKER:--gc-sections")
+set_property(TARGET amico_tiny APPEND PROPERTY LINK_DEPENDS "${tiny_exports}")

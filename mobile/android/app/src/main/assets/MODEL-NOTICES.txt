@@ -13,6 +13,12 @@ https://huggingface.co/onnx-community/cohere-transcribe-2.0-nano-ONNX/tree/772dd
 The app's audio frontend and word alignment are a Kotlin port of Hugging Face Transformers (Copyright 2026 Cohere and
 the HuggingFace Inc. team, Apache-2.0). The Apache License is included under sherpa-onnx in Licences.
 
+TinyASR (English, Spanish, Italian, Portuguese) and tinylid: https://github.com/dkaraush/tinyasr (Apache-2.0; see TinyASR in Licences).
+Trained mainly on YODAS v3 (ESPnet, CC BY 3.0): https://huggingface.co/datasets/espnet/yodas3
+Weights downloaded separately without further changes:
+https://huggingface.co/TelegramMessenger/TinyASR/tree/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+They include Silero VAD, Copyright (c) 2020-present Silero Team (MIT): https://github.com/snakers4/silero-vad
+
 Gemma 4 E2B: Google DeepMind, https://huggingface.co/google/gemma-4-E2B-it (Apache-2.0).
 Optional LiteRT-LM conversion by litert-community, downloaded separately without modification:
 https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/tree/ee5aff3ceb300961612fa38b314dd4ff8dfabea0

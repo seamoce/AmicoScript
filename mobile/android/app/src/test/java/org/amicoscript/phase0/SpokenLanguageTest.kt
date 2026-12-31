@@ -37,6 +37,11 @@ class SpokenLanguageTest {
         assertNull(spokenLanguageFor(cohere, "sv"))
     }
 
+    @Test fun tinyOffersOnlyTheLanguagesOfItsWeights() {
+        assertEquals(setOf("en", "it", "es", "pt"), supportedSpokenLanguages(ModelGuide.Tiny.id).toSet())
+        assertNull(spokenLanguageFor(ModelGuide.Tiny.id, "fr"))
+    }
+
     @Test fun modelChangesKeepAValidChoiceAndDiscardAnInvalidOne() {
         val clip = mutableStateOf<String?>(null)
         val model = mutableStateOf<String?>(null)

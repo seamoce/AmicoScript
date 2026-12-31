@@ -84,7 +84,7 @@
     <string name="keep_transcription_versions">This makes a new version and keeps the existing transcript.</string>
     <string name="spoken_language">Spoken language</string>
     <string name="spoken_language_auto">Automatic</string>
-    <string name="spoken_language_automatic_only">This model recognises the language on its own. To choose it yourself, use Whisper or Cohere.</string>
+    <string name="spoken_language_automatic_only">This model recognises the language on its own. To choose it yourself, use Whisper, Cohere or TinyASR.</string>
     <string name="spoken_language_hint">Choose the language being spoken, not one to translate into.</string>
     <string name="spoken_language_mixed">If you hear more than one language, leave it on Automatic.</string>
     <string name="versions">Versions</string>
@@ -122,6 +122,10 @@
     <string name="guide_cohere_brief">For one language. Experimental.</string>
     <string name="guide_cohere_limit">Experimental. If languages alternate, it can skip whole sentences.</string>
     <string name="guide_cohere_time">1 minute of audio in about 45 seconds on a budget phone.</string>
+    <string name="guide_tiny">Works best with Italian and English, even if they alternate.</string>
+    <string name="guide_tiny_brief">For Italian and English. Experimental.</string>
+    <string name="guide_tiny_limit">Experimental. It only knows Italian, English, Spanish and Portuguese. If voices are very quiet, it skips sentences.</string>
+    <string name="guide_tiny_time">1 minute of audio in about 12 seconds on a budget phone.</string>
     <string name="guide_time_here">1 minute of audio in about %1$s on this phone.</string>
     <string name="model_download">Download</string>
     <string name="download_model_named">Download %1$s</string>

@@ -82,7 +82,7 @@
     <string name="keep_transcription_versions">Crea una nuova versione e conserva la trascrizione esistente.</string>
     <string name="spoken_language">Lingua dell’audio</string>
     <string name="spoken_language_auto">Automatica</string>
-    <string name="spoken_language_automatic_only">Questo modello riconosce la lingua da solo. Per sceglierla tu, usa Whisper o Cohere.</string>
+    <string name="spoken_language_automatic_only">Questo modello riconosce la lingua da solo. Per sceglierla tu, usa Whisper, Cohere o TinyASR.</string>
     <string name="spoken_language_hint">Scegli la lingua in cui si parla, non quella della traduzione.</string>
     <string name="spoken_language_mixed">Se senti più lingue, lascia Automatica.</string>
     <string name="versions">Versioni</string>
@@ -120,6 +120,10 @@
     <string name="guide_cohere_brief">Per una sola lingua. Sperimentale.</string>
     <string name="guide_cohere_limit">Sperimentale. Se le lingue si alternano può saltare intere frasi.</string>
     <string name="guide_cohere_time">1 minuto di audio in circa 45 secondi su un telefono economico.</string>
+    <string name="guide_tiny">Rende meglio con italiano e inglese, anche se si alternano.</string>
+    <string name="guide_tiny_brief">Per italiano e inglese. Sperimentale.</string>
+    <string name="guide_tiny_limit">Sperimentale. Conosce solo italiano, inglese, spagnolo e portoghese. Se le voci sono molto basse salta delle frasi.</string>
+    <string name="guide_tiny_time">1 minuto di audio in circa 12 secondi su un telefono economico.</string>
     <string name="guide_time_here">1 minuto di audio in circa %1$s su questo telefono.</string>
     <string name="model_download">Scarica</string>
     <string name="download_model_named">Scarica %1$s</string>

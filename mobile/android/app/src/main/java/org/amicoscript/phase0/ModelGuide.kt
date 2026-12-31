@@ -18,7 +18,8 @@ internal enum class ModelGuide(
         R.string.guide_small_detail, R.string.guide_small_detail_limit),
     Parakeet("parakeet-v3-int8", "Parakeet", R.string.guide_parakeet, R.string.guide_parakeet_limit, R.string.guide_parakeet_time, R.string.guide_parakeet_brief),
     Cohere("cohere-transcribe-2-nano-q4", "Cohere Transcribe 2 Nano", R.string.guide_cohere, R.string.guide_cohere_limit, R.string.guide_cohere_time,
-        R.string.guide_cohere_brief, shortName = "Cohere Transcribe 2");
+        R.string.guide_cohere_brief, shortName = "Cohere Transcribe 2"),
+    Tiny("tinyasr-en-es-it-pt", "TinyASR", R.string.guide_tiny, R.string.guide_tiny_limit, R.string.guide_tiny_time, R.string.guide_tiny_brief);
 
     companion object {
         fun forId(id: String) = entries.firstOrNull { it.id == id }

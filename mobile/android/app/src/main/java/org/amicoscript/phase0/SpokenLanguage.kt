@@ -15,9 +15,13 @@ private val cohereLanguageTokens = mapOf(
     "ja" to 98, "ko" to 110, "nl" to 60, "pl" to 148, "pt" to 149, "vi" to 194, "zh" to 50,
 )
 
+// The four languages of the en-es-it-pt weights, also in tinyasr_window.h.
+private val tinyLanguages = listOf("en", "it", "es", "pt")
+
 internal fun supportedSpokenLanguages(model: String?): List<String> = when (model) {
     ModelGuide.Base.id, ModelGuide.Small.id -> whisperLanguages
     ModelGuide.Cohere.id -> cohereLanguageTokens.keys.toList()
+    ModelGuide.Tiny.id -> tinyLanguages
     else -> emptyList()
 }
 

@@ -12,6 +12,26 @@ Il breve confronto sul Redmi 10 che ha motivato il cambio usava il banco isolato
 
 La release 0.26 installata via USB sullo stesso Redmi ha scelto `dotprod` da sola, con 6 thread, e completato tutte le 6 finestre del dialogo: 72,06 s (RTF 0,535), primo testo a 15,30 s, 424 MB di RSS, 115/376 errori, termica massima 0. Una prova con schermo acceso e alimentazione USB, non appaiata al banco 0.25. Verifica funzionale, non misura del guadagno nella 0.26. Restano da verificare la tenuta a batteria, l’ora, lo schermo bloccato e il ripiego su un telefono senza `dotprod`.
 
+## TinyASR — motore opzionale, non raccomandato
+
+- **Runtime:** [tinyasr](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84) (Rust, API C, Apache-2.0), compilato da `Tools/bootstrap-native.sh`; [pesi `en-es-it-pt` INT4](https://huggingface.co/TelegramMessenger/TinyASR/tree/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239), 38.016.698 byte con Silero VAD e tinylid. `libamico_tiny.so` pesa 1,17 MB.
+- **Una lingua per volta:** con la lingua sbagliata il modello spesso non scrive nulla, senza errori. `tinyasr_window.h` divide la finestra alle pause e sceglie la lingua di ogni frase. Se la scelta è incerta e la lingua è nuova per la finestra, legge la frase in entrambe e tiene il testo più lungo. Dove il VAD sente voce e non c’è testo, rilegge in un’altra lingua. Nessuna memoria tra finestre, quindi la ripresa dà lo stesso testo.
+- **Perché non basta preferire la lingua già sentita:** la prima versione lo faceva sotto 0,60 di probabilità. Sull’ora sintetica IT/EN dava 326 errori su 5.945 e 17 frasi vuote su 415; ora 83 errori e nessuna frase vuota (Mac, giunzioni semplificate).
+- **Errori sul Mac, prima → ora:** VoxPopuli EN/IT 82 → 76 su 308, con rumore a 20 dB 100 → 69 e a 10 dB 164 → 67; conversazione da 10 minuti 44 → 15 su 975; le stesse frasi con 80 ms di pausa 32 → 16, e con rumore a 15 dB 127 → 16; dialogo YouTube 68 → 66 su 376. VoxPopuli italiano peggiora da 50 a 52 su 183. La regola è stata scelta su questi stessi file: serve una verifica su audio nuovo.
+- **App, un telefono:** Redmi 10 (Android 13), in carica, ID temporaneo `org.amicoscript.tinyprova`, corse singole nel servizio reale. Memoria: picco `VmRSS`.
+
+| Audio | Tempo | Primo testo | Memoria | Errori |
+|---|---:|---:|---:|---:|
+| Alternanza sintetica, 78 s | 8,2 s | 3,6 s | 441 MB | 5/79 |
+| Dialogo YouTube, 135 s | 27,0 s | 6,0 s | 460 MB | 68/376 |
+| VoxPopuli EN/IT, 132 s | 26,7 s | 5,3 s | 446 MB | 75/308 |
+| Conversazione sintetica, 10 min, schermo spento | 81,1 s | 3,9 s | 415 MB | 15/975 |
+
+- **Verificato:** pausa e ripresa identiche alla corsa intera sui primi tre file (Redmi; il file da 78 s anche su emulatore), testo identico al Mac su tre finestre, annullamento, lingua scelta a mano, download dall’app (emulatore).
+- **Non provati o non risolti:** conversazione bilingue vera, uso a batteria e consumo, un’ora nell’app, un secondo telefono, CPU senza `dotprod`, spagnolo e portoghese. Una lingua fuori dalle quattro viene trascritta male senza avviso. Un errore interno della libreria (`panic=abort`) chiude l’app. Con voci molto basse perde quasi tutto (VoLIP: 563 errori su 613; Base 594).
+
+Strumenti e audio in `~/dev/agents/scratch/amicoscript-tinyasr/`. Il test ripetibile è `TinyPipelineTest`, con `-e tinyInput <cartella>`.
+
 ## Cohere Transcribe 2 Nano — motore opzionale, non raccomandato
 
 - **Runtime:** [Nano 450M](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano/tree/d99838e261282b5198596c33d7a106ca66230ff0), [export ONNX Q4](https://huggingface.co/onnx-community/cohere-transcribe-2.0-nano-ONNX/tree/772ddbc4c50b683b944afd58dc48e1bbc9040797), Apache-2.0, pacchetto da 547.265.390 byte. `cohere_jni.cpp` usa con `dlopen` lo stesso ONNX Runtime 1.28.2 già incluso in sherpa 2.0.4: nessuna seconda libreria e nessuna dipendenza cambiata. Su 7 finestre, token e tensori di allineamento sono identici byte per byte a quelli di ORT Android 1.32.0.

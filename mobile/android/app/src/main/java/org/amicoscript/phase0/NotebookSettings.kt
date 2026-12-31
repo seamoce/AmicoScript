@@ -141,6 +141,8 @@ internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, report: ()
             ExternalLink("NVIDIA Parakeet", "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3", linkFailed)
             SettingsRule()
             ExternalLink("Cohere Transcribe 2 Nano", "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano", linkFailed)
+            SettingsRule()
+            ExternalLink("TinyASR", "https://github.com/dkaraush/tinyasr", linkFailed)
         }
         models.firstOrNull(Model::speakers)?.let { model ->
             SettingsGroup(stringResource(R.string.speaker_model)) {
@@ -167,6 +169,7 @@ internal enum class License(val file: String, val component: String = "", @get:S
     Project("AmicoScript-LICENSE.txt", "AmicoScript"),
     Whisper("whisper-cpp-LICENSE.txt", "whisper.cpp"),
     WhisperWeights("whisper-weights-LICENSE.txt", title = R.string.whisper_weights),
+    Tiny("tinyasr-LICENSE.txt", "TinyASR"),
     Sherpa("sherpa-onnx-LICENSE.txt", "sherpa-onnx"),
     Onnx("onnxruntime-LICENSE.txt", "ONNX Runtime"),
     OnnxNotices("onnxruntime-ThirdPartyNotices.txt", title = R.string.onnx_notices),

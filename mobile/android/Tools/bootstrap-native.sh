@@ -38,3 +38,22 @@ cp "$scratch/sherpa.aar" app/libs/sherpa-onnx-2.0.4.aar
 tar -xzf "$scratch/whisper.tar.gz" -C "$scratch"
 mkdir -p app/vendor/whisper.cpp
 cp -R "$scratch/whisper.cpp-$revision/." app/vendor/whisper.cpp/
+
+# TinyASR has no release archive, and the source tarball carries over 1 GB of weights: take the code alone at a pinned commit.
+tiny_revision=c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+tiny="$scratch/tinyasr"
+if [ "$(git -C "$tiny" rev-parse HEAD 2>/dev/null || true)" != "$tiny_revision" ]; then
+  rm -rf "$tiny"
+  git clone --quiet --filter=blob:none --no-checkout https://github.com/dkaraush/tinyasr.git "$tiny"
+  git -C "$tiny" sparse-checkout set --no-cone /src/ /include/ /Cargo.toml /LICENSE
+  git -C "$tiny" checkout --quiet "$tiny_revision"
+fi
+# Its own Rust, so the version is pinned and yours stays as it is. The crate has no dependencies.
+rust=1.101.0
+export RUSTUP_HOME="$scratch/rustup" CARGO_HOME="$scratch/cargo"
+command -v rustup >/dev/null || { echo 'Install rustup first: brew install rustup' >&2; exit 1; }
+rustup toolchain install "$rust" --profile minimal --target aarch64-linux-android --no-self-update
+CARGO_NET_OFFLINE=true RUSTFLAGS="--remap-path-prefix=$scratch=." \
+  rustup run "$rust" cargo build --release --features c-api --target aarch64-linux-android --manifest-path "$tiny/Cargo.toml"
+mkdir -p app/vendor/tinyasr
+cp "$tiny/include/tinyasr.h" "$tiny/include/tinylid.h" "$tiny/target/aarch64-linux-android/release/libtinyasr.a" app/vendor/tinyasr/

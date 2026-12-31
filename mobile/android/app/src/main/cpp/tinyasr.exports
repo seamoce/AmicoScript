@@ -1,0 +1,5 @@
+{
+    global:
+        Java_org_amicoscript_phase0_TinyNative_*;
+    local: *;
+};
