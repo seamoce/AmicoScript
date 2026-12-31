@@ -24,13 +24,14 @@ internal data class Run(val id: String, val clip: String, val model: String, val
                         val requestedLanguage: String? = null) {
     val completedSeconds get() = minOf(duration, cursor * OWNED.toDouble())
     val done get() = completedSeconds >= duration
+    val isExample get() = model == EXAMPLE_MODEL
 }
 
 internal data class ReaderNotes(val edit: Long = 0, val summary: SummaryNotes? = null, val title: String? = null,
                                 val summaryDeclined: Boolean = false)
 
 /** A checkpoint row and its cursor advance in one SQLite transaction. No service callback is needed for recovery. */
-internal class Journal(file: File) : AutoCloseable {
+internal class Journal(private val file: File) : AutoCloseable {
     private val db = SQLiteDatabase.openDatabase(file, SQLiteDatabase.OpenParams.Builder()
         .addOpenFlags(SQLiteDatabase.CREATE_IF_NECESSARY or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)
         .setSynchronousMode("FULL").build())
@@ -57,12 +58,19 @@ internal class Journal(file: File) : AutoCloseable {
         // Bookmarks and notes belong to the clip, by audio time, so a new run or a correction keeps them.
         db.execSQL("CREATE TABLE IF NOT EXISTS clip_moments(id TEXT PRIMARY KEY NOT NULL, clip TEXT NOT NULL, at REAL NOT NULL, bookmarked INTEGER NOT NULL, name TEXT, note TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL)")
         db.execSQL("CREATE INDEX IF NOT EXISTS clip_moments_by_clip ON clip_moments(clip, at)")
+        // A local crash receipt for publishing a restore. It is not part of the backup format.
+        db.execSQL("CREATE TABLE IF NOT EXISTS library_restore_commit(token TEXT PRIMARY KEY NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS example_offer(id INTEGER PRIMARY KEY CHECK(id=1), state TEXT NOT NULL)")
     }
     val organization = Organization(db)
 
     fun create(clip: String, duration: Double, model: String, revision: String, requestedLanguage: String? = null): Run {
         require(duration.isFinite() && duration > 0)
-        require(requestedLanguage == spokenLanguageFor(model, requestedLanguage))
+        require(model != EXAMPLE_MODEL && requestedLanguage == spokenLanguageFor(model, requestedLanguage))
+        return newRun(clip, duration, model, revision, requestedLanguage)
+    }
+
+    private fun newRun(clip: String, duration: Double, model: String, revision: String, requestedLanguage: String?): Run {
         val id = UUID.randomUUID().toString()
         db.insertOrThrow("runs", null, ContentValues().apply {
             put("id", id); put("clip", clip); put("model", model); put("revision", revision)
@@ -73,17 +81,47 @@ internal class Journal(file: File) : AutoCloseable {
 
     fun run(id: String): Run? = runs("id = ?", id).firstOrNull()
     fun runsFor(clip: String): List<Run> = runs("clip = ?", clip)
-    fun latestRun(): Run? = runs("1=1", null, " LIMIT 1").firstOrNull()
+    fun latestTranscriptionRun(): Run? = runs("model <> ?", EXAMPLE_MODEL, " LIMIT 1").firstOrNull()
+
+    fun initializeExampleOffer(eligible: Boolean) = db.execSQL("INSERT OR IGNORE INTO example_offer VALUES(1,?)",
+        arrayOf((if (eligible) ExampleOffer.Offered else ExampleOffer.Unavailable).name))
+
+    fun exampleOffer(): ExampleOffer = db.rawQuery("SELECT state FROM example_offer WHERE id=1", null).use {
+        if (it.moveToFirst()) ExampleOffer.valueOf(it.getString(0)) else ExampleOffer.Unavailable
+    }
+
+    fun declineExample() = answerExample(ExampleOffer.Declined)
+
+    private fun answerExample(answer: ExampleOffer): Boolean = db.update("example_offer",
+        ContentValues().apply { put("state", answer.name) }, "id=1 AND state=?", arrayOf(ExampleOffer.Offered.name)) == 1
+
+    /** The example doesn't run a decoder. Its checkpoints, speakers and decision commit together. */
+    fun acceptExample(clip: Clip, asset: ExampleAsset) {
+        require(clip.id == EXAMPLE_CLIP)
+        asset.checkDuration(clip.duration)
+        db.beginTransaction()
+        try {
+            check(answerExample(ExampleOffer.Accepted))
+            var run = newRun(clip.id, clip.duration, EXAMPLE_MODEL, "", null)
+            while (!run.done) {
+                val window = Window.at(run.cursor, run.duration)
+                val lines = asset.lines.filter { it.start >= window.start && it.start < window.end }
+                run = commit(run, Stitched(lines, emptyList()), Decoded(lines, asset.language), window, seconds = 0.0)
+            }
+            saveSpeakers(run.id, asset.speakers)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
 
     /**
      * The latest completed run with speech from the same model setup on this device, counting only windows processed with the app visible.
-     * Android can slow the app down many times in the background, so a run done entirely there is passed over.
+     * Background work can be throttled. The bundled audio isn't used as a sample, even if transcribed again.
      */
     fun transcriptionPace(model: Model): TranscriptionPace? = db.rawQuery(
         """SELECT runs.id,run_pace.audio,run_pace.seconds FROM runs LEFT JOIN run_pace ON run_pace.run=runs.id
-            WHERE model=? AND revision=? AND version=? AND cursor * $OWNED >= duration AND nextID>0 AND runs.seconds>0
+            WHERE clip<>? AND model=? AND revision=? AND version=? AND cursor * $OWNED >= duration AND nextID>0 AND runs.seconds>0
             AND (run_pace.audio IS NULL OR run_pace.audio>0) ORDER BY runs.rowid DESC LIMIT 1""",
-        arrayOf(model.id, model.revision, CHECKPOINT_VERSION.toString())
+        arrayOf(EXAMPLE_CLIP, model.id, model.revision, CHECKPOINT_VERSION.toString())
     ).use {
         if (!it.moveToFirst()) null
         else if (it.isNull(1)) olderPace(it.getString(0))
@@ -307,6 +345,47 @@ internal class Journal(file: File) : AutoCloseable {
             db.delete("windows", "run IN (SELECT id FROM runs WHERE clip=?)", args)
             db.delete("runs", "clip=?", args)
             organization.forget(clip)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    fun backupBytes() = file.length() + File(file.path + "-wal").length()
+
+    /** One SQLite snapshot per recording. Hand records to the writer one run at a time. */
+    fun backupRows(clip: String, active: () -> Unit, write: (String?, JSONObject) -> Unit): List<String> {
+        db.beginTransactionNonExclusive()
+        try {
+            val runs = runsFor(clip).asReversed().map { backupId(it.id) }
+            backupCheck(runs.size <= BACKUP_RUNS)
+            write(null, readBackupRows(db, clip, null, active))
+            for (run in runs) {
+                active()
+                write(run, readBackupRows(db, clip, run, active))
+            }
+            db.setTransactionSuccessful()
+            return runs
+        } finally { db.endTransaction() }
+    }
+
+    fun committedBackup(token: String): Boolean {
+        val cursor = db.rawQuery("SELECT 1 FROM library_restore_commit WHERE token=?", arrayOf(token))
+        try { return cursor.moveToFirst() } finally { cursor.close() }
+    }
+
+    fun restoreBackup(token: String?, folders: List<Folder>, active: () -> Unit = {},
+                      install: ((String, BackupClipData) -> Unit, (String, String, JSONObject) -> Unit) -> Unit) {
+        db.beginTransactionNonExclusive()
+        try {
+            val placed = organization.restoreFolders(folders, active)
+            install({ clip, data ->
+                insertBackupRows(db, clip, data.records, null, active)
+                organization.restoreLinks(clip, data.folder?.let(placed::getValue), data.tags, active)
+            }, { clip, run, rows -> insertBackupRows(db, clip, rows, run, active) })
+            // Exactly one token. It is committed with the rows, not with the filesystem renames.
+            if (token != null) {
+                db.delete("library_restore_commit", null, null)
+                db.execSQL("INSERT INTO library_restore_commit(token) VALUES (?)", arrayOf(token))
+            }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
     }

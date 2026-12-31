@@ -45,4 +45,12 @@
     <string name="whats_new_29_actions_detail">Scorri una riga o una registrazione: ogni comando ha il suo cerchio.</string>
     <string name="whats_new_29_voices">Vedi chi parla</string>
     <string name="whats_new_29_voices_detail">Apri il menu ⋮ di una trascrizione e tocca Separa le voci. Puoi fermarlo quando vuoi.</string>
+    <string name="whats_new_30_backup">Porta con te la libreria</string>
+    <string name="whats_new_30_backup_detail">Nelle Impostazioni apri Backup: salvi registrazioni, trascrizioni e note in un file.</string>
+    <string name="whats_new_30_restore">Hai cambiato telefono?</string>
+    <string name="whats_new_30_restore_detail">Apri il file da Impostazioni, Backup. Quello che c’è già resta com’è.</string>
+    <string name="whats_new_30_theme">Il tema cambia con dolcezza</string>
+    <string name="whats_new_30_theme_detail">Nelle Impostazioni scegli Chiaro o Scuro: i nuovi colori scendono sullo schermo.</string>
+    <string name="whats_new_30_welcome">Sfoglia il benvenuto</string>
+    <string name="whats_new_30_welcome_detail">Nelle Impostazioni apri Benvenuto: le schermate seguono il dito.</string>
 </resources>

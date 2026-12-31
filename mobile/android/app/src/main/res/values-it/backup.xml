@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_title">Backup</string>
+    <string name="backup_from_here">Da questo telefono</string>
+    <string name="backup_other_phone">Su un altro telefono</string>
+    <string name="backup_save_title">Salva tutto in un file</string>
+    <string name="backup_save_detail">Registrazioni, trascrizioni, correzioni, note, cartelle e tag. Scegli tu dove metterlo.</string>
+    <plurals name="backup_recordings">
+        <item quantity="one">%d registrazione</item>
+        <item quantity="many">%d registrazioni</item>
+        <item quantity="other">%d registrazioni</item>
+    </plurals>
+    <string name="backup_estimate">circa %s</string>
+    <string name="backup_save">Salva backup</string>
+    <string name="backup_privacy">Il file non ha una password: chi lo apre può ascoltare e leggere tutto. I modelli e i profili delle voci non sono inclusi.</string>
+    <string name="backup_restore_title">Ripristina da un file</string>
+    <string name="backup_restore_detail">Porta il file sul nuovo telefono, installa AmicoScript e aprilo da qui. Quello che c’è già resta com’è.</string>
+    <string name="backup_choose">Scegli il file</string>
+    <string name="backup_saving_count">Salvo %1$d di %2$d</string>
+    <string name="backup_restoring_count">Ripristino %1$d di %2$d</string>
+    <string name="backup_restored_title">Backup ripristinato</string>
+    <plurals name="backup_added">
+        <item quantity="one">Ho aggiunto %d registrazione.</item>
+        <item quantity="many">Ho aggiunto %d registrazioni.</item>
+        <item quantity="other">Ho aggiunto %d registrazioni.</item>
+    </plurals>
+    <plurals name="backup_skipped">
+        <item quantity="one">%d c’era già ed è rimasta com’era.</item>
+        <item quantity="many">%d c’erano già e sono rimaste com’erano.</item>
+        <item quantity="other">%d c’erano già e sono rimaste com’erano.</item>
+    </plurals>
+    <string name="backup_added_none">Non ho aggiunto registrazioni.</string>
+    <string name="backup_restored_empty">Il file non conteneva registrazioni.</string>
+    <string name="backup_counts">%1$s %2$s</string>
+    <string name="backup_go_library">Vai alla libreria</string>
+    <string name="backup_filename">AmicoScript %s.zip</string>
+    <string name="backup_busy">Termina o metti in pausa l’operazione in corso, poi riprova.</string>
+    <string name="backup_library_unreadable">Non riesco a leggere alcune registrazioni.</string>
+    <plurals name="backup_save_partial">
+        <item quantity="one">Ho salvato il backup, ma %d registrazione non è nel file.</item>
+        <item quantity="many">Ho salvato il backup, ma %d registrazioni non sono nel file.</item>
+        <item quantity="other">Ho salvato il backup, ma %d registrazioni non sono nel file.</item>
+    </plurals>
+    <string name="backup_saving">Salvataggio del backup…</string>
+    <string name="backup_reading">Lettura del backup…</string>
+    <string name="backup_restoring">Ripristino delle registrazioni…</string>
+    <string name="backup_finishing">Quasi fatto…</string>
+    <string name="backup_canceling">Interruzione in corso…</string>
+    <string name="backup_canceled">Backup interrotto.</string>
+    <string name="backup_saved">Backup salvato.</string>
+    <string name="backup_save_failed">Non è stato possibile salvare il backup.</string>
+    <string name="backup_restore_failed">Non è stato possibile ripristinare il backup.</string>
+    <string name="backup_invalid">Il file è danneggiato o non è un backup di AmicoScript.</string>
+    <string name="backup_newer">Aggiorna AmicoScript per aprire questo backup.</string>
+    <string name="backup_no_space">Non c’è abbastanza spazio per il backup.</string>
+    <string name="backup_cleanup_failed">Non è stato possibile rimuovere tutti i file temporanei del ripristino.</string>
+</resources>

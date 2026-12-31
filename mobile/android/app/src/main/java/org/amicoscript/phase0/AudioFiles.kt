@@ -50,7 +50,11 @@ internal const val RECORDING_NAME = "Recording · "
 private val fileExtension = Regex("\\.[A-Za-z0-9]{1,5}$")
 
 /** A published directory is the import receipt. No URI grants or content provider are needed after publication. */
-internal class Clips(private val root: File) {
+internal class Clips(internal val root: File) {
+    // If filesystem recovery itself fails, never show recordings whose restore did not commit.
+    private val backupHidden = mutableSetOf<String>()
+    @Synchronized fun hideIncompleteBackup(ids: Collection<String>) { backupHidden.addAll(ids) }
+    @Synchronized fun forgetIncompleteBackup(ids: Collection<String>) { backupHidden.removeAll(ids.toSet()) }
     init { check(root.mkdirs() || root.isDirectory) }
     private fun valid(id: String) = runCatching { UUID.fromString(id).toString() }.getOrNull() == id
     private fun removalPath(id: String): File {
@@ -78,9 +82,12 @@ internal class Clips(private val root: File) {
     }
 
     @Synchronized fun get(id: String): Clip? {
-        if (!valid(id)) return null
+        if (!valid(id) || id in backupHidden) return null
         val dir = File(root, id)
-        if (!dir.isDirectory) return null
+        return if (dir.isDirectory) read(id, dir) else null
+    }
+
+    private fun read(id: String, dir: File): Clip {
         val manifest = JSONObject(File(dir, "receipt.json").readText())
         val source = File(dir, "original")
         val pcm = File(dir, "mono16.pcm")
@@ -125,7 +132,16 @@ internal class Clips(private val root: File) {
         }
         return waveLevels(bytes)
     }
-    fun list(): List<Clip> = root.listFiles().orEmpty().sortedByDescending(File::lastModified).mapNotNull { get(it.name) }
+    @Synchronized fun backupCandidates(): List<File> = root.listFiles().orEmpty()
+        .filter { it.isDirectory && valid(it.name) && it.name !in backupHidden }.sortedByDescending(File::lastModified)
+
+    fun list(onUnreadable: ((Exception) -> Unit)? = null): List<Clip> = backupCandidates().mapNotNull {
+        try { get(it.name) } catch (e: Exception) {
+            if (onUnreadable == null) throw e
+            onUnreadable(e)
+            null
+        }
+    }
 
     fun importUri(resolver: ContentResolver, uri: Uri, fallbackName: String): Clip {
         require(uri.scheme == ContentResolver.SCHEME_CONTENT)
@@ -135,15 +151,34 @@ internal class Clips(private val root: File) {
         return import(name) { requireNotNull(resolver.openInputStream(uri)) }
     }
 
-    @Synchronized fun import(name: String, id: String? = null, createdAt: Long = System.currentTimeMillis(), input: () -> InputStream): Clip {
+    @Synchronized fun import(name: String, id: String? = null, createdAt: Long = System.currentTimeMillis(), input: () -> InputStream): Clip =
+        import(name, id, createdAt, null, input)
+
+    /** Keep audio hidden until the caller has committed its matching transcript. */
+    @Synchronized fun importPrepared(name: String, id: String, prepare: (Clip) -> Unit, input: () -> InputStream): Clip =
+        import(name, id, System.currentTimeMillis(), prepare, input)
+
+    private fun preparedPath(id: String): File {
+        require(valid(id))
+        return File(root, ".prepared-$id")
+    }
+
+    @Synchronized fun resolvePrepared(id: String, committed: Boolean) {
+        val stage = preparedPath(id)
+        if (!stage.exists()) return
+        if (committed) stage.publish(File(root, id)) else check(stage.deleteRecursively())
+    }
+
+    private fun import(name: String, id: String?, createdAt: Long, prepare: ((Clip) -> Unit)?, input: () -> InputStream): Clip {
         id?.let {
             check(!isRemovalPending(it))
             get(it)?.let { existing -> return existing }
         }
         val start = SystemClock.elapsedRealtime()
         val clipID = id ?: UUID.randomUUID().toString()
-        val stage = File(root, ".import-${UUID.randomUUID()}")
+        val stage = if (prepare == null) File(root, ".import-${UUID.randomUUID()}") else preparedPath(clipID)
         check(stage.mkdir())
+        var needsResolution = false
         try {
             val source = File(stage, "original")
             val hash = MessageDigest.getInstance("SHA-256")
@@ -169,9 +204,14 @@ internal class Clips(private val root: File) {
                 .put("createdAt", createdAt)
             FileOutputStream(File(stage, "receipt.json")).use { it.write(manifest.toString().encodeToByteArray()); it.fd.sync() }
             syncDir(stage)
+            if (prepare != null) {
+                syncDir(root) // The staged name must survive before the journal can commit.
+                needsResolution = true
+                prepare(read(clipID, stage))
+            }
             stage.publish(File(root, clipID))
             return requireNotNull(get(clipID))
-        } finally { stage.deleteRecursively() }
+        } finally { if (!needsResolution) stage.deleteRecursively() }
     }
 }
 

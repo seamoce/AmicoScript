@@ -43,7 +43,7 @@ internal enum class Appearance(@get:StringRes val title: Int) {
 
 internal enum class SettingsPage(@get:StringRes val title: Int) {
     Home(R.string.settings), Welcome(R.string.welcome), Guide(R.string.guide), About(R.string.about), Licenses(R.string.licenses),
-    License(R.string.licenses), Diagnostics(R.string.diagnostics), VoiceProfiles(R.string.identity_profiles)
+    License(R.string.licenses), Diagnostics(R.string.diagnostics), VoiceProfiles(R.string.identity_profiles), Backup(R.string.backup_title)
 }
 
 @Composable
@@ -81,6 +81,8 @@ internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Un
                     detail = stringResource(R.string.language_name))
                 SettingsRule()
             }
+            SettingsLink(stringResource(R.string.backup_title), { go(SettingsPage.Backup) })
+            SettingsRule()
             SettingsLink(stringResource(R.string.welcome), { go(SettingsPage.Welcome) })
             SettingsRule()
             SettingsLink(stringResource(R.string.guide), { go(SettingsPage.Guide) })
@@ -213,9 +215,18 @@ internal fun NotebookLicense(item: License) {
     val unavailable = stringResource(R.string.license_unavailable)
     val blocks by produceState<List<String>?>(null, item, unavailable) {
         value = withContext(Dispatchers.IO) {
-            runCatching { assets.open(item.file).bufferedReader().useLines { lines ->
+            val license = runCatching { assets.open(item.file).bufferedReader().useLines { lines ->
                 lines.chunked(40).map { it.joinToString("\n") }.toList()
             } }.getOrElse { listOf(unavailable) }
+            // These excerpts ship with the project. Read the credits from the same data as the recording.
+            license + if (item != License.Project) emptyList() else runCatching {
+                val manifest = assets.open(EXAMPLE_MANIFEST).bufferedReader().use { it.readText() }
+                ExampleAsset.read(manifest).values.map { asset ->
+                    val credit = asset.credit
+                    listOfNotNull(asset.title, credit.author, credit.source, credit.license, credit.licenseLink, credit.notice)
+                        .joinToString("\n")
+                }
+            }.getOrElse { emptyList() }
         }
     }
     val text = blocks

@@ -45,4 +45,12 @@
     <string name="whats_new_29_actions_detail">Swipe a line or a recording: each button has its own circle.</string>
     <string name="whats_new_29_voices">See who is speaking</string>
     <string name="whats_new_29_voices_detail">Open the ⋮ menu of a transcript and tap Separate voices. You can stop it at any time.</string>
+    <string name="whats_new_30_backup">Take your library with you</string>
+    <string name="whats_new_30_backup_detail">In Settings, open Backup: save recordings, transcripts and notes to a file.</string>
+    <string name="whats_new_30_restore">Changed phone?</string>
+    <string name="whats_new_30_restore_detail">Open the file from Settings, Backup. Anything already there stays as it is.</string>
+    <string name="whats_new_30_theme">The theme changes softly</string>
+    <string name="whats_new_30_theme_detail">In Settings, choose Light or Dark: the new colours glide down the screen.</string>
+    <string name="whats_new_30_welcome">Swipe through the welcome</string>
+    <string name="whats_new_30_welcome_detail">In Settings, open Welcome: the screens follow your finger.</string>
 </resources>

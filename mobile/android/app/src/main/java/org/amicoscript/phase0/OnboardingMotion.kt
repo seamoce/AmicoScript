@@ -15,6 +15,8 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
+import kotlin.math.abs
+import kotlin.math.sign
 
 private val settle = CubicBezierEasing(.2f, 0f, 0f, 1f)
 private val travel = CubicBezierEasing(.4f, 0f, .2f, 1f)
@@ -30,7 +32,7 @@ internal enum class Part {
 
 /** Each part moves from wherever it is to its next place, so a tap halfway through never makes anything jump. */
 internal class Timeline {
-    private class Tween(val part: Part?, val to: Float, val start: Float, val duration: Float, val ease: Easing, val action: () -> Unit = {}) { var from = Float.NaN }
+    private class Tween(val part: Part?, val to: Float, val start: Float, val duration: Float, val ease: Easing, val frame: (Float) -> Unit = {}) { var from = Float.NaN }
 
     private val values = Array(Part.entries.size) { mutableFloatStateOf(0f) }
     private var tweens = listOf<Tween>()
@@ -42,7 +44,16 @@ internal class Timeline {
     operator fun set(part: Part, value: Float) { values[part.ordinal].floatValue = value }
 
     fun to(part: Part, value: Float, duration: Int, delay: Int = 0, ease: Easing = settle) = add(Tween(part, value, now + delay, duration.toFloat(), ease))
-    fun at(delay: Int, action: () -> Unit) = add(Tween(null, 0f, now + delay, 0f, LinearEasing, action))
+    fun at(delay: Int, action: () -> Unit) = add(Tween(null, 0f, now + delay, 0f, LinearEasing) { action() })
+    fun during(duration: Int, frame: (Float) -> Unit) = add(Tween(null, 0f, now, duration.toFloat(), LinearEasing, frame))
+
+    /** Keep an unfinished scene at exactly the frame the finger picked up. */
+    fun pause(): () -> Unit {
+        val paused = tweens
+        val whenPaused = now
+        clear()
+        return { now = whenPaused; tweens = paused; moving = paused.isNotEmpty() }
+    }
     private fun add(tween: Tween) { tweens = tweens + tween; moving = true }
     fun clear() { tweens = emptyList(); moving = false }
     fun clear(part: Part) { tweens = tweens.filter { it.part != part }; moving = tweens.isNotEmpty() }
@@ -55,7 +66,7 @@ internal class Timeline {
             val progress = if (tween.duration <= 0f) 1f else ((now - tween.start) / tween.duration).coerceIn(0f, 1f)
             if (progress >= 1f) tweens = tweens - tween
             val part = tween.part
-            if (part == null) { tween.action(); continue }
+            if (part == null) { tween.frame(progress); continue }
             if (tween.from.isNaN()) tween.from = this[part]
             this[part] = if (progress >= 1f) tween.to else lerp(tween.from, tween.to, tween.ease.transform(progress))
         }
@@ -63,7 +74,9 @@ internal class Timeline {
     }
 }
 
-private class Move(val part: Part, val duration: Int, val delay: Int = 0, val ease: Easing = settle)
+private class Move(val part: Part, val duration: Int, val delay: Int = 0, val ease: Easing = settle) {
+    val end get() = delay + duration
+}
 
 /** What leaves goes first, then what enters. Parts not listed take the defaults in [Introduction.go]. */
 private val moves: Map<Pair<Int, Int>, List<Move>> =
@@ -111,6 +124,82 @@ internal fun resting(step: Int, told: Boolean): Map<Part, Float> {
     }
 }
 
+private const val EDGE = .32f
+
+/** A signed path through both neighbours. A timed passage may be picked up at an intermediate pose. */
+private class OnboardingSwipe(
+    private val source: Int, val origin: Map<Part, Float>, val resume: () -> Unit,
+    private val back: Int?, private val next: Int?, private val anchor: Float, private val grabbed: Map<Part, Float>,
+    val buttonTarget: Int?, private val before: Map<Part, Float>?, private val after: Map<Part, Float>?,
+) {
+    var progress by mutableFloatStateOf(anchor)
+    var distance = anchor
+    val minimum = if (back == null) 0f else -1f
+    val maximum = if (next == null) 0f else 1f
+    private val pullLimit = EDGE / 1.55f
+    private val backPlan = back?.let { planTo(it) }.orEmpty()
+    private val nextPlan = next?.let { planTo(it) }.orEmpty()
+
+    fun target(direction: Float) = when { direction > 0f -> next; direction < 0f -> back; else -> null }
+    fun endpoint(direction: Float) = if (direction > 0f) after ?: origin else before ?: origin
+
+    fun position(): Float {
+        val p = distance.coerceIn(-1f, 1f)
+        if (p in minimum..maximum) return p
+        return p * EDGE / (.55f + abs(p))
+    }
+
+    fun clampPull(p: Float) = p.coerceIn(if (back == null) -pullLimit else minimum, if (next == null) pullLimit else maximum)
+    fun distanceAt(p: Float) = if (p in minimum..maximum) p else .55f * p / (EDGE - abs(p))
+
+    fun textSlide(p: Float): Float {
+        if (buttonTarget == null) return (abs(p) * 8).coerceIn(0f, 1f)
+        val edge = if (p * anchor <= 0f || abs(p) < abs(anchor)) 0f else p.sign
+        val span = minOf(.125f, abs(edge - anchor)).coerceAtLeast(.001f)
+        return (abs(p - anchor) / span).coerceIn(0f, 1f)
+    }
+
+    fun value(part: Part, p: Float): Float {
+        if (p == anchor) return grabbed.getValue(part)
+        if (p == 0f) return origin.getValue(part)
+        val end = endpoint(p).getValue(part)
+        val fraction = abs(p)
+        if (fraction == 1f) return end
+        if (p * anchor > 0f) {
+            val start = grabbed.getValue(part)
+            return if (fraction < abs(anchor)) blend(part, start, origin.getValue(part), 1f - p / anchor)
+            else blend(part, start, end, (fraction - abs(anchor)) / (1f - abs(anchor)))
+        }
+        val plan = if (p < 0f) backPlan else nextPlan
+        return blend(part, origin.getValue(part), end, plan[part]?.invoke(fraction) ?: fraction)
+    }
+
+    // Don't show intervening titles when picking up a Skip across several steps.
+    private fun blend(part: Part, a: Float, b: Float, p: Float) =
+        if (part >= Part.Message1 && abs(a - 1f) == 1f && abs(b - 1f) == 1f) a else lerp(a, b, p)
+
+    private fun planTo(target: Int): Map<Part, (Float) -> Float> {
+        val pair = minOf(source, target) to maxOf(source, target)
+        // These two changes have an order: the mark gathers before the wave appears, and the lines
+        // leave before the card opens. The words of the screens themselves always dissolve together.
+        val parts = when (pair) {
+            Step.Welcome to Step.Record -> setOf(Part.MarkGather, Part.Dot, Part.Wave, Part.Line, Part.Clock)
+            Step.Reread to Step.Model -> setOf(Part.Head, Part.Row, Part.Lines, Part.Open, Part.WaveY, Part.Wave, Part.Model)
+            else -> return emptyMap()
+        }
+        val ordered = moves.getValue(pair).filter { it.part in parts }
+        val length = ordered.maxOf { it.end }
+        return ordered.associate { move ->
+            // Spread very short timed cues over enough distance to stay fluid under a finger.
+            val span = maxOf(move.duration, length / 10)
+            val start = minOf(move.delay, length - span)
+            fun at(p: Float) = move.ease.transform(((p * length - start) / span).coerceIn(0f, 1f))
+            val weight: (Float) -> Float = if (source < target) ::at else { p -> 1f - at(1f - p) }
+            move.part to weight
+        }
+    }
+}
+
 /** The introduction: one wave that is recorded, written down, played back and then filled by the download. Each scene plays once. */
 internal class Introduction(step: Int = Step.Launch) {
     var step by mutableIntStateOf(step)
@@ -120,37 +209,177 @@ internal class Introduction(step: Int = Step.Launch) {
     /** Animations are off in Android settings: every screen appears complete. */
     var still = false
 
+    private class ButtonPassage(val from: Int, val target: Int, val origin: Map<Part, Float>, val resume: () -> Unit) {
+        var progress = 0f
+    }
+    private var button by mutableStateOf<ButtonPassage?>(null)
+    private var swipe by mutableStateOf<OnboardingSwipe?>(null)
+
     init {
         if (step > Step.Welcome) told += Step.Record..minOf(step, Step.Reread)
         rest()
     }
 
-    private fun rest() { timeline.clear(); resting(step, step in told).forEach { (part, value) -> timeline[part] = value } }
+    /** Buttons can still navigate from the timed destination; the accessible step is committed only on arrival. */
+    val navigationStep get() = button?.target ?: step
+    val swiping get() = swipe != null && !still
+    val swipeProgress get() = swipe?.progress ?: 0f
+    val edgePull get() = swipe?.let { it.progress - it.progress.coerceIn(it.minimum, it.maximum) } ?: 0f
+
+    private fun pose() = Part.entries.associateWith { timeline[it] }
+    private fun show(pose: Map<Part, Float>) = pose.forEach { (part, value) -> timeline[part] = value }
+    private fun rest() { timeline.clear(); button = null; swipe = null; show(resting(step, step in told)) }
 
     fun go(next: Int) {
-        if (next == step) return
-        val plan = moves[step to next].orEmpty().associateBy { it.part }
-        step = next
-        if (still) { told += next; rest(); return }
+        val from = navigationStep
+        if (next == from && swipe == null) return
+        if (still) { step = next; told += next; rest(); return }
+        val canGrab = step in Step.Welcome..Step.Model && next in Step.Welcome..Step.Model
+        val interrupted = swipe
+        val origin = button?.origin ?: interrupted?.origin ?: pose()
+        val resume = button?.resume ?: interrupted?.resume ?: if (canGrab) timeline.pause() else ({})
         timeline.clear()
+        swipe = null
+        val passage = if (canGrab) ButtonPassage(from, next, origin, resume) else null
+        button = passage
+        if (!canGrab) step = next
+        val plan = moves[from to next].orEmpty().associateBy { it.part }
+        var duration = 0
         for ((part, value) in resting(next, next in told)) {
             if (timeline[part] == value) continue
             val message = part >= Part.Message1
-            val move = plan[part]
-            if (move != null) timeline.to(part, value, move.duration, move.delay, move.ease)
-            else timeline.to(part, value, if (message && value != 1f) 220 else 420, if (message && value == 1f) 200 else 0)
+            val move = plan[part] ?: Move(part, if (message && value != 1f) 220 else 420, if (message && value == 1f) 200 else 0)
+            timeline.to(part, value, move.duration, move.delay, move.ease)
+            duration = maxOf(duration, move.end)
         }
-        if (next !in told) scene(next)
+        if (passage != null) {
+            if (duration == 0) { step = next; button = null }
+            else timeline.during(duration) { p ->
+                passage.progress = p
+                if (p == 1f) { step = next; button = null }
+            }
+        }
+        if (next !in told) scene(next, notBefore = if (canGrab) duration else 0)
     }
 
-    private fun scene(step: Int) = timeline.run {
+    fun canSwipe(last: Int) = step in Step.Welcome..last && navigationStep in Step.Welcome..last
+
+    fun beginSwipe(last: Int): Boolean {
+        if (!canSwipe(last)) return false
+        swipe?.let { timeline.clear(); return true } // Regrab a settling swipe without rebuilding its path.
+        val timed = button
+        val visible = pose()
+        val origin = timed?.origin ?: visible
+        val resume = timed?.resume ?: timeline.pause()
+        timeline.clear()
+        button = null
+        val other = timed?.let { if (it.target == step) it.from else it.target }
+        val to = other?.takeIf { it > step } ?: (step + 1).takeIf { it <= last }
+        val back = other?.takeIf { it < step } ?: (step - 1).takeIf { it >= Step.Welcome }
+        val anchor = if (timed == null || other == null || other == step) 0f else
+            (other - step).sign * (if (timed.target == step) 1f - timed.progress else timed.progress).coerceIn(.001f, .999f)
+        swipe = OnboardingSwipe(step, origin, resume, back, to, anchor, visible, timed?.target,
+            back?.let { resting(it, it in told) }, to?.let { resting(it, it in told) })
+        return true
+    }
+
+    /** Positive goes forward. Both delta and velocity are measured in fractions of a swipe. */
+    fun dragBy(delta: Float) {
+        val drag = swipe ?: return
+        drag.distance += delta
+        if (!still) {
+            drag.distance = drag.distance.coerceIn(-1f, 1f)
+            render(drag, drag.position())
+        }
+    }
+
+    fun releaseSwipe(velocity: Float, flick: Float, stillDistance: Float) {
+        val drag = swipe ?: return
+        if (still) {
+            swipe = null
+            if (abs(drag.distance) > stillDistance) drag.target(drag.distance.sign)?.let { go(it) }
+            return
+        }
+        val direction = if (drag.progress == 0f) velocity.sign else drag.progress.sign
+        val forward = drag.target(direction) != null && (abs(drag.progress) >= 1f / 3 || velocity * direction >= flick)
+        settleSwipe(drag, if (forward) direction else 0f, velocity)
+    }
+
+    fun cancelSwipe() { swipe?.let { if (still) swipe = null else settleSwipe(it, 0f, 0f) } }
+
+    /** Backgrounding never leaves a half-open card or commits an unseen step. */
+    fun cancelPassage() {
+        val origin = swipe?.origin ?: button?.origin ?: return
+        val resume = swipe?.resume ?: button?.resume
+        timeline.clear(); swipe = null; button = null
+        show(origin)
+        resume?.invoke()
+    }
+
+    private fun settleSwipe(drag: OnboardingSwipe, end: Float, velocity: Float) {
+        val start = drag.progress
+        val distance = end - start
+        val duration = (180 + abs(distance) * 170).toInt()
+        // A cubic with the finger's initial velocity and zero final velocity. Limit overshoot on fast lifts.
+        val slope = (velocity * duration / 1000).coerceIn(-1.5f, 1.5f).let {
+            if (it * distance > 0) it.sign * minOf(abs(it), 3 * abs(distance)) else it.coerceIn(-.22f, .22f)
+        }
+        timeline.clear()
+        if (start == end) finishSwipe(drag, end) else timeline.during(duration) { t ->
+            val left = 1 - t
+            val p = drag.clampPull(start + distance * t * t * (3 - 2 * t) + slope * t * left * left)
+            render(drag, p)
+            drag.distance = drag.distanceAt(p)
+            if (t == 1f) finishSwipe(drag, end)
+        }
+    }
+
+    private fun finishSwipe(drag: OnboardingSwipe, end: Float) {
+        val next = drag.target(end)
+        swipe = null
+        if (next == null) { show(drag.origin); drag.resume(); return }
+        show(drag.endpoint(end))
+        step = next
+        if (next !in told) scene(next, afterSwipe = true)
+    }
+
+    private fun render(drag: OnboardingSwipe, progress: Float) {
+        drag.progress = progress
+        val p = progress.coerceIn(drag.minimum, drag.maximum)
+        for (part in Part.entries) timeline[part] = drag.value(part, p)
+    }
+
+    fun messageShift(own: Int): Float = swipe?.let { drag ->
+        val p = drag.progress.coerceIn(drag.minimum, drag.maximum)
+        val direction = p.sign
+        val side = when (own) { step -> -direction; drag.target(direction) -> direction; else -> 0f }
+        side * abs(timeline[Part.message(own)] - 1f) * drag.textSlide(p) - edgePull
+    } ?: 0f
+
+    fun swipeVisibility(steps: IntRange): Float {
+        val drag = swipe ?: return 1f
+        val p = drag.progress.coerceIn(drag.minimum, drag.maximum)
+        fun visible(step: Int?) = if (step != null && step in steps) 1f else 0f
+        val mixed = lerp(visible(step), visible(drag.target(p)), abs(p))
+        return if (drag.buttonTarget == null) mixed else lerp(visible(drag.buttonTarget), mixed, drag.textSlide(p))
+    }
+
+    fun messageVertical(own: Int): Float {
+        val at = timeline[Part.message(own)]
+        return (1f - at) * (1f - (swipe?.let { it.textSlide(it.progress.coerceIn(it.minimum, it.maximum)) } ?: 0f))
+    }
+
+    private fun scene(step: Int, afterSwipe: Boolean = false, notBefore: Int = 0) = timeline.run {
+        val firstCue = when (step) { Step.Record -> 850; Step.Write -> 950; else -> 900 }
+        val shift = if (afterSwipe) -firstCue else (notBefore - firstCue).coerceAtLeast(0)
+        fun cue(delay: Int) = delay + shift
         when (step) {
-            Step.Record -> { to(Part.Shown, 1f, 3600, 850, LinearEasing); to(Part.Seconds, 7f, 3600, 850, LinearEasing); at(4450) { told += step } }
-            Step.Write -> { to(Part.Heard, 1f, 3400, 950, LinearEasing); to(Part.Words, 1f, 3400, 950, LinearEasing); at(4350) { told += step } }
+            Step.Record -> { to(Part.Shown, 1f, 3600, cue(850), LinearEasing); to(Part.Seconds, 7f, 3600, cue(850), LinearEasing); at(cue(4450)) { told += step } }
+            Step.Write -> { to(Part.Heard, 1f, 3400, cue(950), LinearEasing); to(Part.Words, 1f, 3400, cue(950), LinearEasing); at(cue(4350)) { told += step } }
             Step.Reread -> {
-                to(Part.Ring, 1f, 240, 900); to(Part.Press, 1f, 130, 1240); to(Part.Press, 0f, 200, 1390); to(Part.Row, 1f, 200, 1330)
-                to(Part.Heard, .35f, 360, 1360, travel); to(Part.Ring, 0f, 260, 1700); to(Part.Heard, .62f, 1900, 1850, LinearEasing)
-                at(3750) { told += step }
+                to(Part.Ring, 1f, 240, cue(900)); to(Part.Press, 1f, 130, cue(1240)); to(Part.Press, 0f, 200, cue(1390)); to(Part.Row, 1f, 200, cue(1330))
+                to(Part.Heard, .35f, 360, cue(1360), travel); to(Part.Ring, 0f, 260, cue(1700)); to(Part.Heard, .62f, 1900, cue(1850), LinearEasing)
+                at(cue(3750)) { told += step }
             }
         }
     }
@@ -174,6 +403,7 @@ internal class Introduction(step: Int = Step.Launch) {
     /** Empties the blue, then closes it onto Record like the launch screen. Without the button it only fades. */
     suspend fun leave(record: () -> Boolean) {
         step = Step.Leave
+        button = null; swipe = null
         if (still) { timeline.clear(); timeline[Part.Gone] = 1f; return }
         timeline.clear()
         for (part in Part.entries) if (part >= Part.Message1 && timeline[part] > 0f && timeline[part] < 2f) {
