@@ -33,7 +33,7 @@ internal data class NavigationState(
         modelsOpen && (loaded || loadFailed) -> if (preparation != null) Screen(Place.Models, "preparation", 3) else Screen(Place.Models, depth = 2)
         page != null -> Screen(Place.Settings, page.name, when (page) {
             SettingsPage.Home -> 1
-            SettingsPage.Licenses -> 3
+            SettingsPage.Licenses, SettingsPage.Diagnostics -> 3
             SettingsPage.License -> 4
             else -> 2
         })
