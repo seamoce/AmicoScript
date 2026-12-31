@@ -843,6 +843,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         page = null
                                     })
                                 SettingsPage.About -> NotebookAbout(state.models, { page = SettingsPage.Licenses },
+                                    diagnostics = {
+                                        diagnosticRun = null
+                                        page = SettingsPage.Diagnostics
+                                    },
                                     report = {
                                         app.main.launch {
                                             val email = app.problemEmail()

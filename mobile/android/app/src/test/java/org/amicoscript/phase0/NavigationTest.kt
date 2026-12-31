@@ -168,7 +168,7 @@ class NavigationTest {
             Triple(SettingsPage.About, 2, SettingsPage.Home),
             Triple(SettingsPage.Licenses, 3, SettingsPage.About),
             Triple(SettingsPage.License, 4, SettingsPage.Licenses),
-            Triple(SettingsPage.Diagnostics, 2, SettingsPage.Home),
+            Triple(SettingsPage.Diagnostics, 2, SettingsPage.About),
             Triple(SettingsPage.VoiceProfiles, 2, SettingsPage.Home),
             Triple(SettingsPage.Backup, 2, SettingsPage.Home),
             Triple(SettingsPage.LineTap, 2, SettingsPage.Home),

@@ -84,8 +84,6 @@ internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Un
         SettingsGroup(stringResource(R.string.transcription_settings)) {
             SettingsLink(stringResource(R.string.models), models)
             SettingsRule()
-            SettingsLink(stringResource(R.string.diagnostics), { go(SettingsPage.Diagnostics) })
-            SettingsRule()
             SettingsLink(stringResource(R.string.notification_controls), notifications)
             if (BuildConfig.VOICE_IDENTITY_PROTOTYPE) {
                 SettingsRule()
@@ -144,7 +142,7 @@ private const val PROJECT = "https://github.com/seamoce/AmicoScript"
 private const val WEBSITE = "https://seamoce.github.io/AmicoScript/"
 
 @Composable
-internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, report: () -> Unit, linkFailed: () -> Unit) {
+internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, diagnostics: () -> Unit, report: () -> Unit, linkFailed: () -> Unit) {
     val context = LocalContext.current
     val info = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0) }
     val colors = MaterialTheme.colorScheme
@@ -158,6 +156,11 @@ internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, report: ()
                 Text(stringResource(R.string.about_privacy), color = colors.onSurfaceVariant)
             }
         }
+        SettingsGroup(stringResource(R.string.something_wrong)) {
+            SettingsLink(stringResource(R.string.diagnostics), diagnostics)
+            SettingsRule()
+            SettingsLink(stringResource(R.string.report_issue), report, external = true)
+        }
         SettingsGroup(stringResource(R.string.project)) {
             ExternalLink(stringResource(R.string.website), WEBSITE, linkFailed)
             SettingsRule()
@@ -168,8 +171,6 @@ internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, report: ()
             ExternalLink(stringResource(R.string.source_code), PROJECT, linkFailed)
             SettingsRule()
             ExternalLink(stringResource(R.string.benchmarks), "$PROJECT/blob/main/BENCHMARKS.md", linkFailed)
-            SettingsRule()
-            SettingsLink(stringResource(R.string.report_issue), report, external = true)
             SettingsRule()
             ExternalLink(stringResource(R.string.community), "https://t.me/amicoscript", linkFailed)
         }
