@@ -143,20 +143,35 @@ internal class Clips(internal val root: File) {
         }
     }
 
-    fun importUri(resolver: ContentResolver, uri: Uri, fallbackName: String): Clip {
+    fun importUri(resolver: ContentResolver, uri: Uri, fallbackName: String,
+                  cancellation: ImportCancellation = ImportCancellation(),
+                  onName: (String) -> Unit = {}, onProgress: (ImportPhase) -> Unit = {}): Clip {
         require(uri.scheme == ContentResolver.SCHEME_CONTENT)
-        val name = runCatching { resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-            if (it.moveToFirst()) it.getString(0) else null
-        } }.getOrNull().orEmpty().filterNot(Char::isISOControl).take(100).ifBlank { fallbackName }
-        return import(name) { requireNotNull(resolver.openInputStream(uri)) }
+        val metadata = runCatching { resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+            null, null, null, cancellation.signal)?.use { cursor ->
+            if (!cursor.moveToFirst()) null else {
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                (if (nameIndex >= 0) cursor.getString(nameIndex) else null) to
+                    (if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex).takeIf { it > 0 } else null)
+            }
+        } }.getOrNull()
+        cancellation.check()
+        val name = metadata?.first.orEmpty().filterNot(Char::isISOControl).take(100).ifBlank { fallbackName }
+        onName(name)
+        return import(name, null, System.currentTimeMillis(), null, cancellation, metadata?.second, onProgress) {
+            requireNotNull(resolver.openAssetFileDescriptor(uri, "r", cancellation.signal)).createInputStream()
+        }
     }
 
-    @Synchronized fun import(name: String, id: String? = null, createdAt: Long = System.currentTimeMillis(), input: () -> InputStream): Clip =
-        import(name, id, createdAt, null, input)
+    @Synchronized fun import(name: String, id: String? = null, createdAt: Long = System.currentTimeMillis(),
+                             cancellation: ImportCancellation = ImportCancellation(), onProgress: (ImportPhase) -> Unit = {},
+                             input: () -> InputStream): Clip =
+        import(name, id, createdAt, null, cancellation, null, onProgress, input)
 
     /** Keep audio hidden until the caller has committed its matching transcript. */
     @Synchronized fun importPrepared(name: String, id: String, prepare: (Clip) -> Unit, input: () -> InputStream): Clip =
-        import(name, id, System.currentTimeMillis(), prepare, input)
+        import(name, id, System.currentTimeMillis(), prepare, ImportCancellation(), null, {}, input)
 
     private fun preparedPath(id: String): File {
         require(valid(id))
@@ -169,7 +184,9 @@ internal class Clips(internal val root: File) {
         if (committed) stage.publish(File(root, id)) else check(stage.deleteRecursively())
     }
 
-    private fun import(name: String, id: String?, createdAt: Long, prepare: ((Clip) -> Unit)?, input: () -> InputStream): Clip {
+    @Synchronized private fun import(name: String, id: String?, createdAt: Long, prepare: ((Clip) -> Unit)?,
+                                     cancellation: ImportCancellation, size: Long?, progress: (ImportPhase) -> Unit,
+                                     input: () -> InputStream): Clip {
         id?.let {
             check(!isRemovalPending(it))
             get(it)?.let { existing -> return existing }
@@ -184,21 +201,34 @@ internal class Clips(internal val root: File) {
             val hash = MessageDigest.getInstance("SHA-256")
             val buffer = ByteArray(256 * 1024)
             var bytes = 0L
-            input().use { src -> FileOutputStream(source).use { dst ->
+            progress(ImportPhase.Copying(0, size))
+            cancellation.check()
+            input().use { src ->
+                cancellation.attach(src)
+                try { FileOutputStream(source).use { dst ->
                 while (true) {
+                    cancellation.check()
                     val count = src.read(buffer)
+                    cancellation.check()
                     if (count < 0) break
                     bytes += count
                     check(bytes <= MAX_INPUT && stage.usableSpace > DISK_RESERVE + count)
                     hash.update(buffer, 0, count)
                     dst.write(buffer, 0, count)
+                    progress(ImportPhase.Copying(bytes, size))
                 }
                 dst.fd.sync()
-            } }
+                if (size != null && bytes != size) progress(ImportPhase.Copying(bytes, null))
+                } } finally { cancellation.detach(src) }
+            }
+            cancellation.check()
             val digest = hash.digest().hex()
             if (id == null) list().firstOrNull { it.sha == digest }?.let { return it }
-            val frames = normalize(source, File(stage, "mono16.pcm"))
-            runCatching { File(stage, WAVE_FILE).writeBytes(waveBytes(File(stage, "mono16.pcm"), frames)) }
+            val frames = normalize(source, File(stage, "mono16.pcm"), cancellation, progress)
+            progress(ImportPhase.Finishing)
+            cancellation.check()
+            runCatching { File(stage, WAVE_FILE).writeBytes(waveBytes(File(stage, "mono16.pcm"), frames, checkCanceled = cancellation::check)) }
+            cancellation.check()
             val manifest = JSONObject().put("name", name).put("sha256", digest).put("bytes", bytes).put("frames", frames)
                 .put("importSeconds", (SystemClock.elapsedRealtime() - start) / 1000.0).put("pipeline", "pts-pcm16-box-v1")
                 .put("createdAt", createdAt)
@@ -209,6 +239,7 @@ internal class Clips(internal val root: File) {
                 needsResolution = true
                 prepare(read(clipID, stage))
             }
+            cancellation.check()
             stage.publish(File(root, clipID))
             return requireNotNull(get(clipID))
         } finally { if (!needsResolution) stage.deleteRecursively() }
@@ -231,7 +262,7 @@ internal class PcmSource(clip: Clip) : AutoCloseable {
 }
 
 /** Stream one track to a seekable 16 kHz sidecar. Memory is independent of input length. */
-private fun normalize(input: File, output: File): Long {
+private fun normalize(input: File, output: File, cancellation: ImportCancellation, progress: (ImportPhase) -> Unit): Long {
     val extractor = MediaExtractor()
     try {
         extractor.setDataSource(input.path)
@@ -241,21 +272,27 @@ private fun normalize(input: File, output: File): Long {
         extractor.selectTrack(track)
         val declared = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
         require(declared <= MAX_FRAMES * 1_000_000 / SAMPLE_RATE)
+        val duration = declared.takeIf { it > 0 }
+        fun report(position: Long) { cancellation.check(); progress(ImportPhase.Preparing(position, duration)) }
+        report(0)
         FileOutputStream(output).use { stream ->
-            val pcm = PcmWriter(output, BufferedOutputStream(stream, 64 * 1024))
+            val pcm = PcmWriter(output, BufferedOutputStream(stream, 64 * 1024), cancellation::check)
             if (mime == MediaFormat.MIMETYPE_AUDIO_RAW) {
                 val capacity = maxOf(256 * 1024, format.integer(MediaFormat.KEY_MAX_INPUT_SIZE, 0))
                 require(capacity <= 4 * 1024 * 1024)
                 val buffer = ByteBuffer.allocateDirect(capacity)
                 while (true) {
+                    cancellation.check()
                     buffer.clear()
                     val size = extractor.readSampleData(buffer, 0)
                     if (size < 0) break
                     buffer.position(0); buffer.limit(size)
                     pcm.consume(buffer, format, extractor.sampleTime)
+                    report(extractor.sampleTime)
                     extractor.advance()
                 }
-            } else decodeCompressed(extractor, mime, format, pcm)
+            } else decodeCompressed(extractor, mime, format, pcm, cancellation, ::report)
+            cancellation.check()
             pcm.finish()
             stream.fd.sync()
             check(pcm.frames > 0)
@@ -266,7 +303,8 @@ private fun normalize(input: File, output: File): Long {
 
 private fun MediaFormat.integer(key: String, fallback: Int) = if (containsKey(key)) getInteger(key) else fallback
 
-private fun decodeCompressed(extractor: MediaExtractor, mime: String, format: MediaFormat, pcm: PcmWriter) {
+private fun decodeCompressed(extractor: MediaExtractor, mime: String, format: MediaFormat, pcm: PcmWriter,
+                             cancellation: ImportCancellation, report: (Long) -> Unit) {
     val codec = MediaCodec.createDecoderByType(mime)
     try {
         codec.configure(format, null, null, 0)
@@ -276,6 +314,7 @@ private fun decodeCompressed(extractor: MediaExtractor, mime: String, format: Me
         val info = MediaCodec.BufferInfo()
         var lastProgress = SystemClock.elapsedRealtime()
         while (true) {
+            cancellation.check()
             if (!inputDone) {
                 val index = codec.dequeueInputBuffer(5_000)
                 if (index >= 0) {
@@ -298,6 +337,7 @@ private fun decodeCompressed(extractor: MediaExtractor, mime: String, format: Me
                         val buffer = requireNotNull(codec.getOutputBuffer(idx))
                         buffer.position(info.offset); buffer.limit(info.offset + info.size)
                         pcm.consume(buffer, outputFormat, info.presentationTimeUs)
+                        report(info.presentationTimeUs)
                     }
                     codec.releaseOutputBuffer(idx, false)
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
@@ -309,7 +349,7 @@ private fun decodeCompressed(extractor: MediaExtractor, mime: String, format: Me
     } finally { codec.release() }
 }
 
-private class PcmWriter(private val file: File, private val out: BufferedOutputStream) {
+private class PcmWriter(private val file: File, private val out: BufferedOutputStream, private val checkCanceled: () -> Unit) {
     private var rate = 0
     private var sourceFrames = 0L
     private var baseUs = 0L
@@ -368,7 +408,7 @@ private class PcmWriter(private val file: File, private val out: BufferedOutputS
     }
     private fun sample(value: Int) {
         check(frames < MAX_FRAMES)
-        if (frames % 65536 == 0L) check(file.usableSpace > DISK_RESERVE)
+        if (frames % 65536 == 0L) { checkCanceled(); check(file.usableSpace > DISK_RESERVE) }
         out.write(value and 255); out.write(value ushr 8 and 255); frames++
     }
     fun finish() = out.flush()

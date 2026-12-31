@@ -32,7 +32,7 @@ internal class LiveLevels {
 internal fun loudness(level: Float) = level.coerceIn(0f, 1f).pow(.6f)
 
 /** Loudness of the whole recording in equal steps, relative to its loudest one. Reads every third sample. */
-internal fun waveBytes(pcm: File, frames: Long, bins: Int = WAVE_BINS): ByteArray = RandomAccessFile(pcm, "r").use { file ->
+internal fun waveBytes(pcm: File, frames: Long, bins: Int = WAVE_BINS, checkCanceled: () -> Unit = {}): ByteArray = RandomAccessFile(pcm, "r").use { file ->
     val block = ByteArray(96 * 1024)
     val levels = FloatArray(bins) { bin ->
         var at = frames * bin / bins
@@ -41,6 +41,7 @@ internal fun waveBytes(pcm: File, frames: Long, bins: Int = WAVE_BINS): ByteArra
         var count = 0
         file.seek(at * 2)
         while (at < end) {
+            checkCanceled()
             val size = (minOf(block.size / 2L, end - at) * 2).toInt()
             file.readFully(block, 0, size)
             for (i in 0 until size step 6) {
