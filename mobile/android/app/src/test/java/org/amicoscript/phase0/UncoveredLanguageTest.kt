@@ -18,12 +18,15 @@ class UncoveredLanguageTest {
     @Test fun aShortMistakeSaysNothing() {
         assertNull(uncoveredLanguage(null))
         assertNull(uncoveredLanguage(HeardVoice(130.0)))
-        assertNull(uncoveredLanguage(HeardVoice(130.0, mapOf("ro" to 3.4, "ca" to 7.9))))
+        assertNull(uncoveredLanguage(HeardVoice(130.0, mapOf("ro" to ForeignVoice(3.4, 3.4), "ca" to ForeignVoice(7.9, 7.9)))))
     }
 
+    @Test fun anAccentThatOnlySoundsForeignSaysNothing() =
+        assertNull(uncoveredLanguage(HeardVoice(1_920.0, mapOf("de" to ForeignVoice(40.0, 7.5), "fi" to ForeignVoice(14.6, 0.0)))))
+
     @Test fun someOfTheRecordingOrMostOfIt() {
-        assertEquals(UncoveredLanguage("fr", most = false), uncoveredLanguage(HeardVoice(208.0, mapOf("sk" to 5.0, "fr" to 14.7))))
-        assertEquals(UncoveredLanguage("de", most = true), uncoveredLanguage(HeardVoice(152.0, mapOf("de" to 116.0))))
+        assertEquals(UncoveredLanguage("fr", most = false), uncoveredLanguage(HeardVoice(208.0, mapOf("sk" to ForeignVoice(5.0, 0.0), "fr" to ForeignVoice(14.7, 14.7)))))
+        assertEquals(UncoveredLanguage("ca", most = true), uncoveredLanguage(HeardVoice(180.0, mapOf("ca" to ForeignVoice(139.0, 75.0)))))
     }
 
     @Test fun theModelOfferedReadsTheLanguage() {
@@ -63,5 +66,5 @@ class UncoveredLanguageTest {
     }
 
     private fun advance(journal: Journal, run: Run) = journal.commit(run, Stitched(emptyList(), emptyList()),
-        Decoded(emptyList(), voice = HeardVoice(6.0, mapOf("fr" to 5.0))), Window.at(run.cursor, run.duration), 1.0)
+        Decoded(emptyList(), voice = HeardVoice(6.0, mapOf("fr" to ForeignVoice(5.0, 5.0)))), Window.at(run.cursor, run.duration), 1.0)
 }

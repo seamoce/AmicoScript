@@ -140,7 +140,7 @@
     <string name="guide_cohere_time">1 minute of audio in about 45 seconds on a budget phone.</string>
     <string name="guide_tiny">Works best with Italian and English, even if they alternate.</string>
     <string name="guide_tiny_brief">For Italian and English. Experimental.</string>
-    <string name="guide_tiny_limit">Experimental. It only knows Italian, English, Spanish and Portuguese. If voices are very quiet, it skips sentences.</string>
+    <string name="guide_tiny_limit">Experimental. It only knows Italian, English, Spanish and Portuguese. In meetings it can skip sentences.</string>
     <string name="guide_tiny_time">1 minute of audio in about 12 seconds on a budget phone.</string>
     <string name="guide_time_here">1 minute of audio in about %1$s on this phone.</string>
     <string name="model_download">Download</string>

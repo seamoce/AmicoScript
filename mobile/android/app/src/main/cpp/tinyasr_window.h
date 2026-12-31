@@ -20,7 +20,8 @@ inline const std::vector<std::string> kLanguages{"en", "it", "es", "pt"}; // all
 
 struct Word { std::string text; double start, end; };
 /** Seconds of voice long enough to name a language, and those clearly in one the recognizer does not have. */
-struct Heard { double seconds = 0; std::vector<std::pair<std::string, double>> unknown; };
+struct Foreign { std::string language; double seconds, sure; };
+struct Heard { double seconds = 0; std::vector<Foreign> unknown; };
 struct Result { std::vector<Word> words; std::string language; int rescued = 0; Heard heard; };
 struct Cancelled : std::exception {};
 
@@ -104,6 +105,8 @@ private:
     // Under three seconds of voice the detector often takes Italian or Spanish for something else.
     static constexpr double kNameable = 3;
     static constexpr float kCovered = .1f, kNamed = .5f;
+    // English with an accent often passes for German or Finnish, but not with this much certainty.
+    static constexpr float kSureCovered = .03f, kSureNamed = .9f;
 
     const tinyasr_models *models;
     const TinylidModel *lid;
@@ -164,8 +167,10 @@ private:
         }
         const std::string code = tinylid_language(lid, top);
         if (covered >= kCovered || odds[top] < kNamed || code == "other" || code == "nospeech") return;
-        auto at = std::find_if(total.unknown.begin(), total.unknown.end(), [&](const auto &u) { return u.first == code; });
-        if (at == total.unknown.end()) total.unknown.emplace_back(code, seconds); else at->second += seconds;
+        auto at = std::find_if(total.unknown.begin(), total.unknown.end(), [&](const auto &u) { return u.language == code; });
+        if (at == total.unknown.end()) at = total.unknown.insert(at, {code, 0, 0});
+        at->seconds += seconds;
+        if (covered < kSureCovered && odds[top] >= kSureNamed) at->sure += seconds;
     }
 
     bool known(const std::string &language) const { return std::find(heard.begin(), heard.end(), language) != heard.end(); }

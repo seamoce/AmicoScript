@@ -6,14 +6,14 @@ import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 
 class TinyDecoderTest {
-    private fun packed(language: String, vararg words: Triple<String, Int, Int>, voice: Int = 0, unknown: Map<String, Int> = emptyMap()): ByteArray {
+    private fun packed(language: String, vararg words: Triple<String, Int, Int>, voice: Int = 0, unknown: Map<String, Pair<Int, Int>> = emptyMap()): ByteArray {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).run {
             fun text(value: String) = value.encodeToByteArray().let { writeInt(it.size); write(it) }
             text(language); writeInt(0); writeInt(words.size)
             for ((word, start, end) in words) { writeInt(start); writeInt(end); text(word) }
             writeInt(voice); writeInt(unknown.size)
-            for ((code, millis) in unknown) { text(code); writeInt(millis) }
+            for ((code, millis) in unknown) { text(code); writeInt(millis.first); writeInt(millis.second) }
         }
         return bytes.toByteArray()
     }
@@ -26,8 +26,8 @@ class TinyDecoderTest {
     }
 
     @Test fun readsTheVoiceInLanguagesTheModelDoesNotHave() {
-        val decoded = tinyDecoded(packed("it", voice = 20_500, unknown = mapOf("fr" to 9_250)))
-        assertEquals(HeardVoice(20.5, mapOf("fr" to 9.25)), decoded.voice)
+        val decoded = tinyDecoded(packed("it", voice = 20_500, unknown = mapOf("fr" to (9_250 to 4_500))))
+        assertEquals(HeardVoice(20.5, mapOf("fr" to ForeignVoice(9.25, 4.5))), decoded.voice)
         assertTrue(decoded.lines.isEmpty())
     }
 

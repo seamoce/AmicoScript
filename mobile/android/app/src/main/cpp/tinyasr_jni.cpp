@@ -89,9 +89,10 @@ Java_org_amicoscript_phase0_TinyNative_decode(JNIEnv *env, jobject, jlong handle
         }
         out.number(static_cast<int32_t>(std::lround(result.heard.seconds * 1000)));
         out.number(static_cast<int32_t>(result.heard.unknown.size()));
-        for (const auto &[code, seconds] : result.heard.unknown) {
+        for (const auto &[code, seconds, sure] : result.heard.unknown) {
             out.text(code);
             out.number(static_cast<int32_t>(std::lround(seconds * 1000)));
+            out.number(static_cast<int32_t>(std::lround(sure * 1000)));
         }
         auto array = env->NewByteArray(static_cast<jsize>(out.data.size()));
         if (array) env->SetByteArrayRegion(array, 0, static_cast<jsize>(out.data.size()), out.data.data());
