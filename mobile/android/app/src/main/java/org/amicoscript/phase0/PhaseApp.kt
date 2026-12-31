@@ -76,6 +76,10 @@ internal class PhaseApp : Application() {
     /** The service is between two recordings, while a new model is tested. */
     @Volatile private var betweenRecordings = false
     val canTranscribe get() = transcription.value == null && !betweenRecordings && operation.value?.let { !sharesWithTranscription(it.kind) } != true
+    private val importLock = Any()
+    private var importCancellation: ImportCancellation? = null
+    private val mutableImportProgress = MutableStateFlow<ImportProgress?>(null)
+    val importProgress = mutableImportProgress.asStateFlow()
     val notices = MutableStateFlow<Notice?>(null)
     val revision = MutableStateFlow(0)
     /** From the notification of a failed download. */
@@ -300,6 +304,67 @@ internal class PhaseApp : Application() {
             catch (e: LinkageError) { failed(AppError.ofKind(kind), ErrorCause.of(e)); notice(NoticeKind.Error, R.string.native_unavailable) }
             finally { release(id) }
         }
+    }
+
+    /** Import state is separate from the operation slot so the current screen is unchanged. */
+    fun importAudio(uri: Uri, review: Review) {
+        val id = claim("import", getString(R.string.import_loading)) ?: return
+        val cancellation = ImportCancellation()
+        synchronized(importLock) {
+            importCancellation = cancellation
+            mutableImportProgress.value = ImportProgress(getString(R.string.imported_audio_name), ImportPhase.Copying(0, null), null)
+        }
+        io.launch {
+            var lastUpdate = 0L
+            var lastFraction: Float? = null
+            try {
+                val clip = clips.importUri(contentResolver, uri, getString(R.string.imported_audio_name), cancellation,
+                    onName = { name -> mutableImportProgress.update { it?.copy(name = name) } },
+                    onProgress = { phase ->
+                        val now = SystemClock.elapsedRealtime()
+                        val current = mutableImportProgress.value
+                        if (current != null && (now - lastUpdate >= 100 || current.phase::class != phase::class)) {
+                            val fraction = importFraction(phase, lastFraction)
+                            if (fraction != null) lastFraction = fraction
+                            mutableImportProgress.update { state -> state?.copy(phase = phase, fraction = fraction,
+                                durationUs = (phase as? ImportPhase.Preparing)?.durationUs ?: state.durationUs) }
+                            lastUpdate = now
+                        }
+                    })
+                // It is in the library: from here on a cancel changes nothing.
+                select(clip, review)
+                transcribeNow(clip)
+            } catch (e: Exception) {
+                if (!cancellation.isCanceled && e !is CancellationException) {
+                    failed(AppError.ofKind("import"), ErrorCause.of(e))
+                    notice(NoticeKind.Error, R.string.import_failed)
+                }
+            } catch (e: LinkageError) {
+                if (!cancellation.isCanceled) {
+                    failed(AppError.ofKind("import"), ErrorCause.of(e))
+                    notice(NoticeKind.Error, R.string.native_unavailable)
+                }
+            } finally {
+                synchronized(importLock) {
+                    if (importCancellation === cancellation) {
+                        importCancellation = null
+                        mutableImportProgress.value = null
+                    }
+                }
+                release(id)
+            }
+        }
+    }
+
+    fun cancelImport() {
+        val cancellation = synchronized(importLock) {
+            importCancellation?.also {
+                it.request()
+                mutableImportProgress.update { progress -> progress?.copy(canceling = true) }
+            }
+        } ?: return
+        io.launch { cancellation.cancelSignal() }
+        io.launch { cancellation.closeStream() }
     }
 
     /** Titles touch neither audio nor checkpoints, so this does not claim the operation slot. */

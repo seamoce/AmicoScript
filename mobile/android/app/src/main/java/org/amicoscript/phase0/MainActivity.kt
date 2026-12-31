@@ -150,11 +150,7 @@ private fun importAudio(app: PhaseApp, uri: Uri, review: Review) {
         app.notice(NoticeKind.Info, R.string.import_busy)
         return
     }
-    app.local("import", app.getString(R.string.import_loading), app.getString(R.string.import_failed)) {
-        val clip = app.clips.importUri(app.contentResolver, uri, app.getString(R.string.imported_audio_name))
-        app.select(clip, review)
-        app.transcribeNow(clip)
-    }
+    app.importAudio(uri, review)
 }
 
 private fun PhaseApp.command(type: Class<out Service>, id: String, action: String) {
