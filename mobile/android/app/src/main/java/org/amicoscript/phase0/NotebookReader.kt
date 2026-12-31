@@ -64,7 +64,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.ceil
 
-internal data class ReaderNoteActions(val notes: ReaderNotes, val summarize: (() -> Unit)?, val modelReady: Boolean,
+internal data class ReaderNoteActions(val notes: ReaderNotes, val summarize: ((SummaryKind) -> Unit)?, val modelReady: Boolean,
                                       val modelUnsupported: Int?, val download: () -> Unit,
                                       /** Percent, while the model arrives. */ val downloading: Int?, val install: () -> Unit, val suggestTitle: (() -> Unit)?,
                                       val acceptTitle: (String) -> Unit, val editTitle: (String) -> Unit, val dismissTitle: () -> Unit)
@@ -93,7 +93,12 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
     val list = rememberLazyListState()
     val momentsList = rememberLazyListState()
     val summaryList = rememberLazyListState()
-    val savedSummary = noteActions?.notes?.summary
+    val summaries = noteActions?.notes?.summaries.orEmpty()
+    // The kind asked for shows as soon as it is written; until then, the one already on screen stays.
+    var askedKind by rememberSaveable { mutableStateOf(SummaryKind.Brief) }
+    var lastKind by rememberSaveable { mutableStateOf(SummaryKind.Brief) }
+    val summaryKind = listOf(askedKind, lastKind).firstOrNull(summaries::containsKey) ?: SummaryKind.entries.firstOrNull(summaries::containsKey)
+    val savedSummary = summaries[summaryKind]
     var shownSummary by rememberSaveable { mutableIntStateOf(savedSummary.hashCode()) }
     LaunchedEffect(savedSummary) {
         // Only new notes start from the top; a recreated screen keeps its place.
@@ -343,7 +348,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                             }
                         }
                         if (noteActions != null) NotebookMenuItem(
-                            stringResource(if (noteActions.notes.summary != null) R.string.summary_read else R.string.summary_heading),
+                            stringResource(if (summaries.isNotEmpty()) R.string.summary_read else R.string.summary_heading),
                             onClick = { actions = false; selectTab(ReaderTab.Summary) })
                         menuItems { actions = false }
                     }
@@ -391,7 +396,11 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                             }
                             if (moments.isNotEmpty() && !floating) MomentsExportButton(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 24.dp), enabled, ::exportMoments)
                         } else if (tab == ReaderTab.Summary && noteActions != null) {
-                            ReaderSummary(noteActions, summaryList, enabled) { point ->
+                            ReaderSummary(noteActions, summaryKind, { kind ->
+                                if (summaryKind != null) lastKind = summaryKind
+                                askedKind = kind
+                                if (kind !in summaries) noteActions.summarize?.invoke(kind)
+                            }, summaryList, enabled) { point ->
                                 val index = lines.indexOfFirst { it.id == point.line }
                                 playSource(point.start, index.takeIf { it >= 0 })
                             }

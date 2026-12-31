@@ -21,7 +21,7 @@
     <string name="litert_notices">LiteRT third-party notices</string>
     <string name="summary_heading">Summary</string>
     <string name="summary_generate">Generate summary</string>
-    <string name="summary_regenerate">Regenerate summary</string>
+    <string name="summary_regenerate">Regenerate</string>
     <string name="summary_read">Read summary</string>
     <string name="reader_canceling">Canceling and releasing the model…</string>
     <string name="summary_preparing">Preparing the summary model…</string>
@@ -50,8 +50,27 @@
     <string name="report_detail">Your email app opens with a message to %1$s. Nothing is sent until you send it.</string>
     <string name="report_open_email">Open email</string>
     <string name="report_failed">No email app found. Write to %1$s.</string>
-    <string name="summary_generate_hint">Create a summary on this phone. Each point links to the transcript and audio.</string>
     <string name="summary_model_arriving">See the download</string>
     <string name="summary_model_setup">Download %1$s or install the model from Files. It needs %2$s of free space. You can leave the app while it downloads.</string>
     <string name="reader_model_cpu_unsupported">This device reports CPU features that are incompatible with the local summary model. You can still transcribe audio.</string>
+    <string name="summary_brief">In brief</string>
+    <string name="summary_brief_detail">What it is about, in a few sentences.</string>
+    <string name="summary_points">Key points</string>
+    <string name="summary_points_detail">Decisions, open problems and deadlines.</string>
+    <string name="summary_tasks">To do</string>
+    <string name="summary_tasks_detail">Who does what, and by when.</string>
+    <string name="summary_minutes">Minute by minute</string>
+    <string name="summary_minutes_detail">What is said in each part.</string>
+    <string name="summary_choose">Which summary do you need?</string>
+    <string name="summary_choose_hint">Tap one to write it on this phone.</string>
+    <string name="summary_choose_kind">Choose the kind of summary</string>
+    <string name="summary_create">Create</string>
+    <string name="summary_stretch">%1$s – %2$s</string>
+    <string name="summary_tasks_firm">With a name or a deadline</string>
+    <string name="summary_tasks_others">Other possible things to do</string>
+    <string name="summary_tasks_possible">Possible things to do</string>
+    <string name="summary_tasks_none">No things to do found.</string>
+    <string name="summary_brief_hint">Written on this phone by a small model, so it can be wrong.</string>
+    <string name="summary_tap_hint">It can be wrong. Tap a point to hear it.</string>
+    <string name="summary_report">Report</string>
 </resources>

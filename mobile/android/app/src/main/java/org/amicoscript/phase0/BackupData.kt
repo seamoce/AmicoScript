@@ -212,11 +212,17 @@ private fun validateBackupRows(records: JSONObject, duration: Double, expectedRu
                     row.backupLong("declined", max = 1)
                     backupCheck(uniqueRuns.add(requireNotNull(runId)))
                     if (row.get("summary") != JSONObject.NULL) {
-                        val summary = row.getJSONObject("summary")
-                        summary.backupBool("partial")
-                        for (point in summary.getJSONArray("points").backupObjects(ROWS)) {
-                            point.backupText("text"); point.backupBool("excerpt"); point.backupNumber("start", duration)
-                            backupCheck(requireNotNull(run).hasLine(point.backupLong("line")))
+                        val points = row.getJSONObject("summary")
+                        val kinds = if (points.has("kinds")) points.getJSONObject("kinds") else JSONObject()
+                        for (summary in listOf(points) + kinds.keys().asSequence().map(kinds::getJSONObject)) {
+                            summary.backupBool("partial")
+                            for (point in summary.getJSONArray("points").backupObjects(ROWS)) {
+                                point.backupText("text"); point.backupBool("excerpt"); point.backupNumber("start", duration)
+                                // A last line can end just past the last frame.
+                                if (point.has("end")) point.backupNumber("end", duration + 1)
+                                if (point.has("firm")) point.backupBool("firm")
+                                backupCheck(requireNotNull(run).hasLine(point.backupLong("line")))
+                            }
                         }
                     }
                 }

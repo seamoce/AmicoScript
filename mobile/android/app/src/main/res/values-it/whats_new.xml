@@ -53,4 +53,8 @@
     <string name="whats_new_30_theme_detail">Nelle Impostazioni scegli Chiaro o Scuro: i nuovi colori scendono sullo schermo.</string>
     <string name="whats_new_30_tiny">Un modello più leggero</string>
     <string name="whats_new_30_tiny_detail">In Modelli scegli TinyASR: pesa poco e scrive in italiano e inglese. Se sente una lingua che non conosce, te lo dice.</string>
+    <string name="whats_new_31_summary">Scegli il riassunto</string>
+    <string name="whats_new_31_summary_detail">In breve, punti chiave, da fare o minuto per minuto. Apri una trascrizione e tocca Riassunto.</string>
+    <string name="whats_new_31_tasks">Trova le cose da fare</string>
+    <string name="whats_new_31_tasks_detail">Il riassunto Da fare mette prima ciò che ha un nome o una scadenza. Tocca un punto per ascoltarlo.</string>
 </resources>

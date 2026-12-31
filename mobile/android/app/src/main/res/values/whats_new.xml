@@ -53,4 +53,8 @@
     <string name="whats_new_30_theme_detail">In Settings, choose Light or Dark: the new colours glide down the screen.</string>
     <string name="whats_new_30_tiny">A lighter model</string>
     <string name="whats_new_30_tiny_detail">In Models, choose TinyASR: a small download for Italian and English. If it hears a language it doesn’t know, it tells you.</string>
+    <string name="whats_new_31_summary">Choose your summary</string>
+    <string name="whats_new_31_summary_detail">In brief, key points, to do or minute by minute. Open a transcript and tap Summary.</string>
+    <string name="whats_new_31_tasks">Find what there is to do</string>
+    <string name="whats_new_31_tasks_detail">The To do summary puts what has a name or a deadline first. Tap one to hear it.</string>
 </resources>

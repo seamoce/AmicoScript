@@ -211,8 +211,13 @@ internal class ReaderGenerationError(val messageId: Int) : Exception()
 /** Owns the app's operation slot until native resources have been released. Nothing runs in a service. */
 internal class ReaderGeneration(
     private val app: PhaseApp,
-    private val summarize: suspend (List<Line>, (Int, Int) -> Unit) -> SummaryNotes = { lines, progress ->
-        app.readerModel.useInstalled { TranscriptNotes.summarize(lines, progress, ::spellOut, it) }
+    /** Can make more than the [SummaryKind] asked for. The notes are the minute by minute already saved, if any. */
+    private val summarize: suspend (SummaryKind, List<Line>, SummaryNotes?, (Int, Int) -> Unit) -> Map<SummaryKind, SummaryNotes> = { kind, lines, saved, progress ->
+        app.readerModel.useInstalled { generate ->
+            val throughMinutes = kind == SummaryKind.Brief && saved == null && !TranscriptNotes.readsAtOnce(lines)
+            val made = if (throughMinutes) mapOf(SummaryKind.Minutes to TranscriptNotes.summarize(lines, progress, ::spellOut, SummaryKind.Minutes, generate = generate)) else emptyMap()
+            made + (kind to TranscriptNotes.summarize(lines, progress, ::spellOut, kind, made[SummaryKind.Minutes] ?: saved, generate))
+        }
     }
 ) {
     private var active: Job? = null // main thread only
@@ -231,18 +236,20 @@ internal class ReaderGeneration(
         }
     }
 
-    fun generate(run: Run, edit: Long, summary: Boolean) = start("reader-generate", if (summary) R.string.summary_preparing else R.string.title_generating,
-        if (summary) R.string.reader_generation_failed else R.string.title_generation_failed) { id ->
+    /** Writes this [summary], or suggests a title when there is none. */
+    fun generate(run: Run, edit: Long, summary: SummaryKind?) = start("reader-generate", if (summary != null) R.string.summary_preparing else R.string.title_generating,
+        if (summary != null) R.string.reader_generation_failed else R.string.title_generation_failed) { id ->
         check(app.journal.run(run.id)?.done == true && app.journal.readerNotes(run.id).edit == edit)
-        if (!summary) check(app.clips.get(run.clip)?.title == null)
+        if (summary == null) check(app.clips.get(run.clip)?.title == null)
         val lines = app.journal.lines(run.id)
-        if (summary) {
+        if (summary != null) {
             try {
-                val notes = withTimeoutOrNull(30 * 60_000L) {
-                    summarize(lines) { pass, total -> app.update(id, app.getString(R.string.summary_pass, pass, total)) }
+                val saved = app.journal.readerNotes(run.id).summaries[SummaryKind.Minutes]
+                val made = withTimeoutOrNull(30 * 60_000L) {
+                    summarize(summary, lines, saved) { pass, total -> app.update(id, app.getString(R.string.summary_pass, pass, total)) }
                 } ?: throw ReaderGenerationError(R.string.reader_generation_timeout)
                 currentCoroutineContext().ensureActive()
-                check(app.journal.saveSummary(run.id, edit, notes))
+                check(app.journal.saveSummaries(run.id, edit, made))
             } catch (empty: NoNotes) {
                 currentCoroutineContext().ensureActive()
                 if (!empty.declined) throw ReaderGenerationError(R.string.reader_generation_failed)

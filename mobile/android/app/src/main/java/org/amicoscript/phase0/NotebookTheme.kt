@@ -1,7 +1,13 @@
 package org.amicoscript.phase0
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.ColumnScope
@@ -10,20 +16,28 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -105,6 +119,19 @@ internal val notebookDark = darkColorScheme(
     DropdownMenuItem(text = { Text(text, style = MaterialTheme.typography.bodyMedium, color = color,
         fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal) },
         onClick = onClick, modifier = modifier, enabled = enabled, trailingIcon = trailingIcon)
+}
+
+/** A small label that opens a menu, as low as the tags beside it. Compose widens its touch area to 48 dp by itself. */
+@Composable internal fun SmallDropdown(label: String, action: String, color: Color, enabled: Boolean = true, items: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled, onClickLabel = action, role = Role.DropdownList) { open = true }
+            .heightIn(min = 36.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, color = color, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+            CompositionLocalProvider(LocalContentColor provides color) { NotebookIcon(Glyph.Dropdown, Modifier.size(16.dp)) }
+        }
+        NotebookMenu(expanded = open, onDismissRequest = { open = false }) { items { open = false } }
+    }
 }
 
 internal class ReadingPalette(dark: Boolean) {

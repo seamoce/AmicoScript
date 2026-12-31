@@ -42,7 +42,7 @@ class ReaderSummaryUiTest {
             await("all three tabs with Transcript selected") {
                 selected(R.string.transcript) && node(R.string.moments_title) != null && node(R.string.summary_heading) != null
             }
-            assertNull(node(R.string.summary_generate))
+            assertNull(node(R.string.summary_choose))
             await("one play button with the sheet open") { playButtons() == 1 }
             click(R.string.full_transcript)
             await("one play button at full screen") { node(R.string.leave_full_transcript) != null && node(R.string.back) == null && playButtons() == 1 }
@@ -78,7 +78,7 @@ class ReaderSummaryUiTest {
             }
             instrumentation.runOnMainSync { (activity as MainActivity).onBackPressedDispatcher.onBackPressed() }
             await("Back returns to Transcript") { selected(R.string.transcript) }
-            assertTrue(app.journal.saveSummary(run.id, 0, SummaryNotes(listOf(point), partial = true)))
+            assertTrue(app.journal.saveSummaries(run.id, 0, mapOf(SummaryKind.Points to SummaryNotes(listOf(point), partial = true))))
             app.changed()
             click(R.string.more)
             click(R.string.summary_read)
@@ -154,12 +154,12 @@ class ReaderSummaryUiTest {
                 click(R.string.summary_heading)
                 if (!app.readerModel.ready) installGemma()
 
-                click(R.string.summary_generate)
+                click(R.string.summary_points)
                 await("$language Gemma summary", timeoutMs = 360_000) {
                     check(app.notices.value == null) { app.notices.value?.message.orEmpty() }
-                    app.journal.readerNotes(run.id).summary != null && app.operation.value == null
+                    app.journal.readerNotes(run.id).summaries.isNotEmpty() && app.operation.value == null
                 }
-                val saved = requireNotNull(app.journal.readerNotes(run.id).summary)
+                val saved = app.journal.readerNotes(run.id).summaries.getValue(SummaryKind.Points)
                 assertTrue(saved.points.isNotEmpty())
                 assertTrue(saved.points.all { point -> lines.any { it.id == point.line && it.start == point.start } })
                 if (language == "it") {
@@ -168,7 +168,7 @@ class ReaderSummaryUiTest {
                     await("Gemma regeneration started") { app.operation.value?.kind == "reader-generate" }
                     click(R.string.cancel)
                     await("Gemma regeneration canceled") { app.operation.value == null }
-                    assertEquals(saved, app.journal.readerNotes(run.id).summary)
+                    assertEquals(saved, app.journal.readerNotes(run.id).summaries[SummaryKind.Points])
                 }
             }
         } finally {

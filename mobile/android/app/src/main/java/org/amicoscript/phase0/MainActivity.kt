@@ -901,8 +901,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     modelReady = modelReady, modelUnsupported = state.readerModelUnsupported,
                                     download = { summaryClip = clip.id; setup = true; prepareModel(READER_MODEL) },
                                     downloading = working?.takeIf { it.key == READER_MODEL }?.let { (it.fractionOf(ReaderModel.PACK) * 100).toInt() }, install = { readerModelPicker.launch(arrayOf("*/*")) },
-                                    summarize = if (modelReady && !notes.summaryDeclined) ({ app.readerGeneration.generate(finished, notes.edit, summary = true) }) else null,
-                                    suggestTitle = if (modelReady && clip.title == null) ({ app.readerGeneration.generate(finished, notes.edit, summary = false) }) else null,
+                                    summarize = if (modelReady && !notes.summaryDeclined) ({ kind -> app.readerGeneration.generate(finished, notes.edit, kind) }) else null,
+                                    suggestTitle = if (modelReady && clip.title == null) ({ app.readerGeneration.generate(finished, notes.edit, summary = null) }) else null,
                                     acceptTitle = { title ->
                                         app.local("rename", getString(R.string.saving_title), getString(R.string.rename_failed)) {
                                             val current = app.journal.readerNotes(finished.id)
@@ -1099,26 +1099,18 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     }
 }
 
-/** Names the version on screen, as small as the tags beside it. Compose widens its touch area to 48 dp by itself. */
+/** Names the version on screen. */
 @Composable private fun RunMenu(current: Run?, runs: List<Run>, models: List<Model>, palette: ReadingPalette, select: (Run) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        val place = runs.indexOfFirst { it.id == current?.id }
-        Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = stringResource(R.string.choose_version), role = Role.DropdownList) { open = true }
-            .heightIn(min = 36.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(if (place < 0) stringResource(R.string.versions) else stringResource(R.string.version_number, runs.size - place),
-                color = palette.accent, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-            CompositionLocalProvider(LocalContentColor provides palette.accent) { NotebookIcon(Glyph.Dropdown, Modifier.size(16.dp)) }
-        }
-        NotebookMenu(expanded = open, onDismissRequest = { open = false }) {
-            runs.forEachIndexed { index, run ->
-                val name = if (run.isExample) stringResource(R.string.example_run)
-                    else models.firstOrNull { it.id == run.model }?.displayName ?: run.model
-                val status = if (run.done) stringResource(R.string.version_complete) else stringResource(R.string.saved_through, notebookTime(run.completedSeconds))
-                NotebookMenuItem(stringResource(R.string.version_item, runs.size - index, name, status),
-                    onClick = { open = false; select(run) },
-                    trailingIcon = if (run.id == current?.id) ({ NotebookIcon(Glyph.Check) }) else null)
-            }
+    val place = runs.indexOfFirst { it.id == current?.id }
+    SmallDropdown(if (place < 0) stringResource(R.string.versions) else stringResource(R.string.version_number, runs.size - place),
+        stringResource(R.string.choose_version), palette.accent) { close ->
+        runs.forEachIndexed { index, run ->
+            val name = if (run.isExample) stringResource(R.string.example_run)
+                else models.firstOrNull { it.id == run.model }?.displayName ?: run.model
+            val status = if (run.done) stringResource(R.string.version_complete) else stringResource(R.string.saved_through, notebookTime(run.completedSeconds))
+            NotebookMenuItem(stringResource(R.string.version_item, runs.size - index, name, status),
+                onClick = { close(); select(run) },
+                trailingIcon = if (run.id == current?.id) ({ NotebookIcon(Glyph.Check) }) else null)
         }
     }
 }
