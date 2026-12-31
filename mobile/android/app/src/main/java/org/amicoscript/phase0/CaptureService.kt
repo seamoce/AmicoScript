@@ -11,6 +11,7 @@ import android.media.AudioRecord
 import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
 import android.os.Build
+import android.os.Process
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -19,6 +20,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
+
+/** How long reading may fall behind before audio is lost. A second of audio is synced to disk between two reads. */
+private const val CAPTURE_MARGIN_SECONDS = 10
 
 internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
     private val request = AtomicReference<String?>(null)
@@ -94,8 +98,12 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
     private fun record(id: String, draft: String, previousFrames: Long) {
         val min = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         check(min > 0)
-        val recorder = AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT, maxOf(min * 2, SAMPLE_RATE))
+        fun open(bytes: Int) = AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT, maxOf(min * 2, bytes))
+        // A transcription may keep the processor and the disk busy. Android holds the audio until this thread reads it.
+        val recorder = open(CAPTURE_MARGIN_SECONDS * SAMPLE_RATE * 2).let {
+            if (it.state == AudioRecord.STATE_INITIALIZED) it else { it.release(); open(SAMPLE_RATE) }
+        }
         val callback = object : AudioManager.AudioRecordingCallback() {
             override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>) {
                 if (configs.any { it.clientAudioSessionId == recorder.audioSessionId && it.isClientSilenced }) end("system_silenced")
@@ -110,6 +118,9 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
         var buffered = 0
         var firstInput = true
         var route: Int? = null
+        // This thread goes back to the pool afterwards, so it gets its priority back.
+        val priority = Process.getThreadPriority(Process.myTid())
+        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
         try {
             check(recorder.state == AudioRecord.STATE_INITIALIZED)
             recorder.registerAudioRecordingCallback(mainExecutor, callback)
@@ -151,6 +162,7 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
             runCatching { recorder.stop() }
             recorder.release() // before draining the last part or assembling the saved file
             app.micLive.value = false
+            runCatching { Process.setThreadPriority(priority) }
             if (buffered > 0 && request.get() != DISCARD) app.drafts.append(draft, ordinal, part, buffered)
         }
         app.update(id, getString(R.string.mic_off))
