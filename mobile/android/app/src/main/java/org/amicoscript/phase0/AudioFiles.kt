@@ -43,11 +43,13 @@ internal data class Clip(val id: String, val name: String, val sha: String, val 
     val duration get() = frames.toDouble() / SAMPLE_RATE
     /** The imported file's own name without its extension. Null for a recording made here. */
     val fileTitle get() = name.takeUnless { it.startsWith(RECORDING_NAME) }
-        ?.let { it.replace(fileExtension, "").trim().ifEmpty { it } }
+        ?.let(::audioTitle)
 }
 
 internal const val RECORDING_NAME = "Recording · "
 private val fileExtension = Regex("\\.[A-Za-z0-9]{1,5}$")
+/** The name of an audio file without its extension. */
+internal fun audioTitle(name: String) = name.replace(fileExtension, "").trim().ifEmpty { name }
 
 /** A published directory is the import receipt. No URI grants or content provider are needed after publication. */
 internal class Clips(internal val root: File) {

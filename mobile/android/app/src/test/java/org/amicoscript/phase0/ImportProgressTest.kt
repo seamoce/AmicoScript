@@ -38,4 +38,20 @@ class ImportProgressTest {
         assertEquals(.4f, importFraction(ImportPhase.Preparing(10, 100), .4f)!!, .0001f)
         assertEquals(.97f, importFraction(ImportPhase.Finishing, null)!!, .0001f)
     }
+
+    @Test fun theRowSaysTheStepInWords() {
+        fun row(phase: ImportPhase, fraction: Float? = .5f, canceling: Boolean = false) = ImportProgress("Storia moderna, lezione 7.m4a", phase, fraction, canceling = canceling).row()
+        assertEquals(ImportRow("Storia moderna, lezione 7", R.string.import_copying, .1f, cancelable = true), row(ImportPhase.Copying(5, 10), .1f))
+        assertEquals(R.string.import_preparing, row(ImportPhase.Preparing(5, 10)).step)
+        assertEquals(R.string.import_finishing, row(ImportPhase.Finishing).step)
+        assertNull("no number without a size", row(ImportPhase.Copying(5, null), null).fraction)
+        for (phase in listOf(ImportPhase.Copying(5, 10), ImportPhase.Preparing(5, 10), ImportPhase.Finishing))
+            assertEquals(ImportRow("Storia moderna, lezione 7", R.string.import_canceling, .5f, cancelable = false), row(phase, canceling = true))
+    }
+
+    @Test fun theRowHasTheNameTheRecordingWillHave() {
+        assertEquals("Lezione 3.1", audioTitle("Lezione 3.1.mp3"))
+        assertEquals("Senza estensione", audioTitle("Senza estensione"))
+        assertEquals(".m4a", audioTitle(".m4a"))
+    }
 }

@@ -1,6 +1,7 @@
 package org.amicoscript.phase0
 
 import android.os.SystemClock
+import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +61,30 @@ class QueueUiTest {
             await(R.string.queue_place_first)
             press(await(R.string.queue_remove))
             assertEquals(listOf("join", "leave"), asked)
+        }
+    }
+
+    @Test fun anImportIsOneItemWithItsCancelApart() {
+        val progress = mutableStateOf(ImportProgress("Fourth lesson.m4a", ImportPhase.Preparing(5, 10), .62f))
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { it.setContent {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                    MaterialTheme(notebookDark, typography = notebookType) { Surface { ImportingRow(progress.value.row()) {
+                        asked += "cancel"
+                        progress.value = progress.value.copy(canceling = true)
+                    } } }
+                }
+            } }
+            await(R.string.import_preparing)
+            val title = requireNotNull(find(instrumentation.uiAutomation.rootInActiveWindow) { it.text?.toString() == "Fourth lesson" })
+            val item = requireNotNull(generateSequence(title) { it.parent }.firstOrNull { it.isScreenReaderFocusable })
+            assertNotNull(find(item) { it.text?.toString() == context.getString(R.string.import_preparing) })
+            assertNotNull(find(item) { it.text?.contains("62") == true })
+            assertNull(find(item) { it.isClickable || it.liveRegion != View.ACCESSIBILITY_LIVE_REGION_NONE })
+            press(await(R.string.import_cancel))
+            await(R.string.import_canceling)
+            await(R.string.import_cancel) { !it.isEnabled }
+            assertEquals(listOf("cancel"), asked)
         }
     }
 

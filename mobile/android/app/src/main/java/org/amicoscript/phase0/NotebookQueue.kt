@@ -3,7 +3,11 @@ package org.amicoscript.phase0
 import android.content.res.Resources
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -18,6 +22,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -73,28 +78,40 @@ internal fun titleInSentence(title: String): String {
     return cut.substringBeforeLast(' ', cut).trimEnd(' ', ',', ';', ':', '-', '.') + "…"
 }
 
+private const val RUNNING_PIECE = .3f
+
 /** The step, how much is written and a thin bar. Nothing here is announced by itself: TalkBack reads it with its recording. */
 @Composable
 internal fun WorkProgress(work: TranscriptionStatus.Current, modifier: Modifier = Modifier) {
+    WorkProgress(stringResource(work.phase.label), work.fraction ?: 0f, work.percent, modifier, paused = work.phase == TranscriptionStatus.Phase.Paused)
+}
+
+/** A null [fraction] is not known: a piece of the bar runs along it, or stays in the middle when animations are off. */
+@Composable
+internal fun WorkProgress(label: String, fraction: Float?, percent: Float?, modifier: Modifier = Modifier, paused: Boolean = false) {
     val colors = MaterialTheme.colorScheme
-    val color = if (work.phase == TranscriptionStatus.Phase.Paused) colors.tertiary else colors.primary
+    val color = if (paused) colors.tertiary else colors.primary
     val track = colors.primaryContainer
     val locale = LocalConfiguration.current.locales[0]
-    val percent = remember(locale) { NumberFormat.getPercentInstance(locale) }
-    val done by animateFloatAsState(work.fraction ?: 0f, tween(900, easing = FastOutSlowInEasing), label = "written")
+    val number = remember(locale) { NumberFormat.getPercentInstance(locale) }
+    val done by animateFloatAsState(fraction ?: 0f, tween(900, easing = FastOutSlowInEasing), label = "written")
+    val still by produceState(true) { value = motionOff() }
+    val run = if (fraction == null && !still) rememberInfiniteTransition(label = "unknown").animateFloat(-RUNNING_PIECE, 1f,
+        infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "piece") else null
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(work.phase.label), Modifier.weight(1f).alignByBaseline(), color = color, style = MaterialTheme.typography.bodyMedium,
+            Text(label, Modifier.weight(1f).alignByBaseline(), color = color, style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-            work.percent?.let {
-                Text(percent.format(it), Modifier.alignByBaseline(), color = color, fontFamily = plexMono, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+            percent?.let {
+                Text(number.format(it), Modifier.alignByBaseline(), color = color, fontFamily = plexMono, fontWeight = FontWeight.Medium, fontSize = 14.sp)
             }
         }
         Spacer(Modifier.padding(bottom = 4.dp).fillMaxWidth().height(4.dp).drawBehind {
             val round = CornerRadius(size.height / 2)
             drawRoundRect(track, cornerRadius = round)
-            val length = size.width * done
-            if (length > 0f) drawRoundRect(color, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - length else 0f, 0f), Size(length, size.height), round)
+            val from = if (fraction == null) size.width * (run?.value ?: ((1 - RUNNING_PIECE) / 2)) else 0f
+            val length = if (fraction == null) size.width * RUNNING_PIECE else size.width * done
+            if (length > 0f) clipRect { drawRoundRect(color, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - from - length else from, 0f), Size(length, size.height), round) }
         })
     }
 }

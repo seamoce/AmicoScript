@@ -229,6 +229,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val op by app.operation.collectAsStateWithLifecycle()
     val transcription by app.transcription.collectAsStateWithLifecycle()
     val queue by app.queuedRecordings.state.collectAsStateWithLifecycle()
+    val importProgress by app.importProgress.collectAsStateWithLifecycle()
     val pausedDraft by app.pausedCapture.collectAsStateWithLifecycle()
     val notice by app.notices.collectAsStateWithLifecycle()
     val exampleAnswer by app.exampleAnswer.collectAsStateWithLifecycle()
@@ -757,7 +758,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = if (wide) Dp.Unspecified else 680.dp).fillMaxSize()) {
-                    if (op != null && !activeMic && op?.kind != "model" && op?.kind != "app-update" &&
+                    if (op != null && !activeMic && op?.kind != "model" && op?.kind != "app-update" && op?.kind != "import" &&
                         !(page == SettingsPage.Backup && op.isBackup())) {
                         Surface(color = theme.surface, contentColor = theme.onSurface) {
                             Column(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -792,7 +793,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             tips = tips.targets, update = update, postponeUpdate = app.updates::postpone,
                             downloadUpdate = { app.updates.download(updateDialog) { canOpenUpdate && hasWindowFocus() } },
                             restartUpdate = { if (canOpenUpdate && hasWindowFocus()) app.updates.restart() },
-                            allowSettingsWhileBusy = op.isBackup(), status = status, onQueue = { queueOpen = true })
+                            allowSettingsWhileBusy = op.isBackup(), status = status, onQueue = { queueOpen = true },
+                            importing = importProgress?.row(), cancelImport = app::cancelImport)
                     }
                     if (screen.place != Place.Library && screen.place != Place.Reader) Column(motion.entrance(Modifier
                         .graphicsLayer { alpha = if (motion.spreadingOverLibrary) 0f else 1f }

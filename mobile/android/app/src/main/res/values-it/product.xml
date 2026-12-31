@@ -194,6 +194,11 @@
     <string name="partial_filename">parziale</string>
     <string name="import_busy">Termina o metti in pausa l’operazione in corso, poi riprova a importare.</string>
     <string name="import_loading">Copia e preparazione dell’audio…</string>
+    <string name="import_copying">Copio il file</string>
+    <string name="import_preparing">Preparo l’audio</string>
+    <string name="import_finishing">Quasi pronto</string>
+    <string name="import_canceling">Annullo…</string>
+    <string name="import_cancel">Annulla importazione</string>
     <string name="import_failed">Impossibile importare l’audio. Controlla il formato, l’accesso e lo spazio libero.</string>
     <string name="library_load_failed">Impossibile caricare le registrazioni salvate. Riavvia l’app prima di continuare.</string>
     <string name="playback_failed">Impossibile riprodurre questo audio.</string>

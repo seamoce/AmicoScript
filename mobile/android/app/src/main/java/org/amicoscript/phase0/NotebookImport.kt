@@ -1,0 +1,38 @@
+package org.amicoscript.phase0
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+/** What the library shows of an import. A null [fraction] has no number, only a bar that moves. */
+internal data class ImportRow(val title: String, @get:StringRes val step: Int, val fraction: Float?, val cancelable: Boolean)
+
+internal fun ImportProgress.row() = ImportRow(audioTitle(name), when {
+    canceling -> R.string.import_canceling
+    phase is ImportPhase.Copying -> R.string.import_copying
+    phase is ImportPhase.Preparing -> R.string.import_preparing
+    else -> R.string.import_finishing
+}, fraction, cancelable = !canceling)
+
+/** Not a recording yet: nothing here opens, selects or swipes. TalkBack reads it as one item, and only when asked. */
+@Composable
+internal fun ImportingRow(row: ImportRow, cancel: () -> Unit) {
+    Box(Modifier.fillMaxWidth()) {
+        Column(Modifier.semantics(mergeDescendants = true) { }.padding(start = 16.dp, end = 16.dp, bottom = 15.dp)) {
+            // As tall as the button beside it.
+            Box(Modifier.heightIn(min = 48.dp).padding(end = 44.dp, top = 12.dp, bottom = 4.dp), contentAlignment = Alignment.CenterStart) {
+                Text(row.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            WorkProgress(stringResource(row.step), row.fraction, row.fraction)
+        }
+        Box(Modifier.align(Alignment.TopEnd).padding(end = 4.dp)) { NotebookIconButton(Glyph.Clear, R.string.import_cancel, row.cancelable, cancel) }
+    }
+}

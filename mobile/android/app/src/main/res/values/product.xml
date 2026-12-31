@@ -196,6 +196,11 @@
     <string name="partial_filename">partial</string>
     <string name="import_busy">Finish or pause the current operation, then import again.</string>
     <string name="import_loading">Copying and preparing audio…</string>
+    <string name="import_copying">Copying the file</string>
+    <string name="import_preparing">Preparing the audio</string>
+    <string name="import_finishing">Almost ready</string>
+    <string name="import_canceling">Canceling…</string>
+    <string name="import_cancel">Cancel import</string>
     <string name="import_failed">Could not import audio. Check its format, access and free space.</string>
     <string name="library_load_failed">Saved work could not be loaded. Restart the app before continuing.</string>
     <string name="playback_failed">Could not play this audio.</string>

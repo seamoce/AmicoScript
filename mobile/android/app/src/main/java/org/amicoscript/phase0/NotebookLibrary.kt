@@ -123,6 +123,7 @@ internal fun NotebookLibrary(
     picked: List<String>?, onPick: (List<String>?) -> Unit, onRename: (String) -> Unit, onDelete: (List<String>) -> Unit, inView: Boolean,
     tips: TipTargets?, update: UpdateCard?, postponeUpdate: () -> Unit, downloadUpdate: () -> Unit, restartUpdate: () -> Unit,
     allowSettingsWhileBusy: Boolean = false, status: TranscriptionStatus = TranscriptionStatus(), onQueue: () -> Unit = { },
+    importing: ImportRow? = null, cancelImport: () -> Unit = { },
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -149,6 +150,14 @@ internal fun NotebookLibrary(
         if (draft != null && draft != newestDraft) drafted.scrollToItem(0)
         newestDraft = draft
     }
+    // An open folder shows it only if that is where it will be.
+    val arrival = importing.takeIf { place == null || place.folder == null }
+    var arrivalShown by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(arrival != null, loaded != null) {
+        if (loaded == null) return@LaunchedEffect
+        if (arrival != null && !arrivalShown) drafted.scrollToItem(0)
+        arrivalShown = arrival != null
+    }
     val selecting = picked != null
     val back = libraryBack(search, selecting, busy)
     if (back == LibraryBack.CloseSearch && app != null) {
@@ -159,6 +168,7 @@ internal fun NotebookLibrary(
     val reveals = rememberSwipeRevealGroup(list, enabled = swipeEnabled)
     BackHandler(back == LibraryBack.ClearSelection) { onPick(null) }
     var menu by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(busy) { if (busy) menu = false } // Otherwise it would open again by itself afterwards.
     // The usual bar stays underneath while recordings are selected, so the height above the list never changes.
     val bar = animateFloatAsState(if (selecting) 1f else 0f, tween(200), label = "selection bar")
     val barShown by remember { derivedStateOf { bar.value > 0f } }
@@ -184,7 +194,7 @@ internal fun NotebookLibrary(
                     Text(stringResource(R.string.search_recordings), color = colors.onSurfaceVariant,
                         maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
                 }
-                Box(Modifier.tipTarget(tips, Tip.Import, stringResource(R.string.import_audio), act = onImport)) { NotebookIconButton(Glyph.Import, R.string.import_audio, !busy, onImport) }
+                Box(Modifier.tipTarget(tips, Tip.Import, stringResource(R.string.import_audio), act = onImport)) { NotebookIconButton(Glyph.Import, R.string.import_audio, !busy && importing == null, onImport) }
                 Box {
                     val arriving = if (app != null) modelArriving(app) else null
                     val queued = status.size > 0
@@ -253,7 +263,7 @@ internal fun NotebookLibrary(
             DraftCard(draft, !busy && !selecting, resume = { resumeDraft(draft.id) }, save = { saveDraft(draft.id) }, discard = { discardDraft(draft.id) })
         }
     }
-    if (all.isEmpty() && drafts.isEmpty() && place == null) {
+    if (all.isEmpty() && drafts.isEmpty() && place == null && arrival == null) {
         EmptyLibraryFrame(updateNotice) {
             EmptyLibraryMessage(stringResource(R.string.empty_library), stringResource(R.string.empty_library_hint), stringResource(R.string.import_audio), onImport, !busy, glyph = null, inView)
         }
@@ -267,6 +277,8 @@ internal fun NotebookLibrary(
         LazyColumn(Modifier.fillMaxSize(), state = folderList, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp)) {
             recovery()
             item(key = "folders") { heading(stringResource(R.string.folders), drafts.isEmpty()) }
+            val lead = if (arrival != null) 1 else 0
+            if (arrival != null) item(key = "import") { LibraryCard(0, if (none) 0 else rows.size, fade) { ImportingRow(arrival, cancelImport) } }
             if (none) item(key = "no-folders") {
                 Box(fade.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 72.dp)) {
                     EmptyLibraryMessage(stringResource(R.string.no_folders), stringResource(R.string.no_folders_hint), stringResource(R.string.new_folder),
@@ -274,7 +286,7 @@ internal fun NotebookLibrary(
                 }
             } else {
                 itemsIndexed(rows, key = { _, row -> row.first.folder ?: "unfiled" }) { index, (place, held) ->
-                    LibraryCard(index, rows.lastIndex, fade) {
+                    LibraryCard(index + lead, rows.lastIndex + lead, fade) {
                         FolderRow(place, placeName(place, organization), held, today, locale, !busy) { onPlace(place) }
                     }
                 }
@@ -289,18 +301,22 @@ internal fun NotebookLibrary(
                 }
             }
         }
-    } else if (clips.isEmpty() && drafts.isEmpty()) {
+    } else if (clips.isEmpty() && drafts.isEmpty() && arrival == null) {
         EmptyLibraryFrame(updateNotice) {
             EmptyLibraryMessage(stringResource(R.string.empty_filter))
         }
     } else if (loaded != null) {
         val grouped = remember(entries, today) { entries.groupBy { groupDate(it.clip, today) } }
+        // It arrives among those of today, where its recording will be.
+        val groups = (if (arrival != null && today !in grouped) listOf<Pair<LocalDate?, List<LibraryEntry>>>(today to emptyList()) else emptyList()) + grouped.toList()
         LazyColumn(state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp)) {
             recovery()
-            grouped.entries.forEachIndexed { group, (date, rows) ->
+            groups.forEachIndexed { group, (date, rows) ->
                 item(key = "group-$date") { heading(groupLabel(date, today, locale), group == 0 && drafts.isEmpty()) }
+                val lead = if (arrival != null && date == today) 1 else 0
+                if (arrival != null && lead > 0) item(key = "import") { LibraryCard(0, rows.size, fade) { ImportingRow(arrival, cancelImport) } }
                 itemsIndexed(rows, key = { _, row -> row.clip.id }) { index, entry ->
-                    LibraryCard(index, rows.lastIndex, fade) {
+                    LibraryCard(index + lead, rows.lastIndex + lead, fade) {
                         val id = entry.clip.id
                         // An open folder already names itself at the top.
                         val folder = if (place == null) organization.folder(id)?.name else null
