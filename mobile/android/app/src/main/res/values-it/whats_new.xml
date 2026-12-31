@@ -14,11 +14,11 @@
     <string name="whats_new_24_model">Troppi errori?</string>
     <string name="whats_new_24_model_detail">In fondo alla trascrizione puoi provare un altro modello.</string>
     <string name="whats_new_24_back">Vedi dove torni</string>
-    <string name="whats_new_24_back_detail">Sui telefoni recenti il gesto Indietro mostra la libreria prima che tu alzi il dito.</string>
+    <string name="whats_new_24_back_detail">Sui telefoni recenti, mentre leggi una trascrizione, il gesto Indietro mostra la libreria prima che tu alzi il dito.</string>
     <string name="whats_new_25_download">Scarichi e fai altro</string>
     <string name="whats_new_25_download_detail">Esci pure dall’app: il modello continua a scaricarsi. Se cade la rete, riparte da dov’era.</string>
     <string name="whats_new_25_record">Registra mentre aspetti</string>
-    <string name="whats_new_25_record_detail">Quando il modello è pronto e apri l’app, la trascrizione parte da sola.</string>
+    <string name="whats_new_25_record_detail">Quando il modello è pronto e apri l’app, la trascrizione parte da sola o si mette in coda.</string>
     <string name="whats_new_25_wifi">Prima il Wi-Fi</string>
     <string name="whats_new_25_wifi_detail">I modelli aspettano il Wi-Fi. Se hai fretta, puoi usare i dati mobili.</string>
     <string name="whats_new_26_swipe">Scorri una riga di lato</string>
@@ -53,4 +53,10 @@
     <string name="whats_new_30_theme_detail">Nelle Impostazioni scegli Chiaro o Scuro: i nuovi colori scendono sullo schermo.</string>
     <string name="whats_new_30_tiny">Un modello più leggero</string>
     <string name="whats_new_30_tiny_detail">In Modelli scegli TinyASR: pesa poco e scrive in italiano e inglese. Se sente una lingua che non conosce, te lo dice.</string>
+    <string name="whats_new_31_queue">Trascrivi e fai altro</string>
+    <string name="whats_new_31_queue_detail">Torna alla libreria: la trascrizione va avanti. Intanto puoi mettere in coda altri audio.</string>
+    <string name="whats_new_31_import">Importi e vedi a che punto è</string>
+    <string name="whats_new_31_import_detail">Quando importi un audio, la libreria ti mostra a che punto è. Con la X lo annulli.</string>
+    <string name="whats_new_31_choices">Due scelte in più</string>
+    <string name="whats_new_31_choices_detail">Nelle Impostazioni decidi cosa fa il tocco su una riga. Con Trascrivi subito, i nuovi audio si trascrivono da soli.</string>
 </resources>

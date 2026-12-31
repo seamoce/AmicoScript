@@ -14,11 +14,11 @@
     <string name="whats_new_24_model">Too many mistakes?</string>
     <string name="whats_new_24_model_detail">At the end of the transcript you can try another model.</string>
     <string name="whats_new_24_back">See where you’re going back to</string>
-    <string name="whats_new_24_back_detail">On newer phones, the Back gesture shows the library before you lift your finger.</string>
+    <string name="whats_new_24_back_detail">On newer phones, while you read a transcript, the Back gesture shows the library before you lift your finger.</string>
     <string name="whats_new_25_download">Download and do something else</string>
     <string name="whats_new_25_download_detail">Feel free to leave the app: the model keeps downloading. If the connection drops, it picks up where it was.</string>
     <string name="whats_new_25_record">Record while you wait</string>
-    <string name="whats_new_25_record_detail">When the model is ready and you open the app, the transcription starts by itself.</string>
+    <string name="whats_new_25_record_detail">When the model is ready and you open the app, the transcription starts by itself or joins the queue.</string>
     <string name="whats_new_25_wifi">Wi-Fi first</string>
     <string name="whats_new_25_wifi_detail">Models wait for Wi-Fi. If you’re in a hurry, you can use mobile data.</string>
     <string name="whats_new_26_swipe">Swipe a line sideways</string>
@@ -53,4 +53,10 @@
     <string name="whats_new_30_theme_detail">In Settings, choose Light or Dark: the new colours glide down the screen.</string>
     <string name="whats_new_30_tiny">A lighter model</string>
     <string name="whats_new_30_tiny_detail">In Models, choose TinyASR: a small download for Italian and English. If it hears a language it doesn’t know, it tells you.</string>
+    <string name="whats_new_31_queue">Transcribe and do other things</string>
+    <string name="whats_new_31_queue_detail">Go back to the library: the transcription goes on. Meanwhile, you can put other recordings in the queue.</string>
+    <string name="whats_new_31_import">See how far an import is</string>
+    <string name="whats_new_31_import_detail">When you import audio, the library shows how far it is. Tap X to cancel it.</string>
+    <string name="whats_new_31_choices">Two more choices</string>
+    <string name="whats_new_31_choices_detail">In Settings, choose what tapping a line does. With Transcribe right away, new audio is transcribed by itself.</string>
 </resources>
