@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity() {
             app.visible = false
             app.session.note(SessionEvent.Hidden)
             if (app.operation.value?.kind == "reader-generate") app.readerGeneration.cancel()
-            app.onHidden?.invoke()
+            app.onHidden.values.toList().forEach { it() }
         }
     }
 
@@ -157,11 +157,14 @@ private fun importAudio(app: PhaseApp, uri: Uri, review: Review) {
 private fun PhaseApp.command(type: Class<out Service>, id: String, action: String) {
     startService(Intent(this, type).setAction(action).putExtra(EXTRA_TOKEN, id))
 }
-private fun PhaseApp.startRun(clip: Clip, model: Model, run: Run?, language: String? = null) {
-    serviceStart(TranscribeService::class.java, "asr", getString(R.string.loading_model)) {
-        putExtra("clip", clip.id); putExtra("model", model.id)
+private fun PhaseApp.startRun(clip: Clip, model: String, run: Run?, language: String? = null, speakersOnly: Boolean = false) {
+    val id = claimTranscription(clip.id, if (speakersOnly) SPEAKER_MODEL else model, run?.id) ?: return
+    notices.value = null
+    selection.value = Selection(clip.id, run?.id)
+    if (!serviceStart(TranscribeService::class.java, id, AppError.TranscriptionStart) {
+        putExtra("clip", clip.id); putExtra("model", model); putExtra("speakersOnly", speakersOnly)
         if (run != null) putExtra("run", run.id) else putExtra(EXTRA_SPOKEN_LANGUAGE, language)
-    }
+    }) releaseTranscription(id)
 }
 
 private data class Snapshot(val selection: Selection = Selection(), val models: List<Model> = emptyList(), val ready: Set<String> = emptySet(),
@@ -231,6 +234,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val rev by app.revision.collectAsStateWithLifecycle()
     val wanted by app.selection.collectAsStateWithLifecycle()
     val op by app.operation.collectAsStateWithLifecycle()
+    val transcription by app.transcription.collectAsStateWithLifecycle()
     val pausedDraft by app.pausedCapture.collectAsStateWithLifecycle()
     val notice by app.notices.collectAsStateWithLifecycle()
     val exampleAnswer by app.exampleAnswer.collectAsStateWithLifecycle()
@@ -267,7 +271,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     fun pickPack(key: String) {
         if (app.preparation.state.value is Preparation.Working) return
         packID = key
-        modelPicker.launch(arrayOf("application/zip", "application/octet-stream"))
+        // Its test loads the model, so it cannot run beside another one.
+        if (app.transcription.value != null) app.notice(NoticeKind.Info, R.string.import_busy)
+        else modelPicker.launch(arrayOf("application/zip", "application/octet-stream"))
     }
     val exports = rememberExportDialogs(app)
     val backupSavePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_MIME)) { uri ->
@@ -286,7 +292,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 val models = app.models
                 // Always loaded, so Models opens complete; opening it only refreshes these.
                 val packs = models.items.associate { it.id to models.storage(it) }
-                val paces = if ((clip == null && !setup) || op?.kind == "asr") emptyMap() else models.items.filterNot(Model::speakers)
+                val paces = if ((clip == null && !setup) || clip != null && clip.id == app.transcription.value?.clip) emptyMap() else models.items.filterNot(Model::speakers)
                     .mapNotNull { model -> app.journal.transcriptionPace(model)?.let { model.id to it } }.toMap()
                 Snapshot(wanted, models = models.items, ready = packs.filterValues(PackStorage::ready).keys,
                     packs = packs, freeModelSpace = models.freeBytes(), paces = paces,
@@ -327,20 +333,19 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val visible = remember(state.clips, state.organization, shown) { state.clips.filter { state.organization.includes(shown, it.id) } }
     val marked = shownPicks(libraryDialogs.picked, visible.map(Clip::id))
     val navigation = NavigationState(loaded = state.loaded, loadFailed = state.loadFailed, wanted = wanted, selected = selected,
-        clipLoaded = clip != null, operation = op, pausedDraft = pausedDraft != null, setup = setup, preparation = preparation,
+        clipLoaded = clip != null, operation = op, transcription = transcription, pausedDraft = pausedDraft != null, setup = setup, preparation = preparation,
         retranscribeClip = repeat.clip, retranscribePreparation = repeatPreparation, page = page, folder = shown.place,
         searching = searching, selecting = marked != null)
     val screen = navigation.screen
     val busy = navigation.busy
     val readerWork = navigation.readerWork
-    val activeASR = navigation.activeASR
     val activeMic = navigation.activeMic
     val repeatOpen = navigation.repeatOpen
     val modelsOpen = navigation.modelsOpen
     val welcome = !welcomed && state.loaded && state.clips.isEmpty() && state.drafts.isEmpty() && state.ready.isEmpty() &&
         !modelsOpen && page == null && !navigation.recorder && !busy && notice == null
     // The introduction stays until it is left. Audio shared meanwhile goes first.
-    val introducing = (leavingIntroduction || !welcomed && (welcome || introduced)) && wanted.clip == null && (op == null || op?.kind == "model")
+    val introducing = (leavingIntroduction || !welcomed && (welcome || introduced)) && wanted.clip == null && transcription == null && (op == null || op?.kind == "model")
     val introShown = introducing && !modelsOpen
     val voicesShown = voices.downloading != null && voices.downloading == clip?.id && screen.place == Place.Reader
     // Android may open the app without a launch screen.
@@ -364,7 +369,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         else -> ""
     }
     val lit = tips.lit.takeIf { tips.visit.place == tipPlace }
-    val update = if (showUpdate && lit == null) app.updates.card(busy || working != null || pausedDraft != null) else null
+    val update = if (showUpdate && lit == null) app.updates.card(busy || transcription != null || working != null || pausedDraft != null) else null
     val canOpenUpdate by rememberUpdatedState(showUpdate && marked == null)
     val motion = rememberScreenMotion(screen) { recordFrom.also { if (screen.place == Place.Recorder) recordFrom = null } }
     val uncovered by remember { derivedStateOf { motion.cover <= 0f } }
@@ -471,10 +476,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         voicesInviteAnswered = true
         preferences.edit { putBoolean("voicesInviteAnswered", true) }
     }
-    fun separateVoices(clip: Clip, run: Run) = app.serviceStart(TranscribeService::class.java, "asr", getString(R.string.speaker_separating)) {
-        putExtra("clip", clip.id); putExtra("model", run.model); putExtra("run", run.id)
-        putExtra("speakersOnly", true)
-    }
+    fun separateVoices(clip: Clip, run: Run) = app.startRun(clip, run.model, run, speakersOnly = true)
     fun downloadVoices(clip: Clip) {
         prepareModel(SPEAKER_MODEL) // Before the scene opens, so it never finds nothing to wait for.
         voices.download(clip.id)
@@ -608,7 +610,6 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             throw canceled
         }
     }
-    BackHandler(navigation.cancelsSeparation) { op?.let { app.command(TranscribeService::class.java, it.id, PAUSE) } }
     BackHandler(navigation.folderBack != null) { performBack(navigation.folderBack) }
     var savedBlue by remember { mutableStateOf(false) }
     var raisedClip by rememberSaveable { mutableStateOf<String?>(null) }
@@ -682,8 +683,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         // Shared audio can come before the introduction, which then never shows: the next update must still find a version.
         else if (notesSeen == null) markNotesSeen()
     }
-    DisposableEffect(view, activeASR || settingUpModel) {
-        view.keepScreenOn = activeASR || settingUpModel
+    val watched = screen.place == Place.Transcribing || settingUpModel
+    DisposableEffect(view, watched) {
+        view.keepScreenOn = watched
         onDispose { view.keepScreenOn = false }
     }
     SideEffect { if (state.loaded || state.loadFailed) ready = true }
@@ -740,7 +742,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = if (wide) Dp.Unspecified else 680.dp).fillMaxSize()) {
-                    if (op != null && !activeASR && !activeMic && op?.kind != "model" && op?.kind != "app-update" &&
+                    if (op != null && !activeMic && op?.kind != "model" && op?.kind != "app-update" &&
                         !(page == SettingsPage.Backup && op.isBackup())) {
                         Surface(color = theme.surface, contentColor = theme.onSurface) {
                             Column(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -761,7 +763,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                         .then(if (screen.place != Place.Library) Modifier.clearAndSetSemantics { } else Modifier)) {
                         NotebookLibrary(app, state.clips, visible, entries, libraryList, foldersList, state.drafts, added, { added = null }, busy || review != null, recording.asrControls && recording.micControls,
                             searching && review == null, query, onSearch = { searching = it; if (!it) query = "" }, onQuery = { query = it },
-                            onOpen = { app.selection.value = it },
+                            onOpen = { app.selection.value = it.onTranscription(app.transcription.value) },
                             onImport = { importPicker.launch(arrayOf("audio/*", "application/ogg")) }, onModels = { setup = true },
                             onSettings = { page = SettingsPage.Home }, onNotifications = recording.notifications,
                             resumeDraft = { recordFrom = null; recording.capture(it) }, saveDraft = app::saveDraft, discardDraft = { captureRequests.discardDraftID = it },
@@ -825,7 +827,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     if (it == SettingsPage.Backup) app.openBackupPage()
                                     diagnosticRun = null; page = it
                                 }, models = { setup = true }, notifications = recording.notifications)
-                                SettingsPage.Backup -> BackupPage(app, state.clips.size, rev, op,
+                                SettingsPage.Backup -> BackupPage(app, state.clips.size, rev, op, transcribing = transcription != null,
                                     save = { backupSavePicker.launch(getString(R.string.backup_filename, java.time.LocalDate.now().toString())) },
                                     restore = { backupRestorePicker.launch(arrayOf(BACKUP_MIME, "application/x-zip-compressed", "application/octet-stream")) },
                                     library = {
@@ -865,10 +867,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                         Place.Transcribing -> {
                             val clip = checkNotNull(clip)
                             // Never show the previous version's text while the new run loads.
-                            val current = run?.takeIf { wanted.run == null || it.id == wanted.run }
+                            val current = run?.takeIf { it.id == transcription?.run }
                             TranscribingScreen(clip, state.waveform, { app.clips.measureWaveform(clip) }, current, state.lines.takeIf { current != null }.orEmpty(),
-                            preparing = op?.fraction == null, pausing = op?.pausing == true, palette = reading, notice = noticeParts,
-                            pause = { op?.let { app.command(TranscribeService::class.java, it.id, PAUSE) } })
+                            preparing = transcription?.fraction == null, pausing = transcription?.pausing == true, palette = reading, notice = noticeParts,
+                            pause = app::pauseTranscription)
                         }
                         Place.Saved -> RecordedWave(app.levels, state.clip?.takeIf { it.id == wanted.clip },
                             state.waveform.takeIf { state.clip?.id == wanted.clip }.orEmpty(), recorderWave, reading, raised = raisedClip == wanted.clip,
@@ -960,7 +962,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     when {
                                         run == null && preferredReady != null -> {
                                             TranscriptionEstimate(state.paces[preferredReady.id], clip.duration)
-                                            Button(enabled = !busy, colors = cobaltButton(), onClick = { app.startRun(clip, preferredReady, null) }) {
+                                            Button(enabled = !busy, colors = cobaltButton(), onClick = { app.startRun(clip, preferredReady.id, null) }) {
                                                 Text(stringResource(R.string.transcribe))
                                             }
                                         }
@@ -969,7 +971,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         }
                                         resumeModel != null -> {
                                             TranscriptionEstimate(state.paces[resumeModel.id], run.duration - run.completedSeconds)
-                                            Button(enabled = !busy, colors = cobaltButton(), onClick = { app.startRun(clip, resumeModel, run) }) {
+                                            Button(enabled = !busy, colors = cobaltButton(), onClick = { app.startRun(clip, resumeModel.id, run) }) {
                                                 Text(stringResource(R.string.resume_from, notebookTime(run.completedSeconds)))
                                             }
                                         }
@@ -1054,13 +1056,13 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 else {
                     searching = false; query = ""
                     app.selection.value = selected.copy(review = null)
-                    app.startRun(clip, preferredReady, continuing)
+                    app.startRun(clip, preferredReady.id, continuing)
                 }
             })
         }
         // Keep the windows in their original order; these requests are independent.
         captureRequests.ConfirmDiscard(app, op, busy) { app.command(CaptureService::class.java, it, DISCARD) }
-        modelDialogs.RemovePack(app, state.models, setup, busy, working?.key) { removed ->
+        modelDialogs.RemovePack(app, state.models, setup, busy, working?.key, modelsInUse(transcription)) { removed ->
             if (preferredModel == removed) {
                 preferredModel = ""
                 preferences.edit { remove("model") }
@@ -1093,7 +1095,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                     val language = repeat.language
                     repeat.close()
                     rememberModel(model.id)
-                    app.startRun(clip, model, null, language)
+                    app.startRun(clip, model.id, null, language)
                 }, download = { prepareModel(it.id) }, install = { pickPack(it.id) })
         }
     }

@@ -28,25 +28,25 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.NumberFormat
 
 @Composable
-internal fun BackupPage(app: PhaseApp, recordings: Int, revision: Int, operation: Operation?, save: () -> Unit, restore: () -> Unit,
+internal fun BackupPage(app: PhaseApp, recordings: Int, revision: Int, operation: Operation?, transcribing: Boolean, save: () -> Unit, restore: () -> Unit,
                         library: () -> Unit) {
     val bytes by produceState<Long?>(null, revision) { value = app.backupSizeEstimate() }
     val progress by app.backupProgress.collectAsStateWithLifecycle()
     val result by app.backupRestoreResult.collectAsStateWithLifecycle()
-    LaunchedEffect(operation?.id) {
-        if (operation != null && !operation.isBackup()) app.notice(NoticeKind.Info, R.string.backup_busy)
+    LaunchedEffect(operation?.id, transcribing) {
+        if (operation != null && !operation.isBackup() || transcribing) app.notice(NoticeKind.Info, R.string.backup_busy)
     }
-    BackupCards(recordings, bytes, operation, progress, result, save, restore, cancel = { app.cancelBackup() }, library)
+    BackupCards(recordings, bytes, operation, progress, result, save, restore, cancel = { app.cancelBackup() }, library, transcribing)
 }
 
 @Composable
 internal fun BackupCards(recordings: Int, bytes: Long?, operation: Operation?, progress: BackupProgress?, result: BackupResult?,
-                         save: () -> Unit, restore: () -> Unit, cancel: () -> Unit, library: () -> Unit) {
+                         save: () -> Unit, restore: () -> Unit, cancel: () -> Unit, library: () -> Unit, transcribing: Boolean = false) {
     val still by produceState(true) { value = motionOff() }
     val saving = operation?.kind == BACKUP_SAVE
     val restoring = operation?.kind == BACKUP_RESTORE
     val canCancel = operation?.pausing != true && progress?.step != BackupStep.Finishing
-    val idle = operation == null
+    val idle = operation == null && !transcribing
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val context = LocalContext.current
     val estimate = bytes?.let { stringResource(R.string.backup_estimate, Formatter.formatShortFileSize(context, it)) }
@@ -78,7 +78,7 @@ internal fun BackupCards(recordings: Int, bytes: Long?, operation: Operation?, p
                     Text(result.details(LocalResources.current), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         style = MaterialTheme.typography.bodyLarge, color = muted)
                     Spacer(Modifier.height(16.dp))
-                    BackupButton(R.string.backup_go_library, idle, filled = false, action = library)
+                    BackupButton(R.string.backup_go_library, operation == null, filled = false, action = library)
                 } else {
                     BackupCardTitle(stringResource(R.string.backup_restore_title))
                     // The explanation and the meter use the same space; the button stays put while work starts or stops.

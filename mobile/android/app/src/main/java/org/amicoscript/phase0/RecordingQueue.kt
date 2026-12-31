@@ -62,7 +62,7 @@ internal fun PhaseApp.saveRecording(draft: String): Clip {
 /** No FGS exemption is assumed. The foreground session starts pending work when the app is visible and the slot is idle. */
 internal fun PhaseApp.watchQueuedRecordings() = main.launch {
     val attempted = mutableSetOf<String>()
-    combine(visibility, operation, revision) { visible, busy, _ -> visible to busy }.collect { (visible, busy) ->
+    combine(visibility, operation, transcription, revision) { visible, short, long, _ -> visible to (short ?: long) }.collect { (visible, busy) ->
         if (!visible) { attempted.clear(); return@collect }
         if (busy != null) return@collect
         val snapshot = queuedRecordings.pending.value
@@ -71,11 +71,12 @@ internal fun PhaseApp.watchQueuedRecordings() = main.launch {
             queuedRecordings.next({ clips.get(it) != null }, { journal.runsFor(it).isNotEmpty() },
                 { key -> models.items.firstOrNull { it.id == key }?.let(models::ready) == true }, attempted, snapshot)
         }.getOrNull() }
-        if (!this@watchQueuedRecordings.visible || operation.value != null || next == null) return@collect
+        if (!this@watchQueuedRecordings.visible || operation.value != null || transcription.value != null || next == null) return@collect
         val (clip, model) = next
         attempted += clip // A failed FGS start should not loop on the release signal. Try again on the next visit.
-        serviceStart(TranscribeService::class.java, "asr", getString(R.string.loading_model)) {
+        val id = claimTranscription(clip, model, null) ?: return@collect
+        if (!serviceStart(TranscribeService::class.java, id, AppError.TranscriptionStart) {
             putExtra("clip", clip); putExtra("model", model); putExtra("queuedRecording", true)
-        }
+        }) releaseTranscription(id)
     }
 }

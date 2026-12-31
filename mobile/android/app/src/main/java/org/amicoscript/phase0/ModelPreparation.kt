@@ -11,6 +11,7 @@ import android.os.SystemClock
 import androidx.annotation.StringRes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -99,7 +100,7 @@ internal class TestGuard(private val read: () -> String?, private val write: (St
 }
 
 /** Wait without reserving the slot; claim can lose a race after the flow wakes. */
-internal suspend fun <T : Any> awaitProbeSlot(operation: MutableStateFlow<T?>, attempt: DownloadAttempt, claim: () -> String?): String {
+internal suspend fun <T : Any> awaitProbeSlot(operation: Flow<T?>, attempt: DownloadAttempt, claim: () -> String?): String {
     while (true) {
         operation.combine(attempt.stopped) { current, stopped -> current == null || stopped }.first { it }
         attempt.checkActive()
@@ -107,7 +108,7 @@ internal suspend fun <T : Any> awaitProbeSlot(operation: MutableStateFlow<T?>, a
     }
 }
 
-/** One preparation at a time. Only ZIP import and the native test/publication take the operation slot. */
+/** One preparation at a time. Only ZIP import and the native test/publication take the operation slot, and never during a transcription. */
 internal class ModelPreparation(private val app: PhaseApp) {
     private val prefs = app.getSharedPreferences("model-download", Context.MODE_PRIVATE)
     private var ticket = DownloadTicket.decode(prefs.getString("ticket", null))
@@ -310,7 +311,7 @@ internal class ModelPreparation(private val app: PhaseApp) {
                 try {
                     store.download(model, progress, attempt::checkActive, source) { probe ->
                         update { copy(waitingForSlot = true) }
-                        val slot = awaitProbeSlot(app.operation, attempt) { app.claim("model", app.getString(R.string.prepare_model)) }
+                        val slot = awaitProbeSlot(app.operation.combine(app.transcription) { short, long -> short ?: long }, attempt) { app.claim("model", app.getString(R.string.prepare_model)) }
                         try {
                             probing = true
                             update { copy(loading = true, waitingForSlot = false, stalled = false) }
@@ -349,7 +350,10 @@ internal class ModelPreparation(private val app: PhaseApp) {
     }
 
     private fun importPack(key: String, uri: Uri) {
-        val id = app.claim("model", app.getString(R.string.prepare_model)) ?: return
+        val id = app.claim("model", app.getString(R.string.prepare_model)) ?: run {
+            if (app.transcription.value != null) app.notice(NoticeKind.Info, R.string.import_busy)
+            return
+        }
         val flag = AtomicBoolean(false).also { zipCancel = it }
         state.value = Preparation.Working(key, false)
         app.io.launch {

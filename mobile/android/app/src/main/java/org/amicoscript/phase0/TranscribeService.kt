@@ -9,6 +9,7 @@ import android.os.BatteryManager
 import android.os.PowerManager
 import android.os.SystemClock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -26,6 +27,8 @@ private const val SPEAKER_LEASE_MS = 60 * 60 * 1000L
 // About three and a half hours of audio at the slowest background pace measured. Only such runs pass Play’s two-hour daily mark.
 private const val WAKE_LIMIT_MS = 3 * 60 * 60 * 1000L
 internal const val EXTRA_SPOKEN_LANGUAGE = "spokenLanguage"
+internal const val USER_PAUSE = "user_pause"
+internal const val RECORDING_DELETED = "recording_deleted"
 
 internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
     private val stop = AtomicReference<String?>(null)
@@ -33,10 +36,12 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
     @Volatile private var leftScreen = false
     @Volatile private var decoder: Decoder? = null
     @Volatile private var speakerPass: SpeakerPass? = null
+    override fun owns(id: String) = app.transcription.value?.id == id
+    override fun release(id: String) = app.releaseTranscription(id)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == PAUSE) {
-            if (matches(intent)) pause("user_pause") else if (token == null) stopSelf(startId)
+            if (matches(intent)) pause(USER_PAUSE) else if (token == null) stopSelf(startId)
             return Service.START_NOT_STICKY
         }
         val id = validStart(intent) ?: run { if (token == null) stopSelf(startId); return Service.START_NOT_STICKY }
@@ -61,7 +66,8 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
             return Service.START_NOT_STICKY
         }
         // It goes on without notifications too: it only reads a saved file, and Android still lists it among active apps.
-        app.onHidden = { leftScreen = true }
+        app.onHidden[this] = { leftScreen = true }
+        app.stopTranscribing = ::pause
         app.io.launch {
             try {
                 val model = app.models.get(modelID)
@@ -74,14 +80,15 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                     }
                     if (app.queuedRecordings.pending.value[clipID] != modelID || !app.models.ready(model)) return@launch
                 }
-                requireNotNull(clip)
+                if (clip == null) return@launch // Deleted in the meantime.
                 val original = if (runID == null) app.journal.create(clipID, clip.duration, modelID, model.revision,
                     intent?.getStringExtra(EXTRA_SPOKEN_LANGUAGE)) else requireNotNull(app.journal.run(runID))
                 app.queuedRecordings.drop(clipID) // A durable run now owns recovery, manual or automatic.
                 var run = original
                 check(run.clip == clip.id && run.duration == clip.duration && run.model == model.id && run.revision == model.revision)
                 check(run.version == CHECKPOINT_VERSION)
-                app.selection.value = Selection(clip.id, run.id)
+                app.updateTranscription(id) { copy(run = original.id) }
+                app.selection.update { it.following(clip.id, original.id) }
                 app.changed()
                 if (intent?.getBooleanExtra("speakersOnly", false) == true) {
                     check(run.done)
@@ -118,7 +125,8 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                                 }
                                 // Persist the backend before committing any output. Resume never mixes kernels.
                                 app.journal.attempt(run.id, id, payload)
-                                app.update(id, getString(R.string.asr_processing), (run.completedSeconds / run.duration).toFloat())
+                                val resumed = (run.completedSeconds / run.duration).toFloat()
+                                app.updateTranscription(id) { copy(fraction = resumed) }
                                 PcmSource(clip).use { pcm ->
                                     val runner = Runner(app.journal)
                                     while (!run.done) {
@@ -136,7 +144,7 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                                         app.changed()
                                         val progress = (run.completedSeconds / run.duration).toFloat()
                                         val message = getString(R.string.asr_notification_progress, timeLabel(run.completedSeconds), timeLabel(run.duration))
-                                        app.update(id, message, progress)
+                                        app.updateTranscription(id) { copy(fraction = progress) }
                                         withContext(Dispatchers.Main.immediate) {
                                             if (stop.get() == null) show(progressNote(message, progress))
                                         }
@@ -148,18 +156,20 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                         app.notice(NoticeKind.Success, R.string.asr_done)
                     } catch (e: CancellationException) {
                         outcome = stop.get() ?: "interrupted"
-                        app.notice(NoticeKind.Info, when (outcome) {
+                        if (outcome != RECORDING_DELETED) app.notice(NoticeKind.Info, when (outcome) {
                             "foreground_service_timeout" -> R.string.asr_paused_timeout
                             else -> R.string.asr_paused
                         })
                     } finally {
                         payload.put("status", outcome).put("throughWindow", run.cursor)
                             .put("wallSeconds", elapsed(started)).put("health", monitor.finish())
-                        app.journal.attempt(run.id, id, payload)
+                        if (app.clips.get(clip.id) != null) app.journal.attempt(run.id, id, payload)
                     }
                 }
                 if (run.done && stop.get() == null) separate(clip, run, id, requested = false)
             } catch (e: Exception) {
+                // Its checkpoints go away with the recording.
+                if (app.clips.get(clipID) == null) return@launch
                 app.failed(AppError.Transcription, ErrorCause.of(e), modelID)
                 app.notice(NoticeKind.Error, R.string.asr_stopped)
             } catch (e: LinkageError) {
@@ -167,6 +177,8 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                 app.notice(NoticeKind.Error, R.string.asr_native_failed)
             } finally {
                 releaseWakeLock()
+                // A version created while its recording was being deleted.
+                if (stop.get() == RECORDING_DELETED) runCatching { app.journal.removeClip(clipID) }
                 withContext(Dispatchers.Main.immediate) { finish(id) }
             }
         }
@@ -176,7 +188,7 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
     private suspend fun separate(clip: Clip, run: Run, token: String, requested: Boolean) {
         if (run.nextID == 0 || !app.models.ready(app.models.get(SPEAKER_MODEL))) return
         val message = getString(R.string.speaker_separating)
-        app.separating(token, message)
+        app.updateTranscription(token) { copy(fraction = null, separating = true) }
         wakeLock.get()?.renew(SPEAKER_LEASE_MS)
         withContext(Dispatchers.Main.immediate) { if (stop.get() == null) show(progressNote(message, null, stop = R.string.cancel)) }
         val pass = SpeakerPass(this)
@@ -211,7 +223,7 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
         releaseWakeLock()
         if (!firstStop) return
         speakerPass?.let { return it.cancel() } // Ends at once, so there is no wait to show.
-        token?.let { app.update(it, getString(R.string.asr_pausing), pausing = true) }
+        token?.let { app.updateTranscription(it) { copy(pausing = true) } }
         decoder?.cancel()
         if (!timedOut) show(note(getString(R.string.asr_pausing), getString(R.string.asr_saved)))
     }
@@ -222,7 +234,8 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
     }
     override fun onDestroy() {
         releaseWakeLock()
-        if (app.operation.value?.id == token) pause("service_destroyed")
+        if (token?.let(::owns) == true) pause("service_destroyed")
+        app.stopTranscribing = null
         super.onDestroy()
     }
 }

@@ -86,7 +86,8 @@ class CoherePipelineTest {
         val known = app.journal.runsFor(clip.id).map { it.id }.toMutableSet()
         fun newRun() = app.journal.runsFor(clip.id).firstOrNull { it.id !in known }
         fun service(run: String? = null) = instrumentation.runOnMainSync {
-            app.serviceStart(TranscribeService::class.java, "asr", app.getString(R.string.loading_model)) {
+            val id = requireNotNull(app.claimTranscription(clip.id, model.id, run))
+            app.serviceStart(TranscribeService::class.java, id, AppError.TranscriptionStart) {
                 putExtra("clip", clip.id); putExtra("model", model.id); run?.let { putExtra("run", it) }
             }
         }
@@ -97,20 +98,20 @@ class CoherePipelineTest {
         try {
             instrumentation.waitForIdleSync()
             service()
-            wait("whole run") { app.operation.value == null }
+            wait("whole run") { app.transcription.value == null }
             val whole = requireNotNull(newRun()) { "${app.notices.value}" }.also { known.add(it.id) }
             assertTrue("${app.notices.value}", whole.done)
             service()
             wait("first checkpoint") { (newRun()?.cursor ?: 0) >= 1 }
             val partial = requireNotNull(newRun())
             instrumentation.runOnMainSync {
-                app.startService(Intent(app, TranscribeService::class.java).setAction(PAUSE).putExtra(EXTRA_TOKEN, app.operation.value?.id))
+                app.startService(Intent(app, TranscribeService::class.java).setAction(PAUSE).putExtra(EXTRA_TOKEN, app.transcription.value?.id))
             }
-            wait("pause") { app.operation.value == null }
+            wait("pause") { app.transcription.value == null }
             val paused = requireNotNull(app.journal.run(partial.id))
             assertFalse("Paused too late to test resume", paused.done)
             service(paused.id)
-            wait("resume") { app.operation.value == null }
+            wait("resume") { app.transcription.value == null }
             assertTrue(requireNotNull(app.journal.run(paused.id)).done)
             val lines = app.journal.lines(whole.id)
             assertEquals(lines, app.journal.lines(paused.id))

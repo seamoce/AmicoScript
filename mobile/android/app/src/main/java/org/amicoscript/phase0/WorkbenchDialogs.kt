@@ -32,13 +32,13 @@ internal class ModelDialogs(
     fun showsReaderRemoval(setup: Boolean) = removeReaderModel && setup
 
     @Composable
-    fun RemovePack(app: PhaseApp, models: List<Model>, setup: Boolean, busy: Boolean, preparing: String?, removed: (String) -> Unit) {
+    fun RemovePack(app: PhaseApp, models: List<Model>, setup: Boolean, busy: Boolean, preparing: String?, inUse: Set<String>, removed: (String) -> Unit) {
         val packToRemove = models.firstOrNull { it.id == removeModelID }
         if (packToRemove != null && setup) AlertDialog(onDismissRequest = { removeModelID = null },
             title = { Text(if (packToRemove.speakers) stringResource(R.string.speaker_remove_model) else stringResource(R.string.model_remove_title, packToRemove.displayName)) },
             text = { Text(stringResource(if (packToRemove.speakers) R.string.speaker_kept else R.string.model_remove_detail)) },
             confirmButton = {
-                TextButton(enabled = !busy && preparing != packToRemove.id, onClick = {
+                TextButton(enabled = !busy && preparing != packToRemove.id && packToRemove.id !in inUse, onClick = {
                     if ((app.preparation.state.value as? Preparation.Working)?.key == packToRemove.id) return@TextButton
                     removeModelID = null
                     app.local("remove-model", app.getString(R.string.model_removing), app.getString(R.string.model_remove_failed)) {

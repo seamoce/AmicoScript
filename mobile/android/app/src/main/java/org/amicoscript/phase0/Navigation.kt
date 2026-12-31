@@ -8,6 +8,7 @@ internal data class NavigationState(
     val selected: Selection = Selection(),
     val clipLoaded: Boolean = false,
     val operation: Operation? = null,
+    val transcription: Transcription? = null,
     val pausedDraft: Boolean = false,
     val setup: Boolean = false,
     val preparation: Preparation? = null,
@@ -20,7 +21,8 @@ internal data class NavigationState(
 ) {
     val busy = operation != null
     val readerWork = operation?.kind == "reader-generate" || operation?.kind == "reader-install"
-    val activeASR = operation?.kind == "asr"
+    /** Only for whoever is looking at it. Read from [wanted], which already names the new version while the last one is still loaded. */
+    val transcribing = clipLoaded && selected.clip == wanted.clip && selected.review == null && transcription?.shownBy(wanted) == true
     val activeMic = operation?.kind == "mic"
     val repeatOpen = retranscribeClip != null && retranscribeClip == wanted.clip && wanted.review == null
     val modelsOpen = setup || (repeatOpen && retranscribePreparation && preparation != null)
@@ -37,10 +39,10 @@ internal data class NavigationState(
             SettingsPage.License -> 4
             else -> 2
         })
-        activeASR && clipLoaded -> Screen(Place.Transcribing, depth = 1)
+        transcribing -> Screen(Place.Transcribing, depth = 1)
         // Also while the saved recording loads, so the library never flashes in between.
         wanted.review == Review.Recorded && !loadFailed -> Screen(Place.Saved, depth = 1)
-        clipLoaded && selected.review == null && !modelsOpen && !activeASR -> Screen(Place.Reader, depth = 1)
+        clipLoaded && selected.review == null && !modelsOpen -> Screen(Place.Reader, depth = 1)
         library -> when {
             searching && selected.review == null -> Screen(Place.Library, "search", 2)
             folder != null -> Screen(Place.Library, "folder-${folder.folder}", 1)
@@ -49,9 +51,7 @@ internal data class NavigationState(
         else -> Screen(Place.Loading)
     }
 
-    val handlesPredictiveBack = (clipLoaded || modelsOpen || page != null) && !activeASR && !recorder
-    /** Back stops telling voices apart, like the Cancel button. A transcription goes on without the screen. */
-    val cancelsSeparation = screen.place == Place.Transcribing && operation?.separating == true && !operation.pausing
+    val handlesPredictiveBack = (clipLoaded || modelsOpen || page != null) && !recorder
     val folderBack = BackOutcome.LeaveFolder.takeIf {
         folder != null && screen.place == Place.Library && !searching && !selecting && selected.review == null
     }

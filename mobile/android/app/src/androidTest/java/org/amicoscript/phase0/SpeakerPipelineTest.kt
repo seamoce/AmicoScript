@@ -73,16 +73,16 @@ class SpeakerPipelineTest {
             instrumentation.waitForIdleSync()
             val clock = SystemClock.elapsedRealtime()
             instrumentation.runOnMainSync {
-                app.serviceStart(TranscribeService::class.java, "asr", app.getString(R.string.loading_model)) {
+                val id = requireNotNull(app.claimTranscription(clip.id, asr.id, null))
+                app.serviceStart(TranscribeService::class.java, id, AppError.TranscriptionStart) {
                     putExtra("clip", clip.id); putExtra("model", asr.id)
                 }
             }
-            val speakerMessage = app.getString(R.string.speaker_separating)
             var started = 0L
             var maxRss = 0L
             var maxHeap = 0L
-            while (app.operation.value != null && elapsed(clock) < 3600) {
-                if (app.operation.value?.message == speakerMessage || started > 0) {
+            while (app.transcription.value != null && elapsed(clock) < 3600) {
+                if (app.transcription.value?.separating == true || started > 0) {
                     if (started == 0L) started = SystemClock.elapsedRealtime()
                     val status = File("/proc/self/status").useLines { rows -> rows.first { it.startsWith("VmRSS:") } }
                     maxRss = maxOf(maxRss, status.trim().split(Regex("\\s+"))[1].toLong() * 1024)
@@ -91,7 +91,7 @@ class SpeakerPipelineTest {
                 }
                 SystemClock.sleep(100)
             }
-            check(app.operation.value == null) { "Service did not finish" }
+            check(app.transcription.value == null) { "Service did not finish" }
             val wall = elapsed(clock)
             val duration = elapsed(started)
             val run = requireNotNull(app.journal.runsFor(clip.id).firstOrNull())

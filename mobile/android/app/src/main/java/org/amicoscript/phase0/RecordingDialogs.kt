@@ -116,10 +116,11 @@ internal fun rememberRecordingActions(activity: ComponentActivity, app: PhaseApp
     fun captureNow(draft: String?) {
         if (app.operation.value != null) return
         app.notifications.cancel(MIC_NOTIFICATION)
-        app.serviceStart(CaptureService::class.java, "mic", app.getString(R.string.opening_mic)) {
-            // A new recording made inside a folder belongs there.
+        val id = app.claim("mic", app.getString(R.string.opening_mic)) ?: return
+        // A new recording made inside a folder belongs there.
+        if (!app.serviceStart(CaptureService::class.java, id, AppError.RecordingStart) {
             if (draft != null) putExtra("draft", draft) else folder()?.let { putExtra("folder", it) }
-        }
+        }) app.release(id)
     }
     // Without notification controls the service pauses as soon as the screen locks, so say it before recording.
     fun captureOrAsk(draft: String?) { if (app.controls(MIC_CHANNEL)) captureNow(draft) else requests.askControls = true }

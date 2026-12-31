@@ -258,7 +258,11 @@ internal class ReaderGeneration(
 
     private fun start(kind: String, label: Int, failure: Int, work: suspend (String) -> Unit) {
         if (kind == "reader-generate" && !app.visible) return
-        val id = app.claim(kind, app.getString(label)) ?: return
+        val id = app.claim(kind, app.getString(label)) ?: run {
+            // Two large models do not fit in memory together.
+            if (app.transcription.value != null) app.notice(NoticeKind.Info, R.string.backup_busy)
+            return
+        }
         active = app.main.launch(start = CoroutineStart.UNDISPATCHED) {
             try { withContext(Dispatchers.IO) { work(id) } }
             catch (cancelled: CancellationException) { throw cancelled }

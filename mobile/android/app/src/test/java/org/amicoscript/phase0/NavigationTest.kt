@@ -9,6 +9,7 @@ class NavigationTest {
     private val recording = Selection(clip = "recording")
     private val reader = library.copy(wanted = recording, selected = recording, clipLoaded = true)
     private val working = Preparation.Working("model", online = true)
+    private val running = Transcription("work", "recording", "base", run = "run")
     private val failed = Preparation.Failed("model", online = true, reason = R.string.download_failed)
 
     @Test fun libraryAndFoldersKeepTheirMotionKeysAndOnlyAnOpenFolderConsumesBack() {
@@ -102,21 +103,69 @@ class NavigationTest {
         }
     }
 
-    @Test fun transcribingDisablesTheScreenBackHandlerEvenIfASettingsArrowIsShowing() {
-        val transcribing = reader.copy(operation = operation("asr"))
-        assertEquals(Screen(Place.Transcribing, depth = 1), transcribing.screen)
-        assertFalse(transcribing.handlesPredictiveBack)
-        assertFalse(transcribing.copy(page = SettingsPage.About).handlesPredictiveBack)
-        assertEquals(BackOutcome.Stay, ScreenBackState(busy = true).systemOutcome())
+    @Test fun backLeavesTheTranscriptionAndItGoesOnAlsoWhileTellingVoicesApart() {
+        for (work in listOf(running, running.copy(fraction = .4f), running.copy(separating = true), running.copy(pausing = true))) {
+            val transcribing = reader.copy(transcription = work)
+            assertEquals(Screen(Place.Transcribing, depth = 1), transcribing.screen)
+            assertTrue(transcribing.handlesPredictiveBack)
+            assertFalse(transcribing.busy)
+            assertEquals(BackOutcome.ClearRecording, ScreenBackState(busy = transcribing.busy).systemOutcome())
+            // The library is not built under this screen, so there is nothing to preview.
+            assertFalse(previewsLibraryOnBack(transcribing.screen, searching = false, busy = false, preparation = null))
+        }
     }
 
-    @Test fun backStopsTellingVoicesApartOnlyFromItsOwnScreen() {
-        val separating = reader.copy(operation = operation("asr").copy(separating = true))
-        assertTrue(separating.cancelsSeparation)
-        assertFalse(separating.handlesPredictiveBack)
-        assertFalse(separating.copy(page = SettingsPage.About).cancelsSeparation)
-        assertFalse(separating.copy(operation = operation("asr").copy(separating = true, pausing = true)).cancelsSeparation)
-        assertFalse(reader.copy(operation = operation("asr")).cancelsSeparation)
+    @Test fun aTranscriptionLeavesTheRestOfTheAppFree() {
+        val free = library.copy(transcription = running)
+        assertEquals(Screen(Place.Library), free.screen)
+        assertTrue(free.showRecord)
+        assertFalse(free.busy)
+        val other = Selection("other", "other-run")
+        assertEquals(Place.Reader, reader.copy(wanted = other, selected = other, transcription = running).screen.place)
+        assertEquals(Place.Settings, free.copy(page = SettingsPage.Home).screen.place)
+        assertEquals(Place.Models, free.copy(setup = true).screen.place)
+        // The save sheet of the same recording stays open.
+        val saved = recording.copy(review = Review.Recorded)
+        assertEquals(Place.Saved, reader.copy(wanted = saved, selected = saved, transcription = running).screen.place)
+    }
+
+    @Test fun theMicrophoneWorksDuringATranscriptionAndComesFirst() {
+        val mic = operation("mic")
+        val both = reader.copy(operation = mic, transcription = running)
+        assertEquals(Place.Recorder, both.screen.place)
+        assertEquals(BackOutcome.Mic(mic.id, PAUSE), both.recorderBack(mic, micLive = true, resuming = false))
+        assertEquals(Place.Transcribing, both.copy(operation = null).screen.place)
+        for (kind in listOf("mic", "save", "discard", "import", "export", "delete", "rename", "remove-model", "reader-remove"))
+            assertTrue(kind, sharesWithTranscription(kind))
+        for (kind in listOf("model", "reader-generate", "reader-install", "app-update", BACKUP_SAVE, BACKUP_RESTORE))
+            assertFalse(kind, sharesWithTranscription(kind))
+    }
+
+    @Test fun anotherVersionOfTheSameRecordingStaysReadable() {
+        val older = Selection("recording", "older")
+        assertEquals(Place.Reader, reader.copy(wanted = older, selected = older, transcription = running).screen.place)
+        // Even before the new version has a name.
+        assertEquals(Place.Reader, reader.copy(wanted = older, selected = older, transcription = running.copy(run = null)).screen.place)
+        // The new version is wanted while the older one is still on screen: no step through the reader.
+        val newer = Selection("recording", "run")
+        assertEquals(Place.Transcribing, reader.copy(wanted = newer, selected = older, transcription = running).screen.place)
+        // Another recording is still loaded.
+        assertEquals(Place.Reader, reader.copy(wanted = newer, selected = Selection("other", "other-run"), transcription = running).screen.place)
+    }
+
+    @Test fun onlyWhoeverIsWaitingOnTheRecordingFollowsItsNewVersion() {
+        assertEquals(Selection("recording", "run"), recording.following("recording", "run"))
+        for (elsewhere in listOf(Selection(), Selection("other"), Selection("recording", "older"), recording.copy(review = Review.Imported)))
+            assertEquals(elsewhere, elsewhere.following("recording", "run"))
+    }
+
+    @Test fun openingTheRecordingFromTheLibraryShowsItsTranscriptionAgain() {
+        val opened = Selection("recording", "older").onTranscription(running)
+        assertEquals(Selection("recording", "run"), opened)
+        assertTrue(running.shownBy(opened))
+        assertEquals(Selection("other", "older"), Selection("other", "older").onTranscription(running))
+        assertEquals(Selection("recording", "older"), Selection("recording", "older").onTranscription(null))
+        assertEquals(Selection(), Selection().onTranscription(null))
     }
 
     @Test fun modelsIdleReturnsToTheScreenThatOpenedIt() {

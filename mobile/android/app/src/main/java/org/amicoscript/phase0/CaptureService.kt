@@ -26,6 +26,8 @@ private const val CAPTURE_MARGIN_SECONDS = 10
 
 internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
     private val request = AtomicReference<String?>(null)
+    override fun owns(id: String) = app.operation.value?.id == id
+    override fun release(id: String) = app.release(id)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action in listOf(PAUSE, SAVE, DISCARD)) {
@@ -49,7 +51,7 @@ internal class CaptureService : LocalService(MIC_CHANNEL, MIC_NOTIFICATION) {
             return Service.START_NOT_STICKY
         }
         app.pausedCapture.value = null
-        app.onHidden = {
+        app.onHidden[this] = {
             if (!app.controls(MIC_CHANNEL)) end("notification_unavailable")
             // Restores controls that were enabled or dismissed while the app was open.
             else if (app.micLive.value && request.get() == null) show(captureNote())

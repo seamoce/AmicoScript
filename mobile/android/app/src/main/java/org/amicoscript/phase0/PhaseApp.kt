@@ -43,8 +43,8 @@ internal const val DISCARD = "org.amicoscript.phase0.DISCARD"
 internal const val ASR_NOTIFICATION = 30
 internal const val MIC_NOTIFICATION = 31
 
-internal data class Operation(val id: String, val kind: String, val message: String, val fraction: Float? = null, val pausing: Boolean = false,
-                              val separating: Boolean = false)
+/** Short work in the foreground, one at a time. A transcription has its own place: see [Transcription]. */
+internal data class Operation(val id: String, val kind: String, val message: String, val fraction: Float? = null, val pausing: Boolean = false)
 internal enum class NoticeKind { Success, Error, Info }
 internal data class Notice(val message: String, val kind: NoticeKind, val summarizedOn: SettingsPage? = null) {
     fun duplicates(page: SettingsPage?) = page != null && page == summarizedOn
@@ -71,6 +71,8 @@ internal class PhaseApp : Application() {
     val errors by lazy { ErrorLog(File(noBackupFilesDir, "errors.log")) }
     val crashes by lazy { CrashLog(File(noBackupFilesDir, "crash.log")) }
     val operation = MutableStateFlow<Operation?>(null)
+    val transcription = MutableStateFlow<Transcription?>(null)
+    private val claims = Any()
     val notices = MutableStateFlow<Notice?>(null)
     val revision = MutableStateFlow(0)
     /** From the notification of a failed download. */
@@ -84,7 +86,11 @@ internal class PhaseApp : Application() {
     var visible: Boolean
         get() = visibility.value
         set(value) { visibility.value = value }
-    var onHidden: (() -> Unit)? = null // main thread only; bound to current service instance
+    /** Set by the running service. Main thread only. */
+    var stopTranscribing: ((String) -> Unit)? = null
+    /** From any screen. The work saved so far stays, and can be resumed. */
+    fun pauseTranscription() { stopTranscribing?.invoke(USER_PAUSE) }
+    val onHidden = mutableMapOf<LocalService, () -> Unit>() // main thread only; recording and transcribing can run together
     val clips by lazy { Clips(File(noBackupFilesDir, "clips")).also {
         it.cleanStaging()
         val restored = runCatching { recoverLibraryBackup(it, { journal }) }.isSuccess
@@ -234,32 +240,39 @@ internal class PhaseApp : Application() {
     fun select(clip: Clip, review: Review) { selection.value = Selection(clip.id, review = review); changed() }
     fun claim(kind: String, label: String): String? {
         val id = UUID.randomUUID().toString()
-        if (!operation.compareAndSet(null, Operation(id, kind, label))) return null
+        synchronized(claims) {
+            if (transcription.value != null && !sharesWithTranscription(kind)) return null
+            if (!operation.compareAndSet(null, Operation(id, kind, label))) return null
+        }
         notices.value = null
         return id
     }
+    fun claimTranscription(clip: String, model: String, run: String?): String? = synchronized(claims) {
+        if (transcription.value != null || operation.value?.let { !sharesWithTranscription(it.kind) } == true) return null
+        UUID.randomUUID().toString().also { transcription.value = Transcription(it, clip, model, run) }
+    }
+    /** Once it is stopping, nothing else is worth showing. */
+    fun updateTranscription(id: String, change: Transcription.() -> Transcription) {
+        transcription.update { if (it?.id == id && !it.pausing) it.change() else it }
+    }
+    fun releaseTranscription(id: String) { transcription.update { if (it?.id == id) null else it }; changed() }
     fun update(id: String, label: String, fraction: Float? = null, pausing: Boolean = false) {
         operation.update { if (it?.id == id && (!it.pausing || pausing)) it.copy(message = label, fraction = fraction, pausing = pausing) else it }
-    }
-    /** The transcript is complete and the voices are being told apart: this work can only be canceled. */
-    fun separating(id: String, label: String) {
-        operation.update { if (it?.id == id && !it.pausing) it.copy(message = label, fraction = null, separating = true) else it }
     }
     fun release(id: String) { operation.update { if (it?.id == id) null else it }; changed() }
 
     fun controls(channel: String) = notifications.areNotificationsEnabled() &&
         notifications.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
 
-    fun serviceStart(type: Class<out Service>, kind: String, label: String, extras: Intent.() -> Unit = {}) {
-        val id = claim(kind, label) ?: return
-        try {
-            check(visible)
-            startForegroundService(Intent(this, type).putExtra(EXTRA_TOKEN, id).apply(extras))
-        } catch (e: Exception) {
-            failed(if (type == TranscribeService::class.java) AppError.TranscriptionStart else AppError.RecordingStart, ErrorCause.of(e))
-            notice(NoticeKind.Error, R.string.service_start_failed)
-            release(id)
-        }
+    /** For work already claimed as [id]. */
+    fun serviceStart(type: Class<out LocalService>, id: String, failure: AppError, extras: Intent.() -> Unit = {}): Boolean = try {
+        check(visible)
+        startForegroundService(Intent(this, type).putExtra(EXTRA_TOKEN, id).apply(extras))
+        true
+    } catch (e: Exception) {
+        failed(failure, ErrorCause.of(e))
+        notice(NoticeKind.Error, R.string.service_start_failed)
+        false
     }
 
     fun local(kind: String, loading: String, error: String, action: suspend (String) -> Unit) {
@@ -296,7 +309,12 @@ internal class PhaseApp : Application() {
             selection.update { if (it.clip in clipIds) Selection() else it }
             clearShared()
             try { removals.remove(clipIds) }
-            finally { clipIds.filter { clips.get(it) == null }.forEach { queuedRecordings.drop(it) } }
+            finally {
+                val gone = clipIds.filter { clips.get(it) == null }
+                gone.forEach { queuedRecordings.drop(it) }
+                // The clip is hidden first, so whatever the decoder still finishes has nowhere to go.
+                withContext(Dispatchers.Main.immediate) { if (transcription.value?.clip in gone) stopTranscribing?.invoke(RECORDING_DELETED) }
+            }
             notice(NoticeKind.Success, resources.getQuantityString(R.plurals.deleted, clipIds.size, clipIds.size))
         }
     }
@@ -445,12 +463,15 @@ internal abstract class LocalService(private val channel: String, private val no
     protected val app get() = application as PhaseApp
     protected var token: String? = null
     protected var timedOut = false
+    /** Where this service's work is claimed. */
+    protected abstract fun owns(id: String): Boolean
+    protected abstract fun release(id: String)
     override fun onBind(intent: Intent?): IBinder? = null
 
     protected fun validStart(intent: Intent?): String? {
         if (token != null) return null
         val id = intent?.getStringExtra(EXTRA_TOKEN)
-        return id?.takeIf { it == app.operation.value?.id }
+        return id?.takeIf(::owns)
     }
     protected fun note(title: String, body: String, fraction: Float? = null, active: Boolean = true,
                        runningSince: Long? = null, actions: List<Pair<String, String>> = emptyList()): Notification {
@@ -482,15 +503,15 @@ internal abstract class LocalService(private val channel: String, private val no
     protected fun matches(intent: Intent?) = token != null && token == intent?.getStringExtra(EXTRA_TOKEN)
     protected fun finish(id: String) {
         if (!timedOut) {
-            app.onHidden = null
+            app.onHidden -= this
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
-        app.release(id)
+        release(id)
     }
     protected fun detachOnTimeout() {
         timedOut = true
-        app.onHidden = null
+        app.onHidden -= this
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
