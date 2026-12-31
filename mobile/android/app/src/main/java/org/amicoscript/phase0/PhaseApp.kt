@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -72,7 +73,11 @@ internal class PhaseApp : Application() {
     val crashes by lazy { CrashLog(File(noBackupFilesDir, "crash.log")) }
     val operation = MutableStateFlow<Operation?>(null)
     val transcription = MutableStateFlow<Transcription?>(null)
+    val transcriptionStatus by lazy { transcription.combine(queuedRecordings.state, ::transcriptionStatus) }
     private val claims = Any()
+    /** The service is between two recordings, while a new model is tested. */
+    @Volatile private var betweenRecordings = false
+    val canTranscribe get() = transcription.value == null && !betweenRecordings && operation.value?.let { !sharesWithTranscription(it.kind) } != true
     val notices = MutableStateFlow<Notice?>(null)
     val revision = MutableStateFlow(0)
     /** From the notification of a failed download. */
@@ -241,21 +246,33 @@ internal class PhaseApp : Application() {
     fun claim(kind: String, label: String): String? {
         val id = UUID.randomUUID().toString()
         synchronized(claims) {
-            if (transcription.value != null && !sharesWithTranscription(kind)) return null
+            if ((transcription.value != null || betweenRecordings && kind != "model") && !sharesWithTranscription(kind)) return null
             if (!operation.compareAndSet(null, Operation(id, kind, label))) return null
         }
         notices.value = null
         return id
     }
-    fun claimTranscription(clip: String, model: String, run: String?): String? = synchronized(claims) {
-        if (transcription.value != null || operation.value?.let { !sharesWithTranscription(it.kind) } == true) return null
-        UUID.randomUUID().toString().also { transcription.value = Transcription(it, clip, model, run) }
+    fun claimTranscription(request: Waiting): String? = synchronized(claims) { if (canTranscribe) begin(request) else null }
+    /** From one recording to the next, with no moment in which something else could begin. */
+    fun passTranscription(id: String, next: Waiting): String? = synchronized(claims) {
+        if (transcription.value?.id == id) begin(next)
+        else if (betweenRecordings) { betweenRecordings = false; if (canTranscribe) begin(next) else null }
+        else null
+    }
+    fun pauseBetween(id: String) = synchronized(claims) {
+        if (transcription.value?.id == id) { betweenRecordings = true; transcription.value = null }
+    }
+    private fun begin(request: Waiting) = UUID.randomUUID().toString().also {
+        transcription.value = Transcription(it, request.clip, request.model, request.run)
     }
     /** Once it is stopping, nothing else is worth showing. */
     fun updateTranscription(id: String, change: Transcription.() -> Transcription) {
         transcription.update { if (it?.id == id && !it.pausing) it.change() else it }
     }
-    fun releaseTranscription(id: String) { transcription.update { if (it?.id == id) null else it }; changed() }
+    fun releaseTranscription(id: String) {
+        synchronized(claims) { betweenRecordings = false; if (transcription.value?.id == id) transcription.value = null }
+        changed()
+    }
     fun update(id: String, label: String, fraction: Float? = null, pausing: Boolean = false) {
         operation.update { if (it?.id == id && (!it.pausing || pausing)) it.copy(message = label, fraction = fraction, pausing = pausing) else it }
     }

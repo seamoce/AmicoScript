@@ -73,10 +73,7 @@ class SpeakerPipelineTest {
             instrumentation.waitForIdleSync()
             val clock = SystemClock.elapsedRealtime()
             instrumentation.runOnMainSync {
-                val id = requireNotNull(app.claimTranscription(clip.id, asr.id, null))
-                app.serviceStart(TranscribeService::class.java, id, AppError.TranscriptionStart) {
-                    putExtra("clip", clip.id); putExtra("model", asr.id)
-                }
+                app.transcribe(Waiting(clip.id, asr.id, Waiting.Kind.New))
             }
             var started = 0L
             var maxRss = 0L

@@ -157,15 +157,8 @@ private fun importAudio(app: PhaseApp, uri: Uri, review: Review) {
 private fun PhaseApp.command(type: Class<out Service>, id: String, action: String) {
     startService(Intent(this, type).setAction(action).putExtra(EXTRA_TOKEN, id))
 }
-private fun PhaseApp.startRun(clip: Clip, model: String, run: Run?, language: String? = null, speakersOnly: Boolean = false) {
-    val id = claimTranscription(clip.id, if (speakersOnly) SPEAKER_MODEL else model, run?.id) ?: return
-    notices.value = null
-    selection.value = Selection(clip.id, run?.id)
-    if (!serviceStart(TranscribeService::class.java, id, AppError.TranscriptionStart) {
-        putExtra("clip", clip.id); putExtra("model", model); putExtra("speakersOnly", speakersOnly)
-        if (run != null) putExtra("run", run.id) else putExtra(EXTRA_SPOKEN_LANGUAGE, language)
-    }) releaseTranscription(id)
-}
+private fun PhaseApp.startRun(clip: Clip, model: String, run: Run?, language: String? = null) =
+    transcribe(Waiting(clip.id, model, if (run == null) Waiting.Kind.New else Waiting.Kind.Resume, run?.id, language))
 
 private data class Snapshot(val selection: Selection = Selection(), val models: List<Model> = emptyList(), val ready: Set<String> = emptySet(),
                             val packs: Map<String, PackStorage> = emptyMap(), val freeModelSpace: Long? = null,
@@ -235,6 +228,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val wanted by app.selection.collectAsStateWithLifecycle()
     val op by app.operation.collectAsStateWithLifecycle()
     val transcription by app.transcription.collectAsStateWithLifecycle()
+    val queue by app.queuedRecordings.state.collectAsStateWithLifecycle()
     val pausedDraft by app.pausedCapture.collectAsStateWithLifecycle()
     val notice by app.notices.collectAsStateWithLifecycle()
     val exampleAnswer by app.exampleAnswer.collectAsStateWithLifecycle()
@@ -476,7 +470,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         voicesInviteAnswered = true
         preferences.edit { putBoolean("voicesInviteAnswered", true) }
     }
-    fun separateVoices(clip: Clip, run: Run) = app.startRun(clip, run.model, run, speakersOnly = true)
+    fun separateVoices(clip: Clip, run: Run) = app.transcribe(Waiting(clip.id, SPEAKER_MODEL, Waiting.Kind.Voices, run.id))
     fun downloadVoices(clip: Clip) {
         prepareModel(SPEAKER_MODEL) // Before the scene opens, so it never finds nothing to wait for.
         voices.download(clip.id)
@@ -962,7 +956,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     when {
                                         run == null && preferredReady != null -> {
                                             TranscriptionEstimate(state.paces[preferredReady.id], clip.duration)
-                                            Button(enabled = !busy, colors = cobaltButton(), onClick = { app.startRun(clip, preferredReady.id, null) }) {
+                                            Button(enabled = !busy && !queue.holds(clip.id), colors = cobaltButton(), onClick = { app.startRun(clip, preferredReady.id, null) }) {
                                                 Text(stringResource(R.string.transcribe))
                                             }
                                         }
@@ -971,7 +965,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         }
                                         resumeModel != null -> {
                                             TranscriptionEstimate(state.paces[resumeModel.id], run.duration - run.completedSeconds)
-                                            Button(enabled = !busy, colors = cobaltButton(), onClick = { app.startRun(clip, resumeModel.id, run) }) {
+                                            Button(enabled = !busy && !queue.holds(clip.id), colors = cobaltButton(), onClick = { app.startRun(clip, resumeModel.id, run) }) {
                                                 Text(stringResource(R.string.resume_from, notebookTime(run.completedSeconds)))
                                             }
                                         }
@@ -1056,13 +1050,14 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 else {
                     searching = false; query = ""
                     app.selection.value = selected.copy(review = null)
-                    app.startRun(clip, preferredReady.id, continuing)
+                    // It may have started by itself while the sheet was open.
+                    if (app.transcription.value?.clip != clip.id) app.startRun(clip, preferredReady.id, continuing)
                 }
             })
         }
         // Keep the windows in their original order; these requests are independent.
         captureRequests.ConfirmDiscard(app, op, busy) { app.command(CaptureService::class.java, it, DISCARD) }
-        modelDialogs.RemovePack(app, state.models, setup, busy, working?.key, modelsInUse(transcription)) { removed ->
+        modelDialogs.RemovePack(app, state.models, setup, busy, working?.key, modelsInUse(transcription, queue)) { removed ->
             if (preferredModel == removed) {
                 preferredModel = ""
                 preferences.edit { remove("model") }

@@ -86,10 +86,8 @@ class CoherePipelineTest {
         val known = app.journal.runsFor(clip.id).map { it.id }.toMutableSet()
         fun newRun() = app.journal.runsFor(clip.id).firstOrNull { it.id !in known }
         fun service(run: String? = null) = instrumentation.runOnMainSync {
-            val id = requireNotNull(app.claimTranscription(clip.id, model.id, run))
-            app.serviceStart(TranscribeService::class.java, id, AppError.TranscriptionStart) {
-                putExtra("clip", clip.id); putExtra("model", model.id); run?.let { putExtra("run", it) }
-            }
+            val kind = if (run == null) Waiting.Kind.New else Waiting.Kind.Resume
+            app.transcribe(Waiting(clip.id, model.id, kind, run))
         }
         fun wait(what: String, condition: () -> Boolean) {
             val started = SystemClock.elapsedRealtime()
