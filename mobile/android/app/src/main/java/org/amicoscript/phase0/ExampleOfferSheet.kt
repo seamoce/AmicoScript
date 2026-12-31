@@ -1,19 +1,20 @@
 package org.amicoscript.phase0
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
@@ -54,6 +55,8 @@ internal fun ExampleOfferSheet(italianAudio: Boolean, presentation: ExampleOffer
                                decline: () -> Unit, accept: () -> Unit, closed: () -> Unit, notice: @Composable (Modifier) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val answering = presentation != ExampleOfferPresentation.Asking
+    var accepted by rememberSaveable { mutableStateOf(false) }
+    val adding = accepted && answering // "No, thanks" saves too, but adds nothing.
     val waiting by rememberUpdatedState(presentation == ExampleOfferPresentation.Waiting)
     val latestClosed by rememberUpdatedState(closed)
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !waiting })
@@ -87,11 +90,25 @@ internal fun ExampleOfferSheet(italianAudio: Boolean, presentation: ExampleOffer
         val wide = phoneLandscape()
         Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = if (wide) 12.dp else 20.dp,
             bottom = if (wide) 8.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Button(onClick = accept, enabled = !answering, modifier = Modifier.fillMaxWidth().heightIn(min = if (wide) 48.dp else 56.dp),
-                colors = cobaltButton()) { Text(stringResource(R.string.example_offer_add)) }
-            TextButton(onClick = decline, enabled = !answering, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            val add = cobaltButton()
+            Button(onClick = { accepted = true; accept() }, enabled = !answering, modifier = Modifier.fillMaxWidth().heightIn(min = if (wide) 48.dp else 56.dp),
+                colors = if (adding) add.copy(disabledContainerColor = add.containerColor, disabledContentColor = add.contentColor) else add) {
+                Crossfade(adding, animationSpec = tween(200), label = "Adding the example") { AddExampleLabel(it) }
+            }
+            TextButton(onClick = { accepted = false; decline() }, enabled = !answering, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.example_offer_no))
             }
         }
+    }
+}
+
+/** The audio takes a few seconds to prepare. The ring shows that the tap was heard; without animations the words say it alone. */
+@Composable
+private fun AddExampleLabel(adding: Boolean) {
+    val still by produceState(true) { value = motionOff() }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+        if (adding && !still) CircularProgressIndicator(Modifier.size(20.dp).clearAndSetSemantics { }, color = LocalContentColor.current, strokeWidth = 2.dp)
+        Text(stringResource(if (adding) R.string.example_offer_adding else R.string.example_offer_add),
+            if (adding) Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite } else Modifier, textAlign = TextAlign.Center)
     }
 }

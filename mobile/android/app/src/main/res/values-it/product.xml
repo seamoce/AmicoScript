@@ -95,6 +95,7 @@
     <string name="example_offer_call">È una breve telefonata già trascritta. Puoi ascoltarla, toccare le righe e vedere chi parla, anche senza un modello.</string>
     <string name="example_offer_offline">È già nell’app, non scarichi niente. Puoi eliminarla quando vuoi.</string>
     <string name="example_offer_add">Aggiungi l’esempio</string>
+    <string name="example_offer_adding">Preparo l’esempio…</string>
     <string name="example_offer_no">No, grazie</string>
     <string name="example_add_failed">Non sono riuscito ad aggiungere l’esempio. Riprova.</string>
     <string name="example_open_failed">Non sono riuscito ad aprire l’esempio. Prova ad aprirlo dalla libreria.</string>
