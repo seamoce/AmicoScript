@@ -26,7 +26,7 @@
     <string name="about_privacy">Recordings and transcripts stay on this device unless you export them. Model downloads fetch public weights only.</string>
     <string name="made_by">Made by seamoce</string>
     <string name="author_site" translatable="false">sim1.org</string>
-    <string name="opens_link">Opens a link</string>
+    <string name="opens_link">open the link</string>
     <string name="something_wrong">If something goes wrong</string>
     <string name="project">Project</string>
     <string name="website">Website</string>

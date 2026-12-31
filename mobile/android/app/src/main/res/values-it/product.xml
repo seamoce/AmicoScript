@@ -23,7 +23,7 @@
     <string name="about_open_source">Un’app di trascrizione open source.</string>
     <string name="about_privacy">Registrazioni e trascrizioni restano su questo dispositivo se non le esporti. Scaricare un modello trasferisce solo i suoi pesi pubblici.</string>
     <string name="made_by">Fatta da seamoce</string>
-    <string name="opens_link">Apre un link</string>
+    <string name="opens_link">aprire il link</string>
     <string name="something_wrong">Se qualcosa non va</string>
     <string name="project">Progetto</string>
     <string name="website">Sito web</string>
