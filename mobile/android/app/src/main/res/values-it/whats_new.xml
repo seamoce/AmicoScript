@@ -51,6 +51,6 @@
     <string name="whats_new_30_restore_detail">Apri il file da Impostazioni, Backup. Quello che c’è già resta com’è.</string>
     <string name="whats_new_30_theme">Il tema cambia con dolcezza</string>
     <string name="whats_new_30_theme_detail">Nelle Impostazioni scegli Chiaro o Scuro: i nuovi colori scendono sullo schermo.</string>
-    <string name="whats_new_30_welcome">Sfoglia il benvenuto</string>
-    <string name="whats_new_30_welcome_detail">Nelle Impostazioni apri Benvenuto: le schermate seguono il dito.</string>
+    <string name="whats_new_30_tiny">Un modello più leggero</string>
+    <string name="whats_new_30_tiny_detail">In Modelli scegli TinyASR: pesa poco e scrive in italiano e inglese. Se sente una lingua che non conosce, te lo dice.</string>
 </resources>

@@ -51,6 +51,6 @@
     <string name="whats_new_30_restore_detail">Open the file from Settings, Backup. Anything already there stays as it is.</string>
     <string name="whats_new_30_theme">The theme changes softly</string>
     <string name="whats_new_30_theme_detail">In Settings, choose Light or Dark: the new colours glide down the screen.</string>
-    <string name="whats_new_30_welcome">Swipe through the welcome</string>
-    <string name="whats_new_30_welcome_detail">In Settings, open Welcome: the screens follow your finger.</string>
+    <string name="whats_new_30_tiny">A lighter model</string>
+    <string name="whats_new_30_tiny_detail">In Models, choose TinyASR: a small download for Italian and English. If it hears a language it doesn’t know, it tells you.</string>
 </resources>
