@@ -6,6 +6,17 @@ import androidx.compose.ui.res.stringResource
 import org.json.JSONObject
 import java.util.Locale
 
+/** A phrase in the audio of a window, with its seconds of [voice]. [unknown] is a language the model does not have. */
+internal data class HeardPhrase(val start: Double, val end: Double, val voice: Double, val unknown: String? = null, val sure: Boolean = false)
+
+/** Only the part the window owns: its neighbours hear the seconds around it too, and would count them again. */
+internal fun heardVoice(phrases: List<HeardPhrase>, window: Window): HeardVoice? = phrases.mapNotNull { phrase ->
+    val inside = minOf(window.readStart + phrase.end, window.end) - maxOf(window.readStart + phrase.start, window.start)
+    if (inside <= 0) return@mapNotNull null
+    val seconds = phrase.voice * inside / (phrase.end - phrase.start)
+    HeardVoice(seconds, if (phrase.unknown == null) emptyMap() else mapOf(phrase.unknown to ForeignVoice(seconds, if (phrase.sure) seconds else 0.0)))
+}.reduceOrNull(HeardVoice::plus)
+
 /** Seconds that sound like one language, and those among them where the detector is almost certain. */
 internal data class ForeignVoice(val seconds: Double, val sure: Double) {
     operator fun plus(other: ForeignVoice) = ForeignVoice(seconds + other.seconds, sure + other.sure)

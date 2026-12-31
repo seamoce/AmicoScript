@@ -29,6 +29,15 @@ class UncoveredLanguageTest {
         assertEquals(UncoveredLanguage("ca", most = true), uncoveredLanguage(HeardVoice(180.0, mapOf("ca" to ForeignVoice(139.0, 75.0)))))
     }
 
+    @Test fun aPhraseAcrossTwoWindowsCountsOnce() {
+        // 6.8 seconds of French from 22.6 to 29.4: each window hears what it reads, two seconds past its own part.
+        val first = heardVoice(listOf(HeardPhrase(22.6, 28.0, 5.4, "fr", sure = true)), Window.at(0, 60.0))!!
+        val second = heardVoice(listOf(HeardPhrase(0.0, 5.4, 5.4, "fr", sure = true)), Window.at(1, 60.0))!!
+        assertEquals(6.8, (first + second).unknown.getValue("fr").sure, 1e-6)
+        assertNull(uncoveredLanguage(first + second))
+        assertNull(heardVoice(listOf(HeardPhrase(26.0, 28.0, 2.0)), Window.at(0, 60.0)))
+    }
+
     @Test fun theModelOfferedReadsTheLanguage() {
         val all = ModelGuide.entries.map(ModelGuide::id)
         assertEquals(ModelGuide.Parakeet.id, modelReading("fr", all, roomy = true))
@@ -66,5 +75,5 @@ class UncoveredLanguageTest {
     }
 
     private fun advance(journal: Journal, run: Run) = journal.commit(run, Stitched(emptyList(), emptyList()),
-        Decoded(emptyList(), voice = HeardVoice(6.0, mapOf("fr" to ForeignVoice(5.0, 5.0)))), Window.at(run.cursor, run.duration), 1.0)
+        Decoded(emptyList(), heard = listOf(HeardPhrase(3.0, 8.0, 5.0, "fr", sure = true), HeardPhrase(8.0, 9.0, 1.0))), Window.at(run.cursor, run.duration), 1.0)
 }

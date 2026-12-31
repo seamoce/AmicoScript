@@ -309,7 +309,7 @@ internal class Journal(private val file: File) : AutoCloseable {
             .put("readStart", window.readStart).put("readEnd", window.readEnd).put("processingSeconds", seconds)
             .put("language", decoded.language ?: JSONObject.NULL).put("segments", JSONArray(stitched.lines.map(Line::json)))
             .put("deferred", JSONArray(stitched.deferred.map(Word::json)))
-        decoded.voice?.let { payload.put("voice", it.json()) }
+        heardVoice(decoded.heard, window)?.let { payload.put("voice", it.json()) }
         conditions?.let { payload.put("conditions", it.json()) }
         db.beginTransaction()
         try {

@@ -6,14 +6,17 @@ import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 
 class TinyDecoderTest {
-    private fun packed(language: String, vararg words: Triple<String, Int, Int>, voice: Int = 0, unknown: Map<String, Pair<Int, Int>> = emptyMap()): ByteArray {
+    private fun packed(language: String, vararg words: Triple<String, Int, Int>, heard: List<HeardPhrase> = emptyList()): ByteArray {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).run {
             fun text(value: String) = value.encodeToByteArray().let { writeInt(it.size); write(it) }
             text(language); writeInt(0); writeInt(words.size)
             for ((word, start, end) in words) { writeInt(start); writeInt(end); text(word) }
-            writeInt(voice); writeInt(unknown.size)
-            for ((code, millis) in unknown) { text(code); writeInt(millis.first); writeInt(millis.second) }
+            writeInt(heard.size)
+            for (it in heard) {
+                for (seconds in listOf(it.start, it.end, it.voice)) writeInt((seconds * 1000).toInt())
+                text(it.unknown.orEmpty()); writeInt(if (it.sure) 1 else 0)
+            }
         }
         return bytes.toByteArray()
     }
@@ -26,8 +29,9 @@ class TinyDecoderTest {
     }
 
     @Test fun readsTheVoiceInLanguagesTheModelDoesNotHave() {
-        val decoded = tinyDecoded(packed("it", voice = 20_500, unknown = mapOf("fr" to (9_250 to 4_500))))
-        assertEquals(HeardVoice(20.5, mapOf("fr" to ForeignVoice(9.25, 4.5))), decoded.voice)
+        val heard = listOf(HeardPhrase(0.5, 6.5, 5.25), HeardPhrase(8.0, 13.0, 4.5, "fr", sure = true), HeardPhrase(14.0, 18.0, 3.5, "de"))
+        val decoded = tinyDecoded(packed("it", heard = heard))
+        assertEquals(heard, decoded.heard)
         assertTrue(decoded.lines.isEmpty())
     }
 

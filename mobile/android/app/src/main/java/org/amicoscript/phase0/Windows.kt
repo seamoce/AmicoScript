@@ -11,7 +11,7 @@ internal const val CHECKPOINT_VERSION = 1
 internal data class Word(val word: String, val start: Double, val end: Double)
 internal data class Line(val start: Double, val end: Double, val text: String, val words: List<Word> = emptyList(), val id: Int = 0,
                          val edited: Boolean = false)
-internal data class Decoded(val lines: List<Line>, val language: String? = null, val voice: HeardVoice? = null)
+internal data class Decoded(val lines: List<Line>, val language: String? = null, val heard: List<HeardPhrase> = emptyList())
 internal data class Seam(val saved: List<Word>, val deferred: List<Word>)
 internal data class Stitched(val lines: List<Line>, val deferred: List<Word>)
 internal data class Window(val start: Double, val end: Double, val readStart: Double, val readEnd: Double) {
