@@ -2,6 +2,7 @@ package org.amicoscript.phase0
 
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -134,6 +135,166 @@ class ReaderPlaybackTest {
         assertFalse(playback.canPlay(enabled = true))
         assertEquals(1, errors)
         assertEquals(listOf(SessionEvent.PlaybackStarted, SessionEvent.PlaybackPaused, SessionEvent.PlaybackFailed), events)
+    }
+
+    @Test fun lineTapReadsTheSavedChoiceAndFallsBackToContinue() {
+        assertEquals(LineTap.Continue, LineTap.read(null))
+        assertEquals(LineTap.Continue, LineTap.read(""))
+        assertEquals(LineTap.Continue, LineTap.read("Unknown"))
+        LineTap.entries.forEach { assertEquals(it, LineTap.read(it.name)) }
+    }
+
+    @Test fun aTapBuildsTheRequestForItsChoice() {
+        val line = Line(1.0, 2.5, "ciao", id = 4)
+        assertEquals(SeekRequest(1_000, play = true, serial = 7), lineSeek(line, LineTap.Continue, 7))
+        assertEquals(SeekRequest(1_000, play = true, serial = 7, end = 2_500), lineSeek(line, LineTap.OnlyLine, 7))
+        assertEquals(SeekRequest(1_000, play = false, serial = 7, keepPlayState = true), lineSeek(line, LineTap.MoveOnly, 7))
+    }
+
+    @Test fun onlyLineFallsBackToContinueWithoutALaterEnd() {
+        listOf(Line(1.0, 1.0, "a"), Line(1.0, 0.5, "b"), Line(1.0, Double.NaN, "c"), Line(1.0, Double.POSITIVE_INFINITY, "d")).forEach { line ->
+            assertEquals(SeekRequest(1_000, play = true, serial = 3), lineSeek(line, LineTap.OnlyLine, 3))
+        }
+    }
+
+    @Test fun aSecondTapOnTheSoloLinePausesOnlyWhileItPlays() {
+        assertTrue(lineTapPauses(LineTap.OnlyLine, 4, 4, playing = true))
+        assertFalse(lineTapPauses(LineTap.OnlyLine, 4, 4, playing = false))
+        assertFalse(lineTapPauses(LineTap.OnlyLine, 5, 4, playing = true))
+        assertFalse(lineTapPauses(LineTap.Continue, 4, 4, playing = true))
+        assertFalse(lineTapPauses(LineTap.MoveOnly, 4, 4, playing = true))
+    }
+
+    @Test fun touchingLinesKeepTheTappedOneHighlightedWhenTheSingleLineStops() {
+        val lines = listOf(Line(0.0, 1.0, "uno", id = 0), Line(1.0, 2.0, "due", id = 1))
+        assertEquals(0, activeLine(lines, 999))
+        assertEquals(1, activeLine(lines, 1_000))
+        assertEquals(0, activeLine(lines, 1_000, heldLine = 0))
+        assertEquals(1, activeLine(lines, 1_000, heldLine = 2))
+        assertEquals(-1, activeLine(lines, -1))
+    }
+
+    @Test fun movingOnlyKeepsAPausedRecordingPaused() = runBlocking {
+        audio.playWhenReady = false
+        playback.seek(SeekRequest(5_000, play = false, serial = 1, keepPlayState = true)) {}
+        assertEquals(listOf("seek:5000"), audio.calls)
+        assertFalse(audio.playWhenReady)
+    }
+
+    @Test fun movingOnlyGoesOnFromTheNewPositionWhilePlaying() = runBlocking {
+        audio.playWhenReady = true
+        playback.seek(SeekRequest(5_000, play = false, serial = 1, keepPlayState = true)) {}
+        assertEquals(listOf("seek:5000"), audio.calls)
+        assertTrue(audio.playWhenReady)
+    }
+
+    @Test fun movingOnlyAfterTheEndStaysPaused() = runBlocking {
+        audio.state = ReaderAudio.State.Ended
+        audio.playWhenReady = true
+        playback.seek(SeekRequest(5_000, play = false, serial = 1, keepPlayState = true)) {}
+        assertEquals(listOf("seek:5000", "pause"), audio.calls)
+        assertFalse(audio.playWhenReady)
+    }
+
+    @Test fun aSingleLineStopsAtItsEndAndPlayGoesOnFromThere() = runBlocking {
+        var finished = 0
+        val stop = launch(start = CoroutineStart.UNDISPATCHED) {
+            playback.seek(SeekRequest(1_000, play = true, serial = 1, end = 3_000)) { finished++ }
+        }
+        assertEquals(listOf("seek:1000", "play"), audio.calls)
+        audio.position = 3_000
+        stop.join()
+        assertEquals("pause", audio.calls.last())
+        assertEquals(1, finished)
+        assertFalse(audio.playWhenReady)
+        playback.toggle()
+        assertEquals("play", audio.calls.last())
+        assertTrue(audio.playWhenReady)
+        audio.position = 9_000
+        delay(60)
+        assertEquals("play", audio.calls.last())
+        assertEquals(1, finished)
+    }
+
+    @Test fun aManualSeekCancelsTheEndWaitAndKeepsPlaying() = runBlocking {
+        val stop = launch(start = CoroutineStart.UNDISPATCHED) {
+            playback.seek(SeekRequest(1_000, play = true, serial = 1, end = 3_000)) {}
+        }
+        playback.seek(4_000)
+        stop.join()
+        assertEquals(listOf("seek:1000", "play", "seek:4000"), audio.calls)
+        assertTrue(audio.playWhenReady)
+        assertEquals(4_000L, playback.position)
+    }
+
+    @Test fun aManualSeekBeforeTheOldEndDoesNotStopThereLater() = runBlocking {
+        val stop = launch(start = CoroutineStart.UNDISPATCHED) {
+            playback.seek(SeekRequest(1_000, play = true, serial = 1, end = 3_000)) {}
+        }
+        playback.seek(2_000)
+        audio.position = 3_000
+        stop.join()
+        delay(60)
+        assertEquals(listOf("seek:1000", "play", "seek:2000"), audio.calls)
+        assertTrue(audio.playWhenReady)
+    }
+
+    @Test fun skippingCancelsTheEndWait() = runBlocking {
+        val stop = launch(start = CoroutineStart.UNDISPATCHED) {
+            playback.seek(SeekRequest(1_000, play = true, serial = 1, end = 3_000)) {}
+        }
+        playback.skipBy(10_000)
+        audio.position = 9_000
+        stop.join()
+        delay(60)
+        assertEquals(listOf("seek:1000", "play", "seek:10000"), audio.calls)
+        assertTrue(audio.playWhenReady)
+    }
+
+    @Test fun scrubbingCancelsTheEndWait() = runBlocking {
+        val stop = launch(start = CoroutineStart.UNDISPATCHED) {
+            playback.seek(SeekRequest(1_000, play = true, serial = 1, end = 3_000)) {}
+        }
+        playback.startScrub(2_000)
+        audio.position = 3_000
+        stop.join()
+        delay(60)
+        assertEquals(listOf("seek:1000", "play"), audio.calls)
+        assertTrue(audio.playWhenReady)
+        playback.finishScrub()
+        assertEquals("seek:2000", audio.calls.last())
+    }
+
+    @Test fun pausingCancelsTheEndWait() = runBlocking {
+        val stop = launch(start = CoroutineStart.UNDISPATCHED) {
+            playback.seek(SeekRequest(1_000, play = true, serial = 1, end = 3_000)) {}
+        }
+        playback.pause()
+        audio.position = 9_000
+        stop.join()
+        delay(60)
+        assertEquals(listOf("seek:1000", "play", "pause"), audio.calls)
+        assertFalse(audio.playWhenReady)
+    }
+
+    @Test fun pausingAndPlayingAgainCancelsTheEndWait() = runBlocking {
+        playback.open(1_000)
+        audio.state = ReaderAudio.State.Ready
+        val stop = launch(start = CoroutineStart.UNDISPATCHED) {
+            playback.seek(SeekRequest(1_000, play = true, serial = 1, end = 3_000)) {}
+        }
+        audio.listener?.onStateChanged()
+        assertTrue(playback.playing)
+        playback.toggle()
+        assertEquals("pause", audio.calls.last())
+        audio.listener?.onStateChanged()
+        playback.toggle()
+        assertEquals("play", audio.calls.last())
+        audio.position = 9_000
+        stop.join()
+        delay(60)
+        assertEquals(listOf("open:1000", "seek:1000", "play", "pause", "play"), audio.calls)
+        assertTrue(audio.playWhenReady)
     }
 
     private class FakeAudio : ReaderAudio {

@@ -18,7 +18,9 @@ import java.io.RandomAccessFile
 import kotlin.math.exp
 
 /** The serial distinguishes two requests to the same position. */
-internal data class SeekRequest(val position: Long, val play: Boolean, val serial: Int, val end: Long? = null)
+internal data class SeekRequest(val position: Long, val play: Boolean, val serial: Int, val end: Long? = null,
+                                /** With play false, leave the current play or pause state alone instead of pausing. */
+                                val keepPlayState: Boolean = false)
 
 internal class ReaderPlayback(
     private val audio: ReaderAudio,
@@ -50,6 +52,14 @@ internal class ReaderPlayback(
         private set
     private var failed by mutableStateOf(false)
     private var heard by mutableFloatStateOf(0f)
+    private class EndWait { var active = true; var interrupted = false }
+    private var endWait: EndWait? = null
+
+    /** Stop waiting at the end of a sample or line; it no longer pauses the audio. */
+    private fun interruptEnd() {
+        endWait?.let { it.active = false; it.interrupted = true }
+        endWait = null
+    }
 
     private val listener = object : ReaderAudio.Listener {
         override fun onPlaying(playing: Boolean) {
@@ -64,10 +74,11 @@ internal class ReaderPlayback(
 
     fun open(initialPosition: Long) = audio.open(initialPosition.coerceAtLeast(0L), listener)
     fun close() = audio.close()
-    fun pause() = audio.pause()
+    fun pause() { interruptEnd(); audio.pause() }
     fun canPlay(enabled: Boolean) = enabled && !failed
 
     fun toggle() {
+        interruptEnd()
         if (playing) audio.pause()
         else {
             if (audio.state == ReaderAudio.State.Ended) seek(0)
@@ -79,6 +90,7 @@ internal class ReaderPlayback(
     fun applySpeed() = audio.speed(speed)
 
     fun seek(target: Long) {
+        interruptEnd()
         val clamped = target.coerceIn(0L, duration)
         audio.seekTo(clamped)
         position = clamped
@@ -87,16 +99,31 @@ internal class ReaderPlayback(
     }
 
     suspend fun seek(request: SeekRequest, onSampleEnd: () -> Unit) {
+        endWait?.active = false // A replaced wait ends quietly; its label belongs to the new request.
+        endWait = null
+        val wasEnded = audio.state == ReaderAudio.State.Ended
         seek(request.position)
-        if (request.play) audio.play() else audio.pause()
+        when {
+            request.play -> audio.play()
+            !request.keepPlayState -> audio.pause()
+            wasEnded && audio.playWhenReady -> audio.pause()
+            else -> Unit
+        }
         val end = request.end?.coerceAtMost(duration) ?: return
-        while (audio.position < end && audio.playWhenReady && audio.state != ReaderAudio.State.Ended) delay(30)
+        val wait = EndWait()
+        endWait = wait
+        while (wait.active && audio.position < end && audio.playWhenReady && audio.state != ReaderAudio.State.Ended) delay(30)
+        if (endWait === wait) endWait = null
+        if (!wait.active) {
+            if (wait.interrupted) onSampleEnd()
+            return
+        }
         audio.pause()
         onSampleEnd()
     }
 
     fun skipBy(millis: Long) = seek(position + millis)
-    fun startScrub(target: Long) { held = true; scrubTo(target) }
+    fun startScrub(target: Long) { interruptEnd(); held = true; scrubTo(target) }
     fun scrubTo(target: Long) {
         head = target.coerceIn(0L, duration)
         position = head
@@ -104,7 +131,7 @@ internal class ReaderPlayback(
     }
     // Audio keeps playing where it was until lift; cancel leaves it alone.
     fun finishScrub() { seek(head); held = false }
-    fun cancelScrub() { held = false }
+    fun cancelScrub() { interruptEnd(); held = false }
 
     suspend fun pollPosition() {
         while (true) {
