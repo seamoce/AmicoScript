@@ -43,11 +43,26 @@ internal enum class Appearance(@get:StringRes val title: Int) {
 
 internal enum class SettingsPage(@get:StringRes val title: Int) {
     Home(R.string.settings), Welcome(R.string.welcome), Guide(R.string.guide), About(R.string.about), Licenses(R.string.licenses),
-    License(R.string.licenses), Diagnostics(R.string.diagnostics), VoiceProfiles(R.string.identity_profiles), Backup(R.string.backup_title)
+    License(R.string.licenses), Diagnostics(R.string.diagnostics), VoiceProfiles(R.string.identity_profiles), Backup(R.string.backup_title),
+    LineTap(R.string.line_tap)
 }
 
+@get:StringRes private val LineTap.title: Int
+    get() = when (this) {
+        LineTap.Continue -> R.string.line_tap_continue
+        LineTap.OnlyLine -> R.string.line_tap_only_line
+        LineTap.MoveOnly -> R.string.line_tap_move_only
+    }
+
+@get:StringRes private val LineTap.detail: Int
+    get() = when (this) {
+        LineTap.Continue -> R.string.line_tap_continue_detail
+        LineTap.OnlyLine -> R.string.line_tap_only_line_detail
+        LineTap.MoveOnly -> R.string.line_tap_move_only_detail
+    }
+
 @Composable
-internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Unit, go: (SettingsPage) -> Unit,
+internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Unit, lineTap: LineTap, go: (SettingsPage) -> Unit,
                               models: () -> Unit, notifications: () -> Unit) {
     SettingsColumn {
         SettingsGroup(stringResource(R.string.appearance)) {
@@ -62,6 +77,9 @@ internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Un
                     }
                 }
             }
+        }
+        SettingsGroup(stringResource(R.string.listening)) {
+            SettingsLink(stringResource(R.string.line_tap), { go(SettingsPage.LineTap) }, detail = stringResource(lineTap.title))
         }
         SettingsGroup(stringResource(R.string.transcription_settings)) {
             SettingsLink(stringResource(R.string.models), models)
@@ -88,6 +106,29 @@ internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Un
             SettingsLink(stringResource(R.string.guide), { go(SettingsPage.Guide) })
             SettingsRule()
             SettingsLink(stringResource(R.string.about), { go(SettingsPage.About) })
+        }
+    }
+}
+
+@Composable
+internal fun NotebookLineTap(lineTap: LineTap, choose: (LineTap) -> Unit) {
+    SettingsColumn {
+        SettingsGroup(stringResource(R.string.line_tap_heading)) {
+            Column(Modifier.selectableGroup()) {
+                LineTap.entries.forEachIndexed { index, option ->
+                    if (index > 0) SettingsRule()
+                    Row(Modifier.fillMaxWidth().selectable(lineTap == option, role = Role.RadioButton) { choose(option) }
+                        .heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        RadioButton(selected = lineTap == option, onClick = null)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(stringResource(option.title), style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(option.detail), style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
         }
     }
 }

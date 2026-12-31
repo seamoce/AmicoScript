@@ -6,6 +6,15 @@
     <string name="appearance_system">System</string>
     <string name="appearance_light">Light</string>
     <string name="appearance_dark">Dark</string>
+    <string name="listening">Listening</string>
+    <string name="line_tap">Tapping a line</string>
+    <string name="line_tap_heading">When you tap a line of the text</string>
+    <string name="line_tap_continue">Continue</string>
+    <string name="line_tap_continue_detail">Starts there and keeps going.</string>
+    <string name="line_tap_only_line">Only that line</string>
+    <string name="line_tap_only_line_detail">Stops at the end of the line.</string>
+    <string name="line_tap_move_only">Just move there</string>
+    <string name="line_tap_move_only_detail">If the audio is stopped, it stays stopped until you press play.</string>
     <string name="transcription_settings">Transcription</string>
     <string name="language">Language</string>
     <string name="language_name">English</string>

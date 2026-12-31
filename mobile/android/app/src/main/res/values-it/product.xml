@@ -4,6 +4,15 @@
     <string name="appearance_system">Sistema</string>
     <string name="appearance_light">Chiaro</string>
     <string name="appearance_dark">Scuro</string>
+    <string name="listening">Ascolto</string>
+    <string name="line_tap">Tocco su una riga</string>
+    <string name="line_tap_heading">Quando tocchi una riga del testo</string>
+    <string name="line_tap_continue">Continua</string>
+    <string name="line_tap_continue_detail">Parte da lì e va avanti.</string>
+    <string name="line_tap_only_line">Solo quella riga</string>
+    <string name="line_tap_only_line_detail">Alla fine della riga si ferma.</string>
+    <string name="line_tap_move_only">Spostati e basta</string>
+    <string name="line_tap_move_only_detail">Se l’audio è fermo, resta fermo finché non premi play.</string>
     <string name="transcription_settings">Trascrizione</string>
     <string name="language">Lingua</string>
     <string name="language_name">Italiano</string>

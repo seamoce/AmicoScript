@@ -171,6 +171,7 @@ class NavigationTest {
             Triple(SettingsPage.Diagnostics, 2, SettingsPage.Home),
             Triple(SettingsPage.VoiceProfiles, 2, SettingsPage.Home),
             Triple(SettingsPage.Backup, 2, SettingsPage.Home),
+            Triple(SettingsPage.LineTap, 2, SettingsPage.Home),
         )
         for ((page, depth, destination) in pages) {
             val state = library.copy(page = page)

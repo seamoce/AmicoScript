@@ -204,6 +204,7 @@ private class ReaderView(val state: Snapshot, val clip: Clip, val run: Run?, val
 private fun MainActivity.Workbench(app: PhaseApp) {
     val preferences = app.preferences
     var appearance by rememberSaveable { mutableStateOf(Appearance.read(preferences.getString("appearance", null))) }
+    var lineTap by rememberSaveable { mutableStateOf(LineTap.read(preferences.getString(LINE_TAP_KEY, null))) }
     val systemDark = isSystemInDarkTheme()
     val dark = when (appearance) { Appearance.System -> systemDark; Appearance.Light -> false; Appearance.Dark -> true }
     val themeWipe = rememberThemeWipe() // The theme change slides over the screen on a slant.
@@ -821,10 +822,14 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         appearance = it
                                         preferences.edit { putString("appearance", it.name) }
                                     }
-                                }, go = {
+                                }, lineTap = lineTap, go = {
                                     if (it == SettingsPage.Backup) app.openBackupPage()
                                     diagnosticRun = null; page = it
                                 }, models = { setup = true }, notifications = recording.notifications)
+                                SettingsPage.LineTap -> NotebookLineTap(lineTap, choose = {
+                                    lineTap = it
+                                    preferences.edit { putString(LINE_TAP_KEY, it.name) }
+                                })
                                 SettingsPage.Backup -> BackupPage(app, state.clips.size, rev, op,
                                     save = { backupSavePicker.launch(getString(R.string.backup_filename, java.time.LocalDate.now().toString())) },
                                     restore = { backupRestorePicker.launch(arrayOf(BACKUP_MIME, "application/x-zip-compressed", "application/octet-stream")) },
