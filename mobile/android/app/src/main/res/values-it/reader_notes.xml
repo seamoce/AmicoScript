@@ -21,7 +21,7 @@
     <string name="litert_notices">Avvisi di terze parti di LiteRT</string>
     <string name="summary_heading">Riassunto</string>
     <string name="summary_generate">Genera riassunto</string>
-    <string name="summary_regenerate">Rigenera riassunto</string>
+    <string name="summary_regenerate">Rigenera</string>
     <string name="summary_read">Leggi riassunto</string>
     <string name="reader_canceling">Interrompo e libero il modello…</string>
     <string name="summary_preparing">Preparo il modello per il riassunto…</string>
@@ -50,8 +50,27 @@
     <string name="report_detail">Si apre la tua app di posta con un messaggio per %1$s. Non parte nulla finché non lo invii tu.</string>
     <string name="report_open_email">Apri email</string>
     <string name="report_failed">Nessuna app di posta trovata. Scrivi a %1$s.</string>
-    <string name="summary_generate_hint">Crea un riassunto su questo telefono. Ogni punto rimanda alla trascrizione e all’audio.</string>
     <string name="summary_model_arriving">Vedi lo scaricamento</string>
     <string name="summary_model_setup">Scarica %1$s o installa il modello da File. Servono %2$s liberi. Puoi uscire dall’app mentre si scarica.</string>
     <string name="reader_model_cpu_unsupported">Il dispositivo segnala caratteristiche del processore incompatibili con il modello locale per i riassunti. Puoi comunque trascrivere l’audio.</string>
+    <string name="summary_brief">In breve</string>
+    <string name="summary_brief_detail">Di che cosa si parla, in poche frasi.</string>
+    <string name="summary_points">Punti chiave</string>
+    <string name="summary_points_detail">Decisioni, problemi aperti e scadenze.</string>
+    <string name="summary_tasks">Da fare</string>
+    <string name="summary_tasks_detail">Chi fa che cosa, ed entro quando.</string>
+    <string name="summary_minutes">Minuto per minuto</string>
+    <string name="summary_minutes_detail">Che cosa si dice in ogni parte.</string>
+    <string name="summary_choose">Che riassunto ti serve?</string>
+    <string name="summary_choose_hint">Tocca un tipo per crearlo su questo telefono.</string>
+    <string name="summary_choose_kind">Scegli il tipo di riassunto</string>
+    <string name="summary_create">Crea</string>
+    <string name="summary_stretch">%1$s – %2$s</string>
+    <string name="summary_tasks_firm">Con un nome o una scadenza</string>
+    <string name="summary_tasks_others">Altre possibili cose da fare</string>
+    <string name="summary_tasks_possible">Possibili cose da fare</string>
+    <string name="summary_tasks_none">Non ho trovato cose da fare.</string>
+    <string name="summary_brief_hint">Scritto su questo telefono da un piccolo modello: può contenere errori.</string>
+    <string name="summary_tap_hint">Può contenere errori. Tocca un punto per ascoltarlo.</string>
+    <string name="summary_report">Segnala</string>
 </resources>

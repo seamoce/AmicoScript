@@ -59,4 +59,6 @@
     <string name="whats_new_31_import_detail">Quando importi un audio, la libreria ti mostra a che punto è. Con la X lo annulli.</string>
     <string name="whats_new_31_choices">Due scelte in più</string>
     <string name="whats_new_31_choices_detail">Nelle Impostazioni decidi cosa fa il tocco su una riga. Con Trascrivi subito, i nuovi audio si trascrivono da soli.</string>
+    <string name="whats_new_31_summary">Scegli il riassunto</string>
+    <string name="whats_new_31_summary_detail">In breve, punti chiave, minuto per minuto o da fare, con le scadenze in cima. Apri una trascrizione e tocca Riassunto.</string>
 </resources>

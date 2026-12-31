@@ -27,7 +27,7 @@ internal data class Run(val id: String, val clip: String, val model: String, val
     val isExample get() = model == EXAMPLE_MODEL
 }
 
-internal data class ReaderNotes(val edit: Long = 0, val summary: SummaryNotes? = null, val title: String? = null,
+internal data class ReaderNotes(val edit: Long = 0, val summaries: Map<SummaryKind, SummaryNotes> = emptyMap(), val title: String? = null,
                                 val summaryDeclined: Boolean = false)
 
 /** A checkpoint row and its cursor advance in one SQLite transaction. No service callback is needed for recovery. */
@@ -240,22 +240,33 @@ internal class Journal(private val file: File) : AutoCloseable {
 
     fun readerNotes(run: String): ReaderNotes = db.rawQuery("SELECT edit,summary,title,declined FROM reader_notes WHERE run=?", arrayOf(run)).use { c ->
         if (!c.moveToFirst()) return ReaderNotes()
-        val summary = c.getString(1)?.let { JSONObject(it) }?.let { json ->
-            SummaryNotes(json.getJSONArray("points").list { point ->
-                SummaryPoint(point.getString("text"), point.getInt("line"), point.getDouble("start"), point.getBoolean("excerpt"))
-            }, json.getBoolean("partial"))
-        }
-        ReaderNotes(c.getLong(0), summary, c.getString(2), c.getInt(3) != 0)
+        ReaderNotes(c.getLong(0), c.getString(1)?.let { summaries(JSONObject(it)) }.orEmpty(), c.getString(2), c.getInt(3) != 0)
     }
 
-    fun saveSummary(run: String, edit: Long, notes: SummaryNotes): Boolean {
-        require(notes.points.isNotEmpty())
-        return writeNotes(run, edit, ContentValues().apply {
-            put("declined", 0)
-            put("summary", JSONObject().put("partial", notes.partial).put("points", JSONArray(notes.points.map { point ->
-                JSONObject().put("text", point.text).put("line", point.line).put("start", point.start).put("excerpt", point.excerpt)
-            })).toString())
-        })
+    // The key points are where they were before the other kinds existed, so older rows and backups still read.
+    private fun summaries(json: JSONObject): Map<SummaryKind, SummaryNotes> = buildMap {
+        json.summary().takeIf { it.points.isNotEmpty() }?.let { put(SummaryKind.Points, it) }
+        val kinds = json.optJSONObject("kinds") ?: return@buildMap
+        for (kind in SummaryKind.entries) kinds.optJSONObject(kind.name)?.let { put(kind, it.summary()) }
+    }
+    private fun JSONObject.summary() = SummaryNotes(getJSONArray("points").list { point ->
+        SummaryPoint(point.getString("text"), point.getInt("line"), point.getDouble("start"), point.getBoolean("excerpt"),
+            if (point.has("end")) point.getDouble("end") else null, point.optBoolean("firm"))
+    }, getBoolean("partial"))
+    private fun SummaryNotes.json() = JSONObject().put("partial", partial).put("points", JSONArray(points.map { point ->
+        JSONObject().put("text", point.text).put("line", point.line).put("start", point.start).put("excerpt", point.excerpt).apply {
+            point.end?.let { put("end", it) }
+            if (point.firm) put("firm", true)
+        }
+    }))
+
+    /** Adds to the kinds already saved. Only a list of tasks can be empty: there may be nothing to do. */
+    fun saveSummaries(run: String, edit: Long, made: Map<SummaryKind, SummaryNotes>): Boolean {
+        require(made.isNotEmpty() && made.all { (kind, notes) -> kind == SummaryKind.Tasks || notes.points.isNotEmpty() })
+        val all = readerNotes(run).summaries + made
+        val json = (all[SummaryKind.Points] ?: SummaryNotes(emptyList(), partial = false)).json()
+            .put("kinds", JSONObject().apply { for ((kind, notes) in all) if (kind != SummaryKind.Points) put(kind.name, notes.json()) })
+        return writeNotes(run, edit, ContentValues().apply { put("declined", 0); put("summary", json.toString()) })
     }
 
     fun declineSummary(run: String, edit: Long) = writeNotes(run, edit, ContentValues().apply { put("declined", 1) })

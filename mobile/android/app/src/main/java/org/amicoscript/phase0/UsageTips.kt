@@ -28,6 +28,7 @@ internal enum class Tip(val glyph: Glyph, @get:StringRes val title: Int, @get:St
     Full(Glyph.Text, R.string.whats_new_24_full, R.string.whats_new_24_full_detail, 24, GuideTopic.Read, TipGesture.Tap, R.string.tip_full_done),
     Minutes(Glyph.List, R.string.whats_new_26_minutes, R.string.whats_new_26_minutes_detail, 26, GuideTopic.Read, TipGesture.Drag, R.string.tip_minutes_done),
     Pinch(Glyph.Pinch, R.string.tip_pinch_title, R.string.tip_pinch_detail, 26, GuideTopic.Read, TipGesture.Pinch, R.string.tip_pinch_done),
+    SummaryKinds(Glyph.Text, R.string.whats_new_31_summary, R.string.whats_new_31_summary_detail, 31, GuideTopic.Read),
     Models(Glyph.Wave, R.string.whats_new_23_models, R.string.whats_new_23_models_detail, 23, GuideTopic.Write),
     OtherModel(Glyph.Wave, R.string.whats_new_24_model, R.string.whats_new_24_model_detail, 24, GuideTopic.Write),
     Versions(Glyph.Text, R.string.tip_versions_title, R.string.tip_versions_detail, null, GuideTopic.Write),

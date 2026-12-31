@@ -61,55 +61,115 @@ internal fun SuggestedTitleCard(title: String, enabled: Boolean, use: () -> Unit
     }
 }
 
-/** The Summary tab: saved notes, each playing from its time, then generation or model setup. */
+internal val SummaryKind.title get() = when (this) {
+    SummaryKind.Brief -> R.string.summary_brief
+    SummaryKind.Points -> R.string.summary_points
+    SummaryKind.Tasks -> R.string.summary_tasks
+    SummaryKind.Minutes -> R.string.summary_minutes
+}
+private val SummaryKind.detail get() = when (this) {
+    SummaryKind.Brief -> R.string.summary_brief_detail
+    SummaryKind.Points -> R.string.summary_points_detail
+    SummaryKind.Tasks -> R.string.summary_tasks_detail
+    SummaryKind.Minutes -> R.string.summary_minutes_detail
+}
+private val SummaryKind.hint get() = when (this) {
+    SummaryKind.Brief -> R.string.summary_brief_hint
+    SummaryKind.Points -> R.string.summary_local_hint
+    SummaryKind.Tasks, SummaryKind.Minutes -> R.string.summary_tap_hint
+}
+
+/** Before the first summary: what each kind is for. A tap writes it. */
 @Composable
-internal fun ReaderSummary(actions: ReaderNoteActions, list: LazyListState, enabled: Boolean, play: (SummaryPoint) -> Unit) {
+private fun SummaryChoice(enabled: Boolean, choose: (SummaryKind) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val notes = actions.notes.summary
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.summary_choose), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        Card(Modifier.fillMaxWidth(), shape = cardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) {
+            SummaryKind.entries.forEachIndexed { i, kind ->
+                if (i > 0) SettingsRule()
+                Column(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClickLabel = stringResource(R.string.summary_generate)) { choose(kind) }
+                    .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(stringResource(kind.title), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(kind.detail), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        Text(stringResource(R.string.summary_choose_hint), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** Without [play] the text is about the whole recording and has no time. */
+@Composable
+private fun SummaryCard(point: SummaryPoint, enabled: Boolean, play: ((SummaryPoint) -> Unit)?) {
+    val time = notebookTime(point.start)
+    Surface(shape = cardShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column((if (play == null) Modifier else Modifier.clickable(enabled = enabled, role = Role.Button,
+            onClickLabel = stringResource(R.string.summary_play_source, time)) { play(point) }).fillMaxWidth()
+            .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (play != null) Text(when {
+                point.excerpt -> stringResource(R.string.summary_excerpt, time)
+                point.end != null -> stringResource(R.string.summary_stretch, time, notebookTime(point.end))
+                else -> time
+            }, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium, fontFamily = plexMono)
+            Text(point.text, style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+}
+
+/** The Summary tab: the [kind] on screen, with each note playing from its time, or the choice of kinds, or model setup. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ReaderSummary(actions: ReaderNoteActions, kind: SummaryKind?, choose: (SummaryKind) -> Unit, list: LazyListState, enabled: Boolean, play: (SummaryPoint) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val saved = actions.notes.summaries
+    val notes = saved[kind]
+    val generate = actions.summarize
     var reporting by rememberSaveable { mutableStateOf(false) }
     if (reporting && notes != null) SummaryReportDialog(notes) { reporting = false }
     LazyColumn(Modifier.fillMaxSize(), state = list,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 40.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (notes == null) 16.dp else 8.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (notes != null) {
-            items(notes.points) { point ->
-                val time = notebookTime(point.start)
-                Surface(shape = cardShape, color = colors.surfaceContainerLow) {
-                    Column(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button,
-                        onClickLabel = stringResource(R.string.summary_play_source, time)) { play(point) }
-                        .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(if (point.excerpt) stringResource(R.string.summary_excerpt, time) else time,
-                            color = colors.primary, style = MaterialTheme.typography.labelMedium, fontFamily = plexMono)
-                        Text(point.text, style = MaterialTheme.typography.bodyLarge)
-                    }
+        if (kind != null && notes != null) {
+            item {
+                SmallDropdown(stringResource(kind.title), stringResource(R.string.summary_choose_kind), colors.primary) { close ->
+                    for (other in SummaryKind.entries) NotebookMenuItem(stringResource(other.title), enabled = other in saved || enabled && generate != null,
+                        trailingIcon = when (other) {
+                            kind -> ({ NotebookIcon(Glyph.Check) })
+                            in saved -> null
+                            else -> ({ Text(stringResource(R.string.summary_create), style = MaterialTheme.typography.bodySmall) })
+                        }) { close(); if (other != kind) choose(other) }
                 }
             }
+            val (firm, others) = if (kind == SummaryKind.Tasks) notes.points.partition { it.firm } else emptyList<SummaryPoint>() to notes.points
+            if (firm.isNotEmpty()) {
+                item { SummaryPart(R.string.summary_tasks_firm) }
+                items(firm) { SummaryCard(it, enabled, play) }
+            }
+            if (kind == SummaryKind.Tasks && others.isNotEmpty()) item { SummaryPart(if (firm.isEmpty()) R.string.summary_tasks_possible else R.string.summary_tasks_others) }
+            items(others) { SummaryCard(it, enabled, play.takeIf { kind != SummaryKind.Brief }) }
+            if (notes.points.isEmpty()) item { Text(stringResource(R.string.summary_tasks_none), style = MaterialTheme.typography.bodyLarge) }
             if (notes.partial) item {
                 Text(stringResource(R.string.summary_partial), color = colors.onSurfaceVariant)
             }
-            item {
-                Text(stringResource(R.string.summary_local_hint), color = colors.onSurfaceVariant)
+            if (notes.points.isNotEmpty()) item {
+                Text(stringResource(kind.hint), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
         if (actions.notes.summaryDeclined) item {
             Text(stringResource(R.string.summary_declined), color = colors.onSurfaceVariant)
         }
-        if (notes != null) item {
-            TextButton(onClick = { reporting = true }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.report_summary))
+        if (kind != null && notes != null) item {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (generate != null) FilledTonalButton(onClick = { generate(kind) }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.summary_regenerate))
+                }
+                TextButton(onClick = { reporting = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.summary_report)) }
             }
         }
-        val generate = actions.summarize
         when {
-            generate != null -> item {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (notes == null) Text(stringResource(R.string.summary_generate_hint), color = colors.onSurfaceVariant)
-                    FilledTonalButton(onClick = generate, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(if (notes == null) R.string.summary_generate else R.string.summary_regenerate))
-                    }
-                }
-            }
+            generate != null -> if (notes == null) item { SummaryChoice(enabled, choose) }
             !actions.modelReady && !actions.notes.summaryDeclined -> item {
                 if (actions.modelUnsupported == null) {
                     val context = LocalContext.current
@@ -134,3 +194,7 @@ internal fun ReaderSummary(actions: ReaderNoteActions, list: LazyListState, enab
         }
     }
 }
+
+@Composable
+private fun SummaryPart(title: Int) = Text(stringResource(title), Modifier.padding(horizontal = 8.dp).semantics { heading() },
+    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)

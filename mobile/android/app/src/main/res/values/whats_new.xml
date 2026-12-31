@@ -59,4 +59,6 @@
     <string name="whats_new_31_import_detail">When you import audio, the library shows how far it is. Tap X to cancel it.</string>
     <string name="whats_new_31_choices">Two more choices</string>
     <string name="whats_new_31_choices_detail">In Settings, choose what tapping a line does. With Transcribe right away, new audio is transcribed by itself.</string>
+    <string name="whats_new_31_summary">Choose your summary</string>
+    <string name="whats_new_31_summary_detail">In brief, key points, minute by minute, or to do with deadlines first. Open a transcript and tap Summary.</string>
 </resources>

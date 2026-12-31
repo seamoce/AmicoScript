@@ -27,6 +27,7 @@ class WhatsNewTest {
         assertEquals(30, unseenNotes(30, seen = 29, welcomed = true)?.versionCode)
         assertEquals(31, unseenNotes(31, seen = 30, welcomed = true)?.versionCode)
         assertEquals(31, unseenNotes(32, seen = 29, welcomed = true)?.versionCode) // 32 has no notes of its own.
+        assertEquals(31, unseenNotes(32, seen = 30, welcomed = true)?.versionCode) // 32 has no notes of its own.
         assertEquals(26, notesFor(26)?.versionCode) // Never the next version's.
     }
 

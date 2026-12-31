@@ -2,6 +2,12 @@
 
 **Status:** Phase 0 workbench is runnable. Product work has started on the same native app. The offline beta is **not** approved: no mid-range or flagship phone measurements and no consented, naturally bilingual reference meeting have been collected. No shipping model is selected.
 
+## Four kinds of summary · 31 December 2026
+
+`SummaryKind` has In brief, Key points, To do and Minute by minute. `TranscriptNotes` writes them, `SummaryPrompts` holds the prompts, and `reader_notes.summary` keeps the key points where they were, with the other kinds under `kinds`, so older rows and backups still read. Reading the whole text at once made In brief much better than joining sections. Larger sections made To do worse, so it keeps 6,000 bytes.
+
+Checked with the real Gemma file on a Mac, on invented transcripts only. In a one-hour English meeting To do found all 12 tasks (one without its person), plus 10 lines that were not tasks. It can still list advice as tasks, for example in a lecture. On an Android 16 emulator, a test copy of the app replayed those Gemma replies to check creating, canceling, switching, playing, dark mode, landscape and 200% text. That emulator reports SVE2 without SVE, so the app refuses to run Gemma there. Speed and memory of the new kinds have not been measured on a phone.
+
 ## Transcript summaries · 27 December 2026
 
 Transcript, Bookmarks and notes, and Summary share the reader’s player. Transcript opens first. Summary appears for every completed transcript with speech and offers the existing Gemma download or file installer in place. The full saved notes appear first, with source times that open the corresponding transcript line and start playback. At large font sizes the tabs can wrap onto two rows. Suggested titles and speaker review remain accessible from the reader. See [Android usage](README.md#experimental-summaries-and-titles).
