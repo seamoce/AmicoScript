@@ -297,6 +297,16 @@ class ReaderPlaybackTest {
         assertTrue(audio.playWhenReady)
     }
 
+    @Test fun playbackSpeedReadsKnownChoicesAndFallsBackToOne() {
+        assertEquals(1f, readPlaybackSpeed(null), 0f)
+        assertEquals(1f, readPlaybackSpeed(""), 0f)
+        assertEquals(1f, readPlaybackSpeed("fast"), 0f)
+        assertEquals(1f, readPlaybackSpeed("NaN"), 0f)
+        assertEquals(1f, readPlaybackSpeed("3.0"), 0f)
+        assertEquals(1f, readPlaybackSpeed("0"), 0f)
+        for (speed in playbackSpeeds) assertEquals(speed, readPlaybackSpeed(speed.toString()), 0f)
+    }
+
     private class FakeAudio : ReaderAudio {
         var listener: ReaderAudio.Listener? = null
         override var position = 0L

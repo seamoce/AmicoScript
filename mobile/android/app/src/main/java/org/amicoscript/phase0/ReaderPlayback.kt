@@ -17,6 +17,13 @@ import java.io.File
 import java.io.RandomAccessFile
 import kotlin.math.exp
 
+internal const val PLAYBACK_SPEED_KEY = "playbackSpeed"
+internal val playbackSpeeds = listOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f)
+
+/** The saved speed, or normal speed when the value is missing or not one of the choices. */
+internal fun readPlaybackSpeed(saved: String?): Float =
+    saved?.toFloatOrNull()?.takeIf { it in playbackSpeeds } ?: 1f
+
 /** The serial distinguishes two requests to the same position. */
 internal data class SeekRequest(val position: Long, val play: Boolean, val serial: Int, val end: Long? = null,
                                 /** With play false, leave the current play or pause state alone instead of pausing. */

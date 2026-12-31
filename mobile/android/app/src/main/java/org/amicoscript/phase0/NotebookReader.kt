@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -148,7 +149,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
             }
         }
     }
-    var speed by rememberSaveable { mutableFloatStateOf(1f) }
+    var speed by rememberSaveable { mutableFloatStateOf(readPlaybackSpeed(app.preferences.all[PLAYBACK_SPEED_KEY]?.toString())) }
     var correcting by rememberSaveable { mutableStateOf<Int?>(null) }
     var finding by rememberSaveable { mutableStateOf(false) }
     var term by rememberSaveable { mutableStateOf("") }
@@ -328,7 +329,8 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
         val compact = maxHeight < 430.dp && !wide
         val latestArrival by rememberUpdatedState(arrival)
         val arrived by remember { derivedStateOf { latestArrival() > .6f } }
-        ReaderPlayer(app, clip, waveform, closing, continued, arrived, request, position, enabled, compact, wide, palette, speed, { speed = it }, onPosition = { position = it },
+        ReaderPlayer(app, clip, waveform, closing, continued, arrived, request, position, enabled, compact, wide, palette, speed,
+            { speed = it; app.preferences.edit { putString(PLAYBACK_SPEED_KEY, it.toString()) } }, onPosition = { position = it },
             zoom = zoom, onSeek = { if (zoom.part != null) following = true; singleLine = null }, onPinched = { if (!pinchedOnce) { pinchedOnce = true; onZoomed() } },
             reportError = { sampleVoice = null; reportError() }, onSampleEnd = { sampleVoice = null }, onBack = backWithinReader, onExport = onExport,
             onControl = { singleLine = null }, menu = {
@@ -662,8 +664,6 @@ private fun FindBar(term: String, change: (String) -> Unit, number: Int, total: 
         }
     }
 }
-
-private val playbackSpeeds = listOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f)
 
 @Composable
 internal fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, continued: Boolean, arrived: Boolean, request: SeekRequest?, initialPosition: Long, enabled: Boolean, compact: Boolean, wide: Boolean,
