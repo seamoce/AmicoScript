@@ -202,12 +202,12 @@ internal fun tagsThatFit(widths: List<Int>, gap: Int, room: Int, more: (Int) -> 
 
 /** Above the transcript, and scrolls away with it. Lower than a button: Compose widens its touch area to 48 dp by itself. */
 @Composable
-internal fun ReaderTags(tags: List<String>, palette: ReadingPalette, enabled: Boolean, edit: () -> Unit) {
+internal fun ReaderTags(tags: List<String>, palette: ReadingPalette, enabled: Boolean, modifier: Modifier = Modifier, edit: () -> Unit) {
     val action = stringResource(if (tags.isEmpty()) R.string.add_tag else R.string.edit_tags)
     val all = tags.joinToString(" ") { "#$it" }
     val style = MaterialTheme.typography.bodySmall
     val gap = 8.dp
-    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
+    BoxWithConstraints(modifier.heightIn(min = 36.dp), contentAlignment = Alignment.CenterStart) {
         val measurer = rememberTextMeasurer()
         val resources = LocalResources.current
         fun more(hidden: Int) = resources.getQuantityString(R.plurals.more_tags, hidden, hidden)

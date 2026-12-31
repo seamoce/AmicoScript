@@ -59,6 +59,10 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -917,7 +921,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     separate = { askForVoices(clip, completed) })
                             }
                             NotebookReader(app, clip, state.waveform, motion.closing, motion.continued, { motion.cover }, run?.id, lines, state.moments, state.organization.tags(clip.id),
-                                { libraryDialogs.organizing = Organize(OrganizeKind.Tags, arrayListOf(clip.id)) }, readerView.line, !busy && !voicesShown && libraryDialogs.deleteIDs.isEmpty(), reading, back,
+                                { libraryDialogs.organizing = Organize(OrganizeKind.Tags, arrayListOf(clip.id)) },
+                                versions = if (state.runs.size > 1) ({ RunMenu(run, state.runs, state.models, reading) { r -> app.selection.value = Selection(clip.id, r.id) } }) else null, readerView.line, !busy && !voicesShown && libraryDialogs.deleteIDs.isEmpty(), reading, back,
                                 sheet = readerSheet, playbackBottom = playbackBottom, noteActions = noteActions, speakerActions = speakerActions,
                                 tips = tips.targets,
                                 onZoomed = { preferences.markTipUsed(Tip.Pinch); tips.close() },
@@ -948,7 +953,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     }
                                     NotebookMenuItem(stringResource(R.string.models)) { dismiss(); setup = true }
                                     NotebookMenuItem(stringResource(R.string.delete_recording)) { dismiss(); libraryDialogs.deleteIDs = listOf(clip.id) }
-                                }, controls = if (run?.done == true && state.runs.size == 1 && (lines.isNotEmpty() || state.uncovered != null)) null else ({
+                                }, controls = if (run?.done == true && (lines.isNotEmpty() || state.uncovered != null)) null else ({
                                     if (run != null && !run.done) Text(stringResource(R.string.saved_through, notebookTime(run.completedSeconds)))
                                     if (run?.done == false && !resumable) Text(stringResource(R.string.version_cannot_resume))
                                     if (run?.done == true && lines.isEmpty()) Text(stringResource(R.string.no_speech))
@@ -976,7 +981,6 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                             Text(stringResource(R.string.transcribe_again))
                                         }
                                     }
-                                    if (state.runs.size > 1) RunMenu(run, state.runs, state.models) { r -> app.selection.value = Selection(clip.id, r.id) }
                                 }))
                         }
                     }
@@ -1095,10 +1099,17 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     }
 }
 
-@Composable private fun RunMenu(current: Run?, runs: List<Run>, models: List<Model>, select: (Run) -> Unit) {
+/** Names the version on screen, as small as the tags beside it. Compose widens its touch area to 48 dp by itself. */
+@Composable private fun RunMenu(current: Run?, runs: List<Run>, models: List<Model>, palette: ReadingPalette, select: (Run) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { open = true }) { Text(stringResource(R.string.dropdown_label, stringResource(R.string.versions))) }
+        val place = runs.indexOfFirst { it.id == current?.id }
+        Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = stringResource(R.string.choose_version), role = Role.DropdownList) { open = true }
+            .heightIn(min = 36.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(if (place < 0) stringResource(R.string.versions) else stringResource(R.string.version_number, runs.size - place),
+                color = palette.accent, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+            CompositionLocalProvider(LocalContentColor provides palette.accent) { NotebookIcon(Glyph.Dropdown, Modifier.size(16.dp)) }
+        }
         NotebookMenu(expanded = open, onDismissRequest = { open = false }) {
             runs.forEachIndexed { index, run ->
                 val name = if (run.isExample) stringResource(R.string.example_run)

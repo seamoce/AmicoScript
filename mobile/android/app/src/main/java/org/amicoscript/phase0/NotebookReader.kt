@@ -70,7 +70,7 @@ internal data class ReaderNoteActions(val notes: ReaderNotes, val summarize: (()
                                       val acceptTitle: (String) -> Unit, val editTitle: (String) -> Unit, val dismissTitle: () -> Unit)
 
 @Composable
-internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, continued: Boolean, arrival: () -> Float, run: String?, lines: List<Line>, moments: List<Moment>, tags: List<String>, editTags: () -> Unit, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
+internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, continued: Boolean, arrival: () -> Float, run: String?, lines: List<Line>, moments: List<Moment>, tags: List<String>, editTags: () -> Unit, /** Beside the tags, when there is more than one. */ versions: (@Composable () -> Unit)?, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
                             onBack: () -> Unit, sheet: ReaderSheet, playbackBottom: Dp, onExport: (() -> Unit)?, reportError: () -> Unit,
                             menuItems: @Composable (close: () -> Unit) -> Unit, controls: (@Composable () -> Unit)?,
                             noteActions: ReaderNoteActions?, speakerActions: ReaderSpeakerActions?, invite: ReaderInvite? = null, /** Before the text, which may be wrong. */ notice: ReaderInvite? = null, firstTab: ReaderTab = ReaderTab.Transcript, tips: TipTargets? = null,
@@ -399,7 +399,12 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                             val bottom = if (wide) 60.dp else maxOf(60.dp, playbackBottom + readerPlaybackSize + 8.dp)
                             LazyColumn(Modifier.fillMaxSize().graphicsLayer { alpha = zoom.veil.value }.nestedScroll(userScroll), state = list,
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottom)) {
-                                item(key = "tags") { ReaderTags(tags, palette, enabled, edit = editTags) }
+                                item(key = "tags") {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        ReaderTags(tags, palette, enabled, Modifier.weight(1f), edit = editTags)
+                                        versions?.invoke()
+                                    }
+                                }
                                 if (voicesToConfirm != null) item(key = "voices") { ReaderVoicesChip(voicesToConfirm, enabled, ::review) }
                                 if (notice != null) item(key = "notice") { ReaderInviteCard(notice, enabled, Modifier.animateItem().padding(vertical = 8.dp)) }
                                 if (title != null) item(key = "suggested-title") {

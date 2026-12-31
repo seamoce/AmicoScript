@@ -93,6 +93,8 @@
     <string name="spoken_language_hint">Choose the language being spoken, not one to translate into.</string>
     <string name="spoken_language_mixed">If you hear more than one language, leave it on Automatic.</string>
     <string name="versions">Versions</string>
+    <string name="version_number">Version %1$d</string>
+    <string name="choose_version">Choose a version</string>
     <string name="version_complete">Complete</string>
     <string name="version_cannot_resume">This version cannot resume with the current model or checkpoint format. Transcribe again to start a new version.</string>
     <string name="version_item">%1$d · %2$s · %3$s</string>
@@ -107,7 +109,6 @@
     <string name="example_add_failed">Couldn’t add the example. Try again.</string>
     <string name="example_open_failed">Couldn’t open the example. Try opening it from the library.</string>
     <string name="example_no_failed">Couldn’t save your answer. Try again.</string>
-    <string name="dropdown_label">%1$s ▾</string>
     <string name="model_selected_ready">Selected · ready offline</string>
     <string name="models_on_phone">On this phone</string>
     <string name="models_to_download">To download</string>

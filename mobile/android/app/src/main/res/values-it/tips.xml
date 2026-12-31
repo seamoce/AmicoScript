@@ -4,6 +4,8 @@
     <string name="tip_folders_detail">Tocca qui per raccogliere le registrazioni in cartelle.</string>
     <string name="tip_tags_title">Aggiungi un tag</string>
     <string name="tip_tags_detail">Tocca + sopra il testo. Poi puoi filtrare la libreria per tag.</string>
+    <string name="tip_versions_title">Torna a una versione precedente</string>
+    <string name="tip_versions_detail">Se trascrivi di nuovo, scegli la versione sopra il testo, nella riga dei tag.</string>
     <string name="tip_import_title">Hai già un audio?</string>
     <string name="tip_import_detail">Importalo da qui. Oppure, in un’altra app, tocca Condividi e scegli AmicoScript.</string>
     <string name="tip_pinch_title">Allarga l’onda con due dita</string>

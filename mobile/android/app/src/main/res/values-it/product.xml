@@ -91,6 +91,8 @@
     <string name="spoken_language_hint">Scegli la lingua in cui si parla, non quella della traduzione.</string>
     <string name="spoken_language_mixed">Se senti più lingue, lascia Automatica.</string>
     <string name="versions">Versioni</string>
+    <string name="version_number">Versione %1$d</string>
+    <string name="choose_version">Scegli una versione</string>
     <string name="version_complete">Completata</string>
     <string name="version_cannot_resume">Impossibile riprendere questa versione con il modello o il formato di salvataggio attuale. Trascrivi di nuovo per creare una nuova versione.</string>
     <string name="version_item">%1$d · %2$s · %3$s</string>
@@ -105,7 +107,6 @@
     <string name="example_add_failed">Non sono riuscito ad aggiungere l’esempio. Riprova.</string>
     <string name="example_open_failed">Non sono riuscito ad aprire l’esempio. Prova ad aprirlo dalla libreria.</string>
     <string name="example_no_failed">Non sono riuscito a salvare la risposta. Riprova.</string>
-    <string name="dropdown_label">%1$s ▾</string>
     <string name="model_selected_ready">Selezionato · pronto offline</string>
     <string name="models_on_phone">Sul telefono</string>
     <string name="models_to_download">Da scaricare</string>

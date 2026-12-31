@@ -145,6 +145,7 @@ internal enum class Glyph(path: String) {
     Add("M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"),
     Up("M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z"),
     Down("M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"),
+    Dropdown("M7 10l5 5 5-5z"),
     Chevron("M9 6l6 6-6 6 1.4 1.4L17.8 12l-7.4-7.4z"),
     External("M6 17l10-10H8V5h11v11h-2V8L7 18z"),
     Bookmark("M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"),

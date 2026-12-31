@@ -30,6 +30,7 @@ internal enum class Tip(val glyph: Glyph, @get:StringRes val title: Int, @get:St
     Pinch(Glyph.Pinch, R.string.tip_pinch_title, R.string.tip_pinch_detail, 26, GuideTopic.Read, TipGesture.Pinch, R.string.tip_pinch_done),
     Models(Glyph.Wave, R.string.whats_new_23_models, R.string.whats_new_23_models_detail, 23, GuideTopic.Write),
     OtherModel(Glyph.Wave, R.string.whats_new_24_model, R.string.whats_new_24_model_detail, 24, GuideTopic.Write),
+    Versions(Glyph.Text, R.string.tip_versions_title, R.string.tip_versions_detail, null, GuideTopic.Write),
     Language(Glyph.Text, R.string.whats_new_26_language, R.string.whats_new_26_language_detail, 26, GuideTopic.Write),
     LightModel(Glyph.Wave, R.string.whats_new_30_tiny, R.string.whats_new_30_tiny_detail, 30, GuideTopic.Write),
     Voices(Glyph.Person, R.string.whats_new_29_voices, R.string.whats_new_29_voices_detail, 29, GuideTopic.Write),
