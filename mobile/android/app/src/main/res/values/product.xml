@@ -6,6 +6,15 @@
     <string name="appearance_system">System</string>
     <string name="appearance_light">Light</string>
     <string name="appearance_dark">Dark</string>
+    <string name="listening">Listening</string>
+    <string name="line_tap">Tapping a line</string>
+    <string name="line_tap_heading">When you tap a line of the text</string>
+    <string name="line_tap_continue">Continue</string>
+    <string name="line_tap_continue_detail">Starts there and keeps going.</string>
+    <string name="line_tap_only_line">Only that line</string>
+    <string name="line_tap_only_line_detail">Stops at the end of the line.</string>
+    <string name="line_tap_move_only">Just move there</string>
+    <string name="line_tap_move_only_detail">If the audio is stopped, it stays stopped until you press play.</string>
     <string name="transcription_settings">Transcription</string>
     <string name="transcribe_now">Transcribe right away</string>
     <string name="transcribe_now_detail">When you record or import.</string>
@@ -17,6 +26,10 @@
     <string name="version_build">Version %1$s · Build %2$d</string>
     <string name="about_open_source">An open-source transcription app.</string>
     <string name="about_privacy">Recordings and transcripts stay on this device unless you export them. Model downloads fetch public weights only.</string>
+    <string name="made_by">Made by seamoce</string>
+    <string name="author_site" translatable="false">sim1.org</string>
+    <string name="opens_link">open the link</string>
+    <string name="something_wrong">If something goes wrong</string>
     <string name="project">Project</string>
     <string name="website">Website</string>
     <string name="documentation">Documentation</string>

@@ -217,9 +217,10 @@ class NavigationTest {
             Triple(SettingsPage.About, 2, SettingsPage.Home),
             Triple(SettingsPage.Licenses, 3, SettingsPage.About),
             Triple(SettingsPage.License, 4, SettingsPage.Licenses),
-            Triple(SettingsPage.Diagnostics, 2, SettingsPage.Home),
+            Triple(SettingsPage.Diagnostics, 3, SettingsPage.About),
             Triple(SettingsPage.VoiceProfiles, 2, SettingsPage.Home),
             Triple(SettingsPage.Backup, 2, SettingsPage.Home),
+            Triple(SettingsPage.LineTap, 2, SettingsPage.Home),
         )
         for ((page, depth, destination) in pages) {
             val state = library.copy(page = page)
@@ -231,7 +232,7 @@ class NavigationTest {
 
     @Test fun diagnosticsOpenedFromARecordingReturnsToThatRecording() {
         val diagnostics = reader.copy(page = SettingsPage.Diagnostics)
-        assertEquals(Screen(Place.Settings, "Diagnostics", 2), diagnostics.screen)
+        assertEquals(Screen(Place.Settings, "Diagnostics", 3), diagnostics.screen)
         assertTrue(diagnostics.handlesPredictiveBack)
         assertEquals(BackOutcome.CloseRecordingDiagnostics,
             ScreenBackState(page = SettingsPage.Diagnostics, recordingDiagnostics = true).systemOutcome())

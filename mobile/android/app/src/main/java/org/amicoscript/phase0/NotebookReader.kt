@@ -54,6 +54,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -107,13 +111,22 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
     val userScroll = remember { stopFollowing { following = false } }
     var request by remember { mutableStateOf<SeekRequest?>(null) }
     var serial by remember { mutableIntStateOf(0) }
+    var singleLine by remember { mutableStateOf<Int?>(null) }
+    var lineTap by remember { mutableStateOf(LineTap.read(app.preferences.getString(LINE_TAP_KEY, null))) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val watcher = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) lineTap = LineTap.read(app.preferences.getString(LINE_TAP_KEY, null))
+        }
+        lifecycle.addObserver(watcher)
+        onDispose { lifecycle.removeObserver(watcher) }
+    }
     var position by rememberSaveable { mutableLongStateOf(-1L) }
     var handledSearchLine by rememberSaveable { mutableStateOf<Int?>(null) }
-    val activeIndex = remember(lines, position) {
-        if (position < 0L) -1 else {
-            val result = lines.binarySearch { it.start.compareTo(position / 1000.0) }
-            if (result >= 0) result else -result - 2
-        }
+    val activeIndex = remember(lines, position, singleLine) { activeLine(lines, position, singleLine) }
+    fun send(next: SeekRequest?, solo: Int? = null) {
+        singleLine = solo
+        request = next
     }
     val zoom = rememberWaveZoom(clip)
     var pinchedOnce by rememberSaveable { mutableStateOf(false) }
@@ -136,7 +149,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
             }
         }
     }
-    var speed by rememberSaveable { mutableFloatStateOf(1f) }
+    var speed by rememberSaveable { mutableFloatStateOf(readPlaybackSpeed(app.preferences.all[PLAYBACK_SPEED_KEY]?.toString())) }
     var correcting by rememberSaveable { mutableStateOf<Int?>(null) }
     var finding by rememberSaveable { mutableStateOf(false) }
     var term by rememberSaveable { mutableStateOf("") }
@@ -159,7 +172,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
         selectedTab = ReaderTab.Transcript
         following = true
         jumpTo = index
-        request = SeekRequest(ceil(at * 1000).toLong(), true, ++serial)
+        send(SeekRequest(ceil(at * 1000).toLong(), true, ++serial))
     }
     var current by rememberSaveable { mutableIntStateOf(-1) }
     val matches by produceState(emptyList<TextMatch>(), lines, term, finding) {
@@ -177,12 +190,12 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
         following = true
         if (activeIndex !in span) jumpTo = activeIndex
     }
-    fun correct(line: Line) { request = null; following = false; correcting = line.id } // An old seek must not replay on return.
+    fun correct(line: Line) { send(null); following = false; correcting = line.id } // An old seek must not replay on return.
     fun preview(turn: VoiceTurn?) {
         following = false
         sampleVoice = turn?.voice
-        request = if (turn == null) SeekRequest(position.coerceAtLeast(0L), false, ++serial)
-        else SeekRequest((turn.start * 1000).toLong(), true, ++serial, (turn.end * 1000).toLong())
+        send(if (turn == null) SeekRequest(position.coerceAtLeast(0L), false, ++serial)
+        else SeekRequest((turn.start * 1000).toLong(), true, ++serial, (turn.end * 1000).toLong()))
     }
     fun review() { preview(null); reviewing = true }
     fun save(moment: Moment) {
@@ -296,7 +309,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                 closeFind()
                 selectTab(ReaderTab.Transcript)
                 jumpTo = index
-                request = SeekRequest((lines[index].start * 1000).toLong(), false, ++serial)
+                send(SeekRequest((lines[index].start * 1000).toLong(), false, ++serial))
                 handledSearchLine = initialLine
             }
         }
@@ -316,9 +329,11 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
         val compact = maxHeight < 430.dp && !wide
         val latestArrival by rememberUpdatedState(arrival)
         val arrived by remember { derivedStateOf { latestArrival() > .6f } }
-        ReaderPlayer(app, clip, waveform, closing, continued, arrived, request, position, enabled, compact, wide, palette, speed, { speed = it }, onPosition = { position = it },
-            zoom = zoom, onSeek = { if (zoom.part != null) following = true }, onPinched = { if (!pinchedOnce) { pinchedOnce = true; onZoomed() } },
-            reportError = { sampleVoice = null; reportError() }, onSampleEnd = { sampleVoice = null }, onBack = backWithinReader, onExport = onExport, menu = {
+        ReaderPlayer(app, clip, waveform, closing, continued, arrived, request, position, enabled, compact, wide, palette, speed,
+            { speed = it; app.preferences.edit { putString(PLAYBACK_SPEED_KEY, it.toString()) } }, onPosition = { position = it },
+            zoom = zoom, onSeek = { if (zoom.part != null) following = true; singleLine = null }, onPinched = { if (!pinchedOnce) { pinchedOnce = true; onZoomed() } },
+            reportError = { sampleVoice = null; reportError() }, onSampleEnd = { sampleVoice = null }, onBack = backWithinReader, onExport = onExport,
+            onControl = { singleLine = null }, menu = {
                 var actions by remember { mutableStateOf(false) }
                 Box {
                     NotebookIconButton(Glyph.More, R.string.more, enabled) { actions = true }
@@ -354,8 +369,9 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                 sheet.position == ReaderPosition.Reduced -> PlayerPart.Small
                 else -> null
             }) { playback, player ->
+                LaunchedEffect(playback.held) { if (playback.held) singleLine = null }
                 ReaderSheetLayout(wide, sheet, palette, latestArrival, playbackBottom, playbackShown, player, play = {
-                    ReaderPlayButton(playback.playing, playback.canPlay(enabled), it, sheet, playbackShown, playback::toggle)
+                    ReaderPlayButton(playback.playing, playback.canPlay(enabled), it, sheet, playbackShown) { singleLine = null; playback.toggle() }
                 }) {
                     SheetTop(wide, sheet, palette, tips) {
                         if (showTabs) TimelineTabs(timeline, palette) { ReaderTabs(tab, noteActions != null, ::selectTab) }
@@ -420,7 +436,13 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                                     val here = marks[line.id].orEmpty()
                                     val play = {
                                         following = true
-                                        request = SeekRequest((line.start * 1000).toLong(), true, ++serial)
+                                        if (lineTapPauses(lineTap, line.id, singleLine, playback.playing)) {
+                                            singleLine = null
+                                            playback.pause()
+                                        } else {
+                                            val next = lineSeek(line, lineTap, ++serial)
+                                            send(next, solo = line.id.takeIf { next.end != null })
+                                        }
                                     }
                                     TranscriptLineSwipe(lineReveals, palette.canvas, here, labels?.voices?.size ?: 0, enabled && showTabs, act = { action ->
                                         when (action) {
@@ -643,15 +665,13 @@ private fun FindBar(term: String, change: (String) -> Unit, number: Int, total: 
     }
 }
 
-private val playbackSpeeds = listOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f)
-
 @Composable
 internal fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, continued: Boolean, arrived: Boolean, request: SeekRequest?, initialPosition: Long, enabled: Boolean, compact: Boolean, wide: Boolean,
                          palette: ReadingPalette, speed: Float, onSpeed: (Float) -> Unit,
                          onPosition: (Long) -> Unit, zoom: WaveZoom, onSeek: () -> Unit, onPinched: () -> Unit, reportError: () -> Unit, onSampleEnd: () -> Unit, onBack: () -> Unit,
                          onExport: (() -> Unit)?, menu: @Composable () -> Unit,
                          tips: TipTargets?, /** The controls on screen, whose wave takes the pinch and the light of a tip. */ shownPart: PlayerPart?, /** Silent, for the example in the settings. */ example: ReaderPlayback? = null,
-                         content: @Composable (ReaderPlayback, @Composable (PlayerPart) -> Unit) -> Unit) {
+                         onControl: () -> Unit = {}, content: @Composable (ReaderPlayback, @Composable (PlayerPart) -> Unit) -> Unit) {
     val playback = example ?: rememberReaderPlayback(app, clip, initialPosition, speed, request, enabled, closing, onPosition, onSpeed, reportError, onSampleEnd)
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val speedFormat = remember(locale) { java.text.NumberFormat.getNumberInstance(locale) }
@@ -693,7 +713,7 @@ internal fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, clos
                 contentDescription = seekLabel
                 stateDescription = listOfNotNull(positionText, zoomedText).joinToString(", ")
                 progressBarRangeInfo = ProgressBarRangeInfo(if (zoomedText == null) progress else zoom.place(playback.position / 1000.0).coerceIn(0f, 1f), 0f..1f)
-                if (canPlay) setProgress { playback.seek((zoom.at(it) * 1000).toLong()); seekEnded(); true } else disabled()
+                if (canPlay) setProgress { onControl(); playback.seek((zoom.at(it) * 1000).toLong()); seekEnded(); true } else disabled()
                 if (zoom.possible) customActions = steps.map { (name, act) -> CustomAccessibilityAction(name) { act(); true } }
             }
             val small = compact || part == PlayerPart.Small
@@ -703,7 +723,7 @@ internal fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, clos
                 .waveSeek(zoom, playback, canPlay, feel) { seekEnded() }, voice = { playback.voice }, ready = arrived, risen = continued, held = playback.held, heldLabel = { notebookTime(playback.head / 1000.0) }, zoom = zoom, detail = detail) }
             val playButton: @Composable () -> Unit = {
                 val size = if (small) 48.dp else 64.dp
-                if (part == PlayerPart.Whole) PlayButton(playback.playing, canPlay, size, playback::toggle) else PlayGap(size)
+                if (part == PlayerPart.Whole) PlayButton(playback.playing, canPlay, size) { onControl(); playback.toggle() } else PlayGap(size)
             }
             val exportButton: @Composable () -> Unit = {
                 NotebookIconButton(Glyph.Export, R.string.export_transcript, onExport != null && enabled) { onExport?.invoke() }
@@ -728,9 +748,9 @@ internal fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, clos
                             }
                         }
                     }
-                    PlayerTextButton("−15", stringResource(R.string.skip_back), canPlay) { playback.skipBy(-15_000) }
+                    PlayerTextButton("−15", stringResource(R.string.skip_back), canPlay) { onControl(); playback.skipBy(-15_000) }
                     playButton()
-                    PlayerTextButton("+15", stringResource(R.string.skip_ahead), canPlay) { playback.skipBy(15_000) }
+                    PlayerTextButton("+15", stringResource(R.string.skip_ahead), canPlay) { onControl(); playback.skipBy(15_000) }
                     exportButton()
                 }
             }

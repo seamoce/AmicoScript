@@ -10,6 +10,9 @@ import androidx.core.view.WindowCompat
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,13 +21,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -44,11 +52,26 @@ internal enum class Appearance(@get:StringRes val title: Int) {
 
 internal enum class SettingsPage(@get:StringRes val title: Int) {
     Home(R.string.settings), Welcome(R.string.welcome), Guide(R.string.guide), About(R.string.about), Licenses(R.string.licenses),
-    License(R.string.licenses), Diagnostics(R.string.diagnostics), VoiceProfiles(R.string.identity_profiles), Backup(R.string.backup_title)
+    License(R.string.licenses), Diagnostics(R.string.diagnostics), VoiceProfiles(R.string.identity_profiles), Backup(R.string.backup_title),
+    LineTap(R.string.line_tap)
 }
 
+@get:StringRes private val LineTap.title: Int
+    get() = when (this) {
+        LineTap.Continue -> R.string.line_tap_continue
+        LineTap.OnlyLine -> R.string.line_tap_only_line
+        LineTap.MoveOnly -> R.string.line_tap_move_only
+    }
+
+@get:StringRes private val LineTap.detail: Int
+    get() = when (this) {
+        LineTap.Continue -> R.string.line_tap_continue_detail
+        LineTap.OnlyLine -> R.string.line_tap_only_line_detail
+        LineTap.MoveOnly -> R.string.line_tap_move_only_detail
+    }
+
 @Composable
-internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Unit, go: (SettingsPage) -> Unit,
+internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Unit, lineTap: LineTap, go: (SettingsPage) -> Unit,
                               transcribeNow: Boolean, changeTranscribeNow: (Boolean) -> Unit, models: () -> Unit, notifications: () -> Unit) {
     SettingsColumn {
         SettingsGroup(stringResource(R.string.appearance)) {
@@ -64,12 +87,13 @@ internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Un
                 }
             }
         }
+        SettingsGroup(stringResource(R.string.listening)) {
+            SettingsLink(stringResource(R.string.line_tap), { go(SettingsPage.LineTap) }, detail = stringResource(lineTap.title))
+        }
         SettingsGroup(stringResource(R.string.transcription_settings)) {
             SettingsLink(stringResource(R.string.models), models)
             SettingsRule()
             SettingsSwitch(stringResource(R.string.transcribe_now), stringResource(R.string.transcribe_now_detail), transcribeNow, changeTranscribeNow)
-            SettingsRule()
-            SettingsLink(stringResource(R.string.diagnostics), { go(SettingsPage.Diagnostics) })
             SettingsRule()
             SettingsLink(stringResource(R.string.notification_controls), notifications)
             if (BuildConfig.VOICE_IDENTITY_PROTOTYPE) {
@@ -95,6 +119,29 @@ internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Un
     }
 }
 
+@Composable
+internal fun NotebookLineTap(lineTap: LineTap, choose: (LineTap) -> Unit) {
+    SettingsColumn {
+        SettingsGroup(stringResource(R.string.line_tap_heading)) {
+            Column(Modifier.selectableGroup()) {
+                LineTap.entries.forEachIndexed { index, option ->
+                    if (index > 0) SettingsRule()
+                    Row(Modifier.fillMaxWidth().selectable(lineTap == option, role = Role.RadioButton) { choose(option) }
+                        .heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        RadioButton(selected = lineTap == option, onClick = null)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(stringResource(option.title), style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(option.detail), style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Android's per-app language screen, falling back to the app's system details screen when the phone has none. */
 private fun openAppLanguage(context: Context) {
     val pkg = "package:${context.packageName}".toUri()
@@ -104,21 +151,31 @@ private fun openAppLanguage(context: Context) {
 
 private const val PROJECT = "https://github.com/seamoce/AmicoScript"
 private const val WEBSITE = "https://seamoce.github.io/AmicoScript/"
+private const val AUTHOR = "https://sim1.org"
 
 @Composable
-internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, report: () -> Unit, linkFailed: () -> Unit) {
+internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, diagnostics: () -> Unit, report: () -> Unit, linkFailed: () -> Unit) {
     val context = LocalContext.current
     val info = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0) }
     val colors = MaterialTheme.colorScheme
     SettingsColumn {
         Card(Modifier.fillMaxWidth(), shape = cardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TappableMark(colors.primary, Modifier.size(64.dp))
-                Text(stringResource(R.string.app_name), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                Text(stringResource(R.string.version_build, info.versionName.orEmpty(), info.longVersionCode), fontFamily = plexMono, color = colors.onSurfaceVariant)
-                Text(stringResource(R.string.about_open_source))
-                Text(stringResource(R.string.about_privacy), color = colors.onSurfaceVariant)
+            Column {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TappableMark(colors.primary, Modifier.size(64.dp))
+                    Text(stringResource(R.string.app_name), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                    Text(stringResource(R.string.version_build, info.versionName.orEmpty(), info.longVersionCode), fontFamily = plexMono, color = colors.onSurfaceVariant)
+                    Text(stringResource(R.string.about_open_source))
+                    Text(stringResource(R.string.about_privacy), color = colors.onSurfaceVariant)
+                }
+                SettingsRule()
+                AuthorRow { openExternal(context, AUTHOR, linkFailed) }
             }
+        }
+        SettingsGroup(stringResource(R.string.something_wrong)) {
+            SettingsLink(stringResource(R.string.diagnostics), diagnostics)
+            SettingsRule()
+            SettingsLink(stringResource(R.string.report_issue), report, external = true)
         }
         SettingsGroup(stringResource(R.string.project)) {
             ExternalLink(stringResource(R.string.website), WEBSITE, linkFailed)
@@ -130,8 +187,6 @@ internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, report: ()
             ExternalLink(stringResource(R.string.source_code), PROJECT, linkFailed)
             SettingsRule()
             ExternalLink(stringResource(R.string.benchmarks), "$PROJECT/blob/main/BENCHMARKS.md", linkFailed)
-            SettingsRule()
-            SettingsLink(stringResource(R.string.report_issue), report, external = true)
             SettingsRule()
             ExternalLink(stringResource(R.string.community), "https://t.me/amicoscript", linkFailed)
         }
@@ -272,6 +327,10 @@ private fun SettingsLink(title: String, open: () -> Unit, external: Boolean = fa
     }
 }
 
+private fun openExternal(context: Context, url: String, failed: () -> Unit) {
+    if (!runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }.isSuccess) failed()
+}
+
 @Composable
 private fun SettingsSwitch(title: String, detail: String, on: Boolean, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = change).heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -287,7 +346,25 @@ private fun SettingsSwitch(title: String, detail: String, on: Boolean, change: (
 @Composable
 internal fun ExternalLink(title: String, url: String, failed: () -> Unit) {
     val context = LocalContext.current
-    SettingsLink(title, { if (!runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }.isSuccess) failed() }, external = true)
+    SettingsLink(title, { openExternal(context, url, failed) }, external = true)
+}
+
+/** The author's row at the bottom of the app card. */
+@Composable
+private fun AuthorRow(open: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = stringResource(R.string.opens_link), onClick = open)
+        .heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White).border(1.dp, colors.outlineVariant, CircleShape)) {
+            Image(painterResource(R.drawable.author_seamoce), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(R.string.made_by), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.author_site), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        }
+        NotebookIcon(Glyph.External, Modifier.size(20.dp))
+    }
 }
 
 /** A sheet has its own window, which follows the phone's theme. Its system bars must follow the app's. */

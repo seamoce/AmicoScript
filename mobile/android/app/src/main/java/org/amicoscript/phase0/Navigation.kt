@@ -35,7 +35,7 @@ internal data class NavigationState(
         modelsOpen && (loaded || loadFailed) -> if (preparation != null) Screen(Place.Models, "preparation", 3) else Screen(Place.Models, depth = 2)
         page != null -> Screen(Place.Settings, page.name, when (page) {
             SettingsPage.Home -> 1
-            SettingsPage.Licenses -> 3
+            SettingsPage.Licenses, SettingsPage.Diagnostics -> 3
             SettingsPage.License -> 4
             else -> 2
         })
@@ -92,6 +92,7 @@ internal data class ScreenBackState(
         page == SettingsPage.License -> BackOutcome.Settings(SettingsPage.Licenses)
         page == SettingsPage.Licenses -> BackOutcome.Settings(SettingsPage.About)
         page == SettingsPage.Diagnostics && recordingDiagnostics -> BackOutcome.CloseRecordingDiagnostics
+        page == SettingsPage.Diagnostics -> BackOutcome.Settings(SettingsPage.About)
         page == SettingsPage.Home -> BackOutcome.Settings(null)
         page != null -> BackOutcome.Settings(SettingsPage.Home)
         else -> BackOutcome.ClearRecording
