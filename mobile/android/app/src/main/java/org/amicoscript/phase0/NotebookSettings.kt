@@ -10,6 +10,9 @@ import androidx.core.view.WindowCompat
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,13 +20,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -140,6 +148,7 @@ private fun openAppLanguage(context: Context) {
 
 private const val PROJECT = "https://github.com/seamoce/AmicoScript"
 private const val WEBSITE = "https://seamoce.github.io/AmicoScript/"
+private const val AUTHOR = "https://sim1.org"
 
 @Composable
 internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, diagnostics: () -> Unit, report: () -> Unit, linkFailed: () -> Unit) {
@@ -148,12 +157,16 @@ internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, diagnostic
     val colors = MaterialTheme.colorScheme
     SettingsColumn {
         Card(Modifier.fillMaxWidth(), shape = cardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TappableMark(colors.primary, Modifier.size(64.dp))
-                Text(stringResource(R.string.app_name), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                Text(stringResource(R.string.version_build, info.versionName.orEmpty(), info.longVersionCode), fontFamily = plexMono, color = colors.onSurfaceVariant)
-                Text(stringResource(R.string.about_open_source))
-                Text(stringResource(R.string.about_privacy), color = colors.onSurfaceVariant)
+            Column {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TappableMark(colors.primary, Modifier.size(64.dp))
+                    Text(stringResource(R.string.app_name), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                    Text(stringResource(R.string.version_build, info.versionName.orEmpty(), info.longVersionCode), fontFamily = plexMono, color = colors.onSurfaceVariant)
+                    Text(stringResource(R.string.about_open_source))
+                    Text(stringResource(R.string.about_privacy), color = colors.onSurfaceVariant)
+                }
+                SettingsRule()
+                AuthorRow { openExternal(context, AUTHOR, linkFailed) }
             }
         }
         SettingsGroup(stringResource(R.string.something_wrong)) {
@@ -311,10 +324,32 @@ private fun SettingsLink(title: String, open: () -> Unit, external: Boolean = fa
     }
 }
 
+private fun openExternal(context: Context, url: String, failed: () -> Unit) {
+    if (!runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }.isSuccess) failed()
+}
+
 @Composable
 internal fun ExternalLink(title: String, url: String, failed: () -> Unit) {
     val context = LocalContext.current
-    SettingsLink(title, { if (!runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }.isSuccess) failed() }, external = true)
+    SettingsLink(title, { openExternal(context, url, failed) }, external = true)
+}
+
+/** The author's row at the bottom of the app card. */
+@Composable
+private fun AuthorRow(open: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = stringResource(R.string.opens_link), onClick = open)
+        .heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White).border(1.dp, colors.outlineVariant, CircleShape)) {
+            Image(painterResource(R.drawable.author_seamoce), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(R.string.made_by), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.author_site), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        }
+        NotebookIcon(Glyph.External, Modifier.size(20.dp))
+    }
 }
 
 /** A sheet has its own window, which follows the phone's theme. Its system bars must follow the app's. */
