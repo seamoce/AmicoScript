@@ -7,6 +7,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
@@ -36,7 +38,7 @@ class QueueUiTest {
     @Test fun theLinePausesResumesAndLosesTheRecordingTakenOut() = show(font = 1f, dark = false) { scenario ->
         press(await(R.string.pause))
         scenario.onActivity { status.value = TranscriptionStatus(now(Phase.Pausing), waiting, paused = true) }
-        await(R.string.pause) { !it.isEnabled }
+        await(R.string.pause) { off(it) }
         scenario.onActivity { status.value = TranscriptionStatus(now(Phase.Paused), waiting, paused = true) }
         press(await(R.string.resume))
         press(await(R.string.queue_remove))
@@ -83,8 +85,29 @@ class QueueUiTest {
             assertNull(find(item) { it.isClickable || it.liveRegion != View.ACCESSIBILITY_LIVE_REGION_NONE })
             press(await(R.string.import_cancel))
             await(R.string.import_canceling)
-            await(R.string.import_cancel) { !it.isEnabled }
+            await(R.string.import_cancel) { off(it) }
             assertEquals(listOf("cancel"), asked)
+        }
+    }
+
+    /** From the end of a long summary, the work it was asked for comes on screen with its cancel. */
+    @Test fun aSummaryBeingWrittenShowsInItsOwnTab() {
+        val cancelable = mutableStateOf<Boolean?>(null)
+        val points = (1..30).map { SummaryPoint("Invented point $it", it, it.toDouble(), excerpt = false) }
+        lateinit var list: LazyListState
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { it.setContent { MaterialTheme(notebookLight, typography = notebookType) { Surface {
+                list = rememberLazyListState(initialFirstVisibleItemIndex = 25)
+                val work = cancelable.value?.let { free -> ReaderWork("Invented step 2 of 5", null, free) { asked += "cancel"; cancelable.value = false } }
+                ReaderSummary(ReaderNoteActions(ReaderNotes(summaries = mapOf(SummaryKind.Points to SummaryNotes(points, partial = false))), {}, true, null, {}, null, {}, null, {}, {}, {}, work),
+                    SummaryKind.Points, {}, list, enabled = work == null) { }
+            } } } }
+            instrumentation.waitForIdleSync()
+            scenario.onActivity { cancelable.value = true }
+            press(await(R.string.cancel))
+            await(R.string.cancel) { off(it) }
+            assertEquals(listOf("cancel"), asked)
+            scenario.onActivity { assertEquals(0, list.firstVisibleItemIndex) }
         }
     }
 
@@ -107,6 +130,8 @@ class QueueUiTest {
         assertTrue(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
         instrumentation.waitForIdleSync()
     }
+
+    private fun off(node: AccessibilityNodeInfo) = generateSequence(node) { it.parent }.take(3).any { !it.isEnabled }
 
     private fun await(label: Int, matches: (AccessibilityNodeInfo) -> Boolean = { true }): AccessibilityNodeInfo {
         val text = context.getString(label)

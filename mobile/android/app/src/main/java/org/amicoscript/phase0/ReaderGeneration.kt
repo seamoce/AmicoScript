@@ -31,6 +31,11 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.Locale
 
+internal const val READER_SUMMARY = "reader-generate"
+internal const val READER_TITLE = "reader-title"
+internal const val READER_INSTALL = "reader-install"
+internal val readerWriting = setOf(READER_SUMMARY, READER_TITLE)
+
 internal object ReaderMemory {
     private const val GIB = 1024L * 1024 * 1024
     fun supported(totalBytes: Long) = totalBytes >= 5 * GIB
@@ -230,14 +235,14 @@ internal class ReaderGeneration(
 
     fun install(uri: Uri) {
         if (app.preparation.state.value is Preparation.Working) return
-        start("reader-install", R.string.reader_model_copying, R.string.reader_model_failed) { id ->
+        start(READER_INSTALL, R.string.reader_model_copying, R.string.reader_model_failed) { id ->
             app.readerModel.install(uri, { bytes -> app.update(id, app.getString(R.string.reader_model_copying), bytes.toFloat() / ReaderModel.BYTES) },
                 { app.update(id, app.getString(R.string.reader_model_testing)) })
         }
     }
 
     /** Writes this [summary], or suggests a title when there is none. */
-    fun generate(run: Run, edit: Long, summary: SummaryKind?) = start("reader-generate", if (summary != null) R.string.summary_preparing else R.string.title_generating,
+    fun generate(run: Run, edit: Long, summary: SummaryKind?) = start(if (summary != null) READER_SUMMARY else READER_TITLE, if (summary != null) R.string.summary_preparing else R.string.title_generating,
         if (summary != null) R.string.reader_generation_failed else R.string.title_generation_failed) { id ->
         check(app.journal.run(run.id)?.done == true && app.journal.readerNotes(run.id).edit == edit)
         if (summary == null) check(app.clips.get(run.clip)?.title == null)
@@ -264,7 +269,7 @@ internal class ReaderGeneration(
     }
 
     private fun start(kind: String, label: Int, failure: Int, work: suspend (String) -> Unit) {
-        if (kind == "reader-generate" && !app.visible) return
+        if (kind in readerWriting && !app.visible) return
         val id = app.claim(kind, app.getString(label)) ?: run {
             // Two large models do not fit in memory together.
             if (app.transcription.value != null) app.notice(NoticeKind.Info, R.string.backup_busy)
@@ -281,5 +286,5 @@ internal class ReaderGeneration(
     }
 
     private fun note(kind: String, failure: Throwable) =
-        app.failed(if (kind == "reader-install") AppError.ModelImport else AppError.Generation, ErrorCause.of(failure), READER_MODEL)
+        app.failed(if (kind == READER_INSTALL) AppError.ModelImport else AppError.Generation, ErrorCause.of(failure), READER_MODEL)
 }

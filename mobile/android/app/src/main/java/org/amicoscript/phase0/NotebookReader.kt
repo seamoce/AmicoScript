@@ -71,7 +71,8 @@ import kotlin.math.ceil
 internal data class ReaderNoteActions(val notes: ReaderNotes, val summarize: ((SummaryKind) -> Unit)?, val modelReady: Boolean,
                                       val modelUnsupported: Int?, val download: () -> Unit,
                                       /** Percent, while the model arrives. */ val downloading: Int?, val install: () -> Unit, val suggestTitle: (() -> Unit)?,
-                                      val acceptTitle: (String) -> Unit, val editTitle: (String) -> Unit, val dismissTitle: () -> Unit)
+                                      val acceptTitle: (String) -> Unit, val editTitle: (String) -> Unit, val dismissTitle: () -> Unit,
+                                      /** A summary, or its model, on the way. */ val work: ReaderWork? = null, val titleWork: ReaderWork? = null)
 
 @Composable
 internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, continued: Boolean, arrival: () -> Float, run: String?, lines: List<Line>, moments: List<Moment>, tags: List<String>, editTags: () -> Unit, /** Beside the tags, when there is more than one. */ versions: (@Composable () -> Unit)?, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
@@ -142,7 +143,8 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
     val title = noteActions?.notes?.title
     val noticeIndex = 1 + if (voicesToConfirm != null) 1 else 0 // The tags come first.
     val suggestionIndex = noticeIndex + if (notice != null) 1 else 0
-    val skip = suggestionIndex + (if (title != null) 1 else 0) + (if (controls != null) 1 else 0)
+    val titleWork = noteActions?.titleWork.takeIf { title == null }
+    val skip = suggestionIndex + (if (title != null || titleWork != null) 1 else 0) + (if (controls != null) 1 else 0)
     var revealSuggestion by remember { mutableStateOf(false) }
     LaunchedEffect(title) {
         // The operation slot can clear before the updated journal snapshot arrives.
@@ -358,7 +360,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                                 actions = false
                                 closeFind()
                                 selectTab(ReaderTab.Transcript)
-                                if (title == null) { revealSuggestion = true; suggest() }
+                                if (title == null) { revealSuggestion = true; following = false; list.requestScrollToItem(suggestionIndex); suggest() }
                                 else { following = false; list.requestScrollToItem(suggestionIndex) }
                             }
                         }
@@ -432,6 +434,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                                 }
                                 if (voicesToConfirm != null) item(key = "voices") { ReaderVoicesChip(voicesToConfirm, enabled, ::review) }
                                 if (notice != null) item(key = "notice") { ReaderInviteCard(notice, enabled, Modifier.animateItem().padding(vertical = 8.dp)) }
+                                if (titleWork != null) item(key = "title-work") { ReaderWorkCard(titleWork, Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) }
                                 if (title != null) item(key = "suggested-title") {
                                     Box(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
                                         SuggestedTitleCard(title, enabled, { noteActions.acceptTitle(title) }, { noteActions.editTitle(title) }, noteActions.dismissTitle)

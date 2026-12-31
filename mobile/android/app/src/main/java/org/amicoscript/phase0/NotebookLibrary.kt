@@ -203,9 +203,10 @@ internal fun NotebookLibrary(
                         arriving != null && queued -> R.string.more_downloading_queue
                         arriving != null -> R.string.more_downloading
                         queued -> R.string.more_queue
+                        allowSettingsWhileBusy -> R.string.more_backup
                         else -> R.string.more
                     }, menuEnabled) { if (app != null) menu = true }
-                    DownloadDot(arriving != null || queued, Modifier.align(Alignment.TopEnd))
+                    DownloadDot(arriving != null || queued || allowSettingsWhileBusy, Modifier.align(Alignment.TopEnd))
                     NotebookMenu(expanded = menu && menuEnabled, onDismissRequest = { menu = false }) {
                         // It touches no other work, so it opens during that too.
                         if (queued) NotebookMenuItem(stringResource(R.string.queue_count, status.size)) { menu = false; onQueue() }
@@ -428,7 +429,7 @@ private fun modelArriving(app: PhaseApp): Int? {
     return percent
 }
 
-/** Sits on the three dots while a model downloads or there is a queue; the menu says more. */
+/** Sits on the three dots while a model downloads, there is a queue or a backup runs; the menu says more. */
 @Composable
 private fun DownloadDot(shown: Boolean, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme

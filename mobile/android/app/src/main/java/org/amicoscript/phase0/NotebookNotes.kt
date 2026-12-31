@@ -61,6 +61,23 @@ internal fun SuggestedTitleCard(title: String, enabled: Boolean, use: () -> Unit
     }
 }
 
+/** Work of the model that reads transcripts, shown where its result will be. */
+internal data class ReaderWork(val label: String, val fraction: Float?, val cancelable: Boolean, val cancel: () -> Unit)
+
+@Composable
+internal fun ReaderWorkRow(work: ReaderWork) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        WorkProgress(work.label, work.fraction, work.fraction, Modifier.weight(1f).semantics(mergeDescendants = true) { })
+        NotebookIconButton(Glyph.Clear, R.string.cancel, work.cancelable, work.cancel)
+    }
+}
+
+@Composable
+internal fun ReaderWorkCard(work: ReaderWork, modifier: Modifier = Modifier) {
+    Card(modifier.fillMaxWidth(), shape = cardShape, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) { ReaderWorkRow(work) }
+}
+
 internal val SummaryKind.title get() = when (this) {
     SummaryKind.Brief -> R.string.summary_brief
     SummaryKind.Points -> R.string.summary_points
@@ -128,9 +145,12 @@ internal fun ReaderSummary(actions: ReaderNoteActions, kind: SummaryKind?, choos
     val generate = actions.summarize
     var reporting by rememberSaveable { mutableStateOf(false) }
     if (reporting && notes != null) SummaryReportDialog(notes) { reporting = false }
+    // It can be asked for from the end of a summary.
+    LaunchedEffect(actions.work != null) { if (actions.work != null) list.scrollToItem(0) }
     LazyColumn(Modifier.fillMaxSize(), state = list,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (notes == null) 16.dp else 8.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        actions.work?.let { item(key = "work") { ReaderWorkCard(it) } }
         if (kind != null && notes != null) {
             item {
                 SmallDropdown(stringResource(kind.title), stringResource(R.string.summary_choose_kind), colors.primary) { close ->
@@ -169,6 +189,7 @@ internal fun ReaderSummary(actions: ReaderNoteActions, kind: SummaryKind?, choos
             }
         }
         when {
+            actions.work != null -> { }
             generate != null -> if (notes == null) item { SummaryChoice(enabled, choose) }
             !actions.modelReady && !actions.notes.summaryDeclined -> item {
                 if (actions.modelUnsupported == null) {

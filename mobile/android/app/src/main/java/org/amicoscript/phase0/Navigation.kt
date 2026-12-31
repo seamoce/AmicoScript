@@ -20,7 +20,7 @@ internal data class NavigationState(
     val selecting: Boolean = false,
 ) {
     val busy = operation != null
-    val readerWork = operation?.kind == "reader-generate" || operation?.kind == "reader-install"
+    val readerWork = operation?.kind in readerWriting || operation?.kind == READER_INSTALL
     /** Only for whoever is looking at it. Read from [wanted], which already names the new version while the last one is still loaded. */
     val transcribing = clipLoaded && selected.clip == wanted.clip && selected.review == null && transcription?.shownBy(wanted) == true
     val activeMic = operation?.kind == "mic"

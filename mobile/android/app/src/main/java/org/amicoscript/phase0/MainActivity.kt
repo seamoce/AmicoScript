@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity() {
         if (!isChangingConfigurations) {
             app.visible = false
             app.session.note(SessionEvent.Hidden)
-            if (app.operation.value?.kind == "reader-generate") app.readerGeneration.cancel()
+            if (app.operation.value?.kind in readerWriting) app.readerGeneration.cancel()
             app.onHidden.values.toList().forEach { it() }
         }
     }
@@ -318,7 +318,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val view = LocalView.current
     val locale = LocalConfiguration.current.locales[0]
     val working = preparation as? Preparation.Working
-    val settingUpModel = op?.kind == "reader-install" || working?.online == false
+    val settingUpModel = op?.kind == READER_INSTALL || working?.online == false
     val clip = state.clip?.takeIf { it.id == selected.clip }
     val review = selected.review
     // A filter or selection must not hide the recording that was just added.
@@ -345,6 +345,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val screen = navigation.screen
     val busy = navigation.busy
     val readerWork = navigation.readerWork
+    fun readerProgress(vararg kinds: String) = op?.takeIf { it.kind in kinds }?.let { ReaderWork(it.message, it.fraction, !it.pausing, app.readerGeneration::cancel) }
     val activeMic = navigation.activeMic
     val repeatOpen = navigation.repeatOpen
     val modelsOpen = navigation.modelsOpen
@@ -757,20 +758,6 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = if (wide) Dp.Unspecified else 680.dp).fillMaxSize()) {
-                    if (op != null && !activeMic && op?.kind != "model" && op?.kind != "app-update" &&
-                        !(page == SettingsPage.Backup && op.isBackup())) {
-                        Surface(color = theme.surface, contentColor = theme.onSurface) {
-                            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                                Text(op?.message.orEmpty())
-                                op?.fraction?.let { fraction -> LinearProgressIndicator(progress = { fraction.coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(top = 8.dp)) }
-                                if (readerWork) {
-                                    if (op?.fraction == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-                                    TextButton(onClick = app.readerGeneration::cancel, enabled = op?.pausing != true,
-                                        modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cancel)) }
-                                }
-                            }
-                        }
-                    }
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     // The library waits under the reader, so going back has nothing to build. A search stays out: its back button would answer first.
                     if (screen.place == Place.Library || motion.spreadingOverLibrary || (screen.place == Place.Reader && !searching)) Column(motion.entrance(Modifier.widthIn(max = 680.dp).fillMaxSize())
@@ -828,7 +815,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 select = { if (onboardingModels && introduced) completeIntroModel(it.id) else selectPrepared(it.id) },
                                 remove = { modelDialogs.removeModelID = it.id }, later = if (onboardingModels && !busy) ({ if (introduced) finishIntroduction(); leaveModels() }) else null,
                                 readerModel = if (setup && !onboardingModels) ({
-                                    ReaderModelRow(state.readerModelUnsupported, state.readerModelInstalled, state.readerModelRemovable, !busy, download = { prepareModel(READER_MODEL) }, install = { readerModelPicker.launch(arrayOf("*/*")) },
+                                    val copying = readerProgress(READER_INSTALL)
+                                    if (copying != null) ReaderWorkRow(copying) else ReaderModelRow(state.readerModelUnsupported, state.readerModelInstalled, state.readerModelRemovable, !busy, download = { prepareModel(READER_MODEL) }, install = { readerModelPicker.launch(arrayOf("*/*")) },
                                         remove = { modelDialogs.removeReaderModel = true }, linkFailed = { app.notice(NoticeKind.Error, R.string.external_link_failed) })
                                 }) else null)
                         }
@@ -845,7 +833,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 }, transcribeNow = transcribeNow, changeTranscribeNow = {
                                     transcribeNow = it
                                     preferences.edit { putBoolean(TRANSCRIBE_NOW, it) }
-                                }, models = { setup = true }, notifications = recording.notifications)
+                                }, models = { setup = true }, notifications = recording.notifications, backup = if (op.isBackup()) app.backupProgress else null)
                                 SettingsPage.LineTap -> NotebookLineTap(lineTap, choose = {
                                     lineTap = it
                                     preferences.edit { putString(LINE_TAP_KEY, it.name) }
@@ -928,6 +916,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 val modelReady = state.readerModelReady
                                 ReaderNoteActions(notes.copy(title = notes.title.takeIf { modelReady && clip.title == null }),
                                     modelReady = modelReady, modelUnsupported = state.readerModelUnsupported,
+                                    work = readerProgress(READER_SUMMARY, READER_INSTALL), titleWork = readerProgress(READER_TITLE),
                                     download = { summaryClip = clip.id; setup = true; prepareModel(READER_MODEL) },
                                     downloading = working?.takeIf { it.key == READER_MODEL }?.let { (it.fractionOf(ReaderModel.PACK) * 100).toInt() }, install = { readerModelPicker.launch(arrayOf("*/*")) },
                                     summarize = if (modelReady && !notes.summaryDeclined) ({ kind -> app.readerGeneration.generate(finished, notes.edit, kind) }) else null,

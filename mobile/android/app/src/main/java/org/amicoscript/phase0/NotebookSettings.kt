@@ -41,6 +41,10 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.StateFlow
+import java.text.NumberFormat
 
 internal enum class Appearance(@get:StringRes val title: Int) {
     System(R.string.appearance_system), Light(R.string.appearance_light), Dark(R.string.appearance_dark);
@@ -72,7 +76,8 @@ internal enum class SettingsPage(@get:StringRes val title: Int) {
 
 @Composable
 internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Unit, lineTap: LineTap, go: (SettingsPage) -> Unit,
-                              transcribeNow: Boolean, changeTranscribeNow: (Boolean) -> Unit, models: () -> Unit, notifications: () -> Unit) {
+                              transcribeNow: Boolean, changeTranscribeNow: (Boolean) -> Unit, models: () -> Unit, notifications: () -> Unit,
+                              /** While one is being saved or restored. */ backup: StateFlow<BackupProgress?>? = null) {
     SettingsColumn {
         SettingsGroup(stringResource(R.string.appearance)) {
             Column(Modifier.selectableGroup()) {
@@ -108,7 +113,9 @@ internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Un
                     detail = stringResource(R.string.language_name))
                 SettingsRule()
             }
-            SettingsLink(stringResource(R.string.backup_title), { go(SettingsPage.Backup) })
+            val saved = backup?.collectAsStateWithLifecycle()?.value?.fraction
+            val locale = LocalConfiguration.current.locales[0]
+            SettingsLink(stringResource(R.string.backup_title), { go(SettingsPage.Backup) }, detail = saved?.let { NumberFormat.getPercentInstance(locale).format(it) })
             SettingsRule()
             SettingsLink(stringResource(R.string.welcome), { go(SettingsPage.Welcome) })
             SettingsRule()

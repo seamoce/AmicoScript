@@ -143,7 +143,7 @@ internal class ModelPreparation(private val app: PhaseApp) {
     }
 
     fun start(key: String, uri: Uri? = null) {
-        if (state.value is Preparation.Working || ticket != null || app.operation.value?.kind in listOf("app-update", "remove-model", "reader-install", "reader-remove")) return
+        if (state.value is Preparation.Working || ticket != null || app.operation.value?.kind in listOf("app-update", "remove-model", READER_INSTALL, "reader-remove")) return
         if (uri != null) { importPack(key, uri); return }
         val model = checkNotNull(app.pack(key))
         val store = app.store(key)

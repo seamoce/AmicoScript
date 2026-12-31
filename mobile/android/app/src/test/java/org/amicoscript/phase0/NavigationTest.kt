@@ -137,7 +137,7 @@ class NavigationTest {
         assertEquals(Place.Transcribing, both.copy(operation = null).screen.place)
         for (kind in listOf("mic", "save", "discard", "export", "delete", "rename", "remove-model", "reader-remove"))
             assertTrue(kind, sharesWithTranscription(kind))
-        for (kind in listOf("model", "reader-generate", "reader-install", "app-update", BACKUP_SAVE, BACKUP_RESTORE))
+        for (kind in listOf("model", READER_SUMMARY, READER_TITLE, READER_INSTALL, "app-update", BACKUP_SAVE, BACKUP_RESTORE))
             assertFalse(kind, sharesWithTranscription(kind))
     }
 

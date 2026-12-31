@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit
 class WorkSlotsTest {
     private val slots = WorkSlots()
     private val short = listOf("mic", "save", "discard", "export", "delete", "remove-model", "reader-remove", "voice-identity")
-    private val heavy = listOf("model", "reader-generate", "reader-install")
+    private val heavy = listOf("model", READER_SUMMARY, READER_TITLE, READER_INSTALL)
     private val whole = listOf("app-update", BACKUP_SAVE, BACKUP_RESTORE)
 
     private fun work(kind: String) = slots.claim(kind, "")

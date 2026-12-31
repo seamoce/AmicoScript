@@ -18,5 +18,6 @@
     <string name="queue_paused_detail">Add this one to the queue: I’ll start when you resume.</string>
     <string name="queue_starts_on_resume">I’ll start when you resume the queue.</string>
     <string name="more_queue">More options. There is a transcription queue</string>
+    <string name="more_backup">More options. A backup is running</string>
     <string name="more_downloading_queue">More options. A model is downloading and there is a transcription queue</string>
 </resources>

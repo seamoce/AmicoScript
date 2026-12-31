@@ -4,7 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.UUID
 
 /** Work that loads a model of its own, restarts the app or holds the whole library. It never runs together with a transcription. */
-private val aloneFromTranscription = setOf("model", "reader-generate", "reader-install", "app-update", BACKUP_SAVE, BACKUP_RESTORE)
+private val aloneFromTranscription = setOf("model", READER_SUMMARY, READER_TITLE, READER_INSTALL, "app-update", BACKUP_SAVE, BACKUP_RESTORE)
 internal fun sharesWithTranscription(kind: String) = kind !in aloneFromTranscription
 
 /** Work that restarts the app, or reads or replaces the whole library. An import would be lost halfway, or left out. */
