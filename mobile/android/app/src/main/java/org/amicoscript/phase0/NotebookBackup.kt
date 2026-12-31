@@ -28,25 +28,25 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.NumberFormat
 
 @Composable
-internal fun BackupPage(app: PhaseApp, recordings: Int, revision: Int, operation: Operation?, transcribing: Boolean, save: () -> Unit, restore: () -> Unit,
+internal fun BackupPage(app: PhaseApp, recordings: Int, revision: Int, operation: Operation?, /** Something else uses the library. */ occupied: Boolean, save: () -> Unit, restore: () -> Unit,
                         library: () -> Unit) {
     val bytes by produceState<Long?>(null, revision) { value = app.backupSizeEstimate() }
     val progress by app.backupProgress.collectAsStateWithLifecycle()
     val result by app.backupRestoreResult.collectAsStateWithLifecycle()
-    LaunchedEffect(operation?.id, transcribing) {
-        if (operation != null && !operation.isBackup() || transcribing) app.notice(NoticeKind.Info, R.string.backup_busy)
+    LaunchedEffect(operation?.id, occupied) {
+        if (operation != null && !operation.isBackup() || occupied) app.notice(NoticeKind.Info, R.string.backup_busy)
     }
-    BackupCards(recordings, bytes, operation, progress, result, save, restore, cancel = { app.cancelBackup() }, library, transcribing)
+    BackupCards(recordings, bytes, operation, progress, result, save, restore, cancel = { app.cancelBackup() }, library, occupied)
 }
 
 @Composable
 internal fun BackupCards(recordings: Int, bytes: Long?, operation: Operation?, progress: BackupProgress?, result: BackupResult?,
-                         save: () -> Unit, restore: () -> Unit, cancel: () -> Unit, library: () -> Unit, transcribing: Boolean = false) {
+                         save: () -> Unit, restore: () -> Unit, cancel: () -> Unit, library: () -> Unit, occupied: Boolean = false) {
     val still by produceState(true) { value = motionOff() }
     val saving = operation?.kind == BACKUP_SAVE
     val restoring = operation?.kind == BACKUP_RESTORE
     val canCancel = operation?.pausing != true && progress?.step != BackupStep.Finishing
-    val idle = operation == null && !transcribing
+    val idle = operation == null && !occupied
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val context = LocalContext.current
     val estimate = bytes?.let { stringResource(R.string.backup_estimate, Formatter.formatShortFileSize(context, it)) }

@@ -22,7 +22,7 @@ class NavigationTest {
         assertEquals(BackOutcome.LeaveFolder, folder.folderBack)
         assertEquals(Screen(Place.Library, "folder-null", 1), folder.copy(folder = LibraryPlace(null)).screen)
         // Unlike its toolbar arrow, the folder's system Back still works during unrelated work.
-        assertEquals(BackOutcome.LeaveFolder, folder.copy(operation = operation("import")).folderBack)
+        assertEquals(BackOutcome.LeaveFolder, folder.copy(operation = operation("export")).folderBack)
     }
 
     @Test fun searchConsumesBackBeforeTheFolderAndKeepsItsOwnMotionKey() {
@@ -135,7 +135,7 @@ class NavigationTest {
         assertEquals(Place.Recorder, both.screen.place)
         assertEquals(BackOutcome.Mic(mic.id, PAUSE), both.recorderBack(mic, micLive = true, resuming = false))
         assertEquals(Place.Transcribing, both.copy(operation = null).screen.place)
-        for (kind in listOf("mic", "save", "discard", "import", "export", "delete", "rename", "remove-model", "reader-remove"))
+        for (kind in listOf("mic", "save", "discard", "export", "delete", "rename", "remove-model", "reader-remove"))
             assertTrue(kind, sharesWithTranscription(kind))
         for (kind in listOf("model", "reader-generate", "reader-install", "app-update", BACKUP_SAVE, BACKUP_RESTORE))
             assertFalse(kind, sharesWithTranscription(kind))
@@ -250,12 +250,12 @@ class NavigationTest {
             assertEquals(BackOutcome.Settings(null), back.copy(page = SettingsPage.Home).systemOutcome())
             assertFalse(open.copy(page = null).showRecord)
         }
-        assertFalse(operation("import").isBackup())
+        assertFalse(operation("export").isBackup())
     }
 
     @Test fun busyBackIsConsumedWithoutLeavingExceptToCancelReaderOrModelWork() {
         for (state in listOf(reader, library.copy(setup = true), library.copy(page = SettingsPage.Home))) {
-            assertTrue(state.copy(operation = operation("import")).handlesPredictiveBack)
+            assertTrue(state.copy(operation = operation("export")).handlesPredictiveBack)
         }
         val busy = ScreenBackState(busy = true, setup = true, preparation = failed)
         assertFalse(busy.enabled)
@@ -268,4 +268,15 @@ class NavigationTest {
     }
 
     private fun operation(kind: String) = Operation("operation", kind, "")
+
+    @Test fun anImportedAudioOpensItsSheetOnlyForWhoWaitsInTheLibrary() {
+        assertTrue(library.awaitsImport(asking = false))
+        assertTrue("shared while the app opens", NavigationState().awaitsImport(asking = false))
+        assertTrue("the library stays free", library.copy(operation = operation("export")).awaitsImport(asking = false))
+        assertFalse(library.awaitsImport(asking = true))
+        for (elsewhere in listOf(reader, folder, library.copy(folder = LibraryPlace(null)), library.copy(searching = true), library.copy(selecting = true),
+            library.copy(page = SettingsPage.Home), library.copy(setup = true), library.copy(operation = operation("mic")), library.copy(pausedDraft = true),
+            library.copy(wanted = recording), library.copy(wanted = recording.copy(review = Review.Recorded), selected = recording.copy(review = Review.Recorded))))
+            assertFalse(elsewhere.toString(), elsewhere.awaitsImport(asking = false))
+    }
 }

@@ -15,12 +15,13 @@ import androidx.compose.ui.unit.dp
 /** What the library shows of an import. A null [fraction] has no number, only a bar that moves. */
 internal data class ImportRow(val title: String, @get:StringRes val step: Int, val fraction: Float?, val cancelable: Boolean)
 
-internal fun ImportProgress.row() = ImportRow(audioTitle(name), when {
+/** Null once the recording has a row of its own among [listed]. */
+internal fun ImportProgress.row(listed: Collection<String> = emptyList()): ImportRow? = if (clip != null && clip in listed) null else ImportRow(audioTitle(name), when {
     canceling -> R.string.import_canceling
     phase is ImportPhase.Copying -> R.string.import_copying
     phase is ImportPhase.Preparing -> R.string.import_preparing
     else -> R.string.import_finishing
-}, fraction, cancelable = !canceling)
+}, fraction, cancelable = !canceling && clip == null)
 
 /** Not a recording yet: nothing here opens, selects or swipes. TalkBack reads it as one item, and only when asked. */
 @Composable

@@ -23,6 +23,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -31,7 +32,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.util.UUID
 
 internal const val ASR_CHANNEL = "transcription"
 internal const val MIC_CHANNEL = "recording"
@@ -70,16 +70,14 @@ internal class PhaseApp : Application() {
     val session = SessionDiagnostics()
     val errors by lazy { ErrorLog(File(noBackupFilesDir, "errors.log")) }
     val crashes by lazy { CrashLog(File(noBackupFilesDir, "crash.log")) }
-    val operation = MutableStateFlow<Operation?>(null)
-    val transcription = MutableStateFlow<Transcription?>(null)
-    private val claims = Any()
-    /** The service is between two recordings, while a new model is tested. */
-    @Volatile private var betweenRecordings = false
-    val canTranscribe get() = transcription.value == null && !betweenRecordings && operation.value?.let { !sharesWithTranscription(it.kind) } != true
-    private val importLock = Any()
-    private var importCancellation: ImportCancellation? = null
+    private val slots = WorkSlots()
+    val operation get() = slots.operation
+    val transcription get() = slots.transcription
+    val canTranscribe get() = slots.canTranscribe
     private val mutableImportProgress = MutableStateFlow<ImportProgress?>(null)
     val importProgress = mutableImportProgress.asStateFlow()
+    /** The person is in the library with nothing open, so an import can go on with its sheet. Kept by the screen: see [NavigationState.awaitsImport]. */
+    @Volatile var awaitsImport = true
     val notices = MutableStateFlow<Notice?>(null)
     val revision = MutableStateFlow(0)
     /** From the notification of a failed download. */
@@ -247,36 +245,15 @@ internal class PhaseApp : Application() {
     /** Until the library has shown it, no filter or selection may hide it. */
     val added = MutableStateFlow<String?>(null)
     fun select(clip: Clip, review: Review) { added.value = clip.id; selection.value = Selection(clip.id, review = review); changed() }
-    fun claim(kind: String, label: String): String? {
-        val id = UUID.randomUUID().toString()
-        synchronized(claims) {
-            if ((transcription.value != null || betweenRecordings && kind != "model") && !sharesWithTranscription(kind)) return null
-            if (!operation.compareAndSet(null, Operation(id, kind, label))) return null
-        }
-        notices.value = null
-        return id
-    }
-    fun claimTranscription(request: Waiting): String? = synchronized(claims) { if (canTranscribe) begin(request) else null }
-    /** From one recording to the next, with no moment in which something else could begin. */
-    fun passTranscription(id: String, next: Waiting): String? = synchronized(claims) {
-        if (transcription.value?.id == id) begin(next)
-        else if (betweenRecordings) { betweenRecordings = false; if (canTranscribe) begin(next) else null }
-        else null
-    }
-    fun pauseBetween(id: String) = synchronized(claims) {
-        if (transcription.value?.id == id) { betweenRecordings = true; transcription.value = null }
-    }
-    private fun begin(request: Waiting) = UUID.randomUUID().toString().also {
-        transcription.value = Transcription(it, request.clip, request.model, request.run)
-    }
+    fun claim(kind: String, label: String): String? = slots.claim(kind, label)?.also { notices.value = null }
+    fun claimTranscription(request: Waiting): String? = slots.claimTranscription(request)
+    fun passTranscription(id: String, next: Waiting): String? = slots.passTranscription(id, next)
+    fun pauseBetween(id: String) = slots.pauseBetween(id)
     /** Once it is stopping, nothing else is worth showing. */
     fun updateTranscription(id: String, change: Transcription.() -> Transcription) {
         transcription.update { if (it?.id == id && !it.pausing) it.change() else it }
     }
-    fun releaseTranscription(id: String) {
-        synchronized(claims) { betweenRecordings = false; if (transcription.value?.id == id) transcription.value = null }
-        changed()
-    }
+    fun releaseTranscription(id: String) { slots.releaseTranscription(id); changed() }
     fun update(id: String, label: String, fraction: Float? = null, pausing: Boolean = false) {
         operation.update { if (it?.id == id && (!it.pausing || pausing)) it.copy(message = label, fraction = fraction, pausing = pausing) else it }
     }
@@ -306,34 +283,42 @@ internal class PhaseApp : Application() {
         }
     }
 
-    /** Import state is separate from the operation slot so the current screen is unchanged. */
-    fun importAudio(uri: Uri, review: Review) {
-        val id = claim("import", getString(R.string.import_loading)) ?: return
+    /** False when it cannot begin now. It has its own slot, so the library stays usable. */
+    fun importAudio(uri: Uri, review: Review): Boolean {
         val cancellation = ImportCancellation()
-        synchronized(importLock) {
-            importCancellation = cancellation
-            mutableImportProgress.value = ImportProgress(getString(R.string.imported_audio_name), ImportPhase.Copying(0, null), null)
-        }
+        val id = slots.claimImport {
+            cancellation.request()
+            io.launch { cancellation.cancelSignal() }
+            io.launch { cancellation.closeStream() }
+        } ?: return false
+        notices.value = null
+        mutableImportProgress.value = ImportProgress(id, getString(R.string.imported_audio_name), ImportPhase.Copying(0, null), null)
+        fun update(change: ImportProgress.() -> ImportProgress?) = mutableImportProgress.update { if (it?.id == id) it.change() else it }
         io.launch {
             var lastUpdate = 0L
             var lastFraction: Float? = null
+            var lastPhase: Any? = null
             try {
                 val clip = clips.importUri(contentResolver, uri, getString(R.string.imported_audio_name), cancellation,
-                    onName = { name -> mutableImportProgress.update { it?.copy(name = name) } },
+                    onName = { name -> update { copy(name = name) } },
                     onProgress = { phase ->
                         val now = SystemClock.elapsedRealtime()
-                        val current = mutableImportProgress.value
-                        if (current != null && (now - lastUpdate >= 100 || current.phase::class != phase::class)) {
+                        if (now - lastUpdate >= 100 || lastPhase != phase::class) {
                             val fraction = importFraction(phase, lastFraction)
                             if (fraction != null) lastFraction = fraction
-                            mutableImportProgress.update { state -> state?.copy(phase = phase, fraction = fraction,
-                                durationUs = (phase as? ImportPhase.Preparing)?.durationUs ?: state.durationUs) }
+                            update { copy(phase = phase, fraction = fraction, durationUs = (phase as? ImportPhase.Preparing)?.durationUs ?: durationUs) }
                             lastUpdate = now
+                            lastPhase = phase::class
                         }
                     })
-                // It is in the library: from here on a cancel changes nothing.
-                select(clip, review)
+                slots.releaseImport(id) // It is in the library: from here on a cancel changes nothing.
+                update { copy(clip = clip.id, canceling = false) }
+                withContext(Dispatchers.Main.immediate) {
+                    // Whoever opened something else in the meantime is not moved.
+                    if (awaitsImport && selection.value == Selection()) select(clip, review) else changed()
+                }
                 transcribeNow(clip)
+                delay(IMPORT_ROW_MS)
             } catch (e: Exception) {
                 if (!cancellation.isCanceled && e !is CancellationException) {
                     failed(AppError.ofKind("import"), ErrorCause.of(e))
@@ -345,26 +330,15 @@ internal class PhaseApp : Application() {
                     notice(NoticeKind.Error, R.string.native_unavailable)
                 }
             } finally {
-                synchronized(importLock) {
-                    if (importCancellation === cancellation) {
-                        importCancellation = null
-                        mutableImportProgress.value = null
-                    }
-                }
-                release(id)
+                slots.releaseImport(id)
+                update { null }
             }
         }
+        return true
     }
 
     fun cancelImport() {
-        val cancellation = synchronized(importLock) {
-            importCancellation?.also {
-                it.request()
-                mutableImportProgress.update { progress -> progress?.copy(canceling = true) }
-            }
-        } ?: return
-        io.launch { cancellation.cancelSignal() }
-        io.launch { cancellation.closeStream() }
+        if (slots.cancelImport()) mutableImportProgress.update { if (it?.clip == null) it?.copy(canceling = true) else it }
     }
 
     /** Titles touch neither audio nor checkpoints, so this does not claim the operation slot. */

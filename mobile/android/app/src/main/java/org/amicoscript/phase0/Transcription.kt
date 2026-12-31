@@ -4,10 +4,6 @@ package org.amicoscript.phase0
 internal data class Transcription(val id: String, val clip: String, val model: String, /** Null until the new version exists. */ val run: String? = null,
                                   /** Null while the model loads. */ val fraction: Float? = null, val pausing: Boolean = false, val separating: Boolean = false)
 
-/** Work that loads a model of its own, restarts the app or holds the whole library. It never runs together with a transcription. */
-private val worksAlone = setOf("model", "reader-generate", "reader-install", "app-update", BACKUP_SAVE, BACKUP_RESTORE)
-internal fun sharesWithTranscription(kind: String) = kind !in worksAlone
-
 /** Taking these away would stop the work halfway, or leave the line waiting for nothing. */
 internal fun modelsInUse(current: Transcription?, queue: QueueState): Set<String> =
     setOfNotNull(current?.model, SPEAKER_MODEL.takeIf { current?.separating == true }) +

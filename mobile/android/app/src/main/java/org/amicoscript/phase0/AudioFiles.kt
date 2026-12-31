@@ -23,6 +23,10 @@ import java.util.UUID
 import kotlin.math.roundToLong
 
 internal const val DISK_RESERVE = 32L * 1024 * 1024
+/** An import stops well before the space a recording needs to go on, because the microphone can be open meanwhile. */
+internal const val IMPORT_RESERVE = 4 * DISK_RESERVE
+/** Write to the disk a little at a time: one long flush would hold up a recording that saves its last second. */
+private const val FLUSH_BYTES = 16L * 1024 * 1024
 private const val MAX_INPUT = 2L * 1024 * 1024 * 1024
 internal const val MAX_FRAMES = SAMPLE_RATE * 60L * 60 * 4
 private const val WAVE_FILE = "wave-v1"
@@ -239,6 +243,8 @@ internal class Clips(internal val root: File) {
             val hash = MessageDigest.getInstance("SHA-256")
             val buffer = ByteArray(256 * 1024)
             var bytes = 0L
+            var flushed = 0L
+            val reserve = if (id == null) IMPORT_RESERVE else DISK_RESERVE
             progress(ImportPhase.Copying(0, size))
             cancellation.check()
             input().use { src ->
@@ -250,9 +256,10 @@ internal class Clips(internal val root: File) {
                     cancellation.check()
                     if (count < 0) break
                     bytes += count
-                    check(bytes <= MAX_INPUT && stage.usableSpace > DISK_RESERVE + count)
+                    check(bytes <= MAX_INPUT && stage.usableSpace > reserve + count)
                     hash.update(buffer, 0, count)
                     dst.write(buffer, 0, count)
+                    if (bytes - flushed >= FLUSH_BYTES) { dst.fd.sync(); flushed = bytes }
                     progress(ImportPhase.Copying(bytes, size))
                 }
                 dst.fd.sync()
@@ -263,7 +270,7 @@ internal class Clips(internal val root: File) {
             val digest = hash.digest().hex()
             fun sameAudio() = if (id == null) list().firstOrNull { it.sha == digest } else null
             sameAudio()?.let { return it }
-            val frames = normalize(source, File(stage, "mono16.pcm"), cancellation, progress)
+            val frames = normalize(source, File(stage, "mono16.pcm"), reserve, cancellation, progress)
             progress(ImportPhase.Finishing)
             cancellation.check()
             runCatching { File(stage, WAVE_FILE).writeBytes(waveBytes(File(stage, "mono16.pcm"), frames, checkCanceled = cancellation::check)) }
@@ -306,7 +313,7 @@ internal class PcmSource(clip: Clip) : AutoCloseable {
 }
 
 /** Stream one track to a seekable 16 kHz sidecar. Memory is independent of input length. */
-private fun normalize(input: File, output: File, cancellation: ImportCancellation, progress: (ImportPhase) -> Unit): Long {
+private fun normalize(input: File, output: File, reserve: Long, cancellation: ImportCancellation, progress: (ImportPhase) -> Unit): Long {
     val extractor = MediaExtractor()
     try {
         extractor.setDataSource(input.path)
@@ -320,7 +327,7 @@ private fun normalize(input: File, output: File, cancellation: ImportCancellatio
         fun report(position: Long) { cancellation.check(); progress(ImportPhase.Preparing(position, duration)) }
         report(0)
         FileOutputStream(output).use { stream ->
-            val pcm = PcmWriter(output, BufferedOutputStream(stream, 64 * 1024), cancellation::check)
+            val pcm = PcmWriter(output, BufferedOutputStream(stream, 64 * 1024), reserve, stream.fd::sync, cancellation::check)
             if (mime == MediaFormat.MIMETYPE_AUDIO_RAW) {
                 val capacity = maxOf(256 * 1024, format.integer(MediaFormat.KEY_MAX_INPUT_SIZE, 0))
                 require(capacity <= 4 * 1024 * 1024)
@@ -393,7 +400,8 @@ private fun decodeCompressed(extractor: MediaExtractor, mime: String, format: Me
     } finally { codec.release() }
 }
 
-private class PcmWriter(private val file: File, private val out: BufferedOutputStream, private val checkCanceled: () -> Unit) {
+private class PcmWriter(private val file: File, private val out: BufferedOutputStream, private val reserve: Long, private val flush: () -> Unit,
+                        private val checkCanceled: () -> Unit) {
     private var rate = 0
     private var sourceFrames = 0L
     private var baseUs = 0L
@@ -452,7 +460,8 @@ private class PcmWriter(private val file: File, private val out: BufferedOutputS
     }
     private fun sample(value: Int) {
         check(frames < MAX_FRAMES)
-        if (frames % 65536 == 0L) { checkCanceled(); check(file.usableSpace > DISK_RESERVE) }
+        if (frames % 65536 == 0L) { checkCanceled(); check(file.usableSpace > reserve) }
+        if (frames > 0 && frames % (FLUSH_BYTES / 2) == 0L) flush()
         out.write(value and 255); out.write(value ushr 8 and 255); frames++
     }
     fun finish() = out.flush()

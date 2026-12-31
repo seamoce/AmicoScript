@@ -65,11 +65,11 @@ class QueueUiTest {
     }
 
     @Test fun anImportIsOneItemWithItsCancelApart() {
-        val progress = mutableStateOf(ImportProgress("Fourth lesson.m4a", ImportPhase.Preparing(5, 10), .62f))
+        val progress = mutableStateOf(ImportProgress("import", "Fourth lesson.m4a", ImportPhase.Preparing(5, 10), .62f))
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { it.setContent {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
-                    MaterialTheme(notebookDark, typography = notebookType) { Surface { ImportingRow(progress.value.row()) {
+                    MaterialTheme(notebookDark, typography = notebookType) { Surface { ImportingRow(requireNotNull(progress.value.row())) {
                         asked += "cancel"
                         progress.value = progress.value.copy(canceling = true)
                     } } }

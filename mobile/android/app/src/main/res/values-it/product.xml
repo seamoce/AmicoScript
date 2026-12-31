@@ -193,7 +193,6 @@
     <string name="transcript_filename">trascrizione</string>
     <string name="partial_filename">parziale</string>
     <string name="import_busy">Termina o metti in pausa l’operazione in corso, poi riprova a importare.</string>
-    <string name="import_loading">Copia e preparazione dell’audio…</string>
     <string name="import_copying">Copio il file</string>
     <string name="import_preparing">Preparo l’audio</string>
     <string name="import_finishing">Quasi pronto</string>

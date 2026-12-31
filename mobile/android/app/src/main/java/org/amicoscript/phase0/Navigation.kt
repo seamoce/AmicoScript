@@ -56,6 +56,11 @@ internal data class NavigationState(
         folder != null && screen.place == Place.Library && !searching && !selecting && selected.review == null
     }
 
+    /** An audio that arrives goes on with its sheet only here, with nothing open. Anywhere else it is simply in the library. [asking] is any
+     *  question or sheet over it. */
+    fun awaitsImport(asking: Boolean) = (screen.place == Place.Library || screen.place == Place.Loading) &&
+        wanted == Selection() && folder == null && !searching && !selecting && !asking
+
     // Before the microphone opens there is nothing to keep, unless this was a resumed draft.
     fun recorderBack(current: Operation?, micLive: Boolean, resuming: Boolean): BackOutcome = when {
         activeMic && current?.kind == "mic" && !current.pausing -> BackOutcome.Mic(current.id, if (micLive || resuming) PAUSE else DISCARD)

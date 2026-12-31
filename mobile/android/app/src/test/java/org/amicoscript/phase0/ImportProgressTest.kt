@@ -1,6 +1,7 @@
 package org.amicoscript.phase0
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,13 +41,20 @@ class ImportProgressTest {
     }
 
     @Test fun theRowSaysTheStepInWords() {
-        fun row(phase: ImportPhase, fraction: Float? = .5f, canceling: Boolean = false) = ImportProgress("Storia moderna, lezione 7.m4a", phase, fraction, canceling = canceling).row()
+        fun row(phase: ImportPhase, fraction: Float? = .5f, canceling: Boolean = false) = ImportProgress("import", "Storia moderna, lezione 7.m4a", phase, fraction, canceling = canceling).row()
         assertEquals(ImportRow("Storia moderna, lezione 7", R.string.import_copying, .1f, cancelable = true), row(ImportPhase.Copying(5, 10), .1f))
-        assertEquals(R.string.import_preparing, row(ImportPhase.Preparing(5, 10)).step)
-        assertEquals(R.string.import_finishing, row(ImportPhase.Finishing).step)
-        assertNull("no number without a size", row(ImportPhase.Copying(5, null), null).fraction)
+        assertEquals(R.string.import_preparing, row(ImportPhase.Preparing(5, 10))?.step)
+        assertEquals(R.string.import_finishing, row(ImportPhase.Finishing)?.step)
+        assertNull("no number without a size", row(ImportPhase.Copying(5, null), null)?.fraction)
         for (phase in listOf(ImportPhase.Copying(5, 10), ImportPhase.Preparing(5, 10), ImportPhase.Finishing))
             assertEquals(ImportRow("Storia moderna, lezione 7", R.string.import_canceling, .5f, cancelable = false), row(phase, canceling = true))
+    }
+
+    @Test fun theRowStaysUntilItsRecordingIsListed() {
+        val done = ImportProgress("import", "Lezione.m4a", ImportPhase.Finishing, .97f, clip = "new")
+        assertEquals(ImportRow("Lezione", R.string.import_finishing, .97f, cancelable = false), done.row(listOf("old")))
+        assertNull(done.row(listOf("new", "old")))
+        assertNotNull("not the end of another one", done.copy(clip = null).row(listOf("new", "old")))
     }
 
     @Test fun theRowHasTheNameTheRecordingWillHave() {

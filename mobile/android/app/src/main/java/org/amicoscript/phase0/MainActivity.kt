@@ -146,11 +146,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private fun importAudio(app: PhaseApp, uri: Uri, review: Review) {
-    if (app.operation.value != null) {
-        app.notice(NoticeKind.Info, R.string.import_busy)
-        return
-    }
-    app.importAudio(uri, review)
+    if (!app.importAudio(uri, review)) app.notice(NoticeKind.Info, R.string.import_busy)
 }
 
 private fun PhaseApp.command(type: Class<out Service>, id: String, action: String) {
@@ -230,6 +226,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val transcription by app.transcription.collectAsStateWithLifecycle()
     val queue by app.queuedRecordings.state.collectAsStateWithLifecycle()
     val importProgress by app.importProgress.collectAsStateWithLifecycle()
+    val importing = importProgress != null && importProgress?.clip == null
     val pausedDraft by app.pausedCapture.collectAsStateWithLifecycle()
     val notice by app.notices.collectAsStateWithLifecycle()
     val exampleAnswer by app.exampleAnswer.collectAsStateWithLifecycle()
@@ -353,7 +350,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val welcome = !welcomed && state.loaded && state.clips.isEmpty() && state.drafts.isEmpty() && state.ready.isEmpty() &&
         !modelsOpen && page == null && !navigation.recorder && !busy && notice == null
     // The introduction stays until it is left. Audio shared meanwhile goes first.
-    val introducing = (leavingIntroduction || !welcomed && (welcome || introduced)) && wanted.clip == null && transcription == null && (op == null || op?.kind == "model")
+    val introducing = (leavingIntroduction || !welcomed && (welcome || introduced)) && wanted.clip == null && transcription == null && importProgress == null && (op == null || op?.kind == "model")
     val introShown = introducing && !modelsOpen
     val voicesShown = voices.downloading != null && voices.downloading == clip?.id && screen.place == Place.Reader
     // Android may open the app without a launch screen.
@@ -377,7 +374,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         else -> ""
     }
     val lit = tips.lit.takeIf { tips.visit.place == tipPlace }
-    val update = if (showUpdate && lit == null) app.updates.card(busy || transcription != null || working != null || pausedDraft != null) else null
+    val update = if (showUpdate && lit == null) app.updates.card(busy || transcription != null || importing || working != null || pausedDraft != null) else null
     val canOpenUpdate by rememberUpdatedState(showUpdate && marked == null)
     val motion = rememberScreenMotion(screen) { recordFrom.also { if (screen.place == Place.Recorder) recordFrom = null } }
     val uncovered by remember { derivedStateOf { motion.cover <= 0f } }
@@ -643,11 +640,12 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val still by remember { derivedStateOf { motion.still } }
     val calm = tipsCalm(focused, started && !splashShown, still, notice = notice != null || snackbar.currentSnackbarData != null)
     val asking = libraryDialogs.asking || captureRequests.asking
+    SideEffect { app.awaitsImport = navigation.awaitsImport(asking = asking || queueOpen || trying != null) }
     val interrupted = whatsNew || voices.open || unseenNotes(BuildConfig.VERSION_CODE, notesSeen, welcomed) != null || asking
-    val libraryFree = libraryFreeForNews(showRecord, uncovered, introducing, asking)
+    val libraryFree = libraryFreeForNews(showRecord && importProgress == null, uncovered, introducing, asking)
     val exampleWindow = ExampleOfferWindow(eligible = state.exampleEligible && exampleAnswer != ExampleAnswer.Answered,
         welcomed = welcomed, empty = state.clips.isEmpty() && state.drafts.isEmpty(),
-        library = state.loaded && screen.place == Place.Library && wanted.clip == null && !busy && !searching && marked == null && shown == LibraryFilter(),
+        library = state.loaded && screen.place == Place.Library && wanted.clip == null && !busy && importProgress == null && !searching && marked == null && shown == LibraryFilter(),
         interrupted = interrupted || introducing || trying != null || lit != null || update != null)
     var exampleOpened by remember { mutableStateOf(false) }
     val exampleReady = exampleWindow.ready(libraryFree, calm && atTop, preparation)
@@ -666,7 +664,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val examplePresentation = exampleWindow.presentation(exampleOpened, exampleAnswer, exampleLoad)
     val showExample = examplePresentation != ExampleOfferPresentation.Hidden
     var exampleFocused by remember { mutableStateOf(false) }
-    val tipsNow = tipsAllowed(introducing, working = op != null || transcription != null || pausedDraft != null, interrupted = interrupted || showExample || exampleReady)
+    val tipsNow = tipsAllowed(introducing, working = op != null || transcription != null || importProgress != null || pausedDraft != null, interrupted = interrupted || showExample || exampleReady)
     tips.Watch(preferences, tipPlace,
         due = when {
             !tipsNow || !state.loaded -> emptyList()
@@ -758,7 +756,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = if (wide) Dp.Unspecified else 680.dp).fillMaxSize()) {
-                    if (op != null && !activeMic && op?.kind != "model" && op?.kind != "app-update" && op?.kind != "import" &&
+                    if (op != null && !activeMic && op?.kind != "model" && op?.kind != "app-update" &&
                         !(page == SettingsPage.Backup && op.isBackup())) {
                         Surface(color = theme.surface, contentColor = theme.onSurface) {
                             Column(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -794,7 +792,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             downloadUpdate = { app.updates.download(updateDialog) { canOpenUpdate && hasWindowFocus() } },
                             restartUpdate = { if (canOpenUpdate && hasWindowFocus()) app.updates.restart() },
                             allowSettingsWhileBusy = op.isBackup(), status = status, onQueue = { queueOpen = true },
-                            importing = importProgress?.row(), cancelImport = app::cancelImport)
+                            importing = importProgress?.row(entries.orEmpty().map { it.clip.id }), cancelImport = app::cancelImport)
                     }
                     if (screen.place != Place.Library && screen.place != Place.Reader) Column(motion.entrance(Modifier
                         .graphicsLayer { alpha = if (motion.spreadingOverLibrary) 0f else 1f }
@@ -847,7 +845,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     transcribeNow = it
                                     preferences.edit { putBoolean(TRANSCRIBE_NOW, it) }
                                 }, models = { setup = true }, notifications = recording.notifications)
-                                SettingsPage.Backup -> BackupPage(app, state.clips.size, rev, op, transcribing = transcription != null,
+                                SettingsPage.Backup -> BackupPage(app, state.clips.size, rev, op, occupied = transcription != null || importing,
                                     save = { backupSavePicker.launch(getString(R.string.backup_filename, java.time.LocalDate.now().toString())) },
                                     restore = { backupRestorePicker.launch(arrayOf(BACKUP_MIME, "application/x-zip-compressed", "application/octet-stream")) },
                                     library = {

@@ -11,8 +11,12 @@ internal sealed interface ImportPhase {
     data object Finishing : ImportPhase
 }
 
-internal data class ImportProgress(val name: String, val phase: ImportPhase, val fraction: Float?,
-                                   val durationUs: Long? = null, val canceling: Boolean = false)
+/** [clip] is set once the recording is in the library. The import is over by then, and stays here only until its row can be replaced. */
+internal data class ImportProgress(val id: String, val name: String, val phase: ImportPhase, val fraction: Float?,
+                                   val durationUs: Long? = null, val canceling: Boolean = false, val clip: String? = null)
+
+/** More than the library takes to be read again, so the recording takes the place of the row in one step. */
+internal const val IMPORT_ROW_MS = 1_000L
 
 /** Retain the last estimate when available; invalid or missing denominators are indeterminate. Declared durations are
  *  often estimates, so a position just outside one still counts. */
