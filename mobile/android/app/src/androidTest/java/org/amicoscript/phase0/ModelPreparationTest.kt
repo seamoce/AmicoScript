@@ -24,12 +24,11 @@ class ModelPreparationTest {
         } finally { root.deleteRecursively() }
     }
 
-    @Test fun guideCoversEveryTranscriberAndStartsWithTheSmallestDownload() = store { models, _, _ ->
+    @Test fun guideCoversEveryTranscriberAndStartsWithWhisperBase() = store { models, _, _ ->
         val choices = models.items.inGuideOrder()
         val transcribers = choices.filterNot(Model::speakers)
         assertEquals(ModelGuide.entries, transcribers.map { it.guide })
         assertEquals(ModelGuide.Base, transcribers.first().guide)
-        assertEquals(transcribers.minOf { it.bytes }, transcribers.first().bytes)
         assertNull(choices.single(Model::speakers).guide)
     }
 

@@ -137,8 +137,11 @@
     <string name="guide_cohere_limit">Sperimentale. Se le lingue si alternano può saltare intere frasi.</string>
     <string name="guide_cohere_time">1 minuto di audio in circa 45 secondi su un telefono economico.</string>
     <string name="guide_tiny">Rende meglio con italiano e inglese, anche se si alternano.</string>
-    <string name="guide_tiny_brief">Per italiano e inglese. Sperimentale.</string>
+    <string name="guide_tiny_brief">Dal team di Telegram, per italiano e inglese. Sperimentale.</string>
     <string name="guide_tiny_limit">Sperimentale. Conosce solo italiano, inglese, spagnolo e portoghese. Nelle riunioni può saltare delle frasi.</string>
+    <string name="guide_tiny_detail_limit">Conosce solo italiano, inglese, spagnolo e portoghese. Nelle riunioni può saltare delle frasi.</string>
+    <string name="guide_tiny_note">Lavora sul telefono: l’audio non va a Telegram.</string>
+    <string name="model_new">Novità</string>
     <string name="guide_tiny_time">1 minuto di audio in circa 12 secondi su un telefono economico.</string>
     <string name="guide_time_here">1 minuto di audio in circa %1$s su questo telefono.</string>
     <string name="model_download">Scarica</string>

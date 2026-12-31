@@ -60,7 +60,7 @@ internal fun NotebookModels(models: List<Model>, packs: Map<String, PackStorage>
         if (missing.isNotEmpty()) item(key = "missing") {
             SettingsGroup(stringResource(R.string.models_to_download), free?.let { stringResource(R.string.models_free, Formatter.formatShortFileSize(context, it)) }) {
                 highlighted?.let { RecommendedModel(it, packs[it.id], paces[it.id], enabled, { download(it) }, { install(it) }) { remove(it) } }
-                (missing - setOfNotNull(highlighted)).forEachIndexed { index, model ->
+                (missing - setOfNotNull(highlighted)).newestFirst(BuildConfig.VERSION_CODE).forEachIndexed { index, model ->
                     if (index > 0) SettingsRule()
                     key(model.id) { MissingModel(model, packs[model.id], paces[model.id], enabled, { download(model) }, { install(model) }) { remove(model) } }
                 }
@@ -120,7 +120,8 @@ private fun RecommendedModel(model: Model, pack: PackStorage?, pace: Transcripti
 @Composable
 internal fun MissingModel(model: Model, pack: PackStorage?, pace: TranscriptionPace?, enabled: Boolean, download: () -> Unit, install: () -> Unit, remove: () -> Unit) {
     val stored = pack?.hasFiles == true
-    ModelRow(model.rowTitle(), model.bytes, packStatus(pack) ?: stringResource(model.guide?.brief ?: R.string.speaker_brief), startOpen = stored) {
+    ModelRow(model.rowTitle(), model.bytes, packStatus(pack) ?: stringResource(model.guide?.brief ?: R.string.speaker_brief), startOpen = stored,
+        new = model.isNew(BuildConfig.VERSION_CODE)) {
         ModelDetails(enabled, download, menu = { ModelMenu(enabled, install = install, remove = remove.takeIf { stored }) }) { GuideText(model, pace) }
     }
 }
@@ -142,11 +143,13 @@ private fun GuideText(model: Model, pace: TranscriptionPace?, @StringRes limit: 
     Text(stringResource(limit ?: guide.detailLimit), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
     Text(if (measured == null) stringResource(guide.time) else stringResource(R.string.guide_time_here, notebookTime(measured)),
         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+    guide.detailNote?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
 }
 
 /** One model in two lines. With [details] a tap opens it in place; the rows above never move. */
 @Composable
-internal fun ModelRow(title: String, bytes: Long?, brief: String, startOpen: Boolean = false, menu: (@Composable () -> Unit)? = null, details: (@Composable () -> Unit)? = null) {
+internal fun ModelRow(title: String, bytes: Long?, brief: String, startOpen: Boolean = false, new: Boolean = false, menu: (@Composable () -> Unit)? = null,
+    details: (@Composable () -> Unit)? = null) {
     var choice by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val open = choice ?: startOpen
     Column(Modifier.fillMaxWidth()) {
@@ -154,7 +157,7 @@ internal fun ModelRow(title: String, bytes: Long?, brief: String, startOpen: Boo
             onClickLabel = stringResource(if (open) R.string.model_hide_details else R.string.model_show_details)) { choice = !open })
             .heightIn(min = 64.dp).padding(start = 16.dp, end = if (menu == null) 16.dp else 4.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (menu == null) 12.dp else 0.dp)) {
-            ModelSummary(title, bytes, brief, Modifier.weight(1f))
+            ModelSummary(title, bytes, brief, Modifier.weight(1f), new)
             menu?.invoke()
             if (details != null) CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
                 NotebookIcon(if (open) Glyph.Up else Glyph.Down, Modifier.size(20.dp))
@@ -166,11 +169,15 @@ internal fun ModelRow(title: String, bytes: Long?, brief: String, startOpen: Boo
 }
 
 @Composable
-private fun ModelSummary(title: String, bytes: Long?, brief: String?, modifier: Modifier = Modifier) {
+private fun ModelSummary(title: String, bytes: Long?, brief: String?, modifier: Modifier = Modifier, new: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     Column(modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(title, Modifier.weight(1f).alignByBaseline(), style = MaterialTheme.typography.titleMedium)
+            // Wraps under the name when large text leaves no room beside it.
+            FlowRow(Modifier.weight(1f).alignByBaseline(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title, Modifier.alignByBaseline(), style = MaterialTheme.typography.titleMedium)
+                if (new) Text(stringResource(R.string.model_new), Modifier.alignByBaseline(), style = MaterialTheme.typography.titleSmall, color = colors.primary)
+            }
             if (bytes != null) Text(Formatter.formatShortFileSize(LocalContext.current, bytes), Modifier.alignByBaseline(), fontFamily = plexMono,
                 fontWeight = FontWeight.Medium, fontSize = 14.sp, color = colors.onSurfaceVariant)
         }
