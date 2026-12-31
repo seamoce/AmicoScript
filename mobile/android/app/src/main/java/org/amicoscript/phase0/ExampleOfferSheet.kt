@@ -79,7 +79,7 @@ internal fun ExampleOfferSheet(italianAudio: Boolean, presentation: ExampleOffer
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
                 Text(stringResource(R.string.example_offer_title), Modifier.semantics { heading() },
                     style = MaterialTheme.typography.headlineSmall)
-                Text(stringResource(if (italianAudio) R.string.example_offer_interview else R.string.example_offer_call),
+                Text(stringResource(if (italianAudio) R.string.example_offer_scene else R.string.example_offer_call),
                     Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyLarge)
                 Text(stringResource(R.string.example_offer_offline), Modifier.padding(top = 6.dp),
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)

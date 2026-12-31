@@ -99,7 +99,7 @@
     <string name="example_run">Example</string>
     <string name="example_offer_title">Would you like an example to try?</string>
     <string name="example_offer_call">It’s a short phone call with a transcript. Listen, tap a line, and see who’s speaking, even without a model.</string>
-    <string name="example_offer_interview">It’s a short interview with a transcript. Listen, tap a line, and see who’s speaking, even without a model.</string>
+    <string name="example_offer_scene">It’s a short scene from a play with a transcript. Listen, tap a line, and see who’s speaking, even without a model.</string>
     <string name="example_offer_offline">It’s already in the app. No download needed. You can delete it anytime.</string>
     <string name="example_offer_add">Add the example</string>
     <string name="example_offer_adding">Preparing the example…</string>

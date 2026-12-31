@@ -96,7 +96,7 @@
     <string name="version_item">%1$d · %2$s · %3$s</string>
     <string name="example_run">Esempio</string>
     <string name="example_offer_title">Vuoi un esempio da provare?</string>
-    <string name="example_offer_interview">È una breve intervista già trascritta. Puoi ascoltarla, toccare le righe e vedere chi parla, anche senza un modello.</string>
+    <string name="example_offer_scene">È una breve scena di teatro già trascritta. Puoi ascoltarla, toccare le righe e vedere chi parla, anche senza un modello.</string>
     <string name="example_offer_call">È una breve telefonata già trascritta. Puoi ascoltarla, toccare le righe e vedere chi parla, anche senza un modello.</string>
     <string name="example_offer_offline">È già nell’app, non scarichi niente. Puoi eliminarla quando vuoi.</string>
     <string name="example_offer_add">Aggiungi l’esempio</string>

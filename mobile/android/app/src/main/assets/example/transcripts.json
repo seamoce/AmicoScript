@@ -859,519 +859,500 @@
   ]
  },
  "it": {
-  "title": "Esempio: Federico Zampaglione",
-  "audio": "interview-it.m4a",
-  "duration": 42.721,
+  "title": "Esempio: La locandiera",
+  "audio": "scene-it.m4a",
+  "duration": 40.5,
   "credit": {
-   "author": "Kaspo, Luca Landucci",
-   "source": "https://commons.wikimedia.org/wiki/File:Intervista_a_Federico_Zampaglione.webm",
-   "license": "CC BY-SA 4.0",
-   "licenseLink": "https://creativecommons.org/licenses/by-sa/4.0/",
-   "notice": "Estratto con volume modificato. La trascrizione dell’estratto è distribuita con la stessa licenza."
+   "author": "Carlo Goldoni. Voci di LibriVox: Dolcinea, Filippo Gioachin",
+   "source": "https://archive.org/details/la_locandiera_1109_librivox",
+   "license": "CC0 1.0",
+   "licenseLink": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "notice": "La locandiera, atto primo. Estratto con volume modificato."
   },
   "speakers": {
-   "c32f96ac-34ee-44c5-b152-2bda5525e5bc": "Luca Landucci",
-   "170209d5-5ba7-478f-997d-9b0fd282b708": "Federico Zampaglione"
+   "c6e15fb5-f3b6-4ab9-b1c0-c83f4b8e7454": "Mirandolina",
+   "590a2403-d241-4893-8b63-4dd452e68929": "Cavaliere"
   },
   "lines": [
    {
-    "speaker": "c32f96ac-34ee-44c5-b152-2bda5525e5bc",
+    "speaker": "c6e15fb5-f3b6-4ab9-b1c0-c83f4b8e7454",
     "words": [
      {
-      "word": "Allora,",
+      "word": "Ma",
       "start": 0.0,
-      "end": 0.88
+      "end": 0.84
      },
      {
-      "word": "immagino",
-      "start": 0.88,
-      "end": 1.38
+      "word": "ho",
+      "start": 0.84,
+      "end": 1.32
      },
      {
-      "word": "che",
-      "start": 1.38,
-      "end": 1.54
-     },
-     {
-      "word": "ti",
-      "start": 1.54,
-      "end": 1.88
-     },
-     {
-      "word": "capita",
-      "start": 1.88,
-      "end": 2.22
-     },
-     {
-      "word": "anche",
-      "start": 2.22,
-      "end": 2.64
-     },
-     {
-      "word": "di",
-      "start": 2.64,
-      "end": 2.94
-     },
-     {
-      "word": "leggere",
-      "start": 2.94,
-      "end": 3.34
+      "word": "avuto",
+      "start": 1.32,
+      "end": 1.68
      },
      {
       "word": "delle",
-      "start": 3.34,
-      "end": 3.54
+      "start": 1.68,
+      "end": 1.96
      },
      {
-      "word": "pagine",
-      "start": 3.54,
-      "end": 3.92
+      "word": "buone",
+      "start": 1.96,
+      "end": 2.44
      },
      {
-      "word": "su",
-      "start": 3.92,
-      "end": 4.16
+      "word": "occasioni;",
+      "start": 2.44,
+      "end": 3.14
      },
      {
-      "word": "Wikipedia",
-      "start": 4.16,
-      "end": 4.6
+      "word": "eppure",
+      "start": 3.26,
+      "end": 3.9
      },
      {
-      "word": "e",
-      "start": 4.6,
-      "end": 4.94
+      "word": "non",
+      "start": 3.9,
+      "end": 4.32
      },
      {
-      "word": "di",
-      "start": 4.94,
-      "end": 5.02
+      "word": "ho",
+      "start": 4.32,
+      "end": 4.52
      },
      {
-      "word": "imbatterti",
-      "start": 5.02,
-      "end": 5.78
+      "word": "mai",
+      "start": 4.52,
+      "end": 4.84
      },
      {
-      "word": "in",
-      "start": 5.78,
-      "end": 6.16
+      "word": "voluto",
+      "start": 4.84,
+      "end": 5.36
      },
      {
-      "word": "biografia",
-      "start": 6.16,
-      "end": 6.68
-     },
-     {
-      "word": "online.",
-      "start": 6.68,
-      "end": 7.1
+      "word": "maritarmi,",
+      "start": 5.36,
+      "end": 6.12
      }
     ],
     "id": 0,
     "start": 0.0,
-    "end": 7.1,
-    "text": "Allora, immagino che ti capita anche di leggere delle pagine su Wikipedia e di imbatterti in biografia online."
+    "end": 6.12,
+    "text": "Ma ho avuto delle buone occasioni; eppure non ho mai voluto maritarmi,"
    },
    {
-    "speaker": "c32f96ac-34ee-44c5-b152-2bda5525e5bc",
+    "speaker": "c6e15fb5-f3b6-4ab9-b1c0-c83f4b8e7454",
     "words": [
      {
-      "word": "Quanto",
-      "start": 7.1,
-      "end": 8.16
+      "word": "perché",
+      "start": 6.12,
+      "end": 6.52
      },
      {
-      "word": "pensi",
-      "start": 8.16,
-      "end": 8.6
+      "word": "stimo",
+      "start": 6.52,
+      "end": 7.22
      },
      {
-      "word": "che",
-      "start": 8.6,
-      "end": 8.72
-     },
-     {
-      "word": "l’enciclopedia",
-      "start": 8.72,
-      "end": 9.34
-     },
-     {
-      "word": "libera",
-      "start": 9.34,
-      "end": 9.88
-     },
-     {
-      "word": "e",
-      "start": 9.88,
-      "end": 10.04
-     },
-     {
-      "word": "aperta",
-      "start": 10.04,
-      "end": 10.42
-     },
-     {
-      "word": "riesca",
-      "start": 10.58,
-      "end": 10.84
-     },
-     {
-      "word": "a",
-      "start": 10.84,
-      "end": 11.08
-     },
-     {
-      "word": "restituire",
-      "start": 11.08,
-      "end": 11.66
-     },
-     {
-      "word": "l’anima",
-      "start": 11.66,
-      "end": 12.14
-     },
-     {
-      "word": "e",
-      "start": 12.14,
-      "end": 12.22
+      "word": "infinitamente",
+      "start": 7.22,
+      "end": 8.42
      },
      {
       "word": "la",
-      "start": 12.22,
-      "end": 12.3
+      "start": 8.42,
+      "end": 8.68
      },
      {
-      "word": "complessità",
-      "start": 12.3,
-      "end": 12.9
+      "word": "mia",
+      "start": 8.68,
+      "end": 9.28
      },
      {
-      "word": "di",
-      "start": 12.9,
-      "end": 13.04
-     },
-     {
-      "word": "un",
-      "start": 13.04,
-      "end": 13.14
-     },
-     {
-      "word": "artista",
-      "start": 13.14,
-      "end": 13.76
+      "word": "libertà.",
+      "start": 9.28,
+      "end": 10.5
      }
     ],
     "id": 1,
-    "start": 7.1,
-    "end": 13.76,
-    "text": "Quanto pensi che l’enciclopedia libera e aperta riesca a restituire l’anima e la complessità di un artista"
+    "start": 6.12,
+    "end": 10.5,
+    "text": "perché stimo infinitamente la mia libertà."
    },
    {
-    "speaker": "c32f96ac-34ee-44c5-b152-2bda5525e5bc",
+    "speaker": "590a2403-d241-4893-8b63-4dd452e68929",
     "words": [
      {
-      "word": "e",
-      "start": 13.76,
-      "end": 14.28
+      "word": "Oh",
+      "start": 10.82,
+      "end": 11.24
      },
      {
-      "word": "quanto",
-      "start": 14.28,
-      "end": 14.66
+      "word": "sì,",
+      "start": 11.24,
+      "end": 11.52
      },
      {
-      "word": "invece",
-      "start": 14.66,
-      "end": 15.1
+      "word": "la",
+      "start": 11.86,
+      "end": 12.08
      },
      {
-      "word": "rischia",
-      "start": 15.1,
-      "end": 15.76
+      "word": "libertà",
+      "start": 12.08,
+      "end": 12.64
      },
      {
-      "word": "di",
-      "start": 15.76,
-      "end": 15.88
+      "word": "è",
+      "start": 12.64,
+      "end": 12.86
      },
      {
-      "word": "cristallizzare",
-      "start": 15.88,
-      "end": 16.78
+      "word": "un",
+      "start": 12.86,
+      "end": 12.96
      },
      {
-      "word": "una",
-      "start": 16.78,
-      "end": 17.04
+      "word": "gran",
+      "start": 12.96,
+      "end": 13.16
      },
      {
-      "word": "fredda",
-      "start": 17.04,
-      "end": 17.76
-     },
-     {
-      "word": "sequenza",
-      "start": 17.76,
-      "end": 18.22
-     },
-     {
-      "word": "di",
-      "start": 18.22,
-      "end": 18.38
-     },
-     {
-      "word": "dati",
-      "start": 18.38,
-      "end": 18.86
-     },
-     {
-      "word": "e",
-      "start": 18.86,
-      "end": 19.1
-     },
-     {
-      "word": "di",
-      "start": 19.1,
-      "end": 19.28
-     },
-     {
-      "word": "date?",
-      "start": 19.28,
-      "end": 19.78
+      "word": "tesoro.",
+      "start": 13.16,
+      "end": 13.74
      }
     ],
     "id": 2,
-    "start": 13.76,
-    "end": 19.78,
-    "text": "e quanto invece rischia di cristallizzare una fredda sequenza di dati e di date?"
+    "start": 10.82,
+    "end": 13.74,
+    "text": "Oh sì, la libertà è un gran tesoro."
    },
    {
-    "speaker": "170209d5-5ba7-478f-997d-9b0fd282b708",
+    "speaker": "c6e15fb5-f3b6-4ab9-b1c0-c83f4b8e7454",
     "words": [
      {
-      "word": "Beh,",
-      "start": 21.46,
-      "end": 22.1
+      "word": "E",
+      "start": 13.92,
+      "end": 14.56
      },
      {
-      "word": "che",
-      "start": 22.96,
-      "end": 23.1
-     },
-     {
-      "word": "dire,",
-      "start": 23.1,
-      "end": 23.5
-     },
-     {
-      "word": "chiaro",
-      "start": 23.98,
-      "end": 24.46
-     },
-     {
-      "word": "che",
-      "start": 24.46,
-      "end": 24.58
+      "word": "tanti",
+      "start": 14.56,
+      "end": 15.1
      },
      {
       "word": "la",
-      "start": 24.58,
-      "end": 24.72
+      "start": 15.1,
+      "end": 15.24
      },
      {
-      "word": "biografia",
-      "start": 24.72,
-      "end": 25.6
+      "word": "perdono",
+      "start": 15.24,
+      "end": 15.78
      },
      {
-      "word": "ti",
-      "start": 25.6,
-      "end": 26.74
-     },
-     {
-      "word": "parla",
-      "start": 26.74,
-      "end": 27.84
-     },
-     {
-      "word": "di",
-      "start": 27.84,
-      "end": 28.04
-     },
-     {
-      "word": "date,",
-      "start": 28.04,
-      "end": 28.42
-     },
-     {
-      "word": "ti",
-      "start": 28.6,
-      "end": 28.62
-     },
-     {
-      "word": "parla",
-      "start": 28.62,
-      "end": 28.94
-     },
-     {
-      "word": "di",
-      "start": 28.94,
-      "end": 29.18
-     },
-     {
-      "word": "eventi",
-      "start": 29.18,
-      "end": 29.84
-     },
-     {
-      "word": "ben",
-      "start": 29.84,
-      "end": 30.1
-     },
-     {
-      "word": "precisi.",
-      "start": 30.1,
-      "end": 30.9
+      "word": "scioccamente.",
+      "start": 15.78,
+      "end": 16.16
      }
     ],
     "id": 3,
-    "start": 21.46,
-    "end": 30.9,
-    "text": "Beh, che dire, chiaro che la biografia ti parla di date, ti parla di eventi ben precisi."
+    "start": 13.92,
+    "end": 16.16,
+    "text": "E tanti la perdono scioccamente."
    },
    {
-    "speaker": "170209d5-5ba7-478f-997d-9b0fd282b708",
+    "speaker": "590a2403-d241-4893-8b63-4dd452e68929",
     "words": [
      {
-      "word": "Ovviamente",
-      "start": 30.9,
-      "end": 31.82
+      "word": "So",
+      "start": 17.14,
+      "end": 17.42
      },
      {
-      "word": "non",
-      "start": 31.82,
-      "end": 32.1
+      "word": "io",
+      "start": 17.42,
+      "end": 17.64
      },
      {
-      "word": "può",
-      "start": 32.1,
-      "end": 32.36
+      "word": "ben",
+      "start": 17.64,
+      "end": 17.88
      },
      {
-      "word": "raccontare",
-      "start": 32.36,
-      "end": 33.42
-     },
-     {
-      "word": "tutta",
-      "start": 33.42,
-      "end": 34.26
-     },
-     {
-      "word": "la",
-      "start": 34.26,
-      "end": 34.38
-     },
-     {
-      "word": "vita,",
-      "start": 34.38,
-      "end": 34.66
-     },
-     {
-      "word": "tutte",
-      "start": 34.76,
-      "end": 35.0
-     },
-     {
-      "word": "le",
-      "start": 35.0,
-      "end": 35.16
-     },
-     {
-      "word": "emozioni,",
-      "start": 35.16,
-      "end": 35.86
-     }
-    ],
-    "id": 4,
-    "start": 30.9,
-    "end": 35.86,
-    "text": "Ovviamente non può raccontare tutta la vita, tutte le emozioni,"
-   },
-   {
-    "speaker": "170209d5-5ba7-478f-997d-9b0fd282b708",
-    "words": [
-     {
-      "word": "tutte",
-      "start": 35.98,
-      "end": 36.18
-     },
-     {
-      "word": "le",
-      "start": 36.18,
-      "end": 36.32
-     },
-     {
-      "word": "sofferenze,",
-      "start": 36.32,
-      "end": 37.18
-     },
-     {
-      "word": "tutte",
-      "start": 37.34,
-      "end": 37.56
-     },
-     {
-      "word": "le",
-      "start": 37.56,
-      "end": 38.32
-     },
-     {
-      "word": "gioie",
-      "start": 38.32,
-      "end": 38.78
+      "word": "quel",
+      "start": 17.88,
+      "end": 18.14
      },
      {
       "word": "che",
-      "start": 38.78,
-      "end": 39.0
+      "start": 18.14,
+      "end": 18.28
      },
      {
-      "word": "poi",
-      "start": 39.0,
-      "end": 39.32
+      "word": "faccio.",
+      "start": 18.28,
+      "end": 18.8
      },
      {
-      "word": "ci",
-      "start": 39.32,
-      "end": 39.98
+      "word": "Alla",
+      "start": 19.14,
+      "end": 19.42
      },
      {
-      "word": "sono",
-      "start": 39.98,
-      "end": 40.36
+      "word": "larga.",
+      "start": 19.42,
+      "end": 19.88
+     }
+    ],
+    "id": 4,
+    "start": 17.14,
+    "end": 19.88,
+    "text": "So io ben quel che faccio. Alla larga."
+   },
+   {
+    "speaker": "c6e15fb5-f3b6-4ab9-b1c0-c83f4b8e7454",
+    "words": [
+     {
+      "word": "Ha",
+      "start": 20.66,
+      "end": 20.9
      },
      {
-      "word": "dentro",
-      "start": 40.36,
-      "end": 40.94
+      "word": "moglie,",
+      "start": 20.9,
+      "end": 21.28
      },
      {
-      "word": "quelle",
-      "start": 40.94,
-      "end": 41.94
+      "word": "vostra",
+      "start": 21.6,
+      "end": 22.0
      },
      {
-      "word": "cose.",
-      "start": 41.94,
-      "end": 42.24
+      "word": "signoria",
+      "start": 22.0,
+      "end": 22.66
+     },
+     {
+      "word": "illustrissima?",
+      "start": 22.66,
+      "end": 23.04
      }
     ],
     "id": 5,
-    "start": 35.98,
-    "end": 42.24,
-    "text": "tutte le sofferenze, tutte le gioie che poi ci sono dentro quelle cose."
+    "start": 20.66,
+    "end": 23.04,
+    "text": "Ha moglie, vostra signoria illustrissima?"
+   },
+   {
+    "speaker": "590a2403-d241-4893-8b63-4dd452e68929",
+    "words": [
+     {
+      "word": "Il",
+      "start": 24.08,
+      "end": 24.48
+     },
+     {
+      "word": "cielo",
+      "start": 24.48,
+      "end": 24.82
+     },
+     {
+      "word": "me",
+      "start": 24.82,
+      "end": 24.96
+     },
+     {
+      "word": "ne",
+      "start": 24.96,
+      "end": 25.06
+     },
+     {
+      "word": "liberi.",
+      "start": 25.06,
+      "end": 25.5
+     },
+     {
+      "word": "Non",
+      "start": 25.72,
+      "end": 25.98
+     },
+     {
+      "word": "voglio",
+      "start": 25.98,
+      "end": 26.5
+     },
+     {
+      "word": "donne.",
+      "start": 26.5,
+      "end": 26.9
+     }
+    ],
+    "id": 6,
+    "start": 24.08,
+    "end": 26.9,
+    "text": "Il cielo me ne liberi. Non voglio donne."
+   },
+   {
+    "speaker": "c6e15fb5-f3b6-4ab9-b1c0-c83f4b8e7454",
+    "words": [
+     {
+      "word": "Bravissimo.",
+      "start": 26.9,
+      "end": 28.1
+     },
+     {
+      "word": "Si",
+      "start": 28.54,
+      "end": 28.84
+     },
+     {
+      "word": "conservi",
+      "start": 28.84,
+      "end": 29.5
+     },
+     {
+      "word": "sempre",
+      "start": 29.5,
+      "end": 30.04
+     },
+     {
+      "word": "così.",
+      "start": 30.04,
+      "end": 30.56
+     }
+    ],
+    "id": 7,
+    "start": 26.9,
+    "end": 30.56,
+    "text": "Bravissimo. Si conservi sempre così."
+   },
+   {
+    "speaker": "c6e15fb5-f3b6-4ab9-b1c0-c83f4b8e7454",
+    "words": [
+     {
+      "word": "Le",
+      "start": 31.0,
+      "end": 31.42
+     },
+     {
+      "word": "donne,",
+      "start": 31.42,
+      "end": 31.7
+     },
+     {
+      "word": "signore...",
+      "start": 31.88,
+      "end": 32.28
+     },
+     {
+      "word": "Basta,",
+      "start": 32.84,
+      "end": 33.52
+     },
+     {
+      "word": "a",
+      "start": 33.84,
+      "end": 34.1
+     },
+     {
+      "word": "me",
+      "start": 34.1,
+      "end": 34.3
+     },
+     {
+      "word": "non",
+      "start": 34.3,
+      "end": 34.44
+     },
+     {
+      "word": "tocca",
+      "start": 34.44,
+      "end": 34.92
+     },
+     {
+      "word": "dirne",
+      "start": 34.92,
+      "end": 35.34
+     },
+     {
+      "word": "male.",
+      "start": 35.34,
+      "end": 35.64
+     }
+    ],
+    "id": 8,
+    "start": 31.0,
+    "end": 35.64,
+    "text": "Le donne, signore... Basta, a me non tocca dirne male."
+   },
+   {
+    "speaker": "590a2403-d241-4893-8b63-4dd452e68929",
+    "words": [
+     {
+      "word": "Voi",
+      "start": 36.74,
+      "end": 37.02
+     },
+     {
+      "word": "siete",
+      "start": 37.02,
+      "end": 37.26
+     },
+     {
+      "word": "peraltro",
+      "start": 37.26,
+      "end": 37.76
+     },
+     {
+      "word": "la",
+      "start": 37.76,
+      "end": 37.96
+     },
+     {
+      "word": "prima",
+      "start": 37.96,
+      "end": 38.32
+     },
+     {
+      "word": "donna",
+      "start": 38.32,
+      "end": 38.84
+     },
+     {
+      "word": "che",
+      "start": 38.84,
+      "end": 39.08
+     },
+     {
+      "word": "io",
+      "start": 39.08,
+      "end": 39.2
+     },
+     {
+      "word": "senta",
+      "start": 39.2,
+      "end": 39.46
+     },
+     {
+      "word": "parlare",
+      "start": 39.46,
+      "end": 39.86
+     },
+     {
+      "word": "così.",
+      "start": 39.86,
+      "end": 40.18
+     }
+    ],
+    "id": 9,
+    "start": 36.74,
+    "end": 40.18,
+    "text": "Voi siete peraltro la prima donna che io senta parlare così."
    }
   ]
  }
