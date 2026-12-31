@@ -98,13 +98,16 @@ class QueueUiTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { it.setContent { MaterialTheme(notebookLight, typography = notebookType) { Surface {
                 list = rememberLazyListState(initialFirstVisibleItemIndex = 25)
-                val work = cancelable.value?.let { free -> ReaderWork("Invented step 2 of 5", null, free) { asked += "cancel"; cancelable.value = false } }
+                val work = cancelable.value?.let { free -> ReaderWork("Invented step 2 of 5", .4f, free, SummaryKind.Points) { asked += "cancel"; cancelable.value = false } }
                 ReaderSummary(ReaderNoteActions(ReaderNotes(summaries = mapOf(SummaryKind.Points to SummaryNotes(points, partial = false))), {}, true, null, {}, null, {}, null, {}, {}, {}, work),
                     SummaryKind.Points, {}, list, enabled = work == null) { }
             } } } }
             instrumentation.waitForIdleSync()
             scenario.onActivity { cancelable.value = true }
-            press(await(R.string.cancel))
+            val again = context.getString(R.string.summary_again, context.getString(R.string.summary_points))
+            val free = await(R.string.cancel)
+            assertNotNull(find(instrumentation.uiAutomation.rootInActiveWindow) { it.text?.toString() == again })
+            press(free)
             await(R.string.cancel) { off(it) }
             assertEquals(listOf("cancel"), asked)
             scenario.onActivity { assertEquals(0, list.firstVisibleItemIndex) }

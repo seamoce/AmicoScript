@@ -80,6 +80,8 @@ class ReaderNotesTest {
             instrumentation.runOnMainSync { app.visible = true; generation.generate(run, 0, SummaryKind.Points) }
             withTimeout(5_000) { entered.await() }
             assertEquals(app.getString(R.string.summary_pass, 1, 2), app.operation.value?.message)
+            assertEquals(.5f, app.operation.value?.fraction)
+            assertEquals(SummaryKind.Points, generation.writing)
             instrumentation.runOnMainSync(generation::cancel)
             withTimeout(5_000) { app.operation.first { it == null } }
             assertEquals(saved, app.journal.readerNotes(run.id).summaries)

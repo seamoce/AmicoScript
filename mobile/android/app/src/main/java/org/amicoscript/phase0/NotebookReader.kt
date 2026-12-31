@@ -434,7 +434,7 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                                 }
                                 if (voicesToConfirm != null) item(key = "voices") { ReaderVoicesChip(voicesToConfirm, enabled, ::review) }
                                 if (notice != null) item(key = "notice") { ReaderInviteCard(notice, enabled, Modifier.animateItem().padding(vertical = 8.dp)) }
-                                if (titleWork != null) item(key = "title-work") { ReaderWorkCard(titleWork, Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) }
+                                if (titleWork != null) item(key = "title-work") { ReaderWorkCard(titleWork, title = null, Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) }
                                 if (title != null) item(key = "suggested-title") {
                                     Box(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
                                         SuggestedTitleCard(title, enabled, { noteActions.acceptTitle(title) }, { noteActions.editTitle(title) }, noteActions.dismissTitle)

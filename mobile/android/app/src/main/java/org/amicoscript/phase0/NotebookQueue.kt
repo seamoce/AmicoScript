@@ -88,7 +88,7 @@ internal fun WorkProgress(work: TranscriptionStatus.Current, modifier: Modifier 
 
 /** A null [fraction] is not known: a piece of the bar runs along it, or stays in the middle when animations are off. */
 @Composable
-internal fun WorkProgress(label: String, fraction: Float?, percent: Float?, modifier: Modifier = Modifier, paused: Boolean = false) {
+internal fun WorkProgress(label: String?, fraction: Float?, percent: Float?, modifier: Modifier = Modifier, paused: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val color = if (paused) colors.tertiary else colors.primary
     val track = colors.primaryContainer
@@ -99,7 +99,7 @@ internal fun WorkProgress(label: String, fraction: Float?, percent: Float?, modi
     val run = if (fraction == null && !still) rememberInfiniteTransition(label = "unknown").animateFloat(-RUNNING_PIECE, 1f,
         infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "piece") else null
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (label != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(label, Modifier.weight(1f).alignByBaseline(), color = color, style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             percent?.let {

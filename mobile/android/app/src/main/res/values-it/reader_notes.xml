@@ -9,8 +9,8 @@
     <string name="reader_model_source">Apri la fonte del modello</string>
     <string name="reader_model_install">Installa da File</string>
     <string name="reader_model_download_failed">Controlla la connessione e riprova: riparte da dov’era.</string>
-    <string name="reader_model_copying">Copio e verifico il modello di lettura…</string>
-    <string name="reader_model_testing">Verifico il funzionamento del modello su questo telefono…</string>
+    <string name="reader_model_copying">Copio il modello</string>
+    <string name="reader_model_testing">Provo il modello su questo telefono</string>
     <string name="reader_model_failed">Non è stato possibile preparare il modello di lettura su questo telefono.</string>
     <string name="reader_model_wrong_file">Il file non corrisponde a Gemma 4 E2B. Scegli il file esatto o tocca Scarica.</string>
     <string name="reader_model_space">Libera spazio e riprova a installare il modello.</string>
@@ -23,9 +23,10 @@
     <string name="summary_generate">Genera riassunto</string>
     <string name="summary_regenerate">Rigenera</string>
     <string name="summary_read">Leggi riassunto</string>
-    <string name="reader_canceling">Interrompo e libero il modello…</string>
-    <string name="summary_preparing">Preparo il modello per il riassunto…</string>
-    <string name="summary_pass">Leggo la sezione %1$d di %2$d…</string>
+    <string name="reader_canceling">Annullo</string>
+    <string name="summary_preparing">Preparo il modello</string>
+    <string name="summary_pass">Leggo la sezione %1$d di %2$d</string>
+    <string name="summary_again">Rifaccio “%1$s”</string>
     <string name="summary_partial">Il riassunto non copre alcuni passaggi.</string>
     <string name="summary_declined">Il modello sul dispositivo si è rifiutato di riassumere questa trascrizione.</string>
     <string name="summary_excerpt">Estratto dalla trascrizione · %1$s</string>
@@ -35,7 +36,7 @@
     <string name="reader_generation_timeout">Il modello sul dispositivo ha impiegato troppo tempo. Puoi riprovare.</string>
     <string name="title_suggest">Suggerisci un titolo</string>
     <string name="title_suggested">Titolo suggerito</string>
-    <string name="title_generating">Cerco un titolo su questo telefono…</string>
+    <string name="title_generating">Cerco un titolo</string>
     <string name="title_generation_failed">Nessun suggerimento utilizzabile. Il titolo attuale è rimasto invariato.</string>
     <string name="title_suggestion_use">Usa questo titolo</string>
     <string name="title_suggestion_edit">Cambia</string>

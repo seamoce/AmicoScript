@@ -9,8 +9,8 @@
     <string name="reader_model_source">Open model source</string>
     <string name="reader_model_install">Install from Files</string>
     <string name="reader_model_download_failed">Check your connection and try again: it continues where it stopped.</string>
-    <string name="reader_model_copying">Copying and verifying the reader model…</string>
-    <string name="reader_model_testing">Testing the reader model on this phone…</string>
+    <string name="reader_model_copying">Copying the model</string>
+    <string name="reader_model_testing">Trying the model on this phone</string>
     <string name="reader_model_failed">Could not prepare the reader model on this phone.</string>
     <string name="reader_model_wrong_file">This file does not match Gemma 4 E2B. Choose the exact model file or tap Download.</string>
     <string name="reader_model_space">Free up storage, then try installing the model again.</string>
@@ -23,9 +23,10 @@
     <string name="summary_generate">Generate summary</string>
     <string name="summary_regenerate">Regenerate</string>
     <string name="summary_read">Read summary</string>
-    <string name="reader_canceling">Canceling and releasing the model…</string>
-    <string name="summary_preparing">Preparing the summary model…</string>
-    <string name="summary_pass">Reading section %1$d of %2$d…</string>
+    <string name="reader_canceling">Canceling</string>
+    <string name="summary_preparing">Preparing the model</string>
+    <string name="summary_pass">Reading section %1$d of %2$d</string>
+    <string name="summary_again">Redoing “%1$s”</string>
     <string name="summary_partial">Some passages are not covered by this summary.</string>
     <string name="summary_declined">The on-device model declined to summarize this transcript.</string>
     <string name="summary_excerpt">Transcript excerpt · %1$s</string>
@@ -35,7 +36,7 @@
     <string name="reader_generation_timeout">The on-device model took too long. You can try again.</string>
     <string name="title_suggest">Suggest a title</string>
     <string name="title_suggested">Suggested title</string>
-    <string name="title_generating">Looking for a title on this phone…</string>
+    <string name="title_generating">Looking for a title</string>
     <string name="title_generation_failed">No usable title was suggested. The current title was kept.</string>
     <string name="title_suggestion_use">Use this title</string>
     <string name="title_suggestion_edit">Change</string>

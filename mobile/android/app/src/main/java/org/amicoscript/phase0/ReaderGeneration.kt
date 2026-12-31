@@ -4,6 +4,9 @@ import android.app.ActivityManager
 import android.content.ContentResolver
 import android.icu.text.MessageFormat
 import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
@@ -226,6 +229,9 @@ internal class ReaderGeneration(
     }
 ) {
     private var active: Job? = null // main thread only
+    /** The kind of the summary under way, or of the last one. */
+    var writing by mutableStateOf<SummaryKind?>(null)
+        private set
 
     fun cancel() {
         val job = active ?: return
@@ -243,7 +249,7 @@ internal class ReaderGeneration(
 
     /** Writes this [summary], or suggests a title when there is none. */
     fun generate(run: Run, edit: Long, summary: SummaryKind?) = start(if (summary != null) READER_SUMMARY else READER_TITLE, if (summary != null) R.string.summary_preparing else R.string.title_generating,
-        if (summary != null) R.string.reader_generation_failed else R.string.title_generation_failed) { id ->
+        if (summary != null) R.string.reader_generation_failed else R.string.title_generation_failed, summary) { id ->
         check(app.journal.run(run.id)?.done == true && app.journal.readerNotes(run.id).edit == edit)
         if (summary == null) check(app.clips.get(run.clip)?.title == null)
         val lines = app.journal.lines(run.id)
@@ -251,7 +257,7 @@ internal class ReaderGeneration(
             try {
                 val saved = app.journal.readerNotes(run.id).summaries[SummaryKind.Minutes]
                 val made = withTimeoutOrNull(30 * 60_000L) {
-                    summarize(summary, lines, saved) { pass, total -> app.update(id, app.getString(R.string.summary_pass, pass, total)) }
+                    summarize(summary, lines, saved) { pass, total -> app.update(id, app.getString(R.string.summary_pass, pass, total), (pass.toFloat() / total).takeIf { total > 1 }) }
                 } ?: throw ReaderGenerationError(R.string.reader_generation_timeout)
                 currentCoroutineContext().ensureActive()
                 check(app.journal.saveSummaries(run.id, edit, made))
@@ -268,13 +274,14 @@ internal class ReaderGeneration(
         }
     }
 
-    private fun start(kind: String, label: Int, failure: Int, work: suspend (String) -> Unit) {
+    private fun start(kind: String, label: Int, failure: Int, summary: SummaryKind? = null, work: suspend (String) -> Unit) {
         if (kind in readerWriting && !app.visible) return
         val id = app.claim(kind, app.getString(label)) ?: run {
             // Two large models do not fit in memory together.
             if (app.transcription.value != null) app.notice(NoticeKind.Info, R.string.backup_busy)
             return
         }
+        writing = summary
         active = app.main.launch(start = CoroutineStart.UNDISPATCHED) {
             try { withContext(Dispatchers.IO) { work(id) } }
             catch (cancelled: CancellationException) { throw cancelled }

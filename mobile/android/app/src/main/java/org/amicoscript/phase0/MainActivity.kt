@@ -345,7 +345,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val screen = navigation.screen
     val busy = navigation.busy
     val readerWork = navigation.readerWork
-    fun readerProgress(vararg kinds: String) = op?.takeIf { it.kind in kinds }?.let { ReaderWork(it.message, it.fraction, !it.pausing, app.readerGeneration::cancel) }
+    fun readerProgress(vararg kinds: String) = op?.takeIf { it.kind in kinds }?.let { ReaderWork(it.message, it.fraction, !it.pausing, app.readerGeneration.writing.takeIf { _ -> it.kind == READER_SUMMARY }, app.readerGeneration::cancel) }
     val activeMic = navigation.activeMic
     val repeatOpen = navigation.repeatOpen
     val modelsOpen = navigation.modelsOpen
@@ -816,7 +816,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 remove = { modelDialogs.removeModelID = it.id }, later = if (onboardingModels && !busy) ({ if (introduced) finishIntroduction(); leaveModels() }) else null,
                                 readerModel = if (setup && !onboardingModels) ({
                                     val copying = readerProgress(READER_INSTALL)
-                                    if (copying != null) ReaderWorkRow(copying) else ReaderModelRow(state.readerModelUnsupported, state.readerModelInstalled, state.readerModelRemovable, !busy, download = { prepareModel(READER_MODEL) }, install = { readerModelPicker.launch(arrayOf("*/*")) },
+                                    if (copying != null) ReaderWorkRow(copying, stringResource(R.string.reader_model_title)) else ReaderModelRow(state.readerModelUnsupported, state.readerModelInstalled, state.readerModelRemovable, !busy, download = { prepareModel(READER_MODEL) }, install = { readerModelPicker.launch(arrayOf("*/*")) },
                                         remove = { modelDialogs.removeReaderModel = true }, linkFailed = { app.notice(NoticeKind.Error, R.string.external_link_failed) })
                                 }) else null)
                         }

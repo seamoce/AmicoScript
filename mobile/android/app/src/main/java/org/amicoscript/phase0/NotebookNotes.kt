@@ -61,21 +61,16 @@ internal fun SuggestedTitleCard(title: String, enabled: Boolean, use: () -> Unit
     }
 }
 
-/** Work of the model that reads transcripts, shown where its result will be. */
-internal data class ReaderWork(val label: String, val fraction: Float?, val cancelable: Boolean, val cancel: () -> Unit)
+/** Work of the model that reads transcripts, shown where its result will be. [summary] is the kind being written. */
+internal data class ReaderWork(val label: String, val fraction: Float?, val cancelable: Boolean, val summary: SummaryKind? = null, val cancel: () -> Unit)
 
 @Composable
-internal fun ReaderWorkRow(work: ReaderWork) {
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        WorkProgress(work.label, work.fraction, work.fraction, Modifier.weight(1f).semantics(mergeDescendants = true) { })
-        NotebookIconButton(Glyph.Clear, R.string.cancel, work.cancelable, work.cancel)
-    }
-}
+internal fun ReaderWorkRow(work: ReaderWork, title: String?) =
+    WorkRow(title, work.label, work.fraction, work.fraction.takeIf { work.summary == null }, R.string.cancel, work.cancelable, work.cancel)
 
 @Composable
-internal fun ReaderWorkCard(work: ReaderWork, modifier: Modifier = Modifier) {
-    Card(modifier.fillMaxWidth(), shape = cardShape, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) { ReaderWorkRow(work) }
+internal fun ReaderWorkCard(work: ReaderWork, title: String?, modifier: Modifier = Modifier) {
+    Card(modifier.fillMaxWidth(), shape = cardShape, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) { ReaderWorkRow(work, title) }
 }
 
 internal val SummaryKind.title get() = when (this) {
@@ -150,7 +145,10 @@ internal fun ReaderSummary(actions: ReaderNoteActions, kind: SummaryKind?, choos
     LazyColumn(Modifier.fillMaxSize(), state = list,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (notes == null) 16.dp else 8.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        actions.work?.let { item(key = "work") { ReaderWorkCard(it) } }
+        actions.work?.let { item(key = "work") {
+            val name = stringResource(it.summary?.title ?: R.string.reader_model_title)
+            ReaderWorkCard(it, if (it.summary in saved) stringResource(R.string.summary_again, name) else name)
+        } }
         if (kind != null && notes != null) {
             item {
                 SmallDropdown(stringResource(kind.title), stringResource(R.string.summary_choose_kind), colors.primary) { close ->
