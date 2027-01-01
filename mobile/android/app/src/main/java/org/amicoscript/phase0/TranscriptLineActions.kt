@@ -16,12 +16,12 @@ internal class LineActions(val start: List<SwipeRowAction>, val end: List<SwipeR
  */
 internal fun lineActions(bookmarked: Boolean, hasNote: Boolean, voices: Int, act: (LineAction) -> Unit) = LineActions(
     start = listOf(
-        SwipeRowAction(Glyph.Edit, if (hasNote) R.string.note_edit else R.string.note_write, R.string.note) { act(LineAction.Note) },
-        SwipeRowAction(Glyph.Text, R.string.correct_line, R.string.swipe_correct) { act(LineAction.Correct) },
+        SwipeRowAction(Glyph.Note, if (hasNote) R.string.note_edit else R.string.note_write, R.string.note) { act(LineAction.Note) },
+        SwipeRowAction(Glyph.Edit, R.string.correct_line, R.string.swipe_correct) { act(LineAction.Correct) },
     ),
     end = buildList {
         if (voices > 1) add(SwipeRowAction(Glyph.Person, R.string.speaker_choose_voice, R.string.swipe_voice) { act(LineAction.Voice) })
-        if (!bookmarked) add(SwipeRowAction(Glyph.Bookmark, R.string.bookmark_add, R.string.bookmark) { act(LineAction.Bookmark) })
+        if (!bookmarked) add(SwipeRowAction(Glyph.BookmarkOutline, R.string.bookmark_add, R.string.bookmark) { act(LineAction.Bookmark) })
     },
 )
 

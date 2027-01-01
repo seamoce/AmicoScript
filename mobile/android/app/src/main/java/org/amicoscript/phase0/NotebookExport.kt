@@ -10,7 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -129,7 +128,7 @@ private fun ExportSheet(app: PhaseApp, run: Run, format: TranscriptFormat, inclu
         app.main.launch { try { action() } finally { working = false } }
     }
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+        shape = sheetShape) {
         SheetBars()
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -161,8 +160,8 @@ private fun ExportSheet(app: PhaseApp, run: Run, format: TranscriptFormat, inclu
             error?.let { Text(stringResource(it), color = colors.error) }
             Text(stringResource(R.string.export_privacy), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val button = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                Button(enabled = !working, modifier = button, colors = cobaltButton(), onClick = { work {
+                val button = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                Button(enabled = !working, modifier = Modifier.fillMaxWidth().mainButton(), colors = cobaltButton(), onClick = { work {
                     val intent = app.shareTranscript(run.id, format, includeTimes)
                     if (intent != null && runCatching { context.startActivity(intent) }.isSuccess) close() else error = R.string.share_failed
                 } }) { Text(stringResource(R.string.share)) }

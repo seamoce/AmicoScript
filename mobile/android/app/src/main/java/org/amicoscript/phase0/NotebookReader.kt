@@ -1,5 +1,6 @@
 package org.amicoscript.phase0
 
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -398,10 +398,10 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                                     SwipeActionRow(momentReveals, MaterialTheme.colorScheme.surfaceContainerLow,
                                         start = buildList {
                                             if (moment.bookmarked) add(SwipeRowAction(Glyph.Tag, R.string.bookmark_rename, R.string.rename) { naming = moment })
-                                            if (moment.hasNote) add(SwipeRowAction(Glyph.Edit, R.string.note_edit, R.string.swipe_edit_note) { editingNote = moment })
+                                            if (moment.hasNote) add(SwipeRowAction(Glyph.Note, R.string.note_edit, R.string.swipe_edit_note) { editingNote = moment })
                                         },
                                         end = if (moment.bookmarked) listOf(
-                                            SwipeRowAction(Glyph.BookmarkOutline, R.string.bookmark_remove, R.string.swipe_remove_bookmark, destructive = true) { removeBookmark(moment) },
+                                            SwipeRowAction(Glyph.Bookmark, R.string.bookmark_remove, R.string.swipe_remove_bookmark, destructive = true) { removeBookmark(moment) },
                                         ) else emptyList(),
                                         onClick = { playSource(line?.start ?: moment.at, line?.let(lines::indexOf)?.takeIf { it >= 0 }) },
                                         modifier = Modifier.clip(cardShape), enabled = enabled,
@@ -499,29 +499,29 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
         val noted = here.firstOrNull(Moment::hasNote)
         fun done(next: () -> Unit = {}) { acting = null; next() }
         MomentActionsSheet(listOfNotNull(notebookTime(line.start), speakerOf(line)).joinToString(" · "), line.text, close = { acting = null }) {
-            if (bookmarks.isEmpty()) SheetAction(Glyph.Bookmark, stringResource(R.string.bookmark_add)) {
+            if (bookmarks.isEmpty()) SheetAction(Glyph.BookmarkOutline, stringResource(R.string.bookmark_add)) {
                 done { addBookmark(line, here) }
-            } else SheetAction(Glyph.BookmarkOutline, stringResource(R.string.bookmark_remove)) {
+            } else SheetAction(Glyph.Bookmark, stringResource(R.string.bookmark_remove)) {
                 done { bookmarks.forEach { save(it.copy(bookmarked = false)) } }
             }
-            SheetAction(Glyph.Edit, stringResource(if (noted == null) R.string.note_write else R.string.note_edit)) {
+            SheetAction(Glyph.Note, stringResource(if (noted == null) R.string.note_write else R.string.note_edit)) {
                 done { editNote(line, here) }
             }
             bookmarks.firstOrNull()?.let { bookmark ->
                 SheetAction(Glyph.Tag, stringResource(R.string.bookmark_rename)) { done { naming = bookmark } }
             }
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
-            SheetAction(Glyph.Text, stringResource(R.string.correct_line)) { done { correct(line) } }
+            SheetAction(Glyph.Edit, stringResource(R.string.correct_line)) { done { correct(line) } }
             if (labels?.voices?.isNotEmpty() == true) SheetAction(Glyph.Person, stringResource(R.string.speaker_choose_voice)) { done { choosing = line.id } }
         }
     }
     moments.firstOrNull { it.id == actingMoment }?.takeIf { enabled }?.let { moment ->
         fun done(next: () -> Unit = {}) { actingMoment = null; next() }
         MomentActionsSheet(caption(moment), moment.name ?: moment.note, close = { actingMoment = null }) {
-            SheetAction(Glyph.Edit, stringResource(if (moment.hasNote) R.string.note_edit else R.string.note_write)) { done { editingNote = moment } }
+            SheetAction(Glyph.Note, stringResource(if (moment.hasNote) R.string.note_edit else R.string.note_write)) { done { editingNote = moment } }
             if (moment.bookmarked) {
                 SheetAction(Glyph.Tag, stringResource(R.string.bookmark_rename)) { done { naming = moment } }
-                SheetAction(Glyph.BookmarkOutline, stringResource(R.string.bookmark_remove)) { done { removeBookmark(moment) } }
+                SheetAction(Glyph.Bookmark, stringResource(R.string.bookmark_remove)) { done { removeBookmark(moment) } }
             }
             if (moment.hasNote) SheetAction(Glyph.Trash, stringResource(R.string.note_delete), MaterialTheme.colorScheme.error) {
                 done { save(moment.copy(note = null)) }
@@ -542,15 +542,16 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
     if (line != null && labels != null && run != null) {
         AlertDialog(onDismissRequest = { choosing = null }, title = { Text(stringResource(R.string.speaker_choose_voice)) },
             text = {
-                LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                LazyColumn(Modifier.heightIn(max = 300.dp).selectableGroup()) {
                     items(labels.voices.size) { i ->
                         val voice = labels.voices[i]
-                        TextButton(enabled = voice != labels.assignments[line.id], onClick = {
+                        val current = voice == labels.assignments[line.id]
+                        VoiceChoice(labels.displayName(context, voice), current) {
                             choosing = null
-                            scope.launch {
+                            if (!current) scope.launch {
                                 if (!app.saveSpeakers(run, labels.reassign(line, voice))) app.notice(NoticeKind.Error, R.string.speaker_save_failed)
                             }
-                        }) { Text(labels.displayName(context, voice)) }
+                        }
                     }
                 }
             }, confirmButton = { TextButton(onClick = { choosing = null; correct(line) }) { Text(stringResource(R.string.correct_line)) } },
@@ -584,7 +585,7 @@ internal fun TranscriptRow(line: Line, palette: ReadingPalette, highlight: Boole
             else -> null
         }).joinToString(", ")
     val ground by animateColorAsState(if (highlight) palette.highlight else palette.highlight.copy(alpha = 0f), tween(220), label = "line")
-    val lineShape = RoundedCornerShape(14.dp)
+    val lineShape = rowShape
     val surface = modifier.fillMaxWidth().background(ground, lineShape).clip(lineShape)
         .then(if (state.isNotEmpty()) Modifier.semantics { stateDescription = state } else Modifier)
         .then(if (play != null) Modifier.combinedClickable(onClickLabel = label,
@@ -604,13 +605,13 @@ internal fun TranscriptRow(line: Line, palette: ReadingPalette, highlight: Boole
             fontFamily = plexMono, fontSize = 14.sp, fontWeight = if (highlight) FontWeight.Bold else FontWeight.Medium)
     }
     val bookmarkIcon = @Composable {
-        if (bookmark != null) Icon(androidx.compose.ui.graphics.vector.rememberVectorPainter(Glyph.Bookmark.vector), null, Modifier.size(14.dp), tint = palette.accent)
+        if (bookmark != null) Icon(glyphPainter(Glyph.Bookmark), null, Modifier.size(14.dp), tint = palette.accent)
     }
     val bookmarkName = @Composable {
         bookmark?.name?.let { Text(it, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = palette.accent) }
     }
     val noteIcon = @Composable {
-        if (hasNote) Icon(androidx.compose.ui.graphics.vector.rememberVectorPainter(Glyph.Edit.vector), null, Modifier.size(14.dp), tint = palette.muted)
+        if (hasNote) Icon(glyphPainter(Glyph.Note), null, Modifier.size(14.dp), tint = palette.muted)
     }
     val words = @Composable { Text(text, fontSize = 18.sp, lineHeight = 27.sp, color = palette.ink) }
     if (voices) Column(surface, verticalArrangement = Arrangement.spacedBy(2.dp)) {

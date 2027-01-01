@@ -85,7 +85,7 @@ internal fun CorrectionPane(app: PhaseApp, clip: Clip, run: String, line: Line, 
     }
     val button: @Composable (Modifier) -> Unit = { modifier ->
         Button(onClick = { save(text.text) }, enabled = text.text.isNotBlank() && !saving, colors = cobaltButton(),
-            modifier = modifier.heightIn(min = 52.dp)) { Text(stringResource(R.string.save)) }
+            modifier = modifier.mainButton()) { Text(stringResource(R.string.save)) }
     }
     if (landscape) Row(Modifier.fillMaxSize().background(palette.field)) {
         CompositionLocalProvider(LocalContentColor provides Color.White) {
@@ -111,7 +111,7 @@ internal fun CorrectionPane(app: PhaseApp, clip: Clip, run: String, line: Line, 
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp)) { top() }
         }
-        Surface(Modifier.fillMaxWidth().weight(1f), color = palette.canvas, contentColor = palette.ink, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+        Surface(Modifier.fillMaxWidth().weight(1f), color = palette.canvas, contentColor = palette.ink, shape = sheetShape) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 timeRow(palette.accent)
                 field(Modifier.fillMaxWidth().weight(1f))

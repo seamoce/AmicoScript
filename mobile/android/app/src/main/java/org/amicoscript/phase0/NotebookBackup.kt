@@ -10,7 +10,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -62,7 +61,7 @@ internal fun BackupCards(recordings: Int, bytes: Long?, operation: Operation?, p
                         BackupMeterRow(count, estimate)
                         Spacer(Modifier.height(4.dp))
                     }
-                    BackupMeter(Modifier.backupLayer(saving, still), operation.takeIf { saving }, progress.takeIf { saving }, still, saving = true, total = recordings)
+                    BackupMeter(Modifier.backupLayer(saving, still), operation.takeIf { saving }, progress.takeIf { saving }, saving = true, total = recordings)
                 }
                 Spacer(Modifier.height(8.dp))
                 if (saving) BackupButton(R.string.cancel, canCancel, filled = false, action = cancel)
@@ -85,7 +84,7 @@ internal fun BackupCards(recordings: Int, bytes: Long?, operation: Operation?, p
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomStart) {
                         Text(stringResource(R.string.backup_restore_detail), Modifier.backupLayer(!restoring, still),
                             color = muted, style = MaterialTheme.typography.bodyLarge)
-                        BackupMeter(Modifier.backupLayer(restoring, still), operation.takeIf { restoring }, progress.takeIf { restoring }, still, saving = false)
+                        BackupMeter(Modifier.backupLayer(restoring, still), operation.takeIf { restoring }, progress.takeIf { restoring }, saving = false)
                     }
                     Spacer(Modifier.height(16.dp))
                     if (restoring) BackupButton(R.string.cancel, canCancel, filled = false, action = cancel)
@@ -119,7 +118,7 @@ private fun Modifier.backupLayer(visible: Boolean, still: Boolean): Modifier {
 }
 
 @Composable
-private fun BackupMeter(modifier: Modifier, operation: Operation?, progress: BackupProgress?, still: Boolean, saving: Boolean, total: Int = 0) {
+private fun BackupMeter(modifier: Modifier, operation: Operation?, progress: BackupProgress?, saving: Boolean, total: Int = 0) {
     val locale = LocalConfiguration.current.locales[0]
     val percent = remember(locale) { NumberFormat.getPercentInstance(locale) }
     val fraction = progress?.fraction
@@ -138,19 +137,16 @@ private fun BackupMeter(modifier: Modifier, operation: Operation?, progress: Bac
             BackupMeterRow(longest, percent.format(1), Modifier.alpha(0f).clearAndSetSemantics { hideFromAccessibility() })
             BackupMeterRow(label, fraction?.let(percent::format), Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite })
         }
-        val bar = Modifier.fillMaxWidth().height(4.dp).clearAndSetSemantics { hideFromAccessibility() }
-        if (operation == null) Spacer(bar)
-        else if (fraction == null && !still) LinearProgressIndicator(modifier = bar, strokeCap = StrokeCap.Round, gapSize = 0.dp)
-        else LinearProgressIndicator(progress = { fraction ?: 0f }, modifier = bar, strokeCap = StrokeCap.Round,
-            gapSize = 0.dp, drawStopIndicator = {})
+        if (operation == null) Spacer(Modifier.height(4.dp))
+        else NotebookProgress(fraction, Modifier.clearAndSetSemantics { hideFromAccessibility() })
     }
 }
 
 @Composable
 private fun BackupMeterRow(label: String, detail: String?, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        if (detail != null) Text(detail, Modifier.weight(.6f), color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge)
+        if (detail != null) Text(detail, Modifier.weight(.6f), color = MaterialTheme.colorScheme.primary,
             fontFamily = plexMono, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End)
     }
 }

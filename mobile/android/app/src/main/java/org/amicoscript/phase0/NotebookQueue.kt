@@ -3,34 +3,30 @@ package org.amicoscript.phase0
 import android.content.res.Resources
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.NumberFormat
@@ -78,7 +74,23 @@ internal fun titleInSentence(title: String): String {
     return cut.substringBeforeLast(' ', cut).trimEnd(' ', ',', ';', ':', '-', '.') + "…"
 }
 
-private const val RUNNING_PIECE = .3f
+/** The only progress bar, as in Material: a gap after what is done and a dot at the end. Unknown, a piece runs along it, or stays still when animations are off. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun NotebookProgress(fraction: Float?, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
+    val track = MaterialTheme.colorScheme.primaryContainer
+    val still by produceState(true) { value = motionOff() }
+    val bar = modifier.fillMaxWidth().height(4.dp)
+    if (fraction != null) {
+        val done by animateFloatAsState(fraction, if (still) snap() else tween(900, easing = FastOutSlowInEasing), label = "done")
+        LinearProgressIndicator(progress = { done }, modifier = bar, color = color, trackColor = track, drawStopIndicator = {
+            ProgressIndicatorDefaults.drawStopIndicator(this, ProgressIndicatorDefaults.LinearTrackStopIndicatorSize, color, StrokeCap.Round)
+        })
+    } else if (!still) LinearProgressIndicator(bar, color = color, trackColor = track)
+    else Row(bar, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (part in listOf(track, color, track)) Spacer(Modifier.weight(1f).fillMaxHeight().background(part, CircleShape))
+    }
+}
 
 /** The step, how much is written and a thin bar. Nothing here is announced by itself: TalkBack reads it with its recording. */
 @Composable
@@ -91,13 +103,8 @@ internal fun WorkProgress(work: TranscriptionStatus.Current, modifier: Modifier 
 internal fun WorkProgress(label: String?, fraction: Float?, percent: Float?, modifier: Modifier = Modifier, paused: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val color = if (paused) colors.tertiary else colors.primary
-    val track = colors.primaryContainer
     val locale = LocalConfiguration.current.locales[0]
     val number = remember(locale) { NumberFormat.getPercentInstance(locale) }
-    val done by animateFloatAsState(fraction ?: 0f, tween(900, easing = FastOutSlowInEasing), label = "written")
-    val still by produceState(true) { value = motionOff() }
-    val run = if (fraction == null && !still) rememberInfiniteTransition(label = "unknown").animateFloat(-RUNNING_PIECE, 1f,
-        infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "piece") else null
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (label != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(label, Modifier.weight(1f).alignByBaseline(), color = color, style = MaterialTheme.typography.bodyMedium,
@@ -106,13 +113,7 @@ internal fun WorkProgress(label: String?, fraction: Float?, percent: Float?, mod
                 Text(number.format(it), Modifier.alignByBaseline(), color = color, fontFamily = plexMono, fontWeight = FontWeight.Medium, fontSize = 14.sp)
             }
         }
-        Spacer(Modifier.padding(bottom = 4.dp).fillMaxWidth().height(4.dp).drawBehind {
-            val round = CornerRadius(size.height / 2)
-            drawRoundRect(track, cornerRadius = round)
-            val from = if (fraction == null) size.width * (run?.value ?: ((1 - RUNNING_PIECE) / 2)) else 0f
-            val length = if (fraction == null) size.width * RUNNING_PIECE else size.width * done
-            if (length > 0f) clipRect { drawRoundRect(color, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - from - length else from, 0f), Size(length, size.height), round) }
-        })
+        NotebookProgress(fraction, Modifier.padding(bottom = 4.dp).clearAndSetSemantics { hideFromAccessibility() }, color)
     }
 }
 
@@ -149,7 +150,7 @@ internal fun QueueSheet(status: TranscriptionStatus, clips: List<Clip>, close: (
     val empty = status.size == 0
     LaunchedEffect(empty) { if (empty) { sheet.hide(); close() } }
     ModalBottomSheet(onDismissRequest = close, sheetState = sheet, containerColor = colors.surface, scrimColor = colors.scrim.copy(alpha = .32f),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+        shape = sheetShape) {
         SheetBars()
         QueueList(status, clips, pause, resume, remove, Modifier.weight(1f, fill = false))
     }

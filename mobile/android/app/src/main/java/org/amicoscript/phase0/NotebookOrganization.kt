@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -76,7 +75,7 @@ private fun OrganizationDrawer(title: String, close: () -> Unit, nested: () -> B
     var opening by remember { mutableIntStateOf(0) }
     key(opening) {
         ModalBottomSheet(onDismissRequest = { if (nested()) opening++; close() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), dragHandle = { EntryHandle() }) {
+            containerColor = MaterialTheme.colorScheme.surface, shape = sheetShape, dragHandle = { EntryHandle() }) {
             SheetBars()
             Column(Modifier.fillMaxWidth().imePadding()) {
                 EntryHeader(title, close)
@@ -102,7 +101,7 @@ private fun DrawerNote(text: String) {
 @Composable
 private fun ChoiceRow(glyph: Glyph, name: String, chosen: Boolean, choose: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (chosen) colors.primaryContainer else Color.Transparent)
+    Row(Modifier.fillMaxWidth().clip(rowShape).background(if (chosen) colors.primaryContainer else Color.Transparent)
         .clickable(onClick = choose).semantics(mergeDescendants = true) { selected = chosen }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
         CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) { NotebookIcon(glyph) }
@@ -135,7 +134,7 @@ internal fun FilterSheet(clips: List<Clip>, organization: LibraryOrganization, c
             val on = tag in chosen.tags
             val enabled = on || tag in left
             val colors = MaterialTheme.colorScheme
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (on) colors.primaryContainer else Color.Transparent)
+            Row(Modifier.fillMaxWidth().clip(rowShape).background(if (on) colors.primaryContainer else Color.Transparent)
                 .toggleable(on, enabled, Role.Checkbox) { chosen = chosen.toggle(tag) }.alpha(if (enabled) 1f else .38f).heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(on, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = cobalt, checkmarkColor = Color.White, uncheckedColor = colors.onSurfaceVariant))
@@ -217,14 +216,14 @@ internal fun ReaderTags(tags: List<String>, palette: ReadingPalette, enabled: Bo
         val shown = remember(tags, room, gapWidth, style, measurer, resources) {
             tagsThatFit(tags.map { width("#$it") }, gapWidth, room) { width(more(it)) }
         }
-        Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled, onClickLabel = action, role = Role.Button, onClick = edit)
+        Row(Modifier.clip(rowShape).clickable(enabled = enabled, onClickLabel = action, role = Role.Button, onClick = edit)
             .then(if (tags.isEmpty()) Modifier else Modifier.semantics { contentDescription = all })
             .heightIn(min = 36.dp).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
             tags.take(shown).forEachIndexed { i, tag ->
                 Text("#$tag", if (i == 0) Modifier.weight(1f, fill = false) else Modifier, color = palette.muted, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (shown < tags.size) Text(more(tags.size - shown), color = palette.muted, style = style, maxLines = 1)
-            val shape = RoundedCornerShape(8.dp)
+            val shape = chipShape
             Row(Modifier.border(1.dp, MaterialTheme.colorScheme.outline, shape).heightIn(min = 24.dp).widthIn(min = 24.dp)
                 .padding(start = 4.dp, end = if (tags.isEmpty()) 8.dp else 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                 CompositionLocalProvider(LocalContentColor provides palette.accent) { NotebookIcon(Glyph.Add, Modifier.size(16.dp)) }
@@ -287,7 +286,7 @@ internal fun OrganizationSheet(app: PhaseApp, request: Organize, clips: List<Cli
         val inset = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
         error?.let { Text(stringResource(it), inset.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.error) }
         val newFolder: @Composable () -> Unit = {
-            FilledTonalButton(onClick = { text = ""; error = null; creating = true }, modifier = inset.padding(top = 12.dp).heightIn(min = 52.dp)) {
+            FilledTonalButton(onClick = { text = ""; error = null; creating = true }, modifier = inset.padding(top = 12.dp).heightIn(min = 48.dp)) {
                 NotebookIcon(Glyph.Add)
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.new_folder))
@@ -317,7 +316,7 @@ internal fun OrganizationSheet(app: PhaseApp, request: Organize, clips: List<Cli
                         others.forEach { tag -> TagChip(tag, false, true, stringResource(R.string.add_named_tag, tag), Glyph.Add) { apply({ addTag(tag, ids) }) } }
                     }
                 }
-                FilledTonalButton(onClick = { text = ""; error = null; creating = true }, modifier = inset.padding(top = 12.dp).heightIn(min = 52.dp)) {
+                FilledTonalButton(onClick = { text = ""; error = null; creating = true }, modifier = inset.padding(top = 12.dp).heightIn(min = 48.dp)) {
                     NotebookIcon(Glyph.Add)
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.add_tag))
@@ -373,7 +372,8 @@ internal fun FolderMenu(app: PhaseApp, clip: Clip, organization: LibraryOrganiza
         OutlinedButton(onClick = { open = true }, modifier = Modifier.heightIn(min = 48.dp)) {
             NotebookIcon(if (current == null) Glyph.NoFolder else Glyph.Folder, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("${current?.name ?: stringResource(R.string.no_folder)} ▾")
+            Text(current?.name ?: stringResource(R.string.no_folder))
+            NotebookIcon(Glyph.Dropdown)
         }
         NotebookMenu(expanded = open, onDismissRequest = { open = false }) {
             (listOf<Folder?>(null) + organization.folders).forEach { folder ->

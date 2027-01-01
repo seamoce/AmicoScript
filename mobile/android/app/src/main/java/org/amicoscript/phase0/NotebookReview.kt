@@ -2,7 +2,6 @@ package org.amicoscript.phase0
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -49,7 +48,7 @@ internal fun SaveReviewSheet(app: PhaseApp, clip: Clip, organization: LibraryOrg
     }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = { saveThen(close, dismissing = true) }, sheetState = sheet, containerColor = colors.surface, scrimColor = if (review == Review.Recorded) Color.Transparent else colors.scrim.copy(alpha = .32f),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+        shape = sheetShape) {
         val barHeight = WindowInsets.statusBars.getTop(LocalDensity.current)
         // A tall sheet, or one lifted by the keyboard, covers the blue behind the status bar.
         val covered by remember(barHeight) { derivedStateOf { runCatching { sheet.requireOffset() }.getOrDefault(Float.MAX_VALUE) < barHeight / 2f } }
@@ -62,7 +61,7 @@ internal fun SaveReviewSheet(app: PhaseApp, clip: Clip, organization: LibraryOrg
             }
             Text(stringResource(heading), style = MaterialTheme.typography.headlineSmall)
             if (review == Review.Recorded) Text(stringResource(R.string.speaker_audio_safe), color = colors.onSurfaceVariant)
-            if (review != Review.Recorded) Surface(color = colors.surfaceContainerHigh, shape = RoundedCornerShape(16.dp)) {
+            if (review != Review.Recorded) Surface(color = colors.surfaceContainerHigh, shape = cardShape) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     CompositionLocalProvider(LocalContentColor provides colors.primary) { NotebookIcon(Glyph.Audio) }
                     Text(clip.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
@@ -84,10 +83,10 @@ internal fun SaveReviewSheet(app: PhaseApp, clip: Clip, organization: LibraryOrg
                         style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
                 }
                 SideBySide {
-                    FilledTonalButton(onClick = { saveThen(close) }, enabled = canSave(), modifier = Modifier.heightIn(min = 52.dp)) {
+                    FilledTonalButton(onClick = { saveThen(close) }, enabled = canSave(), modifier = Modifier.mainButton()) {
                         Text(stringResource(R.string.not_now))
                     }
-                    Button(onClick = { saveThen(transcribe) }, enabled = canSave(), modifier = Modifier.heightIn(min = 52.dp), colors = cobaltButton()) {
+                    Button(onClick = { saveThen(transcribe) }, enabled = canSave(), modifier = Modifier.mainButton(), colors = cobaltButton()) {
                         Text(stringResource(if (ready && waits) R.string.queue_add else if (ready) R.string.transcribe else if (arriving) R.string.summary_model_arriving else R.string.choose_model))
                     }
                 }

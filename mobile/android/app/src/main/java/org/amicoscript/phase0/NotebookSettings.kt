@@ -84,7 +84,7 @@ internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Un
                 Appearance.entries.forEachIndexed { index, option ->
                     if (index > 0) SettingsRule()
                     Row(Modifier.fillMaxWidth().selectable(appearance == option, role = Role.RadioButton) { choose(option) }
-                        .heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                        .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         RadioButton(selected = appearance == option, onClick = null)
                         Text(stringResource(option.title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -134,7 +134,7 @@ internal fun NotebookLineTap(lineTap: LineTap, choose: (LineTap) -> Unit) {
                 LineTap.entries.forEachIndexed { index, option ->
                     if (index > 0) SettingsRule()
                     Row(Modifier.fillMaxWidth().selectable(lineTap == option, role = Role.RadioButton) { choose(option) }
-                        .heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                        .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         RadioButton(selected = lineTap == option, onClick = null)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -242,6 +242,7 @@ internal enum class License(val file: String, val component: String = "", @get:S
     OnnxNotices("onnxruntime-ThirdPartyNotices.txt", title = R.string.onnx_notices),
     Sans("IBMPlexSans-OFL.txt", "IBM Plex Sans"),
     Mono("IBMPlexMono-OFL.txt", "IBM Plex Mono"),
+    Symbols("MaterialSymbols-LICENSE.txt", "Material Symbols"),
     Parakeet("CC-BY-4.0.txt", "Parakeet · CC BY 4.0"),
     Models("MODEL-NOTICES.txt", title = R.string.model_notices),
     Segmentation("speaker-segmentation-LICENSE.txt", "pyannote segmentation 3.0 · MIT"),
@@ -326,7 +327,7 @@ internal fun SettingsRule() = HorizontalDivider(Modifier.padding(horizontal = 16
 
 @Composable
 private fun SettingsLink(title: String, open: () -> Unit, external: Boolean = false, detail: String? = null) {
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -340,7 +341,7 @@ private fun openExternal(context: Context, url: String, failed: () -> Unit) {
 
 @Composable
 private fun SettingsSwitch(title: String, detail: String, on: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = change).heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = change).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
@@ -361,7 +362,7 @@ internal fun ExternalLink(title: String, url: String, failed: () -> Unit) {
 private fun AuthorRow(open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = stringResource(R.string.opens_link), onClick = open)
-        .heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White).border(1.dp, colors.outlineVariant, CircleShape)) {
             Image(painterResource(R.drawable.author_seamoce), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)

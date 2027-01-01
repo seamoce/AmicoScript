@@ -4,7 +4,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -73,7 +72,7 @@ internal fun ExampleOfferSheet(italianAudio: Boolean, presentation: ExampleOffer
     ModalBottomSheet(onDismissRequest = { if (!answering) decline() }, sheetState = sheet,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !answering),
         containerColor = colors.surface, scrimColor = colors.scrim.copy(alpha = .32f),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+        shape = sheetShape) {
         SheetBars()
         Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {

@@ -48,7 +48,7 @@ private fun EarlierVersion(notes: ReleaseNotes, tryOut: (Tip) -> Unit) {
     var open by rememberSaveable(notes.versionCode) { mutableStateOf(false) }
     val state = stringResource(if (open) R.string.guide_open else R.string.guide_closed)
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { open = !open }.semantics { stateDescription = state }
-        .heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(notes.versionName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         NotebookIcon(Glyph.Down, Modifier.size(20.dp).rotate(if (open) 180f else 0f))
     }
@@ -65,7 +65,7 @@ internal fun GuideEntries(tips: List<Tip>, tryOut: (Tip) -> Unit) {
         val playable = tip.playable(wide)
         Row(Modifier.fillMaxWidth()
             .then(if (playable) Modifier.clickable(onClickLabel = stringResource(R.string.guide_open_example), role = Role.Button) { tryOut(tip) } else Modifier.semantics(mergeDescendants = true) { })
-            .heightIn(min = 54.dp).padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            .heightIn(min = 56.dp).padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             CompositionLocalProvider(LocalContentColor provides colors.primary) { NotebookIcon(tip.glyph, Modifier.size(24.dp)) }
             Column(Modifier.weight(1f)) {
                 Text(stringResource(tip.title), style = MaterialTheme.typography.titleMedium)

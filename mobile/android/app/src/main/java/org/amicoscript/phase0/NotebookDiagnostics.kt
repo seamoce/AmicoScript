@@ -105,11 +105,11 @@ internal fun NotebookDiagnostics(app: PhaseApp, runId: String?, choice: String, 
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow))
             SettingsRule()
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { run?.let { export(it.id) } }, enabled = enabled && attempt != null && run != null, colors = cobaltButton()) {
+                Button(onClick = { run?.let { export(it.id) } }, enabled = enabled && attempt != null && run != null, modifier = Modifier.heightIn(min = 48.dp), colors = cobaltButton()) {
                     Text(stringResource(R.string.export_measurements))
                 }
                 Text(stringResource(R.string.measurements_privacy), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FilledTonalButton(onClick = session, enabled = enabled) { Text(stringResource(R.string.share_session)) }
+                FilledTonalButton(onClick = session, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.share_session)) }
                 Text(stringResource(R.string.session_privacy), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

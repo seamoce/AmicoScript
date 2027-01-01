@@ -1,11 +1,20 @@
 package org.amicoscript.phase0
 
+import androidx.compose.ui.graphics.vector.VectorGroup
+import androidx.compose.ui.graphics.vector.VectorPath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 
 class IconMotionTest {
+    @Test fun everyIconHasADrawingForBothSizes() {
+        for (glyph in Glyph.entries) for (drawing in listOf(glyph.vector, glyph.small)) {
+            val paths = (drawing.root.first() as VectorGroup).filterIsInstance<VectorPath>()
+            assertTrue("$glyph", paths.single().pathData.size > 3)
+        }
+    }
+
     @Test fun everyGestureStartsAndEndsAtRest() {
         for (glyph in Glyph.entries) {
             assertEquals(IconPose(), iconPose(glyph, 0f))

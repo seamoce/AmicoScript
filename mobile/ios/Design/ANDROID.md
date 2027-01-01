@@ -92,7 +92,7 @@ IBM Plex Sans for the interface and transcripts, IBM Plex Mono for times, durati
 | Sheet buttons | 52 high, full width, stacked, fully rounded |
 | Text field | Outlined, 56 high, radius 4 |
 | Player | Play/Pause 64 circle; waveform 64 high, 3 wide bars every 6 |
-| Transcript sheet / line | Top radius 28 / radius 14 |
+| Transcript sheet / line | Top radius 28 / radius 12 |
 | Suggested title card | Radius 16; buttons 44 high |
 | Main button | 52 high, fully rounded |
 

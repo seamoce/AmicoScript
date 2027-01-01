@@ -1,12 +1,12 @@
 package org.amicoscript.phase0
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,7 +42,7 @@ internal fun ReaderVoicesChip(voices: Int, enabled: Boolean, review: () -> Unit)
     val colors = MaterialTheme.colorScheme
     AssistChip(onClick = review, enabled = enabled,
         label = { Text(pluralStringResource(R.plurals.voices_count, voices, voices)) },
-        leadingIcon = { NotebookIcon(Glyph.Person, Modifier.size(18.dp)) }, shape = RoundedCornerShape(8.dp),
+        leadingIcon = { NotebookIcon(Glyph.Person, Modifier.size(18.dp)) }, shape = chipShape,
         colors = AssistChipDefaults.assistChipColors(labelColor = colors.onSurface, leadingIconContentColor = colors.primary),
         border = AssistChipDefaults.assistChipBorder(enabled, borderColor = colors.outline))
 }
@@ -58,7 +58,7 @@ internal fun MomentCard(moment: Moment, line: Line?, speaker: String?, palette: 
             onLongClickLabel = stringResource(R.string.line_actions), onLongClick = edit, onClick = open)
         .padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(androidx.compose.ui.graphics.vector.rememberVectorPainter((if (moment.bookmarked) Glyph.Bookmark else Glyph.Edit).vector),
+            Icon(glyphPainter(if (moment.bookmarked) Glyph.Bookmark else Glyph.Note),
                 null, Modifier.size(14.dp), tint = tint)
             Text(stringResource(if (moment.bookmarked) R.string.bookmark else R.string.note), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = tint)
             Text(speaker?.let { "· $it" }.orEmpty(), Modifier.weight(1f), fontSize = 13.sp, color = palette.muted,
@@ -75,7 +75,7 @@ internal fun MomentCard(moment: Moment, line: Line?, speaker: String?, palette: 
             }
             moment.note?.let { note ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(androidx.compose.ui.graphics.vector.rememberVectorPainter(Glyph.Edit.vector), null,
+                    Icon(glyphPainter(Glyph.Note), null,
                         Modifier.padding(top = 3.dp).size(14.dp), tint = palette.muted)
                     Text(note, fontSize = 14.sp, lineHeight = 20.sp, color = palette.muted)
                 }
@@ -88,7 +88,7 @@ internal fun MomentCard(moment: Moment, line: Line?, speaker: String?, palette: 
 internal fun MomentsEmpty(palette: ReadingPalette) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(androidx.compose.ui.graphics.vector.rememberVectorPainter(Glyph.BookmarkOutline.vector), null, Modifier.size(36.dp), tint = palette.accent)
+        Icon(glyphPainter(Glyph.BookmarkOutline), null, Modifier.size(36.dp), tint = palette.accent)
         Text(stringResource(R.string.moments_empty), style = MaterialTheme.typography.titleLarge, color = palette.ink,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Text(stringResource(R.string.moments_empty_hint), color = palette.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -97,7 +97,7 @@ internal fun MomentsEmpty(palette: ReadingPalette) {
 
 @Composable
 internal fun MomentsExportButton(modifier: Modifier, enabled: Boolean, click: () -> Unit) {
-    ExtendedFloatingActionButton(onClick = { if (enabled) click() }, modifier = modifier, shape = RoundedCornerShape(16.dp),
+    ExtendedFloatingActionButton(onClick = { if (enabled) click() }, modifier = modifier, shape = CircleShape,
         containerColor = cobalt, contentColor = Color.White,
         icon = { NotebookIcon(Glyph.Export) },
         text = { Text(stringResource(R.string.moments_export, stringResource(R.string.moments_title).lowercase()), fontWeight = FontWeight.Bold) })
@@ -108,7 +108,7 @@ internal fun MomentsExportButton(modifier: Modifier, enabled: Boolean, click: ()
 internal fun SheetAction(glyph: Glyph, label: String, color: Color = MaterialTheme.colorScheme.onSurface, click: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = click).heightIn(min = 56.dp).padding(horizontal = 24.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Icon(androidx.compose.ui.graphics.vector.rememberVectorPainter(glyph.vector), null, Modifier.size(24.dp), tint = color)
+        Icon(glyphPainter(glyph), null, Modifier.size(24.dp), tint = color)
         Text(label, style = MaterialTheme.typography.bodyLarge, color = color)
     }
 }
@@ -119,7 +119,7 @@ internal fun SheetAction(glyph: Glyph, label: String, color: Color = MaterialThe
 internal fun MomentActionsSheet(caption: String, text: String?, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.surface, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+        containerColor = colors.surface, shape = sheetShape) {
         SheetBars()
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Text(caption, Modifier.padding(horizontal = 24.dp).semantics { heading() }, fontFamily = plexMono, fontSize = 14.sp, color = colors.primary)
@@ -150,7 +150,7 @@ internal fun MomentTextSheet(title: String, caption: String, initial: String, la
     TextEntrySheet(title, close, stringResource(R.string.save), canSave(), ::submit, caption = caption,
         error = if (failed) stringResource(R.string.moments_save_failed) else null,
         extra = delete?.let { remove -> {
-            TextButton(onClick = remove, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            TextButton(onClick = remove, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) { Text(stringResource(R.string.note_delete)) }
         } }) { place ->
         NotebookTextField(text, { text = it }, label, if (multiline && !landscape) place.heightIn(min = 120.dp) else place, multiline = multiline,

@@ -35,7 +35,7 @@ internal fun NotebookVoiceProfiles(identity: LocalVoiceIdentity) {
     SettingsColumn {
         Text(stringResource(R.string.identity_profiles_detail), color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (error) Text(stringResource(R.string.identity_failed), color = MaterialTheme.colorScheme.error)
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (busy) NotebookProgress(null)
         if (roster?.isEmpty() == true) Text(stringResource(R.string.identity_profiles_empty))
         for (profile in roster.orEmpty()) key(profile.id) {
             SettingsGroup(profile.name) {

@@ -61,7 +61,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import kotlinx.coroutines.delay
@@ -707,7 +706,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     SideEffect { if (state.loaded || state.loadFailed) ready = true }
     StatusBarIcons(dark, themeWipe, blueBelow = { trying == null && (splashShown || voicesShown || lit != null || modelScene || motion.blueAtBottom || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .1f)) }) { trying == null && (splashOnTop || voicesShown || lit != null || modelScene || page == SettingsPage.Welcome || (introShown && intro.timeline[Part.Close] < .85f) || motion.blueAtTop || (motion.cover > .1f && !sheetBehindIcons) || motion.listening > .5f || (screen.place == Place.Saved && savedBlue)) }
 
-    MaterialTheme(theme, typography = notebookType) {
+    MaterialTheme(theme, typography = notebookType, shapes = notebookShapes) {
         val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         val playbackBottom = maxOf(8.dp, 32.dp - insets.asPaddingValues().calculateBottomPadding())
         Scaffold(modifier = Modifier.themeWipe(themeWipe).imePadding().onFirstTouch(tips::touched).then(if (introShown || voicesShown || page == SettingsPage.Welcome || trying != null || lit != null) Modifier.clearAndSetSemantics { } else Modifier), contentWindowInsets = insets, containerColor = if (modelScene) reading.field else theme.surface, contentColor = theme.onSurface,
@@ -981,7 +980,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                             join = { preferredReady?.let { app.startRun(clip, it.id, null) } }, leave = { app.queuedRecordings.drop(clip.id) })
                                         run == null && preferredReady != null -> {
                                             TranscriptionEstimate(state.paces[preferredReady.id], clip.duration)
-                                            Button(enabled = !busy, colors = cobaltButton(), onClick = { app.startRun(clip, preferredReady.id, null) }) {
+                                            Button(enabled = !busy, modifier = Modifier.heightIn(min = 48.dp), colors = cobaltButton(), onClick = { app.startRun(clip, preferredReady.id, null) }) {
                                                 Text(stringResource(R.string.transcribe))
                                             }
                                         }
@@ -990,7 +989,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         }
                                         resumeModel != null -> {
                                             TranscriptionEstimate(state.paces[resumeModel.id], run.duration - run.completedSeconds)
-                                            Button(enabled = !busy, colors = cobaltButton(), onClick = { if (app.startRun(clip, resumeModel.id, run)) noticeQueued(clip) }) {
+                                            Button(enabled = !busy, modifier = Modifier.heightIn(min = 48.dp), colors = cobaltButton(), onClick = { if (app.startRun(clip, resumeModel.id, run)) noticeQueued(clip) }) {
                                                 Text(if (waits(clip.id)) stringResource(R.string.queue_add) else stringResource(R.string.resume_from, notebookTime(run.completedSeconds)))
                                             }
                                         }

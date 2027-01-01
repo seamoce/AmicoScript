@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -73,7 +72,7 @@ internal fun RetranscribeSheet(clip: Clip, models: List<Model>, candidate: Model
     val colors = MaterialTheme.colorScheme
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surface, scrimColor = colors.scrim.copy(alpha = .32f),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+        shape = sheetShape) {
         SheetBars()
         RetranscribeChoices(clip, models, candidate, ready, pace, enabled, language, chooseLanguage, close, select, transcribe, download, install, waits)
     }
@@ -119,7 +118,7 @@ private fun RetranscribeChoices(clip: Clip, models: List<Model>, candidate: Mode
         if (installed) TranscriptionEstimate(pace, clip.duration)
         Button(enabled = enabled && candidate != null, onClick = {
             candidate?.let { if (installed) transcribe(it) else download(it) }
-        }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), colors = cobaltButton()) {
+        }, modifier = Modifier.fillMaxWidth().mainButton(), colors = cobaltButton()) {
             Text(when {
                 installed -> stringResource(if (waits) R.string.queue_add else R.string.transcribe)
                 candidate != null -> stringResource(R.string.download_model_named, candidate.displayName)
@@ -128,7 +127,7 @@ private fun RetranscribeChoices(clip: Clip, models: List<Model>, candidate: Mode
         }
         if (candidate != null && !installed) TextButton(enabled = enabled, onClick = { install(candidate) },
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.model_install)) }
-        FilledTonalButton(onClick = close, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+        FilledTonalButton(onClick = close, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Text(stringResource(R.string.cancel))
         }
     }

@@ -61,4 +61,8 @@
     <string name="whats_new_31_choices_detail">In Settings, choose what tapping a line does. With Transcribe right away, new audio is transcribed by itself.</string>
     <string name="whats_new_31_summary">Choose your summary</string>
     <string name="whats_new_31_summary_detail">In brief, key points, minute by minute, or to do with deadlines first. Open a transcript and tap Summary.</string>
+    <string name="whats_new_32_icons">Lighter icons</string>
+    <string name="whats_new_32_icons_detail">Icons are now outlined. A filled one tells you something is on, like a bookmark already there.</string>
+    <string name="whats_new_32_voice">See the current voice</string>
+    <string name="whats_new_32_voice_detail">When you choose another voice for a line, the current one is already marked.</string>
 </resources>

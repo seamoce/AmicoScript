@@ -1,5 +1,8 @@
 package org.amicoscript.phase0
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import android.text.format.Formatter
 import android.content.Context
 import androidx.annotation.StringRes
@@ -9,7 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -48,7 +50,7 @@ internal fun PeopleChips(people: List<String>, change: (List<String>) -> Unit, e
             Text(stringResource(R.string.speaker_people), style = MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                    Surface(shape = RoundedCornerShape(8.dp), color = colors.primaryContainer) {
+                    Surface(shape = chipShape, color = colors.primaryContainer) {
                         Text(me, Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
                     }
                 }
@@ -116,7 +118,7 @@ internal fun rememberVoicesRequest(): VoicesRequest {
 internal fun VoicesSheet(modelBytes: Long, waitingForAnother: Boolean, close: () -> Unit, download: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.surface, scrimColor = colors.scrim.copy(alpha = .32f), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+        containerColor = colors.surface, scrimColor = colors.scrim.copy(alpha = .32f), shape = sheetShape) {
         SheetBars()
         // Only the words scroll, so the buttons stay in reach with large text and in landscape.
         Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
@@ -136,7 +138,7 @@ internal fun VoicesSheet(modelBytes: Long, waitingForAnother: Boolean, close: ()
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val later: @Composable (Modifier) -> Unit = { TextButton(onClick = close, modifier = it.heightIn(min = 48.dp)) { Text(stringResource(R.string.not_now)) } }
             val start: @Composable (Modifier) -> Unit = {
-                Button(onClick = download, enabled = !waitingForAnother, modifier = it.heightIn(min = if (wide) 48.dp else 56.dp), colors = cobaltButton()) {
+                Button(onClick = download, enabled = !waitingForAnother, modifier = it.mainButton(), colors = cobaltButton()) {
                     Text(stringResource(R.string.voices_download))
                 }
             }
@@ -173,7 +175,7 @@ internal fun ReviewSpeakers(initial: SpeakerLabels, people: List<String>, lines:
     val interactive = !saving && !comparing
     val scope = rememberCoroutineScope()
     ModalBottomSheet(onDismissRequest = { if (!saving && !comparing) close() }, containerColor = colors.surface,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = sheetShape) {
         SheetBars()
         LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -251,7 +253,7 @@ internal fun ReviewSpeakers(initial: SpeakerLabels, people: List<String>, lines:
                 }
             }
             if (draft.voices.size > 1) item {
-                FilledTonalButton(onClick = { source = null; merging = true }, enabled = interactive, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                FilledTonalButton(onClick = { source = null; merging = true }, enabled = interactive, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.speaker_merge))
                 }
             }
@@ -265,7 +267,7 @@ internal fun ReviewSpeakers(initial: SpeakerLabels, people: List<String>, lines:
                 scope.launch {
                     if (save(draft.copy(confirmed = true))) close() else { failed = true; saving = false }
                 }
-            }, enabled = interactive, colors = cobaltButton(), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+            }, enabled = interactive, colors = cobaltButton(), modifier = Modifier.fillMaxWidth().mainButton()) {
                 Text(stringResource(R.string.speaker_use_names))
             }
             TextButton(onClick = close, enabled = interactive, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.later)) }
@@ -302,15 +304,25 @@ internal fun ReviewSpeakers(initial: SpeakerLabels, people: List<String>, lines:
         AlertDialog(onDismissRequest = { merging = false }, title = {
             Text(stringResource(if (first == null) R.string.speaker_merge_source else R.string.speaker_merge_target))
         }, text = {
-            LazyColumn(Modifier.heightIn(max = 300.dp)) {
+            LazyColumn(Modifier.heightIn(max = 300.dp).selectableGroup()) {
                 itemsIndexed(draft.voices.filter { it != first }) { _, candidate ->
-                    TextButton(onClick = {
+                    VoiceChoice(draft.displayName(context, candidate), selected = false) {
                         if (first == null) source = candidate
                         else { sample(null); identityResult = null; draft = draft.merge(first, candidate); merging = false }
-                    }) { Text(draft.displayName(context, candidate)) }
+                    }
                 }
             }
         }, confirmButton = {}, dismissButton = { TextButton(onClick = { merging = false }) { Text(stringResource(R.string.cancel)) } })
+    }
+}
+
+/** One voice in a dialog. Choosing it is the answer, so there is nothing to confirm. */
+@Composable
+internal fun VoiceChoice(name: String, selected: Boolean, choose: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(rowShape).selectable(selected, role = Role.RadioButton, onClick = choose).heightIn(min = 48.dp).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        RadioButton(selected = selected, onClick = null)
+        Text(name, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

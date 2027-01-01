@@ -17,6 +17,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -80,9 +82,9 @@ internal fun Modifier.iconTouch(glyph: Glyph, source: InteractionSource): Modifi
     }
 }
 
-// Both marks as two four-cornered halves, so each corner can travel to its place in the other.
-private val playHalves = listOf(floatArrayOf(8f, 5f, 13.5f, 8.5f, 13.5f, 15.5f, 8f, 19f), floatArrayOf(13.5f, 8.5f, 19f, 12f, 19f, 12f, 13.5f, 15.5f))
-private val pauseHalves = listOf(floatArrayOf(6f, 5f, 10f, 5f, 10f, 19f, 6f, 19f), floatArrayOf(14f, 5f, 18f, 5f, 18f, 19f, 14f, 19f))
+// Both marks as two four-cornered halves, so each corner can travel to its place in the other. A round outline of the same colour gives the soft corners.
+private val playHalves = listOf(floatArrayOf(9f, 7.1f, 13.1f, 9.55f, 13.1f, 14.45f, 9f, 16.9f), floatArrayOf(13.1f, 9.55f, 17.2f, 12f, 17.2f, 12f, 13.1f, 14.45f))
+private val pauseHalves = listOf(floatArrayOf(8f, 7f, 8f, 7f, 8f, 17f, 8f, 17f), floatArrayOf(16f, 7f, 16f, 7f, 16f, 17f, 16f, 17f))
 
 /** Play and pause change into each other. */
 @Composable
@@ -90,7 +92,8 @@ internal fun PlayPauseIcon(playing: Boolean, modifier: Modifier = Modifier) {
     val change by animateFloatAsState(if (playing) 1f else 0f, tween(220, easing = FastOutSlowInEasing), label = "play")
     val color = LocalContentColor.current
     val path = remember { Path() }
-    Canvas(modifier.size(24.dp)) {
+    // The outline covers part of the fill, so a faded colour fades the whole mark at once.
+    Canvas(modifier.size(24.dp).graphicsLayer { alpha = color.alpha }) {
         val unit = size.width / 24
         path.rewind()
         playHalves.forEachIndexed { half, from ->
@@ -100,6 +103,8 @@ internal fun PlayPauseIcon(playing: Boolean, modifier: Modifier = Modifier) {
             for (i in 2..6 step 2) path.lineTo(at(i), at(i + 1))
             path.close()
         }
-        drawPath(path, color)
+        val solid = color.copy(alpha = 1f)
+        drawPath(path, solid)
+        drawPath(path, solid, style = Stroke(2 * (1 + change) * unit, join = StrokeJoin.Round))
     }
 }

@@ -2,7 +2,6 @@ package org.amicoscript.phase0
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -16,7 +15,7 @@ internal class ReleaseNotes(val versionCode: Int, val versionName: String) {
     val points get() = Tip.entries.filter { it.release == versionCode }
 }
 
-private val releaseNotes = listOf(ReleaseNotes(31, "0.31"), ReleaseNotes(30, "0.30"), ReleaseNotes(29, "0.29"), ReleaseNotes(28, "0.28"), ReleaseNotes(27, "0.27"), ReleaseNotes(26, "0.26"),
+private val releaseNotes = listOf(ReleaseNotes(32, "0.32"), ReleaseNotes(31, "0.31"), ReleaseNotes(30, "0.30"), ReleaseNotes(29, "0.29"), ReleaseNotes(28, "0.28"), ReleaseNotes(27, "0.27"), ReleaseNotes(26, "0.26"),
     ReleaseNotes(25, "0.25"), ReleaseNotes(24, "0.24"), ReleaseNotes(23, "0.23"))
 
 /** All the notes up to [version], the latest first. */
@@ -34,7 +33,7 @@ internal fun unseenNotes(version: Int, seen: Int?, welcomed: Boolean): ReleaseNo
 internal fun WhatsNewSheet(notes: ReleaseNotes, tryOut: (Tip) -> Unit, earlier: () -> Unit, close: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.surface, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+        containerColor = colors.surface, shape = sheetShape) {
         SheetBars()
         // Only the notes scroll, so the button stays in reach with large text and in landscape.
         Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
@@ -46,7 +45,7 @@ internal fun WhatsNewSheet(notes: ReleaseNotes, tryOut: (Tip) -> Unit, earlier: 
             Card(shape = cardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) { GuideEntries(notes.points, tryOut) }
             TextButton(onClick = earlier, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.guide_see_earlier)) }
         }
-        Button(onClick = close, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 24.dp).fillMaxWidth().heightIn(min = 52.dp),
+        Button(onClick = close, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 24.dp).fillMaxWidth().mainButton(),
             colors = cobaltButton()) { Text(stringResource(R.string.whats_new_close)) }
     }
 }

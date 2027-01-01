@@ -2,7 +2,6 @@ package org.amicoscript.phase0
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -62,7 +61,7 @@ internal fun TextEntryBody(action: String, enabled: Boolean, act: () -> Unit, mo
         runCatching { focus.requestFocus() }
     }
     val button: @Composable (Modifier) -> Unit = { place ->
-        Button(onClick = act, enabled = enabled, colors = cobaltButton(), modifier = place.heightIn(min = 52.dp)) { Text(action) }
+        Button(onClick = act, enabled = enabled, colors = cobaltButton(), modifier = place.mainButton()) { Text(action) }
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -108,7 +107,7 @@ internal fun EntryHeader(title: String, close: () -> Unit, caption: String? = nu
 internal fun TextEntrySheet(title: String, close: () -> Unit, action: String, enabled: Boolean, act: () -> Unit, caption: String? = null,
                             error: String? = null, extra: (@Composable () -> Unit)? = null, field: @Composable (Modifier) -> Unit) {
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), dragHandle = { EntryHandle() }) {
+        containerColor = MaterialTheme.colorScheme.surface, shape = sheetShape, dragHandle = { EntryHandle() }) {
         SheetBars()
         Column(Modifier.fillMaxWidth().imePadding()) {
             EntryHeader(title, close, caption)

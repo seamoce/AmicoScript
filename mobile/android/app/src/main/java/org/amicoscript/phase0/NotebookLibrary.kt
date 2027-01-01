@@ -465,7 +465,7 @@ private fun ViewSwitch(folders: Boolean, slide: () -> Float, enabled: Boolean, t
         val along = if (layoutDirection == LayoutDirection.Rtl) 1 - slide() else slide()
         drawRoundRect(chosen, Offset(inset + along * (size.width - 2 * inset - pill.width), 2 * inset), pill, CornerRadius(pill.height / 2))
     }) {
-        for ((glyph, label, value) in listOf(Triple(Glyph.List, R.string.view_list, false), Triple(Glyph.Folder, R.string.view_folders, true))) {
+        for ((glyph, label, value) in listOf(Triple(Glyph.List, R.string.view_list, false), Triple(if (folders) Glyph.FolderFilled else Glyph.Folder, R.string.view_folders, true))) {
             val on = folders == value
             val name = stringResource(label)
             val target = if (value && !on) Modifier.tipTarget(tips, Tip.Folders, name) { change(true) } else Modifier
@@ -583,7 +583,7 @@ private fun LibraryRow(entry: LibraryEntry, title: String, folder: String?, tags
                 date?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1)
                 }
-                if (folder != null) Row(Modifier.weight(1f, fill = false).background(colors.secondaryContainer, RoundedCornerShape(8.dp)).heightIn(min = 24.dp)
+                if (folder != null) Row(Modifier.weight(1f, fill = false).background(colors.secondaryContainer, chipShape).heightIn(min = 24.dp)
                     .padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     NotebookIcon(Glyph.Folder, Modifier.size(14.dp))
                     Text(folder, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

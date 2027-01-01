@@ -61,4 +61,8 @@
     <string name="whats_new_31_choices_detail">Nelle Impostazioni decidi cosa fa il tocco su una riga. Con Trascrivi subito, i nuovi audio si trascrivono da soli.</string>
     <string name="whats_new_31_summary">Scegli il riassunto</string>
     <string name="whats_new_31_summary_detail">In breve, punti chiave, minuto per minuto o da fare, con le scadenze in cima. Apri una trascrizione e tocca Riassunto.</string>
+    <string name="whats_new_32_icons">Icone più leggere</string>
+    <string name="whats_new_32_icons_detail">Ora le icone sono vuote. Quelle piene ti dicono che qualcosa è attivo, come un segno già messo.</string>
+    <string name="whats_new_32_voice">Vedi la voce di adesso</string>
+    <string name="whats_new_32_voice_detail">Quando scegli un’altra voce per una riga, quella di adesso è già segnata.</string>
 </resources>
