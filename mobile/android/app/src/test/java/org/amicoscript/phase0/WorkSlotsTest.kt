@@ -13,7 +13,7 @@ class WorkSlotsTest {
     private val whole = listOf("app-update", BACKUP_SAVE, BACKUP_RESTORE)
 
     private fun work(kind: String) = slots.claim(kind, "")
-    private fun import() = slots.claimImport { }
+    private fun import() = slots.claimImport()
 
     @Test fun duringAnImportOnlyWhatNeedsTheWholeLibraryOrRestartsTheAppWaits() {
         val id = requireNotNull(import())
@@ -57,16 +57,6 @@ class WorkSlotsTest {
         assertNotNull(slots.claimTranscription(Waiting("a", "base")))
     }
 
-    @Test fun aCancelAfterTheRecordingIsSavedReachesNobody() {
-        var canceled = 0
-        val first = requireNotNull(slots.claimImport { canceled++ })
-        assertTrue(slots.cancelImport())
-        assertEquals(1, canceled)
-        slots.releaseImport(first)
-        assertFalse(slots.cancelImport())
-        assertEquals(1, canceled)
-    }
-
     @Test fun ofTwoThatExcludeEachOtherOnlyOneWins() {
         val threads = Executors.newFixedThreadPool(3)
         try {
@@ -75,7 +65,7 @@ class WorkSlotsTest {
                 val start = CyclicBarrier(3)
                 fun racing(claim: () -> String?) = threads.submit<Boolean> { start.await(); claim() != null }
                 val kind = whole[round % whole.size]
-                val won = listOf(racing { slots.claimImport { } }, racing { slots.claimImport { } }, racing { slots.claim(kind, "") })
+                val won = listOf(racing { slots.claimImport() }, racing { slots.claimImport() }, racing { slots.claim(kind, "") })
                     .count { it.get(10, TimeUnit.SECONDS) }
                 assertEquals(kind, 1, won)
             }

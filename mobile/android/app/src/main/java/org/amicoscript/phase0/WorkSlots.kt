@@ -18,8 +18,7 @@ internal fun sharesWithImport(kind: String) = kind !in aloneFromImport
 internal class WorkSlots {
     val operation = MutableStateFlow<Operation?>(null)
     val transcription = MutableStateFlow<Transcription?>(null)
-    private class Import(val id: String, val cancel: () -> Unit)
-    private var importing: Import? = null
+    private var importing: String? = null
     private val lock = Any()
     /** Whose line stands between two recordings, while a new model is tested. */
     @Volatile private var resting: String? = null
@@ -51,12 +50,10 @@ internal class WorkSlots {
     }
 
     /** One at a time. An open microphone can only be joined the other way round: the recorder would hide that something else began. */
-    fun claimImport(cancel: () -> Unit): String? = synchronized(lock) {
+    fun claimImport(): String? = synchronized(lock) {
         val work = operation.value?.kind
         if (importing != null || work == "mic" || work != null && !sharesWithImport(work)) return null
-        UUID.randomUUID().toString().also { importing = Import(it, cancel) }
+        UUID.randomUUID().toString().also { importing = it }
     }
-    /** False once the import has given its slot back, because by then the recording is in the library. */
-    fun cancelImport(): Boolean = synchronized(lock) { importing?.cancel?.invoke() != null }
-    fun releaseImport(id: String) = synchronized(lock) { if (importing?.id == id) importing = null }
+    fun releaseImport(id: String) = synchronized(lock) { if (importing == id) importing = null }
 }

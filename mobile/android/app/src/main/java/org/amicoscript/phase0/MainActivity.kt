@@ -228,7 +228,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val op by app.operation.collectAsStateWithLifecycle()
     val transcription by app.transcription.collectAsStateWithLifecycle()
     val queue by app.transcriptionQueue.state.collectAsStateWithLifecycle()
-    val importProgress by app.importProgress.collectAsStateWithLifecycle()
+    val importProgress by app.audioImport.progress.collectAsStateWithLifecycle()
     val importing = importProgress != null && importProgress?.clip == null
     val pausedDraft by app.pausedCapture.collectAsStateWithLifecycle()
     val notice by app.notices.collectAsStateWithLifecycle()
@@ -788,7 +788,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             downloadUpdate = { app.updates.download(updateDialog) { canOpenUpdate && hasWindowFocus() } },
                             restartUpdate = { if (canOpenUpdate && hasWindowFocus()) app.updates.restart() },
                             allowSettingsWhileBusy = op.isBackup(), status = status, onQueue = { queueOpen = true },
-                            importing = importProgress?.row(entries.orEmpty().map { it.clip.id }), cancelImport = app::cancelImport)
+                            importing = importProgress?.row(entries.orEmpty().map { it.clip.id }), cancelImport = app.audioImport::cancel)
                     }
                     if (screen.place != Place.Library && screen.place != Place.Reader) Column(motion.entrance(Modifier
                         .graphicsLayer { alpha = if (motion.spreadingOverLibrary) 0f else 1f }
