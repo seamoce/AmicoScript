@@ -24,8 +24,13 @@
     <string name="guide_replay">Play again</string>
     <string name="guide_close_example">Close example</string>
     <string name="guide_step">%1$d of %2$d</string>
+    <string name="guide_line_tap_detail">Try what happens to the audio when you tap a line. Your setting stays the same.</string>
+    <string name="guide_line_continue">The audio starts at that line and keeps going into the next one.</string>
+    <string name="guide_line_only">The audio stops at the end of the line you tapped.</string>
+    <string name="guide_line_move">The cursor moves to that line. The audio stays paused.</string>
+    <string name="guide_transcribe_now_detail">When on, transcription starts as soon as you finish recording or import audio.\n\nWhen off, the audio is still saved. Tap Transcribe when you’re ready.</string>
     <string name="tip_listen_title">Hear a sentence again</string>
-    <string name="tip_listen_detail">Tap a line: the audio starts from there.</string>
+    <string name="tip_listen_detail">Tap a line to move to that point in the audio.</string>
     <string name="tip_listen_done">The audio starts from that line.</string>
     <string name="tip_swipe_done">The buttons for this line are here. There are more on the other side.</string>
     <string name="tip_full_done">Now the text fills the screen.</string>

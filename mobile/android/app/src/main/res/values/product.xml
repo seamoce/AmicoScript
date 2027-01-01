@@ -2,6 +2,7 @@
     <color name="launcher_cobalt">#2961C5</color>
     <string name="app_name" translatable="false">AmicoScript</string>
     <string name="settings">Settings</string>
+    <string name="settings_how_it_works">How does it work?</string>
     <string name="appearance">Appearance</string>
     <string name="appearance_system">System</string>
     <string name="appearance_light">Light</string>

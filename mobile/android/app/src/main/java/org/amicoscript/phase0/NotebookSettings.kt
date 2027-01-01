@@ -11,6 +11,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -60,7 +62,7 @@ internal enum class SettingsPage(@get:StringRes val title: Int) {
     LineTap(R.string.line_tap)
 }
 
-@get:StringRes private val LineTap.title: Int
+@get:StringRes internal val LineTap.title: Int
     get() = when (this) {
         LineTap.Continue -> R.string.line_tap_continue
         LineTap.OnlyLine -> R.string.line_tap_only_line
@@ -77,8 +79,9 @@ internal enum class SettingsPage(@get:StringRes val title: Int) {
 @Composable
 internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Unit, lineTap: LineTap, go: (SettingsPage) -> Unit,
                               transcribeNow: Boolean, changeTranscribeNow: (Boolean) -> Unit, models: () -> Unit, notifications: () -> Unit,
+                              scroll: ScrollState, transcribeHelp: () -> Unit,
                               /** While one is being saved or restored. */ backup: StateFlow<BackupProgress?>? = null) {
-    SettingsColumn {
+    SettingsColumn(scroll = scroll) {
         SettingsGroup(stringResource(R.string.appearance)) {
             Column(Modifier.selectableGroup()) {
                 Appearance.entries.forEachIndexed { index, option ->
@@ -98,7 +101,7 @@ internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Un
         SettingsGroup(stringResource(R.string.transcription_settings)) {
             SettingsLink(stringResource(R.string.models), models)
             SettingsRule()
-            SettingsSwitch(stringResource(R.string.transcribe_now), stringResource(R.string.transcribe_now_detail), transcribeNow, changeTranscribeNow)
+            SettingsSwitch(stringResource(R.string.transcribe_now), stringResource(R.string.transcribe_now_detail), transcribeNow, changeTranscribeNow, help = transcribeHelp)
             SettingsRule()
             SettingsLink(stringResource(R.string.notification_controls), notifications)
             if (BuildConfig.VOICE_IDENTITY_PROTOTYPE) {
@@ -127,7 +130,7 @@ internal fun NotebookSettings(appearance: Appearance, choose: (Appearance) -> Un
 }
 
 @Composable
-internal fun NotebookLineTap(lineTap: LineTap, choose: (LineTap) -> Unit) {
+internal fun NotebookLineTap(lineTap: LineTap, choose: (LineTap) -> Unit, help: () -> Unit) {
     SettingsColumn {
         SettingsGroup(stringResource(R.string.line_tap_heading)) {
             Column(Modifier.selectableGroup()) {
@@ -146,6 +149,14 @@ internal fun NotebookLineTap(lineTap: LineTap, choose: (LineTap) -> Unit) {
                 }
             }
         }
+        SettingsHelp(help)
+    }
+}
+
+@Composable
+private fun SettingsHelp(open: () -> Unit, style: TextStyle = MaterialTheme.typography.labelLarge) {
+    TextButton(onClick = open, modifier = Modifier.padding(start = 4.dp).heightIn(min = 48.dp), shape = rowShape) {
+        Text(stringResource(R.string.settings_how_it_works), style = style)
     }
 }
 
@@ -318,15 +329,15 @@ internal fun NotebookLicense(item: License) {
 }
 
 @Composable
-internal fun SettingsColumn(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+internal fun SettingsColumn(modifier: Modifier = Modifier, scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp), content = content)
 }
 
 @Composable
-internal fun SettingsGroup(title: String, detail: String? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsGroup(title: String, detail: String? = null, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(title, Modifier.weight(1f).alignByBaseline().semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
             if (detail != null) Text(detail, Modifier.alignByBaseline(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -361,9 +372,11 @@ private fun openExternal(context: Context, url: String, failed: () -> Unit) {
     if (!runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }.isSuccess) failed()
 }
 
+/** [help] sits close under the detail, in the same size, so it reads as part of this row and not as the next one. */
 @Composable
-private fun SettingsSwitch(title: String, detail: String, on: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = change).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+private fun SettingsSwitch(title: String, detail: String, on: Boolean, change: (Boolean) -> Unit, help: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = change).heightIn(min = 56.dp)
+        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = if (help == null) 12.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
@@ -371,6 +384,7 @@ private fun SettingsSwitch(title: String, detail: String, on: Boolean, change: (
         }
         Switch(on, onCheckedChange = null)
     }
+    if (help != null) SettingsHelp(help, MaterialTheme.typography.titleSmall)
 }
 
 @Composable

@@ -684,7 +684,8 @@ internal fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, clos
                          onPosition: (Long) -> Unit, zoom: WaveZoom, onSeek: () -> Unit, onPinched: () -> Unit, reportError: () -> Unit, onSampleEnd: () -> Unit, onBack: () -> Unit,
                          onExport: (() -> Unit)?, menu: @Composable () -> Unit,
                          tips: TipTargets?, /** The controls on screen, whose wave takes the pinch and the light of a tip. */ shownPart: PlayerPart?, /** Silent, for the example in the settings. */ example: ReaderPlayback? = null,
-                         onControl: () -> Unit = {}, content: @Composable (ReaderPlayback, @Composable (PlayerPart) -> Unit) -> Unit) {
+                         onControl: () -> Unit = {}, onPlay: (() -> Unit)? = null,
+                         content: @Composable (ReaderPlayback, @Composable (PlayerPart) -> Unit) -> Unit) {
     val playback = example ?: rememberReaderPlayback(app, clip, initialPosition, speed, request, enabled, closing, onPosition, onSpeed, reportError, onSampleEnd)
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val speedFormat = remember(locale) { java.text.NumberFormat.getNumberInstance(locale) }
@@ -736,7 +737,9 @@ internal fun ReaderPlayer(app: PhaseApp, clip: Clip, waveform: List<Float>, clos
                 .waveSeek(zoom, playback, canPlay, feel) { seekEnded() }, voice = { playback.voice }, ready = arrived, risen = continued, held = playback.held, heldLabel = { notebookTime(playback.head / 1000.0) }, zoom = zoom, detail = detail) }
             val playButton: @Composable () -> Unit = {
                 val size = if (small) 48.dp else 64.dp
-                if (part == PlayerPart.Whole) PlayButton(playback.playing, canPlay, size) { onControl(); playback.toggle() } else PlayGap(size)
+                if (part == PlayerPart.Whole) PlayButton(playback.playing, canPlay, size) {
+                    onControl(); if (onPlay != null) onPlay() else playback.toggle()
+                } else PlayGap(size)
             }
             val exportButton: @Composable () -> Unit = {
                 NotebookIconButton(Glyph.Export, R.string.export_transcript, onExport != null && enabled) { onExport?.invoke() }

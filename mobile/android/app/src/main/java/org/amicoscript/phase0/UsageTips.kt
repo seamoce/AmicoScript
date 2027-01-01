@@ -29,6 +29,7 @@ internal enum class Tip(val glyph: Glyph, @get:StringRes val title: Int, @get:St
     Minutes(Glyph.List, R.string.whats_new_26_minutes, R.string.whats_new_26_minutes_detail, 26, GuideTopic.Read, TipGesture.Drag, R.string.tip_minutes_done),
     Pinch(Glyph.Pinch, R.string.tip_pinch_title, R.string.tip_pinch_detail, 26, GuideTopic.Read, TipGesture.Pinch, R.string.tip_pinch_done),
     SummaryKinds(Glyph.Text, R.string.whats_new_31_summary, R.string.whats_new_31_summary_detail, 31, GuideTopic.Read),
+    TranscribeNow(Glyph.Wave, R.string.transcribe_now, R.string.guide_transcribe_now_detail, topic = GuideTopic.Write),
     Models(Glyph.Wave, R.string.whats_new_23_models, R.string.whats_new_23_models_detail, 23, GuideTopic.Write),
     OtherModel(Glyph.Wave, R.string.whats_new_24_model, R.string.whats_new_24_model_detail, 24, GuideTopic.Write),
     Versions(Glyph.Text, R.string.tip_versions_title, R.string.tip_versions_detail, null, GuideTopic.Write),
@@ -45,7 +46,8 @@ internal enum class Tip(val glyph: Glyph, @get:StringRes val title: Int, @get:St
     Restore(Glyph.Import, R.string.whats_new_30_restore, R.string.whats_new_30_restore_detail, 30, GuideTopic.Tidy),
     Report(Glyph.Edit, R.string.whats_new_27_report, R.string.whats_new_27_report_detail, 27, GuideTopic.Help),
     ReportChoice(Glyph.Lock, R.string.whats_new_27_choice, R.string.whats_new_27_choice_detail, 27, GuideTopic.Help),
-    NewChoices(Glyph.Check, R.string.whats_new_31_choices, R.string.whats_new_31_choices_detail, 31, GuideTopic.Write),
+    NewChoices(Glyph.Check, R.string.whats_new_31_choices, R.string.whats_new_31_choices_detail, 31),
+    SettingsHelp(Glyph.Play, R.string.whats_new_32_settings_help, R.string.whats_new_32_settings_help_detail, 32),
     LighterIcons(Glyph.BookmarkOutline, R.string.whats_new_32_icons, R.string.whats_new_32_icons_detail, 32),
     VoiceList(Glyph.Person, R.string.whats_new_32_voice, R.string.whats_new_32_voice_detail, 32),
     SupportProject(Glyph.Star, R.string.support_project, R.string.whats_new_32_support_detail, 32, GuideTopic.Help),
@@ -63,6 +65,8 @@ internal enum class Tip(val glyph: Glyph, @get:StringRes val title: Int, @get:St
     CalmPause(Glyph.Pause, R.string.whats_new_23_recorder, R.string.whats_new_23_recorder_detail, 23);
 
     val preference get() = "tip$name"
+    @get:StringRes val guideTitle get() = if (this == Listen) R.string.line_tap else title
+    @get:StringRes val guideDetail get() = if (this == Listen) R.string.guide_line_tap_detail else detail
 
     fun playable(wide: Boolean) = done != null && gestureFits(wide)
 

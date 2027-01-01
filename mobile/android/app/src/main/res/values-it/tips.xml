@@ -24,8 +24,13 @@
     <string name="guide_replay">Rivedi</string>
     <string name="guide_close_example">Chiudi l’esempio</string>
     <string name="guide_step">%1$d di %2$d</string>
+    <string name="guide_line_tap_detail">Prova cosa succede all’audio quando tocchi una riga. La tua scelta non cambia.</string>
+    <string name="guide_line_continue">L’audio parte da quella riga e passa alla successiva.</string>
+    <string name="guide_line_only">L’audio si ferma alla fine della riga che hai toccato.</string>
+    <string name="guide_line_move">Il cursore va alla riga. L’audio resta in pausa.</string>
+    <string name="guide_transcribe_now_detail">Se è attivo, la trascrizione parte da sola quando finisci di registrare o importi un audio.\n\nSe è spento, l’audio resta salvato. Tocca Trascrivi quando vuoi.</string>
     <string name="tip_listen_title">Riascolta una frase</string>
-    <string name="tip_listen_detail">Tocca una riga: l’audio riparte da lì.</string>
+    <string name="tip_listen_detail">Tocca una riga per andare a quel punto dell’audio.</string>
     <string name="tip_listen_done">L’audio riparte da quella riga.</string>
     <string name="tip_swipe_done">I comandi della riga sono qui. Dall’altro lato trovi gli altri.</string>
     <string name="tip_full_done">Ora il testo occupa tutto lo schermo.</string>

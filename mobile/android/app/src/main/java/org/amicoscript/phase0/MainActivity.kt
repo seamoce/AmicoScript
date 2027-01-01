@@ -32,6 +32,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -205,6 +206,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var notesSeen by remember { mutableStateOf(preferences.getInt("notesSeen", 0).takeIf { it > 0 }) }
     var whatsNew by rememberSaveable { mutableStateOf(false) }
     var guideTab by rememberSaveable { mutableStateOf(GuideTab.Do) }
+    var guideFocus by rememberSaveable { mutableStateOf<Tip?>(null) }
+    val settingsScroll = rememberScrollState()
     /** The entry of the guide on the example, over everything else. */
     var trying by rememberSaveable { mutableStateOf<Tip?>(null) }
     var inviteAnswered by remember { mutableStateOf(preferences.getBoolean("modelInviteAnswered", false)) }
@@ -602,7 +605,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             BackOutcome.ClearPreparationAndLeaveModels -> { app.preparation.clear(); leaveModels() }
             BackOutcome.LeaveModels -> leaveModels()
             BackOutcome.CloseRecordingDiagnostics -> { page = null; diagnosticRun = null }
-            is BackOutcome.Settings -> page = outcome.page
+            is BackOutcome.Settings -> {
+                if (page == SettingsPage.Guide) guideFocus = null
+                page = outcome.page
+            }
         }
     }
     val back: () -> Unit = { performBack(screenBack().outcome()) }
@@ -766,7 +772,10 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             searching && review == null, query, onSearch = { searching = it; if (!it) query = "" }, onQuery = { query = it },
                             onOpen = { app.selection.value = status.opening(it.onTranscription(app.transcription.value)) },
                             onImport = { importPicker.launch(arrayOf("audio/*", "application/ogg")) }, onModels = { setup = true },
-                            onSettings = { page = SettingsPage.Home }, onNotifications = recording.notifications,
+                            onSettings = {
+                                gestures.launch { settingsScroll.scrollTo(0) }
+                                page = SettingsPage.Home
+                            }, onNotifications = recording.notifications,
                             resumeDraft = { recordFrom = null; recording.capture(it) }, saveDraft = { app.saveDraft(it) }, discardDraft = { captureRequests.discardDraftID = it },
                             organization = state.organization, filter = shown, onFilter = { libraryDialogs.filtering = true }, onTag = {
                                 libraryDialogs.filter = shown.toggle(it)
@@ -828,15 +837,20 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     }
                                 }, lineTap = lineTap, go = {
                                     if (it == SettingsPage.Backup) app.openBackupPage()
+                                    if (it == SettingsPage.Guide) { guideFocus = null; guideTab = GuideTab.Do }
                                     diagnosticRun = null; page = it
                                 }, transcribeNow = transcribeNow, changeTranscribeNow = {
                                     transcribeNow = it
                                     preferences.edit { putBoolean(TRANSCRIBE_NOW, it) }
-                                }, models = { setup = true }, notifications = recording.notifications, backup = if (op.isBackup()) app.backupProgress else null)
+                                }, models = { setup = true }, notifications = recording.notifications, scroll = settingsScroll, transcribeHelp = {
+                                    guideTab = GuideTab.Do
+                                    guideFocus = Tip.TranscribeNow
+                                    page = SettingsPage.Guide
+                                }, backup = if (op.isBackup()) app.backupProgress else null)
                                 SettingsPage.LineTap -> NotebookLineTap(lineTap, choose = {
                                     lineTap = it
                                     preferences.edit { putString(LINE_TAP_KEY, it.name) }
-                                })
+                                }, help = { trying = Tip.Listen })
                                 SettingsPage.Backup -> BackupPage(app, state.clips.size, rev, op, occupied = transcription != null || importing,
                                     save = { backupSavePicker.launch(getString(R.string.backup_filename, java.time.LocalDate.now().toString())) },
                                     restore = { backupRestorePicker.launch(arrayOf(BACKUP_MIME, "application/x-zip-compressed", "application/octet-stream")) },
@@ -862,7 +876,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         }
                                     },
                                     linkFailed = { app.notice(NoticeKind.Error, R.string.external_link_failed) })
-                                SettingsPage.Guide -> NotebookGuide(BuildConfig.VERSION_CODE, guideTab, { guideTab = it }) { trying = it }
+                                SettingsPage.Guide -> NotebookGuide(BuildConfig.VERSION_CODE, guideTab, choose = {
+                                    guideFocus = null; guideTab = it
+                                }, focus = guideFocus) { trying = it }
                                 SettingsPage.Licenses -> NotebookLicenses { license = it; page = SettingsPage.License }
                                 SettingsPage.License -> NotebookLicense(license)
                                 SettingsPage.VoiceProfiles -> NotebookVoiceProfiles(app.voiceIdentity)
@@ -1052,7 +1068,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         var tried by remember { mutableStateOf(trying) }
         if (trying != null) tried = trying
         AnimatedVisibility(trying != null, enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
-            tried?.let { GuideDemo(app, reading, it, active = trying != null) { trying = null } }
+            tried?.let { GuideDemo(app, reading, it, lineTap, active = trying != null) { trying = null } }
         }
         // It stays while it fades out, without taking touches.
         var lighting by remember { mutableStateOf<Tip?>(null) }
@@ -1097,7 +1113,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             })
         if (showWhatsNew(whatsNew, libraryFree && !showExample, trying != null)) notesFor(BuildConfig.VERSION_CODE)?.let { notes ->
             val seen = { whatsNew = false; markNotesSeen() }
-            WhatsNewSheet(notes, tryOut = { trying = it }, earlier = { seen(); guideTab = GuideTab.News; page = SettingsPage.Guide }, close = seen)
+            WhatsNewSheet(notes, tryOut = { trying = it }, earlier = {
+                seen(); guideFocus = null; guideTab = GuideTab.News; page = SettingsPage.Guide
+            }, close = seen)
         }
         if (queueOpen && state.loaded) QueueSheet(status, state.clips, close = { queueOpen = false }, pause = app::pauseTranscription, resume = app::resumeTranscriptions,
             remove = { app.queuedRecordings.drop(it) })

@@ -65,5 +65,7 @@
     <string name="whats_new_32_icons_detail">Icons are now outlined. A filled one tells you something is on, like a bookmark already there.</string>
     <string name="whats_new_32_voice">See the current voice</string>
     <string name="whats_new_32_voice_detail">When you choose another voice for a line, the current one is already marked.</string>
+    <string name="whats_new_32_settings_help">Open the Guide from Settings</string>
+    <string name="whats_new_32_settings_help_detail">Tap How does it work? to try the reader options or see when transcription starts.</string>
     <string name="whats_new_32_support_detail">Open About in Settings to give the project a star on GitHub or buy me a coffee on Ko-fi.</string>
 </resources>

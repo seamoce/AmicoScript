@@ -26,6 +26,21 @@ class GuidePlaybackTest {
         assertEquals(0f, play.at(play.lift + 800).alpha, 0f)
     }
 
+    @Test fun theLineExampleContinuesStopsOrMovesUsingTheRealTapRequest() {
+        val tapped = Line(2.0, 3.6, "An example line")
+        val next = Line(4.0, 5.6, "The next line")
+        fun frame(tap: LineTap, elapsed: Long = GUIDE_LISTEN_MILLIS, wasPlaying: Boolean = false) =
+            guideLineFrame(lineSeek(tapped, tap, 0), elapsed, wasPlaying)
+
+        val continued = frame(LineTap.Continue)
+        assertTrue(continued.playing)
+        assertEquals(1, activeLine(listOf(tapped, next), continued.position))
+        assertEquals(GuideLineFrame(2600, true), frame(LineTap.OnlyLine, 600))
+        assertEquals(GuideLineFrame(3600, false), frame(LineTap.OnlyLine))
+        assertEquals(GuideLineFrame(2000, false), frame(LineTap.MoveOnly))
+        assertEquals(continued, frame(LineTap.MoveOnly, wasPlaying = true))
+    }
+
     @Test fun swipingDraggingSpreadingAndHoldingProgressWithTheVisibleFinger() {
         for (play in listOf(GuideTiming.Swipe, GuideTiming.Minutes, GuideTiming.Pinch, GuideTiming.Select)) {
             val down = play.at(640)

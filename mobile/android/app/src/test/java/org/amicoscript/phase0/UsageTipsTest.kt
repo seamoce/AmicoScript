@@ -77,6 +77,14 @@ class UsageTipsTest {
         }
     }
 
+    @Test fun settingsHelpUsesTheSameTwoEntriesAsTheGuide() {
+        assertEquals(GuideTopic.Read, Tip.Listen.topic)
+        assertEquals(R.string.line_tap, Tip.Listen.guideTitle)
+        assertEquals(GuideTopic.Write, Tip.TranscribeNow.topic)
+        assertEquals(R.string.transcribe_now, Tip.TranscribeNow.guideTitle)
+        assertFalse(Tip.TranscribeNow.playable(wide = false))
+    }
+
     @Test fun librarySpotlightsStillHaveTheirTapEvenWithoutAGuideExample() {
         for (tip in listOf(Tip.Folders, Tip.Import)) {
             assertEquals(TipGesture.Tap, tip.gesture)

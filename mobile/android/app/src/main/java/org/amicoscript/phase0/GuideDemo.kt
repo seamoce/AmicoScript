@@ -1,6 +1,7 @@
 package org.amicoscript.phase0
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -9,9 +10,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,15 +49,21 @@ import kotlin.math.sin
 
 /** An isolated copy of the controls. Restarting creates fresh screen state, not just a new finger mark. */
 @Composable
-internal fun GuideDemo(app: PhaseApp, palette: ReadingPalette, tip: Tip, active: Boolean, leave: () -> Unit) {
+internal fun GuideDemo(app: PhaseApp, palette: ReadingPalette, tip: Tip, initialLineTap: LineTap, active: Boolean, leave: () -> Unit) {
     val wide = phoneLandscape()
     val sentence = tip.done ?: return
     LaunchedEffect(wide) { if (!tip.playable(wide)) leave() }
     if (!tip.playable(wide)) return
     var turn by remember(tip) { mutableIntStateOf(0) }
-    val title = stringResource(tip.title)
-    val result = stringResource(sentence)
-    key(tip, turn) {
+    // The Guide has its own choice. Trying an option never writes a preference.
+    var lineTap by rememberSaveable(tip, initialLineTap) { mutableStateOf(initialLineTap) }
+    val title = stringResource(tip.guideTitle)
+    val result = stringResource(if (tip == Tip.Listen) when (lineTap) {
+        LineTap.Continue -> R.string.guide_line_continue
+        LineTap.OnlyLine -> R.string.guide_line_only
+        LineTap.MoveOnly -> R.string.guide_line_move
+    } else sentence)
+    key(tip, turn, lineTap) {
         val run = remember { GuideRun() }
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         DisposableEffect(run, lifecycle) {
@@ -77,7 +86,7 @@ internal fun GuideDemo(app: PhaseApp, palette: ReadingPalette, tip: Tip, active:
                     .then(if (run.playing) Modifier.clearAndSetSemantics { } else Modifier)) {
                     CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
                         if (tip == Tip.Select) ExampleLibrary(clips, run)
-                        else ExampleReader(app, clips[1], palette, tip, run, wide, small, leave)
+                        else ExampleReader(app, clips[1], palette, tip, lineTap, run, wide, small, leave)
                     }
                 }
                 val edge = colors.scrim
@@ -91,7 +100,8 @@ internal fun GuideDemo(app: PhaseApp, palette: ReadingPalette, tip: Tip, active:
                 })
                 if (!run.playing) {
                     val spot = remember(run, origin) { run.targets[tip]?.control?.translate(-origin) }
-                    DemoResult(spot, result.takeIf { run.succeeded }, if (run.replay) ({ turn++ }) else null, leave)
+                    DemoResult(spot, result.takeIf { run.succeeded }, if (run.replay) ({ turn++ }) else null, leave,
+                        lineTap.takeIf { tip == Tip.Listen }) { choice -> if (lineTap == choice) turn++ else lineTap = choice }
                 }
                 // The real rows and library also handle Back. This handler goes last, in the same box, so Back closes the example.
                 BackHandler(active, leave)
@@ -102,18 +112,28 @@ internal fun GuideDemo(app: PhaseApp, palette: ReadingPalette, tip: Tip, active:
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DemoResult(spot: Rect?, sentence: String?, again: (() -> Unit)?, leave: () -> Unit) {
+private fun DemoResult(spot: Rect?, sentence: String?, again: (() -> Unit)?, leave: () -> Unit,
+                       /** The ways to play this example, when it has more than one. */ lineTap: LineTap?, choose: (LineTap) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Layout({
         Surface(modifier = if (sentence == null) Modifier else Modifier.semantics { paneTitle = sentence },
             shape = cardShape, color = colors.inverseSurface, contentColor = colors.inverseOnSurface, shadowElevation = 6.dp) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (sentence != null) Text(sentence, style = MaterialTheme.typography.titleMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), modifier = Modifier.fillMaxWidth()) {
-                    if (again != null) TextButton(again, Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.textButtonColors(contentColor = colors.inverseOnSurface)) {
-                        Text(stringResource(R.string.guide_replay))
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                // Not PillTabs: the layout below asks for the height of the card before it measures it, and PillTabs cannot answer.
+                if (lineTap != null) FlowRow(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp).selectableGroup(),
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    // Narrower than the tabs, so the three stay on one line on a 360 dp phone.
+                    val pill = PillColors(colors.inverseOnSurface.copy(alpha = .16f), colors.inverseOnSurface, colors.inverseOnSurface.copy(alpha = .75f))
+                    LineTap.entries.forEach { PillTab(stringResource(it.title), it == lineTap, Modifier, Role.RadioButton, pill, padding = 8.dp) { choose(it) } }
+                }
+                Column(Modifier.padding(start = 12.dp, end = 12.dp, top = if (lineTap == null) 12.dp else 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (sentence != null) Text(sentence, style = MaterialTheme.typography.titleMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), modifier = Modifier.fillMaxWidth()) {
+                        if (again != null) TextButton(again, Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.textButtonColors(contentColor = colors.inverseOnSurface)) {
+                            Text(stringResource(R.string.guide_replay))
+                        }
+                        Button(leave, Modifier.heightIn(min = 48.dp), colors = cobaltButton()) { Text(stringResource(R.string.guide_close_example)) }
                     }
-                    Button(leave, Modifier.heightIn(min = 48.dp), colors = cobaltButton()) { Text(stringResource(R.string.guide_close_example)) }
                 }
             }
         }
@@ -231,18 +251,25 @@ private fun ExampleLibrary(clips: List<Clip>, run: GuideRun) {
 }
 
 @Composable
-private fun ExampleReader(app: PhaseApp, recording: Clip, palette: ReadingPalette, tip: Tip, run: GuideRun, wide: Boolean, small: Boolean, leave: () -> Unit) {
-    val clip = remember(recording, tip) { if (tip == Tip.Listen) recording.copy(frames = 28L * SAMPLE_RATE) else recording }
+private fun ExampleReader(app: PhaseApp, recording: Clip, palette: ReadingPalette, tip: Tip, lineTap: LineTap, run: GuideRun, wide: Boolean, small: Boolean, leave: () -> Unit) {
+    val clip = remember(recording, tip) { if (tip == Tip.Listen) recording.copy(frames = 10L * SAMPLE_RATE) else recording }
     val words = stringArrayResource(R.array.example_words)
     val lines = remember(words.toList(), tip) {
         val long = tip == Tip.Minutes || tip == Tip.Pinch
         val count = if (long) TIMELINE_MIN_LINES * 2 else words.size
-        val each = if (long) clip.duration / count else 5.0
+        val each = when { long -> clip.duration / count; tip == Tip.Listen -> 2.0; else -> 5.0 }
         List(count) { i -> Line(i * each, i * each + each * .8, words[i % words.size], id = i) }
     }
     val wave = remember { List(256) { .25f + .75f * abs(sin(it * .9f) * sin(it * .23f + 1)) } }
     val sheet = remember { ReaderSheet(mutableStateOf(ReaderPosition.Open), mutableStateOf(ReaderPosition.Open)) }
-    val playback = remember(clip) { ReaderPlayback(Silence(), clip.pcm, (clip.duration * 1000).toLong(), 0, 1f, { }, { }, { }, { }) }
+    val audio = remember { Silence() }
+    val playback = remember(clip, audio) { ReaderPlayback(audio, clip.pcm, (clip.duration * 1000).toLong(), 0, 1f, { }, { }, { }, { }) }
+    DisposableEffect(playback) { playback.open(0); onDispose { playback.close() } }
+    fun showLine(request: SeekRequest, elapsed: Long, wasPlaying: Boolean = false) {
+        val frame = guideLineFrame(request, elapsed, wasPlaying)
+        playback.seek(frame.position)
+        if (frame.playing) audio.play() else audio.pause()
+    }
     val shown = remember { mutableFloatStateOf(1f) }
     val scope = rememberCoroutineScope()
     val zoom = remember(clip, scope) { WaveZoom(clip.duration, mutableStateOf(null), scope) }
@@ -278,7 +305,10 @@ private fun ExampleReader(app: PhaseApp, recording: Clip, palette: ReadingPalett
             when (tip) {
                 Tip.Listen -> {
                     run.mark = point?.let { Fingers(it, step.alpha, step.down) }
-                    if (step.released) playback.seek(lineStart(lines[lit]) + if (run.replay) (step.after * 1700).toLong() else 0L)
+                    if (step.released) {
+                        if (!acted) { acted = true; run.lift = audio::pause }
+                        showLine(lineSeek(lines[lit], lineTap, 0), (step.after * GUIDE_LISTEN_MILLIS).toLong())
+                    }
                 }
                 Tip.Swipe -> {
                     run.mark = point?.let { Fingers(it + Offset(spot.width * if (rtl) -.2f else .2f, 0f), step.alpha, step.down) }
@@ -316,18 +346,34 @@ private fun ExampleReader(app: PhaseApp, recording: Clip, palette: ReadingPalett
         }
     }
     var audition by remember { mutableStateOf<Job?>(null) }
-    fun listen(line: Line) {
-        audition?.cancel()
-        val start = lineStart(line)
-        playback.seek(start)
-        run.tried()
-        audition = scope.launch { if (!motionOff()) animate(0f, 1700f, animationSpec = tween(1700)) { at, _ -> playback.seek(start + at.toLong()) } }
+    fun stopAudition() { audition?.cancel(); audio.pause() }
+    fun audition(request: SeekRequest, span: Long) {
+        val wasPlaying = playback.playing
+        stopAudition()
+        audition = scope.launch {
+            val moving = request.play || (request.keepPlayState && wasPlaying)
+            if (moving && span > 0 && !motionOff()) {
+                animate(0f, span.toFloat(), animationSpec = tween(span.toInt(), easing = LinearEasing)) { time, _ ->
+                    showLine(request, time.toLong(), wasPlaying)
+                }
+            } else showLine(request, if (moving) span else 0L, wasPlaying)
+            audio.pause()
+        }
+    }
+    fun listen(line: Line) { run.tried(); audition(lineSeek(line, lineTap, 0), GUIDE_LISTEN_MILLIS) }
+    val toggle: () -> Unit = {
+        if (tip == Tip.Listen) {
+            if (playback.playing) stopAudition() else {
+                val start = playback.position.takeIf { it < playback.duration } ?: 0L
+                audition(SeekRequest(start, play = true, serial = 0), playback.duration - start)
+            }
+        }
     }
     ReaderPlayer(app, clip, wave, closing = false, continued = true, arrived = true, request = null, initialPosition = 0, enabled = true, compact = small, wide = wide,
-        palette, speed = 1f, onSpeed = { }, onPosition = { }, zoom = zoom, onSeek = { audition?.cancel() }, onPinched = run::tried, reportError = { }, onSampleEnd = { },
+        palette, speed = 1f, onSpeed = { }, onPosition = { }, zoom = zoom, onSeek = ::stopAudition, onPinched = run::tried, reportError = { }, onSampleEnd = { },
         onBack = leave, onExport = null, menu = { NotebookIconButton(Glyph.More, R.string.more) { } }, tips = run.targets, shownPart = if (wide) PlayerPart.Whole else PlayerPart.Large,
-        example = playback) { _, player ->
-        ReaderSheetLayout(wide, sheet, palette, { 1f }, 32.dp, shown, player, play = { ReaderPlayButton(false, true, it, sheet, shown) { } }) {
+        example = playback, onPlay = toggle) { _, player ->
+        ReaderSheetLayout(wide, sheet, palette, { 1f }, 32.dp, shown, player, play = { ReaderPlayButton(playback.playing, true, it, sheet, shown, toggle) }) {
             SheetTop(wide, sheet, palette, run.targets) {
                 if (!small || tip == Tip.Minutes) TimelineTabs(timeline, palette) { ReaderTabs(ReaderTab.Transcript, hasSummary = true) { } }
             }
@@ -362,17 +408,23 @@ private fun ExampleReader(app: PhaseApp, recording: Clip, palette: ReadingPalett
 }
 
 private const val lit = 1
-private fun lineStart(line: Line) = (line.start * 1000).toLong()
 
 private class Silence : ReaderAudio {
+    private var listener: ReaderAudio.Listener? = null
     override var position = 0L
         private set
-    override val playWhenReady = false
+    override var playWhenReady = false
+        private set
     override val state = ReaderAudio.State.Ready
-    override fun open(position: Long, listener: ReaderAudio.Listener) = Unit
+    override fun open(position: Long, listener: ReaderAudio.Listener) { this.position = position; this.listener = listener }
     override fun seekTo(position: Long) { this.position = position }
-    override fun play() = Unit
-    override fun pause() = Unit
+    private fun playing(value: Boolean) {
+        if (playWhenReady == value) return
+        playWhenReady = value
+        listener?.onStateChanged()
+    }
+    override fun play() = playing(true)
+    override fun pause() = playing(false)
     override fun speed(speed: Float) = Unit
-    override fun close() = Unit
+    override fun close() { playWhenReady = false; listener = null }
 }

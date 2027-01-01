@@ -16,10 +16,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 private val pillPadding = 12.dp
@@ -44,6 +46,11 @@ internal fun pillTabRows(width: Int, minimums: List<Int>, preferred: List<Int>):
         PillTabRow(row, if (sizes.all { it <= equal }) List(row.count()) { 1f } else sizes.map { it + extra })
     }
 }
+
+internal class PillColors(val fill: Color, val chosen: Color, val other: Color)
+
+@Composable
+private fun pillColors() = with(MaterialTheme.colorScheme) { PillColors(primaryContainer, primary, onSurfaceVariant) }
 
 @Composable
 internal fun PillTabs(labels: List<String>, selected: Int, choose: (Int) -> Unit) {
@@ -71,19 +78,18 @@ internal fun PillTabs(labels: List<String>, selected: Int, choose: (Int) -> Unit
 }
 
 @Composable
-private fun PillTab(label: String, selected: Boolean, modifier: Modifier, choose: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
+internal fun PillTab(label: String, selected: Boolean, modifier: Modifier, role: Role = Role.Tab, colors: PillColors = pillColors(), padding: Dp = pillPadding, choose: () -> Unit) {
     val touch = remember { MutableInteractionSource() }
     // Compose's tweens follow the system animation duration scale, including zero.
-    val fill by animateColorAsState(colors.primaryContainer.copy(alpha = if (selected) 1f else 0f), tween(200), label = "tab fill")
-    val ink by animateColorAsState(if (selected) colors.primary else colors.onSurfaceVariant, tween(200), label = "tab label")
+    val fill by animateColorAsState(if (selected) colors.fill else colors.fill.copy(alpha = 0f), tween(200), label = "tab fill")
+    val ink by animateColorAsState(if (selected) colors.chosen else colors.other, tween(200), label = "tab label")
     // The full cell takes the tap; the centred ripple never leaves the smaller, clipped pill.
     Box(modifier.fillMaxHeight().heightIn(min = tabTouchSize)
-        .selectable(selected, interactionSource = touch, indication = null, role = Role.Tab, onClick = choose)
+        .selectable(selected, interactionSource = touch, indication = null, role = role, onClick = choose)
         .padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.heightIn(min = 36.dp).clip(CircleShape).background(fill).indication(touch, ripple(bounded = false)),
             contentAlignment = Alignment.Center) {
-            Text(label, Modifier.padding(horizontal = pillPadding, vertical = 4.dp),
+            Text(label, Modifier.padding(horizontal = padding, vertical = 4.dp),
                 style = MaterialTheme.typography.labelMedium, color = ink, textAlign = TextAlign.Center)
         }
     }
