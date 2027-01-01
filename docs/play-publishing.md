@@ -53,6 +53,12 @@ still holds version 16 and `beta` is empty: a release there reaches nobody.
 To see what each track holds, open an edit, `GET $API/edits/$EDIT/tracks`, then
 DELETE the edit.
 
+## When the listing is public
+
+Add the **Write a review on Google Play** row under **About → Support the project**.
+Open the [public store listing](https://play.google.com/store/apps/details?id=org.amicoscript) on tap.
+Keep the row out of pre-launch builds and do not prompt for a review automatically.
+
 ## fastlane equivalent
 
 `fastlane supply` wraps the same flow. Point it at the key:

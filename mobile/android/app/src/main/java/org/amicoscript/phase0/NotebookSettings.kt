@@ -159,6 +159,7 @@ private fun openAppLanguage(context: Context) {
 private const val PROJECT = "https://github.com/seamoce/AmicoScript"
 private const val WEBSITE = "https://seamoce.github.io/AmicoScript/"
 private const val AUTHOR = "https://sim1.org"
+private const val KO_FI = "https://ko-fi.com/seamoce"
 
 @Composable
 internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, diagnostics: () -> Unit, report: () -> Unit, linkFailed: () -> Unit) {
@@ -168,18 +169,30 @@ internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, diagnostic
     SettingsColumn {
         Card(Modifier.fillMaxWidth(), shape = cardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) {
             Column {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TappableMark(colors.primary, Modifier.size(64.dp))
-                    Text(stringResource(R.string.app_name), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                    Text(stringResource(R.string.version_build, info.versionName.orEmpty(), info.longVersionCode), fontFamily = plexMono, color = colors.onSurfaceVariant)
-                    Text(stringResource(R.string.about_open_source))
-                    Text(stringResource(R.string.about_privacy), color = colors.onSurfaceVariant)
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TappableMark(colors.primary, Modifier.size(48.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(stringResource(R.string.app_name), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                            Text(stringResource(R.string.version_build, info.versionName.orEmpty(), info.longVersionCode),
+                                style = MaterialTheme.typography.bodySmall, fontFamily = plexMono, color = colors.onSurfaceVariant)
+                        }
+                    }
+                    Text(stringResource(R.string.about_tagline), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.about_detail), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 }
                 SettingsRule()
                 AuthorRow { openExternal(context, AUTHOR, linkFailed) }
             }
         }
-        SettingsGroup(stringResource(R.string.something_wrong)) {
+        SettingsGroup(stringResource(R.string.support_project)) {
+            SettingsLink(stringResource(R.string.star_on_github), { openExternal(context, PROJECT, linkFailed) },
+                external = true, leading = Glyph.Star)
+            SettingsRule()
+            SettingsLink(stringResource(R.string.buy_me_a_coffee), { openExternal(context, KO_FI, linkFailed) },
+                external = true, leading = Glyph.Coffee, subtitle = stringResource(R.string.ko_fi))
+        }
+        SettingsGroup(stringResource(R.string.about_help)) {
             SettingsLink(stringResource(R.string.diagnostics), diagnostics)
             SettingsRule()
             SettingsLink(stringResource(R.string.report_issue), report, external = true)
@@ -326,10 +339,19 @@ internal fun SettingsGroup(title: String, detail: String? = null, content: @Comp
 internal fun SettingsRule() = HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
-private fun SettingsLink(title: String, open: () -> Unit, external: Boolean = false, detail: String? = null) {
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+private fun SettingsLink(title: String, open: () -> Unit, external: Boolean = false, detail: String? = null,
+                         leading: Glyph? = null, subtitle: String? = null) {
+    val actionLabel = if (external) stringResource(R.string.opens_link) else null
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = actionLabel, onClick = open)
+        .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        if (leading != null) CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
+            NotebookIcon(leading, Modifier.size(24.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         NotebookIcon(if (external) Glyph.External else Glyph.Chevron, Modifier.size(20.dp))
     }
@@ -364,12 +386,12 @@ private fun AuthorRow(open: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = stringResource(R.string.opens_link), onClick = open)
         .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White).border(1.dp, colors.outlineVariant, CircleShape)) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White).border(1.dp, colors.outlineVariant, CircleShape)) {
             Image(painterResource(R.drawable.author_seamoce), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.made_by), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.author_site), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            Text(stringResource(R.string.author_site), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         NotebookIcon(Glyph.External, Modifier.size(20.dp))
     }

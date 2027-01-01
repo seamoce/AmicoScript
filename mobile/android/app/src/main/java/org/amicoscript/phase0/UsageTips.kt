@@ -48,6 +48,7 @@ internal enum class Tip(val glyph: Glyph, @get:StringRes val title: Int, @get:St
     NewChoices(Glyph.Check, R.string.whats_new_31_choices, R.string.whats_new_31_choices_detail, 31, GuideTopic.Write),
     LighterIcons(Glyph.BookmarkOutline, R.string.whats_new_32_icons, R.string.whats_new_32_icons_detail, 32),
     VoiceList(Glyph.Person, R.string.whats_new_32_voice, R.string.whats_new_32_voice_detail, 32),
+    SupportProject(Glyph.Star, R.string.support_project, R.string.whats_new_32_support_detail, 32, GuideTopic.Help),
     ThemeWipe(Glyph.Check, R.string.whats_new_30_theme, R.string.whats_new_30_theme_detail, 30),
     MovingGuide(Glyph.Play, R.string.whats_new_29_guide, R.string.whats_new_29_guide_detail, 29),
     RoundActions(Glyph.Check, R.string.whats_new_29_actions, R.string.whats_new_29_actions_detail, 29),

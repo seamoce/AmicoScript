@@ -23,13 +23,17 @@
     <string name="welcome">Welcome</string>
     <string name="done">Done</string>
     <string name="about">About</string>
-    <string name="version_build">Version %1$s · Build %2$d</string>
-    <string name="about_open_source">An open-source transcription app.</string>
-    <string name="about_privacy">Recordings and transcripts stay on this device unless you export them. Model downloads fetch public weights only.</string>
+    <string name="version_build">%1$s · Build %2$d</string>
+    <string name="about_tagline">An open-source transcription app that runs on your phone.</string>
+    <string name="about_detail">Record and transcribe meetings, classes, and voice notes. Audio and transcripts stay on your phone.</string>
     <string name="made_by">Made by seamoce</string>
     <string name="author_site" translatable="false">sim1.org</string>
     <string name="opens_link">open the link</string>
-    <string name="something_wrong">If something goes wrong</string>
+    <string name="support_project">Support the project</string>
+    <string name="star_on_github">Give us a star on GitHub</string>
+    <string name="buy_me_a_coffee">Buy me a coffee</string>
+    <string name="ko_fi" translatable="false">Ko-fi</string>
+    <string name="about_help">Help</string>
     <string name="project">Project</string>
     <string name="website">Website</string>
     <string name="documentation">Documentation</string>
