@@ -372,6 +372,16 @@ private fun openExternal(context: Context, url: String, failed: () -> Unit) {
     if (!runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }.isSuccess) failed()
 }
 
+/** Only the drawing: the row around it is the one switch to tap. The check repeats that it is on, and the grey edge is readable when it is off. */
+@Composable
+internal fun NotebookSwitch(on: Boolean, enabled: Boolean = true) {
+    val colors = MaterialTheme.colorScheme
+    Switch(on, onCheckedChange = null, enabled = enabled,
+        thumbContent = if (on) ({ NotebookIcon(Glyph.Check, Modifier.size(SwitchDefaults.IconSize)) }) else null,
+        colors = SwitchDefaults.colors(uncheckedThumbColor = colors.onSurfaceVariant, uncheckedBorderColor = colors.onSurfaceVariant,
+            disabledUncheckedBorderColor = colors.onSurfaceVariant.copy(alpha = .38f)))
+}
+
 /** [help] sits close under the detail, in the same size, so it reads as part of this row and not as the next one. */
 @Composable
 private fun SettingsSwitch(title: String, detail: String, on: Boolean, change: (Boolean) -> Unit, help: (() -> Unit)? = null) {
@@ -382,7 +392,7 @@ private fun SettingsSwitch(title: String, detail: String, on: Boolean, change: (
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(on, onCheckedChange = null)
+        NotebookSwitch(on)
     }
     if (help != null) SettingsHelp(help, MaterialTheme.typography.titleSmall)
 }

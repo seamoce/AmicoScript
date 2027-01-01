@@ -1,12 +1,7 @@
-buildscript {
-    // LiteRT-LM uses Kotlin 2.4 metadata. Keep AGP and pin a compatible D8/R8.
-    repositories { google(); mavenCentral() }
-    dependencies { classpath("com.android.tools:r8:9.1.31") }
-}
-
 plugins {
-    id("com.android.application") version "8.13.2"
-    id("org.jetbrains.kotlin.android") version "2.4.0"
+    // AGP 9.1.1 bundles D8/R8 9.1.31, which supports LiteRT-LM's Kotlin 2.4 metadata.
+    id("com.android.application") version "9.1.1"
+    // This also sets the Kotlin version used by AGP's built-in Kotlin support.
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.0"
 }
 
@@ -18,7 +13,7 @@ val voiceIdentityPrototype = providers.gradleProperty("voiceIdentityPrototype").
 android {
     // Keep the source namespace stable for the native Whisper JNI bindings.
     namespace = "org.amicoscript.phase0"
-    compileSdk = 36
+    compileSdk = 37
     buildToolsVersion = "36.0.0"
     ndkVersion = "28.2.13676358"
     defaultConfig {
@@ -155,7 +150,7 @@ dependencies {
     liteRtCoreNotices("com.google.ai.edge.litert:litert-ynnpack:2.5.0@aar")
     implementation(liteRtRuntime)
     implementation(files("libs/sherpa-onnx-2.0.4.aar"))
-    implementation(platform("androidx.compose:compose-bom:2025.08.01"))
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.core:core-splashscreen:1.0.1")

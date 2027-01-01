@@ -15,7 +15,7 @@ internal class ReleaseNotes(val versionCode: Int, val versionName: String) {
     val points get() = Tip.entries.filter { it.release == versionCode }
 }
 
-private val releaseNotes = listOf(ReleaseNotes(32, "0.32"), ReleaseNotes(31, "0.31"), ReleaseNotes(30, "0.30"), ReleaseNotes(29, "0.29"), ReleaseNotes(28, "0.28"), ReleaseNotes(27, "0.27"), ReleaseNotes(26, "0.26"),
+private val releaseNotes = listOf(ReleaseNotes(33, "0.33"), ReleaseNotes(32, "0.32"), ReleaseNotes(31, "0.31"), ReleaseNotes(30, "0.30"), ReleaseNotes(29, "0.29"), ReleaseNotes(28, "0.28"), ReleaseNotes(27, "0.27"), ReleaseNotes(26, "0.26"),
     ReleaseNotes(25, "0.25"), ReleaseNotes(24, "0.24"), ReleaseNotes(23, "0.23"))
 
 /** All the notes up to [version], the latest first. */

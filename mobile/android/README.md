@@ -4,12 +4,12 @@ An ARM64 app for recording, reading and comparing offline transcripts. It follow
 
 ## Build and install
 
-Requires JDK 17, Android SDK 36, Build Tools 36.0.0, NDK 28.2.13676358, SDK CMake 3.22.1, ADB and rustup (`bootstrap-native.sh` uses it to build TinyASR with its own pinned Rust). SDK 36 is the Phase 0 build/target; minimum is Android 10 (API 29), ARM64 only.
+Requires JDK 17, Android SDK Platform 37.0, Build Tools 36.0.0, NDK 28.2.13676358, SDK CMake 3.22.1, ADB and rustup (`bootstrap-native.sh` uses it to build TinyASR with its own pinned Rust). The app compiles against API 37 and still targets API 36. Minimum is Android 10 (API 29), ARM64 only.
 
 ```sh
 export JAVA_HOME=/opt/homebrew/opt/openjdk@17 # or your JDK 17
 export ANDROID_HOME="$HOME/Library/Android/sdk" # or your installed SDK path
-sdkmanager --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' \
+sdkmanager --sdk_root="$ANDROID_HOME" --channel=0 'platforms;android-37.0' 'build-tools;36.0.0' \
   'ndk;28.2.13676358' 'cmake;3.22.1' 'platform-tools'
 cd mobile/android
 ./Tools/bootstrap-native.sh
@@ -18,6 +18,10 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
 `release` is non-debuggable and uses the local development key **only for sideloading**. The app is named **AmicoScript** and contains no model weights. Since `0.9-dev` the application ID is `org.amicoscript`. Android installs it alongside the older `org.amicoscript.phase0` app, with its own empty library, models and preferences. Nothing is migrated automatically. Keep the older install to access its private recordings, drafts and transcripts. To use audio you already have in Files with the new app, import it there. The Play listing uses the same application ID. `Tools/create-upload-key.sh` creates the upload key once and `Tools/build-play-bundle.sh` builds the signed bundle; Play builds and sideloaded builds have different signatures and cannot update each other. Future updates to the same ID require the original signing key; use `adb install -r` and do not clear storage.
+
+The [Android Gradle Plugin 9.1.1](https://developer.android.com/build/releases/agp-9-1-0-release-notes#compatibility) uses Gradle 9.3.1 through the wrapper. The Compose compiler plugin keeps built-in Kotlin on 2.4.0. AGP bundles D8/R8 9.1.31, which supports the Kotlin metadata in LiteRT-LM without an override.
+
+Two migration settings in `gradle.properties` preserve the previous build. Revisit `android.r8.strictFullModeForKeepRules=false` after checking which keep rules need default constructors and verifying the minified release with strict rules on. Remove `android.onlyEnableUnitTestForTheTestedBuildType=false` only when release unit tests are enabled another way or the project no longer needs that test variant.
 
 ## Try it
 
@@ -33,7 +37,7 @@ adb push "$PACKS"/*.zip /sdcard/Download/AmicoPhase0/
 ```
 
 1. To use one of those ZIPs, open **⋮** next to that model and choose **Install from ZIP**. For files copied with ADB, use **Internal storage → Download → AmicoPhase0** in Files, not the filtered Downloads shortcut. Keep free space for both the ZIP and its installed copy. Download and ZIP setup publish the same pack revision, so either can restore the model needed for an unfinished transcription. Removing a model does not remove recordings or transcripts.
-2. Open **More options → Notification controls** before testing screen-off work. **Import audio** in the search bar uses the system picker. Alternatively share one Ogg/Opus message from Files or a messenger. The review sheet appears only after a private copy and its seekable inference audio are published. Edit the **Title** there, or keep the date. **Not now** closes the sheet and keeps the recording in the library.
+2. Open **More options → Notification controls** before testing screen-off work. **Import** below the search bar uses the system picker. Alternatively share one Ogg/Opus message from Files or a messenger. The review sheet appears only after a private copy and its seekable inference audio are published. Edit the **Title** there, or keep the date. **Not now** closes the sheet and keeps the recording in the library.
 3. Choose or install a model once, then tap **Transcribe** for new recordings. To change it from a saved transcription, open **More → Transcribe again**. The bottom drawer lets you select another model or prepare it first; confirming **Transcribe** remembers that choice and creates a separate version. **Versions** switches between saved transcriptions. Tap **Pause** in the app or notification; reopen the recording and choose **Resume from …** to continue with the original model and saved progress. Tap a saved line to play the original audio. Without notification controls, leaving the app pauses processing. A service killed by Android never restarts itself.
 4. **Record** is separate from ASR. Grant the microphone, lock the screen, then use **Pause** or **Stop and save** from the active recording notification. Pause releases the mic. Open the paused recorder to **Resume** or **Stop and save** without opening the mic. A killed recorder keeps finalized PCM parts (about one second each) but can lose the current part or hardware buffer. It never resumes automatically.
 5. The library groups dated clips by Today, Yesterday and month; clips from older APKs stay under Undated. Search finds titles and saved text in each recording’s latest version. Opening a text match seeks to the matched line without starting playback. In the reader, **More** has **Find in text** and **Correct the current line**; long press any line to correct it. **Export transcript** shares the selected version as TXT, Markdown or SRT, saves it in Files or copies the text, with your corrections. TXT and Markdown can omit timestamps; SRT always includes them. Incomplete transcripts are labeled partial.
@@ -84,5 +88,5 @@ Connected tests use the separate `org.amicoscript.debug` package, so their insta
 
 ### Implementation boundaries
 
-MediaExtractor/MediaCodec stream-decode to an on-disk mono 16 kHz PCM cache during import, keeping the original for Media3 playback. This trades disk and one-time import time (~115 MB of extra PCM per hour) for exact, bounded seeks on resume; no hour-sized arrays or repeated compressed seeks. Speaker separation reads that same PCM cache into one native Float mapping and passes it directly to the pinned sherpa C API, without a whole-file Java array or `largeHeap`. Global clustering still requires native working memory. Sample-count ownership, seam candidates and ordinals are SQLite checkpoints. The runner ports the iOS 26 s + 2 s context contract with no model history across windows. Whisper’s token timings are experimental; untimed word sequences use actual segment times, not fabricated alignment. Only digital-zero PCM bypasses inference. SDK 37 migration, a shipping-model decision and Play distribution are not part of this development build.
+MediaExtractor/MediaCodec stream-decode to an on-disk mono 16 kHz PCM cache during import, keeping the original for Media3 playback. This trades disk and one-time import time (~115 MB of extra PCM per hour) for exact, bounded seeks on resume; no hour-sized arrays or repeated compressed seeks. Speaker separation reads that same PCM cache into one native Float mapping and passes it directly to the pinned sherpa C API, without a whole-file Java array or `largeHeap`. Global clustering still requires native working memory. Sample-count ownership, seam candidates and ordinals are SQLite checkpoints. The runner ports the iOS 26 s + 2 s context contract with no model history across windows. Whisper’s token timings are experimental; untimed word sequences use actual segment times, not fabricated alignment. Only digital-zero PCM bypasses inference. A shipping-model decision and Play distribution are not part of this development build.
 EOF

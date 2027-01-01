@@ -27,8 +27,9 @@ class WhatsNewTest {
         assertEquals(30, unseenNotes(30, seen = 29, welcomed = true)?.versionCode)
         assertEquals(31, unseenNotes(31, seen = 30, welcomed = true)?.versionCode)
         assertEquals(32, unseenNotes(32, seen = 31, welcomed = true)?.versionCode)
-        assertEquals(32, unseenNotes(33, seen = 30, welcomed = true)?.versionCode) // 33 has no notes of its own.
-        assertEquals(32, unseenNotes(33, seen = 31, welcomed = true)?.versionCode) // 33 has no notes of its own.
+        assertEquals(33, unseenNotes(33, seen = 32, welcomed = true)?.versionCode)
+        assertEquals(33, unseenNotes(34, seen = 31, welcomed = true)?.versionCode) // 34 has no notes of its own.
+        assertEquals(33, unseenNotes(34, seen = 32, welcomed = true)?.versionCode) // 34 has no notes of its own.
         assertEquals(26, notesFor(26)?.versionCode) // Never the next version's.
     }
 
@@ -39,8 +40,8 @@ class WhatsNewTest {
     @Test fun aVersionWithoutNotesShowsNothing() {
         assertNull(notesFor(22))
         assertNull(unseenNotes(22, seen = null, welcomed = true))
-        assertNull(unseenNotes(33, seen = 32, welcomed = true))
-        assertNull("32 waits for its own version", unseenNotes(31, seen = 31, welcomed = true))
+        assertNull(unseenNotes(34, seen = 33, welcomed = true))
+        assertNull("33 waits for its own version", unseenNotes(32, seen = 32, welcomed = true))
     }
 
     @Test fun notesHaveTwoToFourPoints() {

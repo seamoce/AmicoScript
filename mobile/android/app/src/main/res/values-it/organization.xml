@@ -5,7 +5,7 @@
     <string name="no_folder">Senza cartella</string>
     <string name="clear_filter">Azzera</string>
     <string name="remove_filter">Togli il filtro %1$s</string>
-    <string name="search_in">Cerca in %1$s</string>
+    <string name="search_scope">Cerco in %1$s</string>
     <string name="empty_filter">Nessuna registrazione qui</string>
     <string name="tags_hint">Tieni premuta una registrazione per aggiungere un tag.</string>
     <string name="manage">Gestisci cartelle e tag</string>

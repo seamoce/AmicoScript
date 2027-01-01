@@ -44,7 +44,7 @@ internal data class NavigationState(
         wanted.review == Review.Recorded && !loadFailed -> Screen(Place.Saved, depth = 1)
         clipLoaded && selected.review == null && !modelsOpen -> Screen(Place.Reader, depth = 1)
         library -> when {
-            searching && selected.review == null -> Screen(Place.Library, "search", 2)
+            // The search opens in its own window over the library, which stays as it is.
             folder != null -> Screen(Place.Library, "folder-${folder.folder}", 1)
             else -> Screen(Place.Library)
         }

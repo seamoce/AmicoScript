@@ -10,9 +10,11 @@
     <plurals name="selected_count"><item quantity="one">%d selezionata</item><item quantity="many">%d selezionate</item><item quantity="other">%d selezionate</item></plurals>
     <string name="delete">Elimina</string>
     <string name="delete_recording">Elimina registrazione</string>
-    <string name="delete_title">Eliminare “%1$s”?</string>
+    <string name="delete_title">Eliminare la registrazione?</string>
     <plurals name="delete_title_many"><item quantity="one">Eliminare %d registrazione?</item><item quantity="many">Eliminare %d registrazioni?</item><item quantity="other">Eliminare %d registrazioni?</item></plurals>
-    <string name="delete_detail">L’audio, con tutte le trascrizioni e i benchmark, verrà rimosso da questo telefono. Non si può annullare. I file già esportati restano dove sono.</string>
+    <string name="delete_detail">“%1$s” verrà eliminata da questo telefono, con audio, trascrizioni, riassunti, segni, note e test di prestazioni. Non si può annullare.</string>
+    <string name="delete_detail_many">Verranno eliminate da questo telefono, con audio, trascrizioni, riassunti, segni, note e test di prestazioni. Non si può annullare.</string>
+    <string name="delete_exports">I file già esportati restano dove sono.</string>
     <string name="deleting">Elimino…</string>
     <string name="delete_failed">L’eliminazione non è stata completata. Riavvia l’app per riprovare.</string>
     <plurals name="deleted"><item quantity="one">Registrazione e trascrizioni eliminate da questo telefono.</item><item quantity="many">%d registrazioni e relative trascrizioni eliminate da questo telefono.</item><item quantity="other">%d registrazioni e relative trascrizioni eliminate da questo telefono.</item></plurals>

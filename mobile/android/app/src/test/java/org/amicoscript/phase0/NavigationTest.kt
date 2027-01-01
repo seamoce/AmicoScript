@@ -25,9 +25,9 @@ class NavigationTest {
         assertEquals(BackOutcome.LeaveFolder, folder.copy(operation = operation("export")).folderBack)
     }
 
-    @Test fun searchConsumesBackBeforeTheFolderAndKeepsItsOwnMotionKey() {
+    @Test fun searchConsumesBackBeforeTheFolderAndLeavesTheLibraryWhereItIs() {
         val search = folder.copy(searching = true)
-        assertEquals(Screen(Place.Library, "search", 2), search.screen)
+        assertEquals(folder.screen, search.screen)
         assertFalse(search.showRecord)
         assertNull(search.folderBack)
         assertEquals(LibraryBack.CloseSearch, libraryBack(searching = true, selecting = false, busy = false))

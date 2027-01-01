@@ -8,6 +8,7 @@
     <string name="search_failed">Could not search saved transcripts.</string>
     <plurals name="search_count"><item quantity="one">%d recording found</item><item quantity="other">%d recordings found</item></plurals>
     <string name="import_audio">Import audio</string>
+    <string name="import_action">Import</string>
     <string name="more">More options</string>
     <string name="models">Models</string>
     <string name="models_arriving">Models · %1$d%%</string>

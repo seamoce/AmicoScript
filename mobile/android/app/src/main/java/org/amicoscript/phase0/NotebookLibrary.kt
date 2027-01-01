@@ -24,9 +24,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
@@ -36,14 +34,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
@@ -62,7 +57,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -113,10 +107,11 @@ internal fun rememberLibraryEntries(app: PhaseApp, clips: List<Clip>, revision: 
     return entries
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun NotebookLibrary(
     app: PhaseApp?, all: List<Clip>, clips: List<Clip>, loaded: List<LibraryEntry>?, list: LazyListState, folderList: LazyListState, allDrafts: List<PendingDraft>, added: String?, revealed: () -> Unit, busy: Boolean, notificationControls: Boolean,
-    search: Boolean, query: String, onSearch: (Boolean) -> Unit, onQuery: (String) -> Unit,
+    search: Boolean, query: TextFieldState, onSearch: (Boolean) -> Unit,
     onOpen: (Selection) -> Unit, onImport: () -> Unit, onModels: () -> Unit, onSettings: () -> Unit, onNotifications: () -> Unit,
     resumeDraft: (String) -> Unit, saveDraft: (String) -> Unit, discardDraft: (String) -> Unit,
     organization: LibraryOrganization, filter: LibraryFilter, onFilter: () -> Unit, onTag: (String) -> Unit, folders: Boolean, onFolders: (Boolean) -> Unit, onPlace: (LibraryPlace?) -> Unit, onOrganize: (Organize) -> Unit,
@@ -160,11 +155,9 @@ internal fun NotebookLibrary(
     }
     val selecting = picked != null
     val back = libraryBack(search, selecting, busy)
-    if (back == LibraryBack.CloseSearch && app != null) {
-        FullSearch(app, entries, filterName(filter, organization), query, onQuery, onBack = { onSearch(false) }, onOpen = onOpen, enabled = !busy)
-        return
-    }
-    val swipeEnabled = !overview && !busy && !selecting
+    val searchBar = rememberLibrarySearch(search, onSearch)
+    if (app != null) FullSearch(app, searchBar, entries, filterName(filter, organization), query, onOpen = onOpen, enabled = !busy)
+    val swipeEnabled = !overview && !busy && !selecting && !search
     val reveals = rememberSwipeRevealGroup(list, enabled = swipeEnabled)
     BackHandler(back == LibraryBack.ClearSelection) { onPick(null) }
     var menu by rememberSaveable { mutableStateOf(false) }
@@ -174,6 +167,42 @@ internal fun NotebookLibrary(
     val barShown by remember { derivedStateOf { bar.value > 0f } }
     val lastPicked = remember { arrayOf(emptyList<String>()) } // The bar keeps its count while it fades out.
     if (picked != null) lastPicked[0] = picked
+    val wide = phoneLandscape() // Little height: everything goes in one line.
+    val more: @Composable () -> Unit = {
+        Box {
+            val arriving = if (app != null) modelArriving(app) else null
+            val queued = status.size > 0
+            val menuEnabled = !busy || allowSettingsWhileBusy || queued
+            NotebookIconButton(Glyph.More, when {
+                arriving != null && queued -> R.string.more_downloading_queue
+                arriving != null -> R.string.more_downloading
+                queued -> R.string.more_queue
+                allowSettingsWhileBusy -> R.string.more_backup
+                else -> R.string.more
+            }, menuEnabled) { if (app != null) menu = true }
+            DownloadDot(arriving != null || queued || allowSettingsWhileBusy, Modifier.align(Alignment.TopEnd))
+            NotebookMenu(expanded = menu && menuEnabled, onDismissRequest = { menu = false }) {
+                // It touches no other work, so it opens during that too.
+                if (queued) NotebookMenuItem(stringResource(R.string.queue_count, status.size)) { menu = false; onQueue() }
+                if (!busy) {
+                    // The folders themselves cannot be selected.
+                    if (!overview && clips.isNotEmpty()) NotebookMenuItem(stringResource(R.string.select)) { menu = false; onPick(emptyList()) }
+                    NotebookMenuItem(stringResource(R.string.manage)) { menu = false; onOrganize(Organize(OrganizeKind.Manage)) }
+                    NotebookMenuItem(if (arriving == null) stringResource(R.string.models) else stringResource(R.string.models_arriving, arriving)) { menu = false; onModels() }
+                }
+                if (!busy || allowSettingsWhileBusy) NotebookMenuItem(stringResource(R.string.settings)) { menu = false; onSettings() }
+                if (!busy && !notificationControls) NotebookMenuItem(stringResource(R.string.notification_controls),
+                    onClick = { menu = false; onNotifications() })
+            }
+        }
+    }
+    val actions: @Composable () -> Unit = {
+        val free = !busy && !selecting
+        BarAction(Glyph.Filter, stringResource(R.string.filter_tags), filter.tags.isNotEmpty(), free, colors.onSurface, onClick = onFilter)
+        Box(Modifier.tipTarget(tips, Tip.Import, stringResource(R.string.import_audio), act = onImport)) {
+            BarAction(Glyph.Import, stringResource(R.string.import_action), false, free && importing == null, colors.primary, stringResource(R.string.import_audio), onImport)
+        }
+    }
     Box {
         Box(Modifier.graphicsLayer { alpha = 1 - bar.value }.focusProperties { canFocus = !selecting }
             .then(if (selecting) Modifier.clearAndSetSemantics { } else Modifier)) {
@@ -182,46 +211,15 @@ internal fun NotebookLibrary(
                 NotebookIconButton(Glyph.Back, R.string.back, !busy || allowSettingsWhileBusy) { onPlace(null) }
                 Text(placeName(place, organization), Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() },
                     style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                NotebookIconButton(Glyph.Search, R.string.search_recordings, !busy) { onSearch(true) }
+                FolderSearch(searchBar, !busy) { onSearch(true) }
                 FilterButton(filter.tags.isNotEmpty(), !busy, onFilter)
             }
-            else Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(CircleShape)
-                .background(colors.secondaryContainer).padding(horizontal = 4.dp).heightIn(min = 56.dp),
+            else if (wide) Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                FilterButton(filter.tags.isNotEmpty(), !busy, onFilter)
-                Row(Modifier.weight(1f).clickable(enabled = !busy) { onSearch(true) }.heightIn(min = 48.dp)
-                    .padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.search_recordings), color = colors.onSurfaceVariant,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-                }
-                Box(Modifier.tipTarget(tips, Tip.Import, stringResource(R.string.import_audio), act = onImport)) { NotebookIconButton(Glyph.Import, R.string.import_audio, !busy && importing == null, onImport) }
-                Box {
-                    val arriving = if (app != null) modelArriving(app) else null
-                    val queued = status.size > 0
-                    val menuEnabled = !busy || allowSettingsWhileBusy || queued
-                    NotebookIconButton(Glyph.More, when {
-                        arriving != null && queued -> R.string.more_downloading_queue
-                        arriving != null -> R.string.more_downloading
-                        queued -> R.string.more_queue
-                        allowSettingsWhileBusy -> R.string.more_backup
-                        else -> R.string.more
-                    }, menuEnabled) { if (app != null) menu = true }
-                    DownloadDot(arriving != null || queued || allowSettingsWhileBusy, Modifier.align(Alignment.TopEnd))
-                    NotebookMenu(expanded = menu && menuEnabled, onDismissRequest = { menu = false }) {
-                        // It touches no other work, so it opens during that too.
-                        if (queued) NotebookMenuItem(stringResource(R.string.queue_count, status.size)) { menu = false; onQueue() }
-                        if (!busy) {
-                            // The folders themselves cannot be selected.
-                            if (!overview && clips.isNotEmpty()) NotebookMenuItem(stringResource(R.string.select)) { menu = false; onPick(emptyList()) }
-                            NotebookMenuItem(stringResource(R.string.manage)) { menu = false; onOrganize(Organize(OrganizeKind.Manage)) }
-                            NotebookMenuItem(if (arriving == null) stringResource(R.string.models) else stringResource(R.string.models_arriving, arriving)) { menu = false; onModels() }
-                        }
-                        if (!busy || allowSettingsWhileBusy) NotebookMenuItem(stringResource(R.string.settings)) { menu = false; onSettings() }
-                        if (!busy && !notificationControls) NotebookMenuItem(stringResource(R.string.notification_controls),
-                            onClick = { menu = false; onNotifications() })
-                    }
-                }
+                LibrarySearch(searchBar, query, !busy && app != null, Modifier.weight(1f), more)
+                actions()
             }
+            else LibrarySearch(searchBar, query, !busy && app != null, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), more)
         }
         if (selecting || barShown) Box(Modifier.matchParentSize().graphicsLayer { alpha = bar.value }.focusProperties { canFocus = selecting }
             .then(if (selecting) Modifier.pointerInput(Unit) { } else Modifier.clearAndSetSemantics { }), contentAlignment = Alignment.Center) {
@@ -231,6 +229,7 @@ internal fun NotebookLibrary(
             if (!selecting) Box(Modifier.matchParentSize().pointerInput(Unit) { }) // No taps on a bar that is leaving.
         }
     }
+    if (place == null && !wide) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.SpaceBetween) { actions() }
     if (filter.tags.isNotEmpty()) ActiveTags(filter.tags, clips.size, all.count { organization.includes(LibraryFilter(place), it.id) }, !busy, onTag)
     val slide by animateFloatAsState(if (folders) 1f else 0f, tween(220))
     // Changing view fades in the new rows. The switch stays put, and a first view stands still.
@@ -608,17 +607,31 @@ private fun EmptyLibraryMessage(title: String, hint: String? = null, action: Str
     }
 }
 
+/** Opens over the library and gives the recordings that match. [scope] is what it looks in, when that is not everything. */
 @Composable
-private fun FullSearch(app: PhaseApp, entries: List<LibraryEntry>, scope: String?, query: String, onQuery: (String) -> Unit,
-                       onBack: () -> Unit, onOpen: (Selection) -> Unit, enabled: Boolean) {
-    BackHandler(onBack = onBack)
+private fun FullSearch(app: PhaseApp, state: SearchBarState, entries: List<LibraryEntry>, scope: String?, query: TextFieldState,
+                       onOpen: (Selection) -> Unit, enabled: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    ExpandedFullScreenContainedSearchBar(state, { OpenSearchField(state, query) },
+        colors = SearchBarDefaults.colors(containerColor = colors.surfaceContainerLow)) {
+        SheetBars()
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
+                if (scope != null) Text(stringResource(R.string.search_scope, scope), Modifier.padding(start = 28.dp, end = 28.dp, top = 4.dp, bottom = 8.dp),
+                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                SearchResults(app, entries, query.text.toString(), onOpen, enabled)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchResults(app: PhaseApp, entries: List<LibraryEntry>, query: String, onOpen: (Selection) -> Unit, enabled: Boolean) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val today = LocalDate.now()
     val colors = MaterialTheme.colorScheme
     val keyboard = LocalSoftwareKeyboardController.current
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
     val term = query.trim()
     val results by produceState<SearchResult?>(null, term, entries, locale) {
         if (term.isEmpty()) { value = null; return@produceState }
@@ -638,16 +651,6 @@ private fun FullSearch(app: PhaseApp, entries: List<LibraryEntry>, scope: String
             SearchResult(term, hits)
         }
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(CircleShape)
-        .background(colors.secondaryContainer).padding(horizontal = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        NotebookIconButton(Glyph.Back, R.string.back) { keyboard?.hide(); onBack() }
-        val hint = scope?.let { stringResource(R.string.search_in, it) } ?: stringResource(R.string.search_hint)
-        BasicTextField(query, onQuery, Modifier.weight(1f).focusRequester(focus), singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface), cursorBrush = SolidColor(colors.primary),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-            decorationBox = { input -> Box { if (query.isEmpty()) Text(hint, color = colors.onSurfaceVariant); input() } })
-        if (query.isNotEmpty()) NotebookIconButton(Glyph.Clear, R.string.clear_search) { onQuery(""); focus.requestFocus() }
-    }
     val result = results?.takeIf { it.query == term }
     if (term.isBlank()) return
     when {
@@ -664,7 +667,7 @@ private fun FullSearch(app: PhaseApp, entries: List<LibraryEntry>, scope: String
             itemsIndexed(result.hits, key = { _, hit -> hit.entry.clip.id }) { index, hit ->
                 val top = if (index == 0) 16.dp else 0.dp
                 val bottom = if (index == result.hits.lastIndex) 16.dp else 0.dp
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom)).background(colors.surfaceContainerLow)) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom)).background(colors.surface)) {
                 if (index != 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
                 Column(Modifier.fillMaxWidth().clickable(enabled = enabled) {
                     keyboard?.hide()

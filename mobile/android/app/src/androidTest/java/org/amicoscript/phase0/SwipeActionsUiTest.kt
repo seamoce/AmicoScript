@@ -35,7 +35,7 @@ class SwipeActionsUiTest {
             assertColumn(firstRow, R.string.move_to_folder, leading = false, fromOuter = 1)
             assertColumn(firstRow, R.string.delete_recording, leading = false)
             assertNotNull(app.clips.get(clip.id))
-            assertNull(node(app.getString(R.string.delete_title, title)))
+            assertNull(node(R.string.delete_title))
 
             // Opening a different row closes the first rail.
             swipe(secondTitle, towardsEnd = true)
@@ -56,7 +56,7 @@ class SwipeActionsUiTest {
             swipe(title, towardsEnd = false)
             await("Delete is revealed after canceling Move") { action(R.string.delete_recording) != null }
             tap(action(R.string.delete_recording)!!)
-            await("delete confirmation") { node(app.getString(R.string.delete_title, title)) != null }
+            await("delete confirmation") { node(R.string.delete_title) != null && node(app.getString(R.string.delete_detail, title)) != null }
             tap(R.string.cancel)
             await("cancel keeps the recording") { node(title) != null }
             assertNotNull(app.clips.get(clip.id))

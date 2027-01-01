@@ -10,9 +10,11 @@
     <plurals name="selected_count"><item quantity="one">%d selected</item><item quantity="other">%d selected</item></plurals>
     <string name="delete">Delete</string>
     <string name="delete_recording">Delete recording</string>
-    <string name="delete_title">Delete “%1$s”?</string>
+    <string name="delete_title">Delete this recording?</string>
     <plurals name="delete_title_many"><item quantity="one">Delete %d recording?</item><item quantity="other">Delete %d recordings?</item></plurals>
-    <string name="delete_detail">The audio and all its transcripts and benchmarks will be removed from this phone. This cannot be undone. Files you already exported stay where they are.</string>
+    <string name="delete_detail">“%1$s” will be deleted from this phone, with its audio, transcripts, summaries, bookmarks, notes and benchmarks. This cannot be undone.</string>
+    <string name="delete_detail_many">They will be deleted from this phone, with their audio, transcripts, summaries, bookmarks, notes and benchmarks. This cannot be undone.</string>
+    <string name="delete_exports">Files you already exported stay where they are.</string>
     <string name="deleting">Deleting…</string>
     <string name="delete_failed">Deletion could not finish. Restart the app to retry cleanup.</string>
     <plurals name="deleted"><item quantity="one">Recording and all its transcripts deleted from this phone.</item><item quantity="other">%d recordings and all their transcripts deleted from this phone.</item></plurals>

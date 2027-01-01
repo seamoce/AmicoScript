@@ -295,10 +295,14 @@ internal fun ReviewSpeakers(initial: SpeakerLabels, people: List<String>, lines:
             }) { Text(stringResource(if (action.rememberVoice) R.string.identity_confirm_enroll else R.string.identity_confirm_compare)) }
         }, dismissButton = { TextButton(onClick = { consent = null }) { Text(stringResource(R.string.cancel)) } })
     }
-    custom?.let { voice -> SpeakerNameDialog(R.string.speaker_other, draft.names[voice].orEmpty(), { custom = null }) {
-        identityResult = null
-        draft = draft.name(voice, if (it == context.getString(R.string.speaker_me)) "" else it); custom = null
-    } }
+    custom?.let { voice ->
+        val me = stringResource(R.string.speaker_me)
+        SpeakerNameDialog(R.string.speaker_other, draft.names[voice].orEmpty(), { custom = null }) { name ->
+            identityResult = null
+            draft = draft.name(voice, if (name == me) "" else name)
+            custom = null
+        }
+    }
     if (merging) {
         val first = source
         AlertDialog(onDismissRequest = { merging = false }, title = {

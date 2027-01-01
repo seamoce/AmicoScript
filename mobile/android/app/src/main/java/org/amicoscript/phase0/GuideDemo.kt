@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -242,7 +243,7 @@ private fun ExampleLibrary(clips: List<Clip>, run: GuideRun) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
             NotebookLibrary(null, clips, clips, entries, list, rememberLazyListState(), emptyList(), null, { }, busy = false, notificationControls = true,
-                search = false, query = "", onSearch = { }, onQuery = { }, onOpen = { }, onImport = { }, onModels = { }, onSettings = { }, onNotifications = { },
+                search = false, query = remember { TextFieldState() }, onSearch = { }, onOpen = { }, onImport = { }, onModels = { }, onSettings = { }, onNotifications = { },
                 resumeDraft = { }, saveDraft = { }, discardDraft = { }, organization = LibraryOrganization(), filter = LibraryFilter(), onFilter = { }, onTag = { },
                 folders = false, onFolders = { }, onPlace = { }, onOrganize = { }, picked = picked, onPick = { picked = it; if (!it.isNullOrEmpty()) run.tried() }, onRename = { }, onDelete = { }, inView = false,
                 tips = run.targets, update = null, postponeUpdate = { }, downloadUpdate = { }, restartUpdate = { })

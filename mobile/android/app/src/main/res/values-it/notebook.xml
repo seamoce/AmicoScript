@@ -8,6 +8,7 @@
     <string name="search_failed">Impossibile cercare nelle trascrizioni salvate.</string>
     <plurals name="search_count"><item quantity="one">%d registrazione trovata</item><item quantity="many">%d registrazioni trovate</item><item quantity="other">%d registrazioni trovate</item></plurals>
     <string name="import_audio">Importa audio</string>
+    <string name="import_action">Importa</string>
     <string name="more">Altre opzioni</string>
     <string name="models">Modelli</string>
     <string name="models_arriving">Modelli · %1$d%%</string>

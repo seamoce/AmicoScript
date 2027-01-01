@@ -13,7 +13,7 @@ Rules for UI work on the Android app. Sources are in `app/src/main/java/org/amic
 - Filled buttons use `cobaltButton()`: `cobalt` with white text in both themes. `recordingRed` is for recording and destructive actions.
 - Corners come from the Material scale in `NotebookTheme.kt`: `chipShape` (8 dp), `rowShape` (12 dp), `cardShape` (16 dp), `dialogShape` and `sheetShape` (28 dp), or `CircleShape` for fully round. Floating buttons are round.
 - Buttons are 48 dp high. The one main action across a screen or sheet uses `mainButton()`: 56 dp, and 48 dp in phone landscape.
-- The only progress bar is `NotebookProgress` (`NotebookQueue.kt`). Settings-style lists use `SettingsGroup` and `SettingsRule` (`NotebookSettings.kt`).
+- Progress bars are `NotebookProgress`, and `TranscriptionProgress` for a transcription in the library and the queue (`NotebookQueue.kt`): a small wave only while it works, flat when it stops, pauses or animations are off. Show a percentage only when it was measured. Settings-style lists use `SettingsGroup` and `SettingsRule` (`NotebookSettings.kt`).
 - Icons are Material Symbols Rounded, weight 400: outlined, and filled only for what is on and for the player. They come from `Glyph`, drawn with `NotebookIcon` or `NotebookIconButton`. An icon inside another button gets `Modifier.iconTouch` (`IconMotion.kt`).
 - The wave is made of fluid vertical bars, never a ribbon. Reuse `RecordingWave`, `RecordedWave`, `PlaybackWave` or `ListeningWave` (`NotebookWave.kt`).
 

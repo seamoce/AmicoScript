@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.NumberFormat
@@ -74,7 +75,7 @@ internal fun titleInSentence(title: String): String {
     return cut.substringBeforeLast(' ', cut).trimEnd(' ', ',', ';', ':', '-', '.') + "…"
 }
 
-/** The only progress bar, as in Material: a gap after what is done and a dot at the end. Unknown, a piece runs along it, or stays still when animations are off. */
+/** The progress bar of everything but transcriptions, which have [TranscriptionProgress]. As in Material: a gap after what is done and a dot at the end. Unknown, a piece runs along it, or stays still when animations are off. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NotebookProgress(fraction: Float?, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
@@ -95,17 +96,58 @@ internal fun NotebookProgress(fraction: Float?, modifier: Modifier = Modifier, c
 /** The step, how much is written and a thin bar. Nothing here is announced by itself: TalkBack reads it with its recording. */
 @Composable
 internal fun WorkProgress(work: TranscriptionStatus.Current, modifier: Modifier = Modifier) {
-    WorkProgress(stringResource(work.phase.label), work.fraction ?: 0f, work.percent, modifier, paused = work.phase == TranscriptionStatus.Phase.Paused)
+    // With the 10 dp of the wave, as high as the other bars with their margins.
+    WorkProgress(stringResource(work.phase.label), work.percent, modifier, work.phase == TranscriptionStatus.Phase.Paused, gap = 6.dp) { TranscriptionProgress(work.bar, it) }
+}
+
+/** What the line under a transcription shows. A null [fraction] was never measured, which is not the same as nothing done. */
+internal data class WorkBar(val fraction: Float?, /** Only at work, never while it stops or is paused. */ val moving: Boolean)
+
+/** Telling the voices apart has no measure: the saved text says nothing about it. */
+internal val TranscriptionStatus.Current.bar get() = when (phase) {
+    TranscriptionStatus.Phase.Preparing, TranscriptionStatus.Phase.Writing -> WorkBar(fraction, moving = true)
+    TranscriptionStatus.Phase.Separating -> WorkBar(null, moving = true)
+    TranscriptionStatus.Phase.Pausing, TranscriptionStatus.Phase.Paused -> WorkBar(fraction, moving = false)
+}
+
+private val flat: (Float) -> Float = { 0f }
+
+/** A small wave only while a transcription is at work. It takes the same room in every state, and lies flat when it stops or animations are off. */
+@Composable
+internal fun TranscriptionProgress(bar: WorkBar, color: Color, modifier: Modifier = Modifier) {
+    val track = MaterialTheme.colorScheme.primaryContainer
+    val still by produceState(true) { value = motionOff() }
+    val line = modifier.fillMaxWidth().height(WavyProgressIndicatorDefaults.LinearContainerHeight)
+    val wavy = bar.moving && !still
+    when {
+        bar.fraction == null && wavy -> LinearWavyProgressIndicator(line, color = color, trackColor = track)
+        bar.fraction == null && bar.moving -> Box(line, contentAlignment = Alignment.Center) { NotebookProgress(null, color = color) }
+        else -> {
+            // Stopped before anything was measured: only the track, and no number beside it.
+            val measured = bar.fraction ?: 0f
+            val eased by animateFloatAsState(measured, if (wavy) tween(900, easing = FastOutSlowInEasing) else snap(), label = "written")
+            // A tween already under way would go on after a stop, so a still bar reads the measure itself.
+            LinearWavyProgressIndicator(progress = { if (wavy) eased else measured }, modifier = line, color = color, trackColor = track,
+                amplitude = if (wavy) WavyProgressIndicatorDefaults.indicatorAmplitude else flat,
+                waveSpeed = if (wavy) WavyProgressIndicatorDefaults.LinearDeterminateWavelength else 0.dp)
+        }
+    }
 }
 
 /** A null [fraction] is not known: a piece of the bar runs along it, or stays in the middle when animations are off. */
 @Composable
-internal fun WorkProgress(label: String?, fraction: Float?, percent: Float?, modifier: Modifier = Modifier, paused: Boolean = false) {
+internal fun WorkProgress(label: String?, fraction: Float?, percent: Float?, modifier: Modifier = Modifier) {
+    WorkProgress(label, percent, modifier) { NotebookProgress(fraction, Modifier.padding(bottom = 4.dp), it) }
+}
+
+/** The words above already say it all, so TalkBack skips the [bar]. */
+@Composable
+private fun WorkProgress(label: String?, percent: Float?, modifier: Modifier, paused: Boolean = false, gap: Dp = 8.dp, bar: @Composable (Color) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val color = if (paused) colors.tertiary else colors.primary
     val locale = LocalConfiguration.current.locales[0]
     val number = remember(locale) { NumberFormat.getPercentInstance(locale) }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
         if (label != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(label, Modifier.weight(1f).alignByBaseline(), color = color, style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -113,7 +155,7 @@ internal fun WorkProgress(label: String?, fraction: Float?, percent: Float?, mod
                 Text(number.format(it), Modifier.alignByBaseline(), color = color, fontFamily = plexMono, fontWeight = FontWeight.Medium, fontSize = 14.sp)
             }
         }
-        NotebookProgress(fraction, Modifier.padding(bottom = 4.dp).clearAndSetSemantics { hideFromAccessibility() }, color)
+        Box(Modifier.clearAndSetSemantics { hideFromAccessibility() }) { bar(color) }
     }
 }
 

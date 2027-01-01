@@ -31,6 +31,20 @@ class NotebookQueueTest {
         assertNull(voices.percent)
     }
 
+    @Test fun theBarMovesOnlyAtWorkAndNeverTakesAMissingMeasureForZero() {
+        fun bar(work: Transcription?, queue: QueueState = line, saved: Run? = null) = requireNotNull(status(work, queue, saved).current).bar
+        assertEquals(WorkBar(.38f, moving = true), bar(current))
+        assertEquals("a measured zero", WorkBar(0f, moving = true), bar(current.copy(fraction = 0f)))
+        assertEquals("the model loads", WorkBar(null, moving = true), bar(current.copy(fraction = null)))
+        assertEquals("resuming", WorkBar(.4f, moving = true), bar(current.copy(fraction = null), saved = saved(4)))
+        assertEquals("nobody measures the voices", WorkBar(null, moving = true), bar(current.copy(fraction = null, separating = true), saved = saved(10)))
+        assertEquals(WorkBar(.38f, moving = false), bar(current.copy(pausing = true)))
+        assertEquals("the last known value", WorkBar(.4f, moving = false), bar(null, stopped, saved(4)))
+        val unread = requireNotNull(status(null, stopped).current)
+        assertEquals(WorkBar(null, moving = false), unread.bar)
+        assertNull(unread.percent)
+    }
+
     @Test fun placesHaveTheirWords() {
         assertEquals(listOf(R.string.queue_place_first, R.string.queue_place_second, R.string.queue_place_third, R.string.queue_place_number, R.string.queue_place_number),
             (0..4).map(::placeLabel))

@@ -101,7 +101,7 @@ internal fun NotebookDiagnostics(app: PhaseApp, runId: String?, choice: String, 
             ListItem(modifier = Modifier.toggleable(timings, enabled = enabled, role = Role.Switch, onValueChange = changeTimings),
                 headlineContent = { Text(stringResource(R.string.word_timings)) },
                 supportingContent = { Text(stringResource(R.string.word_timing_exports)) },
-                trailingContent = { Switch(timings, onCheckedChange = null, enabled = enabled) },
+                trailingContent = { NotebookSwitch(timings, enabled) },
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow))
             SettingsRule()
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

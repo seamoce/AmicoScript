@@ -15,10 +15,10 @@ From the original mobile handoff, not the canvas: Kotlin and Jetpack Compose, wi
 | | iPhone | Android |
 |---|---|---|
 | Search | Pull down to reveal | Always visible as a pill bar at the top; tapping it opens full-screen search |
-| Filter | Tap the title, then a drawer | Button at the left of the search bar, then a modal bottom sheet |
+| Filter | Tap the title, then a drawer | Button below the search bar (beside it in phone landscape), then a modal bottom sheet |
 | Active filter | The title changes, with a chip below | Chip with × inside the search bar |
 | Record | Large button, centred at the bottom | Extended floating action button, bottom right |
-| Import | Icon at the top | Icon in the search bar, beside "…" |
+| Import | Icon at the top | Button below the search bar (beside it in phone landscape) |
 | Day groups | Today, Yesterday, then months | Same, each group in a rounded container |
 | Recording with the screen locked | Live Activity | Foreground service notification |
 | Transcription outside the app | Stops and can resume | Continues, with a notification |

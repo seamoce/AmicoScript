@@ -1,11 +1,13 @@
 package org.amicoscript.phase0
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -64,6 +66,37 @@ private fun TagChip(tag: String, chosen: Boolean, enabled: Boolean, label: Strin
         trailingIcon = if (chosen) ({ NotebookIcon(Glyph.Clear, Modifier.size(18.dp)) }) else null,
         colors = InputChipDefaults.inputChipColors(labelColor = colors.onSurface, leadingIconColor = colors.primary,
             selectedContainerColor = colors.primaryContainer, selectedLabelColor = colors.onSurface, selectedTrailingIconColor = colors.onSurface))
+}
+
+private val choiceCheck = 18.dp
+
+/** A tag to choose. The name keeps room for the check, so choosing one moves no other chip. */
+@Composable
+internal fun TagChoice(tag: String, chosen: Boolean, label: String, click: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    FilterChip(selected = chosen, onClick = click, modifier = Modifier.semantics { contentDescription = label },
+        label = { Row(verticalAlignment = Alignment.CenterVertically) {
+            // Not the chip's own icon: that one grows from nothing, and the other chips would jump.
+            if (chosen) NotebookIcon(Glyph.Check, Modifier.offset(x = (-8).dp).size(choiceCheck))
+            Text("#$tag", if (chosen) Modifier.weight(1f, fill = false) else Modifier.padding(horizontal = choiceCheck / 2), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } },
+        shape = if (chosen) CircleShape else rowShape,
+        colors = FilterChipDefaults.filterChipColors(labelColor = colors.onSurface, selectedContainerColor = colors.primaryContainer,
+            selectedLabelColor = colors.onSurface),
+        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = chosen, borderColor = colors.onSurfaceVariant))
+}
+
+/** As low as the chips beside it. Compose widens its touch area to 48 dp by itself. */
+@Composable
+internal fun AddTagButton(label: String, click: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    OutlinedButton(onClick = click, modifier = Modifier.heightIn(min = 32.dp), shape = chipShape,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurfaceVariant), border = BorderStroke(1.dp, colors.onSurfaceVariant),
+        contentPadding = PaddingValues(start = 8.dp, end = 12.dp)) {
+        NotebookIcon(Glyph.Add, Modifier.size(18.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(label)
+    }
 }
 
 /** [nested] is read on dismissal: Material keeps the Back callback from when the drawer opened. */
@@ -163,11 +196,11 @@ internal fun TagCard(app: PhaseApp, clip: Clip, organization: LibraryOrganizatio
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 (offered + tags).distinct().forEach { tag ->
                     val on = tag in tags
-                    TagChip(tag, on, true, stringResource(if (on) R.string.remove_tag else R.string.add_named_tag, tag)) {
+                    TagChoice(tag, on, stringResource(if (on) R.string.remove_tag else R.string.add_named_tag, tag)) {
                         change { if (on) removeTag(tag, listOf(clip.id)) else addTag(tag, listOf(clip.id)) }
                     }
                 }
-                AssistChip(onClick = { adding = true }, label = { Text(stringResource(R.string.speaker_add_chip)) })
+                AddTagButton(stringResource(R.string.speaker_add)) { adding = true }
             }
         }
     }

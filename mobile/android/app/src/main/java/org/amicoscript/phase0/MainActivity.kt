@@ -27,6 +27,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -222,7 +224,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val intro = rememberSaveable(saver = Introduction.Saver) { Introduction() }
     var leavingIntroduction by remember { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(false) }
-    var query by rememberSaveable { mutableStateOf("") }
+    val query = rememberTextFieldState()
     val rev by app.revision.collectAsStateWithLifecycle()
     val wanted by app.selection.collectAsStateWithLifecycle()
     val op by app.operation.collectAsStateWithLifecycle()
@@ -769,7 +771,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                         .graphicsLayer { alpha = if (motion.cover >= 1f) 0f else 1f }
                         .then(if (screen.place != Place.Library) Modifier.clearAndSetSemantics { } else Modifier)) {
                         NotebookLibrary(app, state.clips, visible, entries, libraryList, foldersList, state.drafts, added, { app.added.value = null }, busy || review != null, recording.asrControls && recording.micControls,
-                            searching && review == null, query, onSearch = { searching = it; if (!it) query = "" }, onQuery = { query = it },
+                            searching && review == null, query, onSearch = { searching = it; if (!it) query.clearText() },
                             onOpen = { app.selection.value = status.opening(it.onTranscription(app.transcription.value)) },
                             onImport = { importPicker.launch(arrayOf("audio/*", "application/ogg")) }, onModels = { setup = true },
                             onSettings = {
@@ -859,7 +861,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                         libraryDialogs.picked = null
                                         foldersView = false
                                         searching = false
-                                        query = ""
+                                        query.clearText()
                                         app.selection.value = Selection()
                                         page = null
                                     })
@@ -1041,7 +1043,9 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         }
         // Over the transcript, which is still there underneath.
         AnimatedVisibility(voicesShown, enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
-            val current = (preparation ?: app.preparation.state.value)?.takeIf { it.key == SPEAKER_MODEL && it !is Preparation.Ready }
+            // Seed from the current flow value on entry, before the screen's collector catches up.
+            val scenePreparation by app.preparation.state.collectAsState()
+            val current = (preparation ?: scenePreparation)?.takeIf { it.key == SPEAKER_MODEL && it !is Preparation.Ready }
             // Keeps its last state while it fades.
             var last by remember { mutableStateOf(current) }
             SideEffect { if (current != null) last = current }
@@ -1082,13 +1086,13 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 onLit = { if (!several) tips.close() }) { lighting = null }
         }
         if (clip != null && review != null && showSaveReview(review, busy, modelsOpen, page, raisedClip == clip.id)) {
-            val close = { app.selection.value = Selection(); searching = false; query = "" }
+            val close = { app.selection.value = Selection(); searching = false; query.clearText() }
             val continuing = run?.takeIf { resumable && it.model == preferredReady?.id }
             SaveReviewSheet(app, clip, state.organization, state.people, review, close, ready = preferredReady != null, waits = waits(clip.id), arriving = arriving != null,
                 pace = state.paces[preferredReady?.id], remaining = clip.duration - (continuing?.completedSeconds ?: 0.0), transcribe = {
                 if (preferredReady == null) chooseModelFor(clip)
                 else {
-                    searching = false; query = ""
+                    searching = false; query.clearText()
                     app.selection.value = selected.copy(review = null)
                     // It may have started by itself while the sheet was open.
                     if (app.transcription.value?.clip != clip.id) app.startRun(clip, preferredReady.id, continuing)

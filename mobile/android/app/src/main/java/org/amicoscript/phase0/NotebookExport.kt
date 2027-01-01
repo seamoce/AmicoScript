@@ -152,10 +152,10 @@ private fun ExportSheet(app: PhaseApp, run: Run, format: TranscriptFormat, inclu
                     }
                 }
             }
-            if (format != TranscriptFormat.SRT) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            if (format != TranscriptFormat.SRT) Row(Modifier.fillMaxWidth().clip(rowShape).heightIn(min = 48.dp)
                 .toggleable(value = includeTimes, role = Role.Switch, onValueChange = onTimes), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.include_times), Modifier.weight(1f))
-                Switch(checked = includeTimes, onCheckedChange = null)
+                NotebookSwitch(includeTimes)
             }
             error?.let { Text(stringResource(it), color = colors.error) }
             Text(stringResource(R.string.export_privacy), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
