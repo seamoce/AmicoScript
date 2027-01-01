@@ -227,7 +227,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     val wanted by app.selection.collectAsStateWithLifecycle()
     val op by app.operation.collectAsStateWithLifecycle()
     val transcription by app.transcription.collectAsStateWithLifecycle()
-    val queue by app.queuedRecordings.state.collectAsStateWithLifecycle()
+    val queue by app.transcriptionQueue.state.collectAsStateWithLifecycle()
     val importProgress by app.importProgress.collectAsStateWithLifecycle()
     val importing = importProgress != null && importProgress?.clip == null
     val pausedDraft by app.pausedCapture.collectAsStateWithLifecycle()
@@ -255,7 +255,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
         if (app.preparation.state.value is Preparation.Working) return
         if (introduced && !welcomed && (!setup || onboardingModels)) introModelId = key
         repeatPreparation = !setup && repeat.clip != null
-        if (transcribes(key) && !repeatPreparation) { app.queuedRecordings.choose(key, transcribeNext); transcribeNext = null }
+        if (transcribes(key) && !repeatPreparation) { app.transcriptionQueue.choose(key, transcribeNext); transcribeNext = null }
         app.preparation.start(key, uri)
         if (uri == null) recording.announceDownloads()
     }
@@ -427,7 +427,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     }
     fun selectPrepared(key: String) {
         rememberModel(key)
-        app.queuedRecordings.choose(key, transcribeNext)
+        app.transcriptionQueue.choose(key, transcribeNext)
         transcribeNext = null
         app.changed()
         setup = false
@@ -487,7 +487,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     }
     /** Says what happened when the screen stays as it was. */
     fun noticeQueued(clip: Clip) {
-        val line = transcriptionStatus(app.transcription.value, app.queuedRecordings.state.value, state.ready, known)
+        val line = transcriptionStatus(app.transcription.value, app.transcriptionQueue.state.value, state.ready, known)
         val place = line.place(clip.id) ?: return
         app.notice(NoticeKind.Info, if (line.paused) getString(R.string.queue_starts_on_resume) else resources.placeInLine(place))
     }
@@ -574,7 +574,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     }
     // Asking for a model from a recording means asking for its text.
     fun chooseModelFor(clip: Clip) {
-        if (arriving != null) app.queuedRecordings.choose(arriving.key, clip.id) else transcribeNext = clip.id
+        if (arriving != null) app.transcriptionQueue.choose(arriving.key, clip.id) else transcribeNext = clip.id
         setup = true
     }
     val modelsRequested by app.modelsRequested.collectAsStateWithLifecycle()
@@ -993,7 +993,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                     val offer = status.offer(clip.id, fresh = run == null, modelReady = preferredReady != null)
                                     when {
                                         offer != null -> LineOfferPanel(offer, title = { id -> state.clips.firstOrNull { it.id == id }?.displayTitle(this@Workbench, locale) }, enabled = !busy,
-                                            join = { preferredReady?.let { app.startRun(clip, it.id, null) } }, leave = { app.queuedRecordings.drop(clip.id) })
+                                            join = { preferredReady?.let { app.startRun(clip, it.id, null) } }, leave = { app.transcriptionQueue.drop(clip.id) })
                                         run == null && preferredReady != null -> {
                                             TranscriptionEstimate(state.paces[preferredReady.id], clip.duration)
                                             Button(enabled = !busy, modifier = Modifier.heightIn(min = 48.dp), colors = cobaltButton(), onClick = { app.startRun(clip, preferredReady.id, null) }) {
@@ -1117,8 +1117,8 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                 seen(); guideFocus = null; guideTab = GuideTab.News; page = SettingsPage.Guide
             }, close = seen)
         }
-        if (queueOpen && state.loaded) QueueSheet(status, state.clips, close = { queueOpen = false }, pause = app::pauseTranscription, resume = app::resumeTranscriptions,
-            remove = { app.queuedRecordings.drop(it) })
+        if (queueOpen && state.loaded) QueueSheet(status, state.clips, close = { queueOpen = false }, pause = app::pauseTranscription, resume = app.transcriptionQueue::resume,
+            remove = { app.transcriptionQueue.drop(it) })
         libraryDialogs.OrganizeLibrary(app, state.clips, state.organization, shown)
         recording.Permissions()
         modelDialogs.RemoveReaderModel(app, setup, busy)

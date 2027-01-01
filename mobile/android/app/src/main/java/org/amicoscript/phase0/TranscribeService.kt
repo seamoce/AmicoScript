@@ -9,13 +9,9 @@ import android.os.BatteryManager
 import android.os.PowerManager
 import android.os.SystemClock
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -30,24 +26,19 @@ private const val WINDOW_LEASE_MS = 10 * 60 * 1000L
 private const val SPEAKER_LEASE_MS = 60 * 60 * 1000L
 // About three and a half hours of audio at the slowest background pace measured. Only such runs pass Play’s two-hour daily mark.
 private const val WAKE_LIMIT_MS = 3 * 60 * 60 * 1000L
-internal const val EXTRA_REQUEST = "request"
 internal const val USER_PAUSE = "user_pause"
 internal const val RECORDING_DELETED = "recording_deleted"
 
-/** Works through the line of recordings, one at a time. It never needs a new start, which Android refuses in the background. */
-internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
-    /** Why the current recording must stop. Set on the main thread, also while going from one recording to the next. */
-    private val stop = MutableStateFlow<String?>(null)
+/** Transcribes one recording after the other, as [TranscriptionQueue] gives them. Here are only the decoder and what Android asks of work in the background. */
+internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION), TurnChanges {
+    private lateinit var line: TranscriptionQueue.QueueRun // From the first valid start.
     private var working = false // main thread only
-    /** What is left to do for the current recording, if it stops now. */
-    @Volatile private var unfinished: Waiting? = null
-    private var parked: Waiting? = null // Put in front of the line by a pause. Main thread only.
     private val wakeLock = AtomicReference<WakeLease?>(null)
     @Volatile private var leftScreen = false
     @Volatile private var decoder: Decoder? = null
     @Volatile private var speakerPass: SpeakerPass? = null
     override fun owns(id: String) = app.transcription.value?.id == id
-    override fun release(id: String) = app.releaseTranscription(id)
+    override fun release(id: String) = line.end()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == PAUSE) {
@@ -55,10 +46,10 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
             return Service.START_NOT_STICKY
         }
         val id = validStart(intent) ?: run { if (token == null) stopSelf(startId); return Service.START_NOT_STICKY }
+        line = app.transcriptionQueue.take(id) ?: run { stopSelf(startId); return Service.START_NOT_STICKY }
         token = id
-        val first = intent?.getStringExtra(EXTRA_REQUEST)?.let(Waiting::decode)
+        val first = line.turn
         try {
-            requireNotNull(first)
             promote(progressNote(getString(R.string.loading_model), null), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             val lock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "org.amicoscript:TranscribeService")
             lock.setReferenceCounted(false)
@@ -68,7 +59,7 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
         } catch (failure: Throwable) {
             releaseWakeLock()
             if (failure !is Exception && failure !is LinkageError) throw failure
-            app.failed(AppError.TranscriptionStart, ErrorCause.of(failure), first?.model)
+            app.failed(AppError.TranscriptionStart, ErrorCause.of(failure), first.request.model)
             app.notice(NoticeKind.Error, R.string.asr_start_failed)
             finish(id)
             return Service.START_NOT_STICKY
@@ -77,12 +68,11 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
         app.onHidden[this] = { leftScreen = true }
         app.stopTranscribing = ::pause
         working = true
-        unfinished = first
         app.io.launch {
-            var turn: Pair<String, Waiting>? = id to first
+            var turn: Turn? = first
             while (turn != null) {
-                transcribe(turn.first, turn.second)
-                turn = next(turn.first)
+                transcribe(turn.id, turn.request)
+                turn = line.next(this@TranscribeService)
             }
             releaseWakeLock()
             withContext(Dispatchers.Main.immediate) { working = false; token?.let(::finish) }
@@ -90,43 +80,13 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
         return Service.START_NOT_STICKY
     }
 
-    /** What to do once this recording has let go of its model. Null ends the service. */
-    private suspend fun next(id: String): Pair<String, Waiting>? {
-        if (!stopsQueue(stop.value)) {
-            unfinished = null // A failure is not tried again by itself. What was saved can be resumed from the recording.
-            letTheNewModelIn(id)
-        }
-        val following = if (stopsQueue(stop.value)) null else app.nextWaiting()
-        if (deleted(unfinished?.clip)) unfinished = null
-        return withContext(Dispatchers.Main.immediate) {
-            if (stopsQueue(stop.value)) {
-                // Before the claim ends, so nothing else can start in between. The decoder may have gone further since the pause.
-                val rest = unfinished
-                parked?.takeIf { it != rest }?.let(app.queuedRecordings::forget)
-                app.queuedRecordings.pause(rest)
-                return@withContext null
-            }
-            val request = following ?: return@withContext null
-            val claimed = app.passTranscription(id, request) ?: return@withContext null
-            stop.value = null
-            token = claimed
-            unfinished = request
-            show(progressNote(getString(R.string.loading_model), null))
-            claimed to request
-        }
+    override fun resting(limitMs: Long) {
+        show(progressNote(getString(R.string.loading_model), null))
+        wakeLock.get()?.renew(limitMs)
     }
-
-    /** Not for a recording that cannot be read. */
-    private fun deleted(clip: String?) = clip != null && runCatching { app.clips.get(clip) == null }.getOrDefault(false)
-
-    /** A downloaded model waits for its test while anything runs. A long line must not keep it waiting, and some of the line may need it. */
-    private suspend fun letTheNewModelIn(id: String) {
-        fun testing() = (app.preparation.state.value as? Preparation.Working)?.let { it.waitingForSlot || it.loading } == true
-        if (!testing() || app.operation.value != null) return
-        withContext(Dispatchers.Main.immediate) { show(progressNote(getString(R.string.loading_model), null)) }
-        wakeLock.get()?.renew(WINDOW_LEASE_MS)
-        app.pauseBetween(id)
-        withTimeoutOrNull(WINDOW_LEASE_MS) { app.preparation.state.combine(stop) { _, reason -> !testing() || stopsQueue(reason) }.first { it } }
+    override fun took(turn: Turn) {
+        token = turn.id
+        show(progressNote(getString(R.string.loading_model), null))
     }
 
     private suspend fun transcribe(id: String, request: Waiting) {
@@ -137,29 +97,25 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
         try {
             val clip = app.clips.get(clipID)
             if (clip == null || request.kind == Waiting.Kind.First && app.journal.runsFor(clipID).isNotEmpty()) {
-                app.queuedRecordings.drop(clipID) // Deleted, or transcribed in the meantime.
-                unfinished = null
+                line.skip()
                 return
             }
             wakeLock.get()?.renew(WINDOW_LEASE_MS)
             if (request.kind == Waiting.Kind.Voices) {
                 val run = requireNotNull(app.journal.run(requireNotNull(runID)))
-                app.queuedRecordings.started(request)
-                unfinished = null
+                line.started(version = null)
                 check(run.clip == clip.id && run.done)
-                separate(clip, run, id, requested = true)
+                separate(clip, run, requested = true)
                 return
             }
             val model = app.models.get(modelID)
             checkActive()
             val original = if (runID == null) app.journal.create(clipID, clip.duration, modelID, model.revision, request.language)
                 else requireNotNull(app.journal.run(runID))
-            app.queuedRecordings.started(request) // A durable run now owns recovery, manual or automatic.
-            unfinished = Waiting(clipID, modelID, Waiting.Kind.Resume, original.id)
+            line.started(original.id)
             var run = original
             check(run.clip == clip.id && run.duration == clip.duration && run.model == model.id && run.revision == model.revision)
             check(run.version == CHECKPOINT_VERSION)
-            app.updateTranscription(id) { copy(run = original.id) }
             app.selection.update { it.following(clip.id, original.id) }
             app.changed()
             check(!run.done)
@@ -193,7 +149,7 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                             // Persist the backend before committing any output. Resume never mixes kernels.
                             app.journal.attempt(run.id, id, payload)
                             val resumed = (run.completedSeconds / run.duration).toFloat()
-                            app.updateTranscription(id) { copy(fraction = resumed) }
+                            line.update { copy(fraction = resumed) }
                             PcmSource(clip).use { pcm ->
                                 val runner = Runner(app.journal)
                                 while (!run.done) {
@@ -211,9 +167,9 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                                     app.changed()
                                     val progress = (run.completedSeconds / run.duration).toFloat()
                                     val message = getString(R.string.asr_notification_progress, timeLabel(run.completedSeconds), timeLabel(run.duration))
-                                    app.updateTranscription(id) { copy(fraction = progress) }
+                                    line.update { copy(fraction = progress) }
                                     withContext(Dispatchers.Main.immediate) {
-                                        if (stop.value == null) show(progressNote(message, progress))
+                                        if (line.stopped == null) show(progressNote(message, progress))
                                     }
                                 }
                             }
@@ -222,7 +178,7 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                     outcome = "complete"
                     app.notice(NoticeKind.Success, R.string.asr_done)
                 } catch (e: CancellationException) {
-                    outcome = stop.value ?: "interrupted"
+                    outcome = line.stopped ?: "interrupted"
                     if (outcome != RECORDING_DELETED) app.notice(NoticeKind.Info, when (outcome) {
                         "foreground_service_timeout" -> R.string.asr_paused_timeout
                         else -> R.string.asr_paused
@@ -230,37 +186,37 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
                 } finally {
                     payload.put("status", outcome).put("throughWindow", run.cursor)
                         .put("wallSeconds", elapsed(started)).put("health", monitor.finish())
-                    if (!deleted(clip.id)) app.journal.attempt(run.id, id, payload)
+                    if (!app.deleted(clip.id)) app.journal.attempt(run.id, id, payload)
                 }
             }
-            if (run.done) unfinished = null
-            if (run.done && stop.value == null) separate(clip, run, id, requested = false)
+            if (run.done) line.completed()
+            if (run.done && line.stopped == null) separate(clip, run, requested = false)
         } catch (_: CancellationException) {
             // Stopped before there was anything to save.
         } catch (e: Exception) {
-            app.queuedRecordings.tried += clipID
+            line.failed()
             // Its checkpoints go away with the recording.
-            if (deleted(clipID)) return
+            if (app.deleted(clipID)) return
             app.failed(AppError.Transcription, ErrorCause.of(e), modelID)
             app.notice(NoticeKind.Error, R.string.asr_stopped)
         } catch (e: LinkageError) {
-            app.queuedRecordings.tried += clipID
+            line.failed()
             app.failed(AppError.Transcription, ErrorCause.of(e), modelID)
             app.notice(NoticeKind.Error, R.string.asr_native_failed)
         } finally {
             // A version created while its recording was being deleted.
-            if (stop.value != null && deleted(clipID)) runCatching { app.journal.removeClip(clipID) }
+            if (line.stopped != null && app.deleted(clipID)) runCatching { app.journal.removeClip(clipID) }
         }
     }
 
-    private suspend fun separate(clip: Clip, run: Run, token: String, requested: Boolean) {
+    private suspend fun separate(clip: Clip, run: Run, requested: Boolean) {
         if (run.nextID == 0 || !app.models.ready(app.models.get(SPEAKER_MODEL))) return
         val message = getString(R.string.speaker_separating)
         wakeLock.get()?.renew(SPEAKER_LEASE_MS)
-        withContext(Dispatchers.Main.immediate) { if (stop.value == null) show(progressNote(message, null, stop = R.string.cancel)) }
+        withContext(Dispatchers.Main.immediate) { if (line.stopped == null) show(progressNote(message, null, stop = R.string.cancel)) }
         val pass = SpeakerPass(this)
         speakerPass = pass // Before checkActive, so a stop is seen by one or the other. And before Cancel can be pressed.
-        app.updateTranscription(token) { copy(fraction = null, separating = true) }
+        line.update { copy(fraction = null, separating = true) }
         try {
             val labels = runSpeakerPass(pass, app.models, app.journal, clip, run, ::checkActive)
             app.changed()
@@ -284,20 +240,14 @@ internal class TranscribeService : LocalService(ASR_CHANNEL, ASR_NOTIFICATION) {
         wakeLock.getAndSet(null)?.close()
     }
     private fun checkActive() {
-        if (stop.value != null) throw CancellationException()
+        if (line.stopped != null) throw CancellationException()
     }
     private fun pause(reason: String) {
         val why = if (reason == USER_PAUSE && speakerPass != null) VOICES_CANCELED else reason
-        if (stopsQueue(stop.value) || stop.value != null && !stopsQueue(why)) return
-        stop.value = why
-        if (stopsQueue(why)) {
-            releaseWakeLock() // Otherwise the line goes on under the same limit.
-            // Written now: Android can close the app before the decoder lets go.
-            parked = unfinished
-            app.queuedRecordings.pause(parked)
-        }
+        if (!line.stop(why)) return
+        if (stopsQueue(why)) releaseWakeLock() // Otherwise the line goes on under the same limit.
         speakerPass?.let { return it.cancel() } // Ends at once, so there is no wait to show.
-        token?.let { app.updateTranscription(it) { copy(pausing = true) } }
+        line.update { copy(pausing = true) }
         decoder?.cancel()
         if (!timedOut && stopsQueue(why)) show(note(getString(R.string.asr_pausing), getString(R.string.asr_saved)))
     }

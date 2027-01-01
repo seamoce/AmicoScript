@@ -5,9 +5,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
@@ -56,7 +55,8 @@ internal data class QueueState(val waiting: List<Waiting> = emptyList(), val pau
     }
 }
 
-/** What waits to be transcribed, one entry for each recording. IDs and model IDs never leave the device. */
+/** What waits to be transcribed, one entry for each recording, as saved on the phone. Only [TranscriptionQueue] uses it.
+ *  IDs and model IDs never leave the device. */
 internal class RecordingQueue(saved: QueueState, private val persist: (QueueState) -> Boolean) {
     private val current = MutableStateFlow(saved)
     val state = current.asStateFlow()
@@ -139,44 +139,53 @@ internal fun Waiting.useful(clipExists: Boolean?, runs: List<Run>, revision: Str
     Waiting.Kind.Voices -> runs.any { it.id == run && it.done }
 }
 
-internal fun PhaseApp.recordingQueue(): RecordingQueue {
+internal fun PhaseApp.transcriptionQueue(slots: WorkSlots): TranscriptionQueue {
     val prefs = getSharedPreferences("recordings-waiting-for-model", Context.MODE_PRIVATE)
     val saved = QueueState.decode(prefs.getString("queue", null), prefs.getStringSet("clips", null).orEmpty(), prefs.getBoolean("paused", false),
         prefs.getString("pausedClip", null))
-    return RecordingQueue(saved) { prefs.edit().putString("queue", it.encode()).putBoolean("paused", it.paused).putString("pausedClip", it.pausedClip).remove("clips").commit() }
+    val line = RecordingQueue(saved) { prefs.edit().putString("queue", it.encode()).putBoolean("paused", it.paused).putString("pausedClip", it.pausedClip).remove("clips").commit() }
+    return TranscriptionQueue(line, slots, LibraryFacts(this),
+        start = { id -> serviceStart(TranscribeService::class.java, id, AppError.TranscriptionStart) },
+        testing = { preparation.state.map { (it as? Preparation.Working)?.let { work -> work.waitingForSlot || work.loading } == true } },
+        freed = ::changed)
 }
+
+private class LibraryFacts(private val app: PhaseApp) : QueueFacts {
+    private fun model(id: String) = app.models.items.firstOrNull { it.id == id }
+    override fun useful(entry: Waiting): Boolean? {
+        val exists = recordingExists({ app.drafts.getPending(entry.clip) != null }, { app.clips.get(entry.clip) != null })
+        return entry.useful(exists, app.journal.runsFor(entry.clip), model(entry.model)?.revision)
+    }
+    override fun ready(model: String) = model(model)?.let(app.models::ready) == true
+    override fun deleted(clip: String) = app.deleted(clip)
+}
+
+/** Not for a recording that cannot be read. */
+internal fun PhaseApp.deleted(clip: String) = runCatching { clips.get(clip) == null }.getOrDefault(false)
 
 /** Write the request before the clip receipt can be published. Never discover recordings by scanning the library. */
 internal fun PhaseApp.saveRecording(draft: String): Clip {
     val downloading = (preparation.state.value as? Preparation.Working)?.takeIf { it.online && !it.canceling && transcribes(it.key) }
     if (downloading != null) runCatching {
         if (models.items.none { !it.speakers && models.ready(it) } && clips.get(draft) == null) {
-            check(queuedRecordings.add(Waiting(draft, downloading.key)))
+            check(transcriptionQueue.add(Waiting(draft, downloading.key)))
         }
     }.onFailure { notice(NoticeKind.Error, R.string.save_draft_failed) } // Do not lose the recording if the queue cannot be written.
     return try { drafts.save(draft) }
     catch (e: Exception) {
-        if (clips.get(draft) == null) queuedRecordings.drop(draft)
+        if (clips.get(draft) == null) transcriptionQueue.drop(draft)
         throw e
     }
 }
 
-/** Goes on from where the user paused, and then with the rest of the line. Nobody is moved. */
-internal fun PhaseApp.resumeTranscriptions() {
-    if (transcription.value != null) return
-    val first = queuedRecordings.state.value.unfinished
-    val id = first?.let(::claimTranscription)
-    if (id == null || startTranscribing(id, first)) queuedRecordings.resume()
-}
-
 /** Starts now, or goes in line behind the transcription that runs. True if it went in line. [show] brings the person to it. */
 internal fun PhaseApp.transcribe(request: Waiting, show: Boolean = true): Boolean {
-    val id = if (visible && queuedRecordings.state.value.startsNow(request.clip, running = !canTranscribe)) claimTranscription(request) else null
-    if (id == null) return queuedRecordings.add(request).also { if (!it) notice(NoticeKind.Error, R.string.service_start_failed) }
-    notices.value = null
-    if (show) selection.value = Selection(request.clip, request.run)
-    if (startTranscribing(id, request)) queuedRecordings.resume()
-    return false
+    val answer = transcriptionQueue.ask(request, visible) {
+        notices.value = null
+        if (show) selection.value = Selection(request.clip, request.run)
+    }
+    if (answer == TranscriptionQueue.Answer.Refused) notice(NoticeKind.Error, R.string.service_start_failed)
+    return answer == TranscriptionQueue.Answer.InLine
 }
 
 internal const val TRANSCRIBE_NOW = "transcribeNow"
@@ -198,7 +207,7 @@ internal suspend fun PhaseApp.transcribeNow(clip: Clip) {
         val model = withContext(Dispatchers.IO) { models.items.firstOrNull { !it.speakers && it.id == wanted }?.takeIf(models::ready) }
         val versions = withContext(Dispatchers.IO) { journal.runsFor(clip.id).size }
         withContext(Dispatchers.Main.immediate) {
-            val hasTurn = transcription.value?.clip == clip.id || queuedRecordings.state.value.waiting.any { it.clip == clip.id && it.kind != Waiting.Kind.First }
+            val hasTurn = transcription.value?.clip == clip.id || transcriptionQueue.state.value.waiting.any { it.clip == clip.id && it.kind != Waiting.Kind.First }
             val action = rightAway(chosen = true, model != null, hasTurn, versions)
             if (action == RightAway.Leave) return@withContext
             // Whoever went elsewhere in the meantime stays there.
@@ -208,35 +217,4 @@ internal suspend fun PhaseApp.transcribeNow(clip: Clip) {
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) { }
-}
-
-private fun PhaseApp.startTranscribing(id: String, request: Waiting): Boolean =
-    serviceStart(TranscribeService::class.java, id, AppError.TranscriptionStart) { putExtra(EXTRA_REQUEST, request.encode()) }
-        .also { if (!it) releaseTranscription(id) }
-
-/** Reads the disk. A recording that cannot be read now stays in line without stopping the others. */
-internal fun PhaseApp.nextWaiting(): Waiting? = runCatching {
-    fun model(id: String) = models.items.firstOrNull { it.id == id }
-    queuedRecordings.next({ entry ->
-        val exists = { recordingExists({ drafts.getPending(entry.clip) != null }, { clips.get(entry.clip) != null }) }
-        runCatching { entry.useful(exists(), journal.runsFor(entry.clip), model(entry.model)?.revision) }.getOrNull()
-    }, { key -> model(key)?.let(models::ready) == true })
-}.getOrNull()
-
-/** With no transcription running, only a visible app can start one. While one runs, its service goes on to the next by itself. */
-internal fun PhaseApp.watchQueuedRecordings() = main.launch {
-    var visiting = false
-    combine(visibility, operation, transcription, revision, queuedRecordings.state) { visible, _, _, _, _ -> visible }.collect { visible ->
-        // Only on the way in: in the background the service still goes by what it already tried.
-        if (visible && !visiting) queuedRecordings.tried.clear()
-        visiting = visible
-        if (!visible) return@collect
-        if (!canTranscribe || queuedRecordings.state.value.waiting.isEmpty()) return@collect
-        val next = withContext(Dispatchers.IO) { nextWaiting() } ?: return@collect
-        if (!this@watchQueuedRecordings.visible) return@collect
-        val id = claimTranscription(next) ?: return@collect
-        // A failed FGS start should not loop on the release signal. Try again on the next visit.
-        queuedRecordings.tried += next.clip
-        startTranscribing(id, next)
-    }
 }

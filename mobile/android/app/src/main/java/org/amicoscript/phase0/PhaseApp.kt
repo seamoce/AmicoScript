@@ -62,7 +62,6 @@ internal class PhaseApp : Application() {
     val preferences by lazy { getSharedPreferences("notebook", Context.MODE_PRIVATE) }
     val updates by lazy { PlayUpdates(this) }
     val preparation by lazy { ModelPreparation(this) }
-    val queuedRecordings by lazy { recordingQueue() }
     val readerModel by lazy { ReaderModel(this) }
     val readerGeneration = ReaderGeneration(this)
     fun pack(key: String): Model? = if (key == READER_MODEL) ReaderModel.PACK else models.items.firstOrNull { it.id == key }
@@ -73,7 +72,7 @@ internal class PhaseApp : Application() {
     private val slots = WorkSlots()
     val operation get() = slots.operation
     val transcription get() = slots.transcription
-    val canTranscribe get() = slots.canTranscribe
+    val transcriptionQueue by lazy { transcriptionQueue(slots) }
     private val mutableImportProgress = MutableStateFlow<ImportProgress?>(null)
     val importProgress = mutableImportProgress.asStateFlow()
     /** The person is in the library with nothing open, so an import can go on with its sheet. Kept by the screen: see [NavigationState.awaitsImport]. */
@@ -149,7 +148,7 @@ internal class PhaseApp : Application() {
         if (!mainProcess) return // SpeakerService needs none of this, and must not touch the app's files.
         watchCrashes()
         updateNotificationChannels()
-        watchQueuedRecordings()
+        main.launch { transcriptionQueue.watch(visibility, revision) }
         io.launch {
             clearShared()
             errors.prune()
@@ -246,14 +245,6 @@ internal class PhaseApp : Application() {
     val added = MutableStateFlow<String?>(null)
     fun select(clip: Clip, review: Review) { added.value = clip.id; selection.value = Selection(clip.id, review = review); changed() }
     fun claim(kind: String, label: String): String? = slots.claim(kind, label)?.also { notices.value = null }
-    fun claimTranscription(request: Waiting): String? = slots.claimTranscription(request)
-    fun passTranscription(id: String, next: Waiting): String? = slots.passTranscription(id, next)
-    fun pauseBetween(id: String) = slots.pauseBetween(id)
-    /** Once it is stopping, nothing else is worth showing. */
-    fun updateTranscription(id: String, change: Transcription.() -> Transcription) {
-        transcription.update { if (it?.id == id && !it.pausing) it.change() else it }
-    }
-    fun releaseTranscription(id: String) { slots.releaseTranscription(id); changed() }
     fun update(id: String, label: String, fraction: Float? = null, pausing: Boolean = false) {
         operation.update { if (it?.id == id && (!it.pausing || pausing)) it.copy(message = label, fraction = fraction, pausing = pausing) else it }
     }
@@ -367,7 +358,7 @@ internal class PhaseApp : Application() {
             try { removals.remove(clipIds) }
             finally {
                 val gone = clipIds.filter { clips.get(it) == null }
-                gone.forEach { queuedRecordings.drop(it) }
+                gone.forEach { transcriptionQueue.drop(it) }
                 // The clip is hidden first, so whatever the decoder still finishes has nowhere to go.
                 withContext(Dispatchers.Main.immediate) { if (transcription.value?.clip in gone) stopTranscribing?.invoke(RECORDING_DELETED) }
             }

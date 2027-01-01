@@ -21,12 +21,12 @@ internal class WorkSlots {
     private class Import(val id: String, val cancel: () -> Unit)
     private var importing: Import? = null
     private val lock = Any()
-    /** The service is between two recordings, while a new model is tested. */
-    @Volatile private var betweenRecordings = false
-    val canTranscribe get() = transcription.value == null && !betweenRecordings && operation.value?.let { !sharesWithTranscription(it.kind) } != true
+    /** Whose line stands between two recordings, while a new model is tested. */
+    @Volatile private var resting: String? = null
+    val canTranscribe get() = transcription.value == null && resting == null && operation.value?.let { !sharesWithTranscription(it.kind) } != true
 
     fun claim(kind: String, label: String): String? = synchronized(lock) {
-        if ((transcription.value != null || betweenRecordings && kind != "model") && !sharesWithTranscription(kind)) return null
+        if ((transcription.value != null || resting != null && kind != "model") && !sharesWithTranscription(kind)) return null
         if (importing != null && !sharesWithImport(kind)) return null
         val id = UUID.randomUUID().toString()
         if (operation.compareAndSet(null, Operation(id, kind, label))) id else null
@@ -36,17 +36,17 @@ internal class WorkSlots {
     /** From one recording to the next, with no moment in which something else could begin. */
     fun passTranscription(id: String, next: Waiting): String? = synchronized(lock) {
         if (transcription.value?.id == id) begin(next)
-        else if (betweenRecordings) { betweenRecordings = false; if (canTranscribe) begin(next) else null }
+        else if (resting == id) { resting = null; if (canTranscribe) begin(next) else null }
         else null
     }
     fun pauseBetween(id: String) = synchronized(lock) {
-        if (transcription.value?.id == id) { betweenRecordings = true; transcription.value = null }
+        if (transcription.value?.id == id) { resting = id; transcription.value = null }
     }
     private fun begin(request: Waiting) = UUID.randomUUID().toString().also {
         transcription.value = Transcription(it, request.clip, request.model, request.run)
     }
     fun releaseTranscription(id: String) = synchronized(lock) {
-        betweenRecordings = false
+        if (resting == id) resting = null
         if (transcription.value?.id == id) transcription.value = null
     }
 

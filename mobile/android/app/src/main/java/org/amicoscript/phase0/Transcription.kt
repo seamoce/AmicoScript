@@ -29,7 +29,7 @@ internal const val VOICES_CANCELED = "voices_canceled"
 internal fun stopsQueue(reason: String?) = reason != null && reason != RECORDING_DELETED && reason != VOICES_CANCELED
 
 /** What a screen needs to show the work, from anywhere in the app. To act on it: [PhaseApp.pauseTranscription],
- *  [resumeTranscriptions] and [RecordingQueue.drop]. */
+ *  [TranscriptionQueue.resume] and [TranscriptionQueue.drop]. */
 internal data class TranscriptionStatus(/** At work, or stopped by the pause. */ val current: Current? = null, /** In order of request. */ val waiting: List<Waiting> = emptyList(),
                                         /** Nothing starts until the user resumes. */ val paused: Boolean = false) {
     enum class Phase { Preparing, Writing, Separating, Pausing, Paused }
