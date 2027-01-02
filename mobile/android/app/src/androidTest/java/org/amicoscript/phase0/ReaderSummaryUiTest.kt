@@ -80,8 +80,7 @@ class ReaderSummaryUiTest {
             await("Back returns to Transcript") { selected(R.string.transcript) }
             assertTrue(app.journal.saveSummaries(run.id, 0, mapOf(SummaryKind.Points to SummaryNotes(listOf(point), partial = true))))
             app.changed()
-            click(R.string.more)
-            click(R.string.summary_read)
+            click(R.string.summary_heading)
             await("saved summary shown without a model") {
                 selected(R.string.summary_heading) && node(point.text) != null
             }

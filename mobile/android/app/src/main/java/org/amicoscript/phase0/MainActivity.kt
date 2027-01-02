@@ -976,18 +976,15 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                                 },
                                 firstTab = if (summaryClip == clip.id) ReaderTab.Summary else ReaderTab.Transcript,
                                 onExport = if (run != null && lines.isNotEmpty()) ({ exports.transcript(run.id) }) else null,
-                                reportError = { app.notice(NoticeKind.Error, R.string.playback_failed) }, menuItems = { dismiss ->
-                                    NotebookMenuItem(stringResource(R.string.rename)) { dismiss(); libraryDialogs.rename(clip.id) }
+                                reportError = { app.notice(NoticeKind.Error, R.string.playback_failed) }, menuEntries = buildList {
+                                    add(MenuEntry(Glyph.Rename, stringResource(R.string.rename)) { libraryDialogs.rename(clip.id) })
                                     if (run != null) {
-                                        NotebookMenuItem(stringResource(R.string.transcribe_again)) {
-                                            dismiss(); openRetranscribe(clip, run)
-                                        }
-                                        if (!run.isExample) NotebookMenuItem(stringResource(R.string.transcription_details)) {
-                                            dismiss(); diagnosticRun = run.id; page = SettingsPage.Diagnostics
-                                        }
+                                        add(MenuEntry(Glyph.Again, stringResource(R.string.transcribe_again)) { openRetranscribe(clip, run) })
+                                        if (!run.isExample) add(MenuEntry(Glyph.Info, stringResource(R.string.transcription_details)) {
+                                            diagnosticRun = run.id; page = SettingsPage.Diagnostics
+                                        })
                                     }
-                                    NotebookMenuItem(stringResource(R.string.models)) { dismiss(); setup = true }
-                                    NotebookMenuItem(stringResource(R.string.delete_recording)) { dismiss(); libraryDialogs.deleteIDs = listOf(clip.id) }
+                                    add(MenuEntry(Glyph.Trash, stringResource(R.string.delete_recording), destructive = true) { libraryDialogs.deleteIDs = listOf(clip.id) })
                                 }, controls = if (run?.done == true && (lines.isNotEmpty() || state.uncovered != null)) null else ({
                                     if (run != null && !run.done) Text(stringResource(R.string.saved_through, notebookTime(run.completedSeconds)))
                                     if (run?.done == false && !resumable) Text(stringResource(R.string.version_cannot_resume))

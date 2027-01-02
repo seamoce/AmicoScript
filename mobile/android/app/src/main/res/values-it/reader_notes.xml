@@ -22,7 +22,6 @@
     <string name="summary_heading">Riassunto</string>
     <string name="summary_generate">Genera riassunto</string>
     <string name="summary_regenerate">Rigenera</string>
-    <string name="summary_read">Leggi riassunto</string>
     <string name="reader_canceling">Annullo</string>
     <string name="summary_preparing">Preparo il modello</string>
     <string name="summary_pass">Leggo la sezione %1$d di %2$d</string>

@@ -1,6 +1,5 @@
 <resources>
     <string name="queue">Queue</string>
-    <string name="queue_count">Queue · %1$d</string>
     <string name="queue_now">Now</string>
     <string name="queue_next">Next</string>
     <string name="queue_writing">Transcribing</string>

@@ -69,7 +69,7 @@
     <string name="whats_new_32_settings_help_detail">Tocca Come funziona? per provare le opzioni del lettore o capire quando parte la trascrizione.</string>
     <string name="whats_new_32_support_detail">Apri Informazioni nelle Impostazioni per lasciare una stella al progetto su GitHub o offrirmi un caffè su Ko-fi.</string>
     <string name="whats_new_33_choices">Scelte più chiare</string>
-    <string name="whats_new_33_choices_detail">Una spunta segna i tag che scegli quando salvi una registrazione e gli interruttori accesi.</string>
+    <string name="whats_new_33_choices_detail">Una spunta segna i tag che scegli e gli interruttori accesi. I menu ⋮ sono divisi in gruppi, con un’icona per ogni voce.</string>
     <string name="whats_new_33_delete">Sai cosa elimini</string>
     <string name="whats_new_33_delete_detail">Prima di eliminare una registrazione vedi il suo nome e tutto quello che sparisce con lei.</string>
     <string name="whats_new_33_search">Cerchi con più facilità</string>

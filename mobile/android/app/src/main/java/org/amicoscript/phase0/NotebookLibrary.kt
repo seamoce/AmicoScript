@@ -75,6 +75,7 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Date
+import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
@@ -181,19 +182,22 @@ internal fun NotebookLibrary(
                 else -> R.string.more
             }, menuEnabled) { if (app != null) menu = true }
             DownloadDot(arriving != null || queued || allowSettingsWhileBusy, Modifier.align(Alignment.TopEnd))
-            NotebookMenu(expanded = menu && menuEnabled, onDismissRequest = { menu = false }) {
-                // It touches no other work, so it opens during that too.
-                if (queued) NotebookMenuItem(stringResource(R.string.queue_count, status.size)) { menu = false; onQueue() }
-                if (!busy) {
-                    // The folders themselves cannot be selected.
-                    if (!overview && clips.isNotEmpty()) NotebookMenuItem(stringResource(R.string.select)) { menu = false; onPick(emptyList()) }
-                    NotebookMenuItem(stringResource(R.string.manage)) { menu = false; onOrganize(Organize(OrganizeKind.Manage)) }
-                    NotebookMenuItem(if (arriving == null) stringResource(R.string.models) else stringResource(R.string.models_arriving, arriving)) { menu = false; onModels() }
-                }
-                if (!busy || allowSettingsWhileBusy) NotebookMenuItem(stringResource(R.string.settings)) { menu = false; onSettings() }
-                if (!busy && !notificationControls) NotebookMenuItem(stringResource(R.string.notification_controls),
-                    onClick = { menu = false; onNotifications() })
-            }
+            NotebookGroupedMenu(expanded = menu && menuEnabled, onDismissRequest = { menu = false }, groups = listOf(
+                buildList {
+                    // It touches no other work, so it opens during that too.
+                    if (queued) add(MenuEntry(Glyph.List, stringResource(R.string.queue), detail = NumberFormat.getIntegerInstance(locale).format(status.size), onClick = onQueue))
+                    if (!busy) {
+                        // The folders themselves cannot be selected.
+                        if (!overview && clips.isNotEmpty()) add(MenuEntry(Glyph.Select, stringResource(R.string.select)) { onPick(emptyList()) })
+                        add(MenuEntry(Glyph.Folder, stringResource(R.string.manage)) { onOrganize(Organize(OrganizeKind.Manage)) })
+                    }
+                },
+                buildList {
+                    if (!busy) add(MenuEntry(Glyph.Models, stringResource(R.string.models), detail = arriving?.let { NumberFormat.getPercentInstance(locale).format(it / 100.0) }, onClick = onModels))
+                    if (!busy || allowSettingsWhileBusy) add(MenuEntry(Glyph.Settings, stringResource(R.string.settings), onClick = onSettings))
+                    if (!busy && !notificationControls) add(MenuEntry(Glyph.Notifications, stringResource(R.string.notification_controls), onClick = onNotifications))
+                },
+            ))
         }
     }
     val actions: @Composable () -> Unit = {
