@@ -31,8 +31,9 @@
     <string name="author_site" translatable="false">sim1.org</string>
     <string name="opens_link">open the link</string>
     <string name="support_project">Support the project</string>
-    <string name="why_free">The app is free as a thank you to the amazing open source community: without its work, it wouldn’t exist.</string>
-    <string name="why_free_coffee">If you find it useful, you can buy me a coffee and help me with the costs.</string>
+    <string name="why_free_title">Why the app is free</string>
+    <string name="why_free">The app is free and open source: it’s my thank you to the amazing open source community behind the tools and libraries it uses.</string>
+    <string name="why_free_coffee">If you’ve found it useful or want to support its development, you can buy me a coffee and help me with the costs.</string>
     <string name="star_on_github">Give us a star on GitHub</string>
     <string name="buy_me_a_coffee">Buy me a coffee</string>
     <string name="ko_fi" translatable="false">Ko-fi</string>

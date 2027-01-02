@@ -28,8 +28,9 @@
     <string name="made_by">Fatta da seamoce</string>
     <string name="opens_link">aprire il link</string>
     <string name="support_project">Sostieni il progetto</string>
-    <string name="why_free">L’app è gratis per ringraziare l’incredibile community open source: senza il suo lavoro non esisterebbe.</string>
-    <string name="why_free_coffee">Se ti è utile, puoi offrirmi un caffè e aiutarmi con le spese.</string>
+    <string name="why_free_title">Perché l’app è gratis</string>
+    <string name="why_free">L’app è gratis e open source: è il mio grazie all’incredibile community open source dietro ai tool e alle librerie che usa.</string>
+    <string name="why_free_coffee">Se ti è stata utile o vuoi sostenerne lo sviluppo, puoi offrirmi un caffè e aiutarmi con le spese.</string>
     <string name="star_on_github">Lascia una stella su GitHub</string>
     <string name="buy_me_a_coffee">Offrimi un caffè</string>
     <string name="about_help">Aiuto</string>

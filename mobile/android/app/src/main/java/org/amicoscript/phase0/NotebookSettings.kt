@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -177,6 +178,13 @@ internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, diagnostic
     val context = LocalContext.current
     val info = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0) }
     val colors = MaterialTheme.colorScheme
+    var whyFree by rememberSaveable { mutableStateOf(false) }
+    if (whyFree) AlertDialog(onDismissRequest = { whyFree = false },
+        // Large text scrolls, so the button stays in reach.
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (line in listOf(R.string.why_free, R.string.why_free_coffee)) Text(stringResource(line), color = colors.onSurface, style = MaterialTheme.typography.bodyMedium)
+        } },
+        confirmButton = { TextButton(onClick = { whyFree = false }) { Text(stringResource(R.string.close)) } })
     SettingsColumn {
         Card(Modifier.fillMaxWidth(), shape = cardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow)) {
             Column {
@@ -197,16 +205,12 @@ internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, diagnostic
             }
         }
         SettingsGroup(stringResource(R.string.support_project)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.why_free), style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.why_free_coffee), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            }
-            SettingsRule()
             SettingsLink(stringResource(R.string.star_on_github), { openExternal(context, PROJECT, linkFailed) },
                 external = true, leading = Glyph.Star)
             SettingsRule()
             SettingsLink(stringResource(R.string.buy_me_a_coffee), { openExternal(context, KO_FI, linkFailed) },
-                external = true, leading = Glyph.Coffee, subtitle = stringResource(R.string.ko_fi))
+                external = true, leading = Glyph.Coffee, subtitle = stringResource(R.string.ko_fi),
+                info = R.string.why_free_title) { whyFree = true }
         }
         SettingsGroup(stringResource(R.string.about_help)) {
             SettingsLink(stringResource(R.string.diagnostics), diagnostics)
@@ -354,9 +358,10 @@ internal fun SettingsGroup(title: String, detail: String? = null, modifier: Modi
 @Composable
 internal fun SettingsRule() = HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
+/** [info] names the small i after the title, which does [explain] and not [open]. */
 @Composable
 private fun SettingsLink(title: String, open: () -> Unit, external: Boolean = false, detail: String? = null,
-                         leading: Glyph? = null, subtitle: String? = null) {
+                         leading: Glyph? = null, subtitle: String? = null, @StringRes info: Int? = null, explain: () -> Unit = { }) {
     val actionLabel = if (external) stringResource(R.string.opens_link) else null
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = actionLabel, onClick = open)
         .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -365,7 +370,13 @@ private fun SettingsLink(title: String, open: () -> Unit, external: Boolean = fa
             NotebookIcon(leading, Modifier.size(24.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium)
+                // 48 dp to touch, but only 20 dp of the line.
+                if (info != null) Box(Modifier.padding(start = 8.dp).size(20.dp).wrapContentSize(unbounded = true)) {
+                    IconButton(explain, Modifier.size(48.dp)) { Icon(glyphPainter(Glyph.Info), stringResource(info), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+            }
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
