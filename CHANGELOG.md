@@ -20,6 +20,7 @@ Keep a Changelog format.
 - **Android: report a problem by email.** Settings → About → Report an issue opens a draft with the phone model, versions, recent errors, unexpected closures and the lines of code of the last crash. You can read and change it, and nothing is sent until you send it. Errors stay on the phone for up to 30 days, without audio, text or file names. The session report includes them too.
 
 ### Fixed
+- Android library search ignores accents, as search inside a transcript already did: `giovedi` now finds `giovedì`.
 - Android model downloads follow a change of network and wait when offline instead of failing. Choosing a model from a recording starts its transcription by itself, and transcription no longer pauses when notifications are off.
 - Linux meeting capture no longer reports missing system audio after a successful recording. On PipeWire without `parec`, the watcher records the output monitor instead of recording the microphone twice.
 

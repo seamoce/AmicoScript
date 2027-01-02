@@ -23,22 +23,35 @@ private fun fold(text: String): Pair<String, IntArray> {
     return out.toString() to source.toIntArray()
 }
 
+/** Looks for one term, ignoring case and accents. The library and the reader share it, so both find the same words. */
+internal class TextSearch(term: String) {
+    private val needle = fold(term.trim()).first
+
+    /** Every occurrence in [text], as ranges of the original. */
+    fun all(text: String): Sequence<IntRange> = sequence {
+        if (needle.isEmpty()) return@sequence
+        val (folded, source) = fold(text)
+        var at = folded.indexOf(needle)
+        while (at >= 0) {
+            val next = at + needle.length
+            // Include accents written as separate characters after the last letter.
+            val end = if (next < source.size) source[next] else text.length
+            yield(source[at] until end)
+            at = folded.indexOf(needle, next)
+        }
+    }
+
+    fun first(text: String): IntRange? = all(text).firstOrNull()
+    operator fun contains(text: String) = first(text) != null
+}
+
 /** Every occurrence, ignoring case and accents. `line` is the index in [lines]. */
 internal fun findText(term: String, lines: List<Line>, checkActive: () -> Unit = {}): List<TextMatch> {
-    val needle = fold(term.trim()).first
-    if (needle.isEmpty()) return emptyList()
+    val search = TextSearch(term)
     return buildList {
         lines.forEachIndexed { index, line ->
             checkActive()
-            val (text, source) = fold(line.text)
-            var at = text.indexOf(needle)
-            while (at >= 0) {
-                val next = at + needle.length
-                // Include accents written as separate characters after the last letter.
-                val end = if (next < source.size) source[next] else line.text.length
-                add(TextMatch(index, source[at] until end))
-                at = text.indexOf(needle, next)
-            }
+            search.all(line.text).forEach { add(TextMatch(index, it)) }
         }
     }
 }

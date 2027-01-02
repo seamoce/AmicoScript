@@ -59,7 +59,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -641,13 +640,14 @@ private fun SearchResults(app: PhaseApp, entries: List<LibraryEntry>, query: Str
         if (term.isEmpty()) { value = null; return@produceState }
         delay(150)
         value = withContext(Dispatchers.IO) {
+            val search = TextSearch(term)
             val hits = try {
                 entries.mapNotNull { entry ->
                     ensureActive()
                     val line = entry.run?.let { run ->
-                        app.journal.firstLine(run.id, { it.contains(term, ignoreCase = true) }, { ensureActive() })
+                        app.journal.firstLine(run.id, { it in search }, { ensureActive() })
                     }
-                    if (line != null || entry.clip.displayTitle(context, locale).contains(term, ignoreCase = true)) LibraryHit(entry, line) else null
+                    if (line != null || entry.clip.displayTitle(context, locale) in search) LibraryHit(entry, line) else null
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -657,6 +657,7 @@ private fun SearchResults(app: PhaseApp, entries: List<LibraryEntry>, query: Str
     }
     val result = results?.takeIf { it.query == term }
     if (term.isBlank()) return
+    val search = remember(term) { TextSearch(term) }
     when {
         result == null -> Text(stringResource(R.string.searching), Modifier.padding(16.dp))
         result.hits == null -> Text(stringResource(R.string.search_failed), Modifier.padding(16.dp))
@@ -679,16 +680,16 @@ private fun SearchResults(app: PhaseApp, entries: List<LibraryEntry>, query: Str
                 }.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val title = hit.entry.clip.displayTitle(context, locale)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(highlightMatch(title, term), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Text(highlightMatch(title, search), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                         entryDate(hit.entry.clip, today, locale, short = true)?.let {
                             Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                     }
                     (hit.line ?: hit.entry.first)?.let {
-                        val match = it.text.indexOf(term, ignoreCase = true)
+                        val match = search.first(it.text)?.first ?: 0
                         val start = (match - 32).coerceAtLeast(0)
                         val excerpt = (if (start == 0) "" else "…") + it.text.substring(start)
-                        Text(highlightMatch(excerpt, term), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                        Text(highlightMatch(excerpt, search), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -698,15 +699,9 @@ private fun SearchResults(app: PhaseApp, entries: List<LibraryEntry>, query: Str
     }
 }
 
-private fun highlightMatch(text: String, term: String) = buildAnnotatedString {
-    val match = text.indexOf(term, ignoreCase = true)
-    if (match < 0) append(text) else {
-        append(text.substring(0, match))
-        withStyle(SpanStyle(color = onSearchMatch, background = searchMatch)) {
-            append(text.substring(match, match + term.length))
-        }
-        append(text.substring(match + term.length))
-    }
+private fun highlightMatch(text: String, search: TextSearch) = buildAnnotatedString {
+    append(text)
+    search.first(text)?.let { addStyle(SpanStyle(color = onSearchMatch, background = searchMatch), it.first, it.last + 1) }
 }
 
 private fun clipDay(clip: Clip) = clip.createdAt?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }
