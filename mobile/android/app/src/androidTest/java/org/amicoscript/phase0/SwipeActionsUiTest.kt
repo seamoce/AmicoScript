@@ -170,7 +170,10 @@ class SwipeActionsUiTest {
     private fun rowBounds(label: String): Rect {
         await("row for $label") { clickable(node(label))?.isEnabled == true }
         automation.waitForIdle(350, 4_000)
-        return Rect().also { requireNotNull(clickable(node(label))).getBoundsInScreen(it) }
+        // The library and the reader may both show it, or neither, while one leaves for the other.
+        var row: AccessibilityNodeInfo? = null
+        await("row for $label at rest") { clickable(node(label)).also { row = it } != null }
+        return Rect().also(row!!::getBoundsInScreen)
     }
 
     private val rtl get() = app.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
@@ -219,15 +222,18 @@ class SwipeActionsUiTest {
     private fun node(label: Int) = node(app.getString(label))
     private fun node(label: String) = findNode { it.text?.lines()?.contains(label) == true || it.contentDescription == label }
 
+    private val clears = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+
     private fun findNode(predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
         fun find(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
-            if (node == null) return null
+            // Before Android 14 the cache can't be cleared: read each node again.
+            if (node == null || !clears && !node.refresh()) return null
             if (node.isVisibleToUser && predicate(node)) return node
             for (i in 0 until node.childCount) find(node.getChild(i))?.let { return it }
             return null
         }
         // Rail animations move and remove virtual nodes; don't assert against stale cached bounds or actions.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) automation.clearCache()
+        if (clears) automation.clearCache()
         return find(automation.rootInActiveWindow)
     }
 
