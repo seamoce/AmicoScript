@@ -168,7 +168,6 @@ internal fun NotebookLibrary(
     val barShown by remember { derivedStateOf { bar.value > 0f } }
     val lastPicked = remember { arrayOf(emptyList<String>()) } // The bar keeps its count while it fades out.
     if (picked != null) lastPicked[0] = picked
-    val wide = phoneLandscape() // Little height: everything goes in one line.
     val more: @Composable () -> Unit = {
         Box {
             val arriving = if (app != null) modelArriving(app) else null
@@ -200,13 +199,16 @@ internal fun NotebookLibrary(
             ))
         }
     }
-    val actions: @Composable () -> Unit = {
-        val free = !busy && !selecting
-        BarAction(Glyph.Filter, stringResource(R.string.filter_tags), filter.tags.isNotEmpty(), free, colors.onSurface, onClick = onFilter)
-        Box(Modifier.tipTarget(tips, Tip.Import, stringResource(R.string.import_audio), act = onImport)) {
-            BarAction(Glyph.Import, stringResource(R.string.import_action), false, free && importing == null, colors.primary, stringResource(R.string.import_audio), onImport)
+    val barActions: @Composable () -> Unit = {
+        Row {
+            val free = !busy && !selecting && importing == null
+            Box(Modifier.tipTarget(tips, Tip.Import, stringResource(R.string.import_audio), act = onImport)) {
+                CompositionLocalProvider(LocalContentColor provides colors.primary) { NotebookIconButton(Glyph.Import, R.string.import_audio, free, onImport) }
+            }
+            more()
         }
     }
+    val filterButton: @Composable () -> Unit = { FilterButton(filter.tags.isNotEmpty(), !busy && !selecting, onFilter) }
     Box {
         Box(Modifier.graphicsLayer { alpha = 1 - bar.value }.focusProperties { canFocus = !selecting }
             .then(if (selecting) Modifier.clearAndSetSemantics { } else Modifier)) {
@@ -218,12 +220,7 @@ internal fun NotebookLibrary(
                 FolderSearch(searchBar, !busy) { onSearch(true) }
                 FilterButton(filter.tags.isNotEmpty(), !busy, onFilter)
             }
-            else if (wide) Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                LibrarySearch(searchBar, query, !busy && app != null, Modifier.weight(1f), more)
-                actions()
-            }
-            else LibrarySearch(searchBar, query, !busy && app != null, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), more)
+            else LibrarySearch(searchBar, query, !busy && app != null, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), barActions)
         }
         if (selecting || barShown) Box(Modifier.matchParentSize().graphicsLayer { alpha = bar.value }.focusProperties { canFocus = selecting }
             .then(if (selecting) Modifier.pointerInput(Unit) { } else Modifier.clearAndSetSemantics { }), contentAlignment = Alignment.Center) {
@@ -233,8 +230,9 @@ internal fun NotebookLibrary(
             if (!selecting) Box(Modifier.matchParentSize().pointerInput(Unit) { }) // No taps on a bar that is leaving.
         }
     }
-    if (place == null && !wide) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.SpaceBetween) { actions() }
-    if (filter.tags.isNotEmpty()) ActiveTags(filter.tags, clips.size, all.count { organization.includes(LibraryFilter(place), it.id) }, !busy, onTag)
+    // The filter is beside the view switch, which a chosen tag hides: then it stays here, even when nothing is found. An open folder has it in its bar.
+    if (filter.tags.isNotEmpty()) ActiveTags(filter.tags, clips.size, all.count { organization.includes(LibraryFilter(place), it.id) }, !busy, onTag,
+        trailing = filterButton.takeIf { place == null })
     val slide by animateFloatAsState(if (folders) 1f else 0f, tween(220))
     // Changing view fades in the new rows. The switch stays put, and a first view stands still.
     val shownBefore = remember { booleanArrayOf(false) }
@@ -257,6 +255,8 @@ internal fun NotebookLibrary(
         if (first) updateNotice(Modifier)
         if (first && place == null && filter.tags.isEmpty()) Row(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 2.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(text, Modifier.weight(1f).semantics { heading() }, color = colors.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
+            filterButton()
+            Spacer(Modifier.width(4.dp))
             switch()
         } else Text(text, fade.padding(start = 12.dp, top = 12.dp, bottom = 10.dp).semantics { heading() },
             color = colors.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)

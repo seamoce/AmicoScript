@@ -45,14 +45,17 @@ internal fun placeName(place: LibraryPlace, organization: LibraryOrganization): 
 internal fun filterName(filter: LibraryFilter, organization: LibraryOrganization): String? =
     (listOfNotNull(filter.place?.let { placeName(it, organization) }) + filter.tags.map { "#$it" }).joinToString(" ").ifEmpty { null }
 
-/** The active tags, under the bar. Tapping one takes it off. */
+/** The active tags, under the bar. Tapping one takes it off. [trailing] stays at the end of their first line. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ActiveTags(tags: List<String>, shown: Int, total: Int, enabled: Boolean, remove: (String) -> Unit) {
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 28.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-        tags.forEach { tag -> TagChip(tag, true, enabled, stringResource(R.string.remove_filter, tag)) { remove(tag) } }
-        Text(pluralStringResource(R.plurals.filtered_count, total, shown, total), Modifier.padding(horizontal = 4.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+internal fun ActiveTags(tags: List<String>, shown: Int, total: Int, enabled: Boolean, remove: (String) -> Unit, trailing: (@Composable () -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = if (trailing == null) 28.dp else 16.dp)) {
+        FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            tags.forEach { tag -> TagChip(tag, true, enabled, stringResource(R.string.remove_filter, tag)) { remove(tag) } }
+            Text(pluralStringResource(R.plurals.filtered_count, total, shown, total), Modifier.padding(horizontal = 4.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+        trailing?.invoke()
     }
 }
 

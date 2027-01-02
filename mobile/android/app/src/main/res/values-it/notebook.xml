@@ -1,14 +1,13 @@
 <resources>
     <string name="start">Inizia</string>
     <string name="back">Indietro</string>
-    <string name="search_recordings">Cerca nelle registrazioni</string>
+    <string name="search_recordings">Cerca registrazioni</string>
     <string name="search_hint">Cerca nei titoli e nel testo</string>
     <string name="clear_search">Cancella la ricerca</string>
     <string name="searching">Cerco nelle registrazioni…</string>
     <string name="search_failed">Impossibile cercare nelle trascrizioni salvate.</string>
     <plurals name="search_count"><item quantity="one">%d registrazione trovata</item><item quantity="many">%d registrazioni trovate</item><item quantity="other">%d registrazioni trovate</item></plurals>
     <string name="import_audio">Importa audio</string>
-    <string name="import_action">Importa</string>
     <string name="more">Altre opzioni</string>
     <string name="models">Modelli</string>
     <string name="more_downloading">Altre opzioni. Scaricamento di un modello in corso</string>

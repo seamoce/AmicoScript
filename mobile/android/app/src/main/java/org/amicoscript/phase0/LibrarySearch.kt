@@ -1,6 +1,5 @@
 package org.amicoscript.phase0
 
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -12,11 +11,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
@@ -58,14 +59,21 @@ private fun searchFieldColors(): TextFieldColors {
         focusedTrailingIconColor = colors.onSurface, unfocusedTrailingIconColor = colors.onSurface, disabledTrailingIconColor = colors.onSurface)
 }
 
-/** The bar at rest. [more] keeps working while the search is off. */
+/** The bar at rest. [actions], at most two icon buttons, keep working while the search is off. */
 @Composable
-internal fun LibrarySearch(state: SearchBarState, query: TextFieldState, enabled: Boolean, modifier: Modifier, more: @Composable () -> Unit) {
+internal fun LibrarySearch(state: SearchBarState, query: TextFieldState, enabled: Boolean, modifier: Modifier, actions: @Composable () -> Unit) {
+    var width by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    val style = MaterialTheme.typography.bodyLarge
+    val hint = stringResource(R.string.search_recordings)
+    val measurer = rememberTextMeasurer()
+    // A second line would make the bar taller. On a narrow screen or with large text only the first word stays.
+    val room = with(LocalDensity.current) { width - 160.dp.roundToPx() } // The icons, 48 dp each, and the gaps around the text.
+    val fits = remember(hint, style, room, measurer) { measurer.measure(hint, style, softWrap = false).size.width <= room }
     SearchBar(state, {
         SearchBarDefaults.InputField(query, state, onSearch = { }, enabled = enabled, textStyle = MaterialTheme.typography.bodyLarge,
-            placeholder = { Text(stringResource(R.string.search_recordings), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-            leadingIcon = { NotebookIcon(Glyph.Search) }, trailingIcon = more, colors = searchFieldColors())
-    }, modifier, colors = SearchBarDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer))
+            placeholder = { Text(if (fits) hint else hint.substringBefore(' '), Modifier.semantics { contentDescription = hint }, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = { NotebookIcon(Glyph.Search) }, trailingIcon = actions, colors = searchFieldColors())
+    }, modifier.onSizeChanged { width = it.width }, colors = SearchBarDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer))
 }
 
 /** In an open folder the search is only an icon. As high as the field that grows out of it, which takes its height from here. */
@@ -94,18 +102,4 @@ internal fun OpenSearchField(state: SearchBarState, query: TextFieldState) {
         trailingIcon = if (query.text.isEmpty()) null else ({
             NotebookIconButton(Glyph.Clear, R.string.clear_search) { query.clearText(); focus.requestFocus(); keyboard?.show() }
         }))
-}
-
-/** Filter and Import, out of the search bar. [name] is for TalkBack, when it says more than [label]. */
-@Composable
-internal fun BarAction(glyph: Glyph, label: String, active: Boolean, enabled: Boolean, color: Color, name: String = label, onClick: () -> Unit) {
-    val touch = remember { MutableInteractionSource() }
-    TextButton(onClick, Modifier.heightIn(min = 48.dp).semantics { contentDescription = name }, enabled, interactionSource = touch,
-        colors = ButtonDefaults.textButtonColors(contentColor = color, containerColor = if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-            disabledContainerColor = if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
-        contentPadding = PaddingValues(horizontal = 16.dp)) {
-        NotebookIcon(glyph, Modifier.size(20.dp).iconTouch(glyph, touch))
-        Spacer(Modifier.width(8.dp))
-        Text(label, style = MaterialTheme.typography.bodyMedium)
-    }
 }

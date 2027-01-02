@@ -73,7 +73,7 @@
     <string name="whats_new_33_delete">Know what you delete</string>
     <string name="whats_new_33_delete_detail">Before deleting a recording, you see its name and everything that goes with it.</string>
     <string name="whats_new_33_search">Find things more easily</string>
-    <string name="whats_new_33_search_detail">Search opens on the whole screen and says where it is looking. Filter and Import are now below the bar.</string>
+    <string name="whats_new_33_search_detail">Search opens on the whole screen and says where it is looking. Import is in the bar, and the tag filter is beside list and folders.</string>
     <string name="whats_new_33_wave">See what is being transcribed</string>
     <string name="whats_new_33_wave_detail">The bar moves like a wave while a transcription is at work. When you pause, it stays still where it was. The button beside Record opens the queue.</string>
 </resources>
