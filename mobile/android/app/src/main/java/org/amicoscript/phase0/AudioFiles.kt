@@ -11,10 +11,10 @@ import android.provider.OpenableColumns
 import android.system.Os
 import android.system.OsConstants
 import org.json.JSONObject
-import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -327,7 +327,7 @@ private fun normalize(input: File, output: File, reserve: Long, cancellation: Im
         fun report(position: Long) { cancellation.check(); progress(ImportPhase.Preparing(position, duration)) }
         report(0)
         FileOutputStream(output).use { stream ->
-            val pcm = PcmWriter(output, BufferedOutputStream(stream, 64 * 1024), reserve, stream.fd::sync, cancellation::check)
+            val pcm = PcmWriter(output, stream, reserve, stream.fd::sync, cancellation::check)
             if (mime == MediaFormat.MIMETYPE_AUDIO_RAW) {
                 val capacity = maxOf(256 * 1024, format.integer(MediaFormat.KEY_MAX_INPUT_SIZE, 0))
                 require(capacity <= 4 * 1024 * 1024)
@@ -345,7 +345,6 @@ private fun normalize(input: File, output: File, reserve: Long, cancellation: Im
             } else decodeCompressed(extractor, mime, format, pcm, cancellation, ::report)
             cancellation.check()
             pcm.finish()
-            stream.fd.sync()
             check(pcm.frames > 0)
             return pcm.frames
         }
@@ -400,8 +399,10 @@ private fun decodeCompressed(extractor: MediaExtractor, mime: String, format: Me
     } finally { codec.release() }
 }
 
-private class PcmWriter(private val file: File, private val out: BufferedOutputStream, private val reserve: Long, private val flush: () -> Unit,
-                        private val checkCanceled: () -> Unit) {
+internal class PcmWriter(private val file: File, private val out: OutputStream, private val reserve: Long, private val syncOutput: () -> Unit,
+                         private val checkCanceled: () -> Unit) {
+    private val block = ByteArray(64 * 1024)
+    private var used = 0
     private var rate = 0
     private var sourceFrames = 0L
     private var baseUs = 0L
@@ -461,10 +462,18 @@ private class PcmWriter(private val file: File, private val out: BufferedOutputS
     private fun sample(value: Int) {
         check(frames < MAX_FRAMES)
         if (frames % 65536 == 0L) { checkCanceled(); check(file.usableSpace > reserve) }
-        if (frames > 0 && frames % (FLUSH_BYTES / 2) == 0L) flush()
-        out.write(value and 255); out.write(value ushr 8 and 255); frames++
+        if (frames > 0 && frames % (FLUSH_BYTES / 2) == 0L) sync()
+        if (used == block.size) writeBlock()
+        block[used++] = value.toByte(); block[used++] = (value shr 8).toByte(); frames++
     }
-    fun finish() = out.flush()
+    private fun writeBlock() {
+        if (used == 0) return
+        out.write(block, 0, used)
+        used = 0
+    }
+    // The fd can only sync the bytes already handed to it, including a full block at the 16 MiB boundary.
+    private fun sync() { writeBlock(); syncOutput() }
+    fun finish() = sync()
 }
 
 internal fun wavHeader(frames: Long): ByteArray = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
