@@ -12,11 +12,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBarState
 import androidx.compose.material3.SearchBarValue
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -24,6 +26,8 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.junit.After
@@ -160,6 +164,43 @@ class ExpressiveControlsTest {
         assertEquals(true, searchChange(SearchBarValue.Expanded, SearchBarValue.Collapsed, open = false))
         assertNull(searchChange(SearchBarValue.Expanded, SearchBarValue.Expanded, open = true))
         assertNull(searchChange(SearchBarValue.Collapsed, SearchBarValue.Collapsed, open = false))
+    }
+
+    @Test fun aGroupedMenuClosesBeforeItActsAndScrollsAsOneBlock() {
+        val log = mutableListOf<String>()
+        val groups = listOf(listOf(MenuEntry(Glyph.List, "Queue", detail = "2") { log += "queue" }, MenuEntry(Glyph.Select, "Select") { log += "select" }),
+            listOf(MenuEntry(Glyph.Trash, "Delete", destructive = true) { log += "delete" }))
+        val scrolls = mutableStateOf(false)
+        val nodes = show { GroupedMenuBlocks(groups, scrolls.value, close = { log += "close" }) }
+        for (tall in listOf(false, true)) {
+            scrolls.value = tall
+            log.clear()
+            val entries = nodes().filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
+            assertEquals(3, entries.size)
+            val density = entries[0].layoutInfo.density.density
+            entries.forEach { assertTrue("a full touch area", it.size.height / density >= 47.5f) }
+            entries.last().config[SemanticsActions.OnClick].action!!()
+            assertEquals(listOf("close", "delete"), log)
+            assertEquals(tall, nodes().any { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null })
+        }
+    }
+
+    @Test fun menuDetailsEndOnTheSameLineInBothDirections() {
+        val direction = mutableStateOf(LayoutDirection.Ltr)
+        val nodes = show { CompositionLocalProvider(LocalLayoutDirection provides direction.value) {
+            GroupedMenuBlocks(listOf(listOf(MenuEntry(Glyph.List, "Queue", detail = "2") { }), listOf(MenuEntry(Glyph.Models, "Models", detail = "38%") { })), false, { })
+        } }
+        fun inkEnd(text: String): Float {
+            val node = nodes().last { it.config.getOrNull(SemanticsProperties.Text)?.any { value -> value.text == text } == true && it.config.getOrNull(SemanticsActions.OnClick) == null }
+            val lines = mutableListOf<TextLayoutResult>().also { node.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.single()
+            return node.positionInRoot.x + if (direction.value == LayoutDirection.Ltr) lines.getLineRight(0) else lines.getLineLeft(0)
+        }
+        for (way in LayoutDirection.entries) {
+            direction.value = way
+            val label = nodes().first { it.config.getOrNull(SemanticsProperties.Text)?.any { value -> value.text == "Queue" } == true && it.config.getOrNull(SemanticsActions.OnClick) == null }.positionInRoot.x
+            assertEquals(way.name, inkEnd("2"), inkEnd("38%"), 1.5f)
+            assertEquals("the detail is at the far end", way == LayoutDirection.Ltr, inkEnd("2") > label)
+        }
     }
 
     @Test fun theAddButtonIsLowWithAFullTouchArea() {

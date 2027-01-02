@@ -77,7 +77,7 @@ internal data class ReaderNoteActions(val notes: ReaderNotes, val summarize: ((S
 @Composable
 internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, closing: Boolean, continued: Boolean, arrival: () -> Float, run: String?, lines: List<Line>, moments: List<Moment>, tags: List<String>, editTags: () -> Unit, /** Beside the tags, when there is more than one. */ versions: (@Composable () -> Unit)?, initialLine: Int?, enabled: Boolean, palette: ReadingPalette,
                             onBack: () -> Unit, sheet: ReaderSheet, playbackBottom: Dp, onExport: (() -> Unit)?, reportError: () -> Unit,
-                            menuItems: @Composable (close: () -> Unit) -> Unit, controls: (@Composable () -> Unit)?,
+                            menuEntries: List<MenuEntry>, controls: (@Composable () -> Unit)?,
                             noteActions: ReaderNoteActions?, speakerActions: ReaderSpeakerActions?, invite: ReaderInvite? = null, /** Before the text, which may be wrong. */ notice: ReaderInvite? = null, firstTab: ReaderTab = ReaderTab.Transcript, tips: TipTargets? = null,
                             /** The first pinch that leaves a part of the recording on screen. */ onZoomed: () -> Unit = {}) {
     val context = LocalContext.current
@@ -344,31 +344,28 @@ internal fun NotebookReader(app: PhaseApp, clip: Clip, waveform: List<Float>, cl
                 var actions by remember { mutableStateOf(false) }
                 Box {
                     NotebookIconButton(Glyph.More, R.string.more, enabled) { actions = true }
-                    NotebookMenu(expanded = actions, onDismissRequest = { actions = false }) {
-                        if (lines.isNotEmpty() && run != null) {
-                            NotebookMenuItem(stringResource(R.string.find_in_text)) { actions = false; selectTab(ReaderTab.Transcript); finding = true }
-                            NotebookMenuItem(stringResource(R.string.correct_current_line)) {
-                                actions = false; correct(lines[activeIndex.coerceAtLeast(0)])
+                    NotebookGroupedMenu(expanded = actions, onDismissRequest = { actions = false }, groups = listOf(
+                        buildList {
+                            if (lines.isNotEmpty() && run != null) {
+                                add(MenuEntry(Glyph.Search, stringResource(R.string.find_in_text)) { selectTab(ReaderTab.Transcript); finding = true })
+                                add(MenuEntry(Glyph.Edit, stringResource(R.string.correct_current_line)) { correct(lines[activeIndex.coerceAtLeast(0)]) })
                             }
-                        }
-                        if (zoom.possible && zoom.part == null) NotebookMenuItem(stringResource(R.string.zoom_wave)) { actions = false; zoom.closer(position / 1000.0) }
-                        if (labels?.voices?.isNotEmpty() == true) NotebookMenuItem(stringResource(R.string.speaker_who),
-                            onClick = { actions = false; review() })
-                        else if (speakerActions != null) NotebookMenuItem(stringResource(R.string.speaker_separate)) { actions = false; speakerActions.separate() }
-                        noteActions?.suggestTitle?.let { suggest ->
-                            NotebookMenuItem(stringResource(if (title == null) R.string.title_suggest else R.string.title_suggested)) {
-                                actions = false
-                                closeFind()
-                                selectTab(ReaderTab.Transcript)
-                                if (title == null) { revealSuggestion = true; following = false; list.requestScrollToItem(suggestionIndex); suggest() }
-                                else { following = false; list.requestScrollToItem(suggestionIndex) }
+                            if (zoom.possible && zoom.part == null) add(MenuEntry(Glyph.Pinch, stringResource(R.string.zoom_wave)) { zoom.closer(position / 1000.0) })
+                        },
+                        buildList {
+                            if (labels?.voices?.isNotEmpty() == true) add(MenuEntry(Glyph.Person, stringResource(R.string.speaker_who)) { review() })
+                            else if (speakerActions != null) add(MenuEntry(Glyph.Person, stringResource(R.string.speaker_separate)) { speakerActions.separate() })
+                            noteActions?.suggestTitle?.let { suggest ->
+                                add(MenuEntry(Glyph.Text, stringResource(if (title == null) R.string.title_suggest else R.string.title_suggested)) {
+                                    closeFind()
+                                    selectTab(ReaderTab.Transcript)
+                                    if (title == null) { revealSuggestion = true; following = false; list.requestScrollToItem(suggestionIndex); suggest() }
+                                    else { following = false; list.requestScrollToItem(suggestionIndex) }
+                                })
                             }
-                        }
-                        if (noteActions != null) NotebookMenuItem(
-                            stringResource(if (summaries.isNotEmpty()) R.string.summary_read else R.string.summary_heading),
-                            onClick = { actions = false; selectTab(ReaderTab.Summary) })
-                        menuItems { actions = false }
-                    }
+                        },
+                        menuEntries,
+                    ))
                 }
             }, tips = tips, shownPart = when {
                 wide -> PlayerPart.Whole

@@ -19,7 +19,8 @@ Rules for UI work on the Android app. Sources are in `app/src/main/java/org/amic
 
 ## Menus and presses
 
-- Build menus with `NotebookMenu` and `NotebookMenuItem`, never `DropdownMenu` directly. Entries are normal-weight `bodyMedium`. Bold is for titles and buttons; `bold = true` only marks the current choice in a list of values, such as playback speed.
+- The ⋮ menus of the library and the reader use `NotebookGroupedMenu` (`NotebookMenus.kt`): at most three groups, an icon for every entry, and `error` only for deleting. Do not repeat there what a tab already opens.
+- Build the other menus with `NotebookMenu` and `NotebookMenuItem`, never `DropdownMenu` directly. Entries are normal-weight `bodyMedium`. Bold is for titles and buttons; `bold = true` only marks the current choice in a list of values, such as playback speed.
 - Clip every press effect to the element's shape: `clip(shape)` comes before `clickable`, `selectable`, `toggleable` or `combinedClickable`. A row that fills a clipped card needs no clip of its own.
 
 ## Notices and motion

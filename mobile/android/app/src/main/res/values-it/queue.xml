@@ -1,6 +1,5 @@
 <resources>
     <string name="queue">Coda</string>
-    <string name="queue_count">Coda · %1$d</string>
     <string name="queue_now">Adesso</string>
     <string name="queue_next">Poi</string>
     <string name="queue_writing">Trascrivo</string>

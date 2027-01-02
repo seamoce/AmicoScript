@@ -11,7 +11,6 @@
     <string name="import_action">Import</string>
     <string name="more">More options</string>
     <string name="models">Models</string>
-    <string name="models_arriving">Models · %1$d%%</string>
     <string name="more_downloading">More options. A model is downloading</string>
     <string name="notification_controls">Notification controls</string>
     <string name="record">Record</string>

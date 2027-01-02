@@ -22,7 +22,6 @@
     <string name="summary_heading">Summary</string>
     <string name="summary_generate">Generate summary</string>
     <string name="summary_regenerate">Regenerate</string>
-    <string name="summary_read">Read summary</string>
     <string name="reader_canceling">Canceling</string>
     <string name="summary_preparing">Preparing the model</string>
     <string name="summary_pass">Reading section %1$d of %2$d</string>
