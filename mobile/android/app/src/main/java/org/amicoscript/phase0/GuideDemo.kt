@@ -102,7 +102,7 @@ internal fun GuideDemo(app: PhaseApp, palette: ReadingPalette, tip: Tip, initial
                 if (!run.playing) {
                     val spot = remember(run, origin) { run.targets[tip]?.control?.translate(-origin) }
                     DemoResult(spot, result.takeIf { run.succeeded }, if (run.replay) ({ turn++ }) else null, leave,
-                        lineTap.takeIf { tip == Tip.Listen }) { choice -> if (lineTap == choice) turn++ else lineTap = choice }
+                        beside = wide && tip != Tip.Select, lineTap.takeIf { tip == Tip.Listen }) { choice -> if (lineTap == choice) turn++ else lineTap = choice }
                 }
                 // The real rows and library also handle Back. This handler goes last, in the same box, so Back closes the example.
                 BackHandler(active, leave)
@@ -114,6 +114,7 @@ internal fun GuideDemo(app: PhaseApp, palette: ReadingPalette, tip: Tip, initial
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DemoResult(spot: Rect?, sentence: String?, again: (() -> Unit)?, leave: () -> Unit,
+                       /** In landscape the card stays over the transcript and leaves the player free. */ beside: Boolean,
                        /** The ways to play this example, when it has more than one. */ lineTap: LineTap?, choose: (LineTap) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Layout({
@@ -141,7 +142,9 @@ private fun DemoResult(spot: Rect?, sentence: String?, again: (() -> Unit)?, lea
     }, Modifier.fillMaxSize().semantics { isTraversalGroup = true; traversalIndex = -1f }) { items, size ->
         val item = items.single()
         val side = minOf(12.dp.toPx(), size.maxWidth / 4f, size.maxHeight / 4f)
-        val safe = Rect(side, side, size.maxWidth - side, size.maxHeight - side)
+        val player = if (beside) size.maxWidth * playerShare else 0f
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        val safe = Rect(side + if (rtl) 0f else player, side, size.maxWidth - side - if (rtl) player else 0f, size.maxHeight - side)
         val width = 400.dp.toPx()
         val room = if (spot == null) safe else roomForWords(roomsBeside(safe, spot, 8.dp.toPx(), 176.dp.toPx())) {
             item.maxIntrinsicHeight(minOf(it, width).toInt()).toFloat()
@@ -276,10 +279,12 @@ private fun ExampleReader(app: PhaseApp, recording: Clip, palette: ReadingPalett
     val zoom = remember(clip, scope) { WaveZoom(clip.duration, mutableStateOf(null), scope) }
     val part = zoom.part
     val inPart = remember(lines, part) { LineTimes(lines).inside(part).map(lines::get) }
-    val list = rememberLazyListState()
+    // In landscape the card covers the lower lines: start from the line to tap, so the next one stays in view too.
+    val aboveCard = wide && tip == Tip.Listen
+    val list = key(aboveCard) { rememberLazyListState(if (aboveCard) lit else 0) }
     val reveals = rememberSwipeRevealGroup(list, enabled = tip == Tip.Swipe)
     val timeline = if (tip == Tip.Minutes) rememberTranscriptTimeline(list, lines, clip.duration, 0) else null
-    LaunchedEffect(zoom) { launch { zoom.settleAtRest() }; zoom.updateText({ false }) { list.requestScrollToItem(0) } }
+    LaunchedEffect(zoom, list) { launch { zoom.settleAtRest() }; zoom.updateText({ false }) { list.requestScrollToItem(0) } }
     LaunchedEffect(timeline) { if (timeline != null) snapshotFlow { timeline.shown }.collect { if (!it) timeline.show() } }
     LaunchedEffect(timeline) {
         if (timeline != null) snapshotFlow { timeline.held to timeline.heldTime }.collect { (held, time) -> if (!held && time > 0) run.tried() }
@@ -381,7 +386,7 @@ private fun ExampleReader(app: PhaseApp, recording: Clip, palette: ReadingPalett
             if (part != null) ZoomStrip(zoom, part, waveOnly = false, palette) { 0.0 }
             Box(Modifier.weight(1f).fillMaxWidth().then(if (timeline != null) Modifier.timelineTouch(timeline, true) { } else Modifier)) {
                 LazyColumn(Modifier.fillMaxSize().graphicsLayer { alpha = zoom.veil.value }, list,
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = if (aboveCard) 176.dp else 16.dp)) {
                     itemsIndexed(inPart, key = { _, line -> line.id }) { i, line ->
                         val swipe = tip == Tip.Swipe && i == lit
                         val target = if (i == lit) Modifier.lineTips(run.targets, line, { listen(line) }, { }) else Modifier

@@ -42,6 +42,9 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** How much of the width the player takes in landscape, beside the transcript. */
+internal const val playerShare = .44f
+
 internal enum class ReaderPosition {
     Open, Reduced, Full;
 
@@ -155,7 +158,7 @@ internal fun ReaderSheetLayout(wide: Boolean, sheet: ReaderSheet, palette: Readi
         val (deck, field, header, small, transcript) = slots
         val (white, floating) = slots.drop(5)
         if (wide) {
-            val width = (box.maxWidth * .44f).toInt()
+            val width = (box.maxWidth * playerShare).toInt()
             val player = deck.single().measure(Constraints.fixed(width, box.maxHeight))
             sheet.resize(ReaderStops(0, 0))
             return@Layout layout(box.maxWidth, box.maxHeight) {
