@@ -197,6 +197,11 @@ internal fun NotebookAbout(models: List<Model>, licenses: () -> Unit, diagnostic
             }
         }
         SettingsGroup(stringResource(R.string.support_project)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.why_free), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.why_free_coffee), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            }
+            SettingsRule()
             SettingsLink(stringResource(R.string.star_on_github), { openExternal(context, PROJECT, linkFailed) },
                 external = true, leading = Glyph.Star)
             SettingsRule()
