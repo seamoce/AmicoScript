@@ -75,5 +75,5 @@
     <string name="whats_new_33_search">Find things more easily</string>
     <string name="whats_new_33_search_detail">Search opens on the whole screen and says where it is looking. Filter and Import are now below the bar.</string>
     <string name="whats_new_33_wave">See what is being transcribed</string>
-    <string name="whats_new_33_wave_detail">The bar moves like a wave while a transcription is at work. When you pause, it stays still where it was.</string>
+    <string name="whats_new_33_wave_detail">The bar moves like a wave while a transcription is at work. When you pause, it stays still where it was. The button beside Record opens the queue.</string>
 </resources>

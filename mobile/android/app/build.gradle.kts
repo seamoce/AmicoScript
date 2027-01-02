@@ -56,6 +56,7 @@ android {
         }
     }
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
+    testOptions.unitTests.isIncludeAndroidResources = true // The screens under test read their own texts.
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     sourceSets["androidTest"].assets.srcDir("../../ios/Fixtures")

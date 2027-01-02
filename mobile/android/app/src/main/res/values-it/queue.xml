@@ -1,5 +1,8 @@
 <resources>
     <string name="queue">Coda</string>
+    <string name="queue_open">Apri la coda</string>
+    <plurals name="queue_transcriptions"><item quantity="one">%d trascrizione</item><item quantity="many">%d trascrizioni</item><item quantity="other">%d trascrizioni</item></plurals>
+    <string name="queue_count_paused">%1$s, in pausa</string>
     <string name="queue_now">Adesso</string>
     <string name="queue_next">Poi</string>
     <string name="queue_writing">Trascrivo</string>

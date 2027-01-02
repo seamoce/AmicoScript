@@ -241,6 +241,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
     var setup by rememberSaveable { mutableStateOf(false) }
     var transcribeNow by rememberSaveable { mutableStateOf(preferences.getBoolean(TRANSCRIBE_NOW, false)) }
     var queueOpen by rememberSaveable { mutableStateOf(false) }
+    var queueRoom by remember { mutableStateOf(true) }
     val libraryDialogs = rememberLibraryDialogs()
     var foldersView by rememberSaveable { mutableStateOf(preferences.getBoolean("libraryFolders", false)) }
     val modelDialogs = rememberModelDialogs()
@@ -725,7 +726,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
             },
             floatingActionButtonPosition = FabPosition.Center,
             floatingActionButton = {
-                Box(Modifier.widthIn(max = 680.dp).fillMaxWidth().padding(end = 16.dp), contentAlignment = Alignment.CenterEnd) {
+                RecordControls(showRecord, status, queueRoom, { queueRoom = it }, { queueOpen = true }, Modifier.widthIn(max = 680.dp).padding(horizontal = 16.dp)) {
                     AnimatedVisibility(showRecord, enter = fadeIn(tween(180)) + scaleIn(tween(220), .8f), exit = fadeOut(tween(100)) + scaleOut(tween(100), .9f)) {
                         DisposableEffect(Unit) { onDispose { recordButton = null } }
                         // Its own entrance scales it around the centre, so take the size from the layout.
@@ -789,7 +790,7 @@ private fun MainActivity.Workbench(app: PhaseApp) {
                             tips = tips.targets, update = update, postponeUpdate = app.updates::postpone,
                             downloadUpdate = { app.updates.download(updateDialog) { canOpenUpdate && hasWindowFocus() } },
                             restartUpdate = { if (canOpenUpdate && hasWindowFocus()) app.updates.restart() },
-                            allowSettingsWhileBusy = op.isBackup(), status = status, onQueue = { queueOpen = true },
+                            allowSettingsWhileBusy = op.isBackup(), status = status, queueInMenu = !(showRecord && queueRoom), onQueue = { queueOpen = true },
                             importing = importProgress?.row(entries.orEmpty().map { it.clip.id }), cancelImport = app.audioImport::cancel)
                     }
                     if (screen.place != Place.Library && screen.place != Place.Reader) Column(motion.entrance(Modifier

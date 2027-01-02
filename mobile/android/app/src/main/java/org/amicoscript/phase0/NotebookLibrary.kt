@@ -118,7 +118,7 @@ internal fun NotebookLibrary(
     organization: LibraryOrganization, filter: LibraryFilter, onFilter: () -> Unit, onTag: (String) -> Unit, folders: Boolean, onFolders: (Boolean) -> Unit, onPlace: (LibraryPlace?) -> Unit, onOrganize: (Organize) -> Unit,
     picked: List<String>?, onPick: (List<String>?) -> Unit, onRename: (String) -> Unit, onDelete: (List<String>) -> Unit, inView: Boolean,
     tips: TipTargets?, update: UpdateCard?, postponeUpdate: () -> Unit, downloadUpdate: () -> Unit, restartUpdate: () -> Unit,
-    allowSettingsWhileBusy: Boolean = false, status: TranscriptionStatus = TranscriptionStatus(), onQueue: () -> Unit = { },
+    allowSettingsWhileBusy: Boolean = false, status: TranscriptionStatus = TranscriptionStatus(), /** False while it has its own button, beside the record one. */ queueInMenu: Boolean = true, onQueue: () -> Unit = { },
     importing: ImportRow? = null, cancelImport: () -> Unit = { },
 ) {
     val context = LocalContext.current
@@ -172,7 +172,7 @@ internal fun NotebookLibrary(
     val more: @Composable () -> Unit = {
         Box {
             val arriving = if (app != null) modelArriving(app) else null
-            val queued = status.size > 0
+            val queued = queueInMenu && status.size > 0
             val menuEnabled = !busy || allowSettingsWhileBusy || queued
             NotebookIconButton(Glyph.More, when {
                 arriving != null && queued -> R.string.more_downloading_queue

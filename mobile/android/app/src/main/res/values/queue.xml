@@ -1,5 +1,8 @@
 <resources>
     <string name="queue">Queue</string>
+    <string name="queue_open">Open the queue</string>
+    <plurals name="queue_transcriptions"><item quantity="one">%d transcription</item><item quantity="other">%d transcriptions</item></plurals>
+    <string name="queue_count_paused">%1$s, paused</string>
     <string name="queue_now">Now</string>
     <string name="queue_next">Next</string>
     <string name="queue_writing">Transcribing</string>
